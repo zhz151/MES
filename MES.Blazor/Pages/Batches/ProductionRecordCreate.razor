@@ -1048,6 +1048,7 @@
     /// <item>用户动过支数 / 重量输入框后一律以手工值为准。</item>
     /// </list>
     /// </summary>
+    /// <param name="row">当前编辑行</param>
     /// <param name="fillQuantity">是否允许用自动值回填加工支数（切换生产模式/工段时为 true）</param>
     /// <param name="resetQuantity">是否强制刷新自动支数（跨行重算时为 true；手工改过的行不覆盖）</param>
     private async Task ApplyAutoWeightAsync(EditRow row, bool fillQuantity = false, bool resetQuantity = false)

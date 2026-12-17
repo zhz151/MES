@@ -16,25 +16,27 @@ public class CertificatePrintColumnDefinitionServiceTests : TestBase
     private CertificatePrintColumnDefinitionService CreateService(AppDbContext ctx)
         => new(ctx, new MemoryCache(new MemoryCacheOptions()));
 
-    private static CertificatePrintColumnDefinition Row(string blockKey, string fieldKey, string label, int columnIndex, int weight = 3, bool visible = true)
+    private static CertificatePrintColumnDefinition Row(string blockKey, string fieldKey, string label, int columnIndex, int weight = 3, bool showZh = true, bool showEn = true)
         => new()
         {
             BlockKey = blockKey,
             FieldKey = fieldKey,
             Label = label,
-            Visible = visible,
+            ShowLabelZh = showZh,
+            ShowLabelEn = showEn,
             ColumnIndex = columnIndex,
             ColumnWeight = weight
         };
 
-    private static CertificatePrintColumnDefinitionDto Dto(string blockKey, string fieldKey, string label, int columnIndex, int weight = 3, bool visible = true)
+    private static CertificatePrintColumnDefinitionDto Dto(string blockKey, string fieldKey, string label, int columnIndex, int weight = 3, bool showZh = true, bool showEn = true)
         => new()
         {
             Id = 0,
             BlockKey = blockKey,
             FieldKey = fieldKey,
             Label = label,
-            Visible = visible,
+            ShowLabelZh = showZh,
+            ShowLabelEn = showEn,
             ColumnIndex = columnIndex,
             ColumnWeight = weight
         };
@@ -132,7 +134,7 @@ public class CertificatePrintColumnDefinitionServiceTests : TestBase
 
         var written = await svc.SaveAllAsync(new List<CertificatePrintColumnDefinitionDto>
         {
-            Dto("Material", "HeatNo", "熔炼炉号", 3, weight: 12, visible: false)
+            Dto("Material", "HeatNo", "熔炼炉号", 3, weight: 12, showZh: false, showEn: false)
         });
 
         written.Should().Be(1); // 仅 1 条更新
@@ -141,9 +143,27 @@ public class CertificatePrintColumnDefinitionServiceTests : TestBase
         rows[0].Label.Should().Be("熔炼炉号");
         rows[0].ColumnIndex.Should().Be(3);
         rows[0].ColumnWeight.Should().Be(12);
-        rows[0].Visible.Should().BeFalse();
+        rows[0].ShowLabelZh.Should().BeFalse();
+        rows[0].ShowLabelEn.Should().BeFalse();
         rows[0].BlockKey.Should().Be("Material"); // 锚点不变
         rows[0].FieldKey.Should().Be("HeatNo");
+    }
+
+    [Fact]
+    public async Task SaveAllAsync_中英表头开关独立持久化()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var written = await svc.SaveAllAsync(new List<CertificatePrintColumnDefinitionDto>
+        {
+            Dto("Material", "HeatNo", "炉号", 1, showZh: false, showEn: true)
+        });
+
+        written.Should().Be(1);
+        var row = ctx.CertificatePrintColumnDefinitions.Single();
+        row.ShowLabelZh.Should().BeFalse();
+        row.ShowLabelEn.Should().BeTrue();
     }
 
     [Fact]
@@ -211,7 +231,7 @@ public class CertificatePrintColumnDefinitionServiceTests : TestBase
             new()
             {
                 BlockKey = "BasicInfo", FieldKey = "CustomerName", Label = "客户名称",
-                LabelEn = "Customer Name", Visible = true, ColumnIndex = 1, ColumnWeight = 3
+                LabelEn = "Customer Name", ShowLabelZh = true, ShowLabelEn = true, ColumnIndex = 1, ColumnWeight = 3
             }
         });
 
@@ -233,7 +253,7 @@ public class CertificatePrintColumnDefinitionServiceTests : TestBase
             new()
             {
                 BlockKey = "Material", FieldKey = "HeatNo", Label = "炉号",
-                LabelEn = "Heat Number", Visible = true, ColumnIndex = 1, ColumnWeight = 4
+                LabelEn = "Heat Number", ShowLabelZh = true, ShowLabelEn = true, ColumnIndex = 1, ColumnWeight = 4
             }
         });
 
@@ -253,7 +273,7 @@ public class CertificatePrintColumnDefinitionServiceTests : TestBase
                 new()
                 {
                     BlockKey = "Material", FieldKey = "HeatNo", Label = "炉号",
-                    LabelEn = new string('X', 51), Visible = true, ColumnIndex = 1, ColumnWeight = 4
+                    LabelEn = new string('X', 51), ShowLabelZh = true, ShowLabelEn = true, ColumnIndex = 1, ColumnWeight = 4
                 }
             }))
             .Should().ThrowAsync<MES.Core.Exceptions.BusinessException>()

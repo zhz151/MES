@@ -11,6 +11,12 @@ public class Certificate : BaseEntity
     /// <summary>签发日期</summary>
     public DateTime IssueDate { get; set; }
 
+    /// <summary>订单号</summary>
+    public string? OrderNo { get; set; }
+
+    /// <summary>工单号（可空）</summary>
+    public string? WorkOrderNo { get; set; }
+
     /// <summary>客户名称</summary>
     public string? CustomerName { get; set; }
 
@@ -22,6 +28,9 @@ public class Certificate : BaseEntity
 
     /// <summary>交货状态</summary>
     public string? DeliveryStatus { get; set; }
+
+    /// <summary>交态附录</summary>
+    public string? DeliveryStateAppendix { get; set; }
 
     /// <summary>备注</summary>
     public string? Remark { get; set; }

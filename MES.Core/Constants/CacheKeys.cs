@@ -9,9 +9,6 @@ public static class CacheKeys
     /// <summary>定尺工单列表</summary>
     public const string FixedLengthWorkOrderList = "FixedLengthWorkOrderService:List";
 
-    /// <summary>待发货项 DTO 第1层缓存（InventoryService 出/入库时主动失效）</summary>
-    public const string PendingDeliveryLoadDtos = "PendingDeliveryQueryService:LoadDtos";
-
     /// <summary>工段名映射（Key→显示中文，配置表 StandardWorkDays.SectionName 驱动，可随改名变化）</summary>
     public const string SectionNameDisplayMap = "SectionNameDisplay:Map";
 

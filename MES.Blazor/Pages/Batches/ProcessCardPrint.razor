@@ -412,7 +412,7 @@
 
     private List<ProcessCardColumnDef> GetDefaultColumns()
     {
-        // 默认值 = 真库 ProcessCardColumnDefinitions 当前配置快照（2026-12-09 起「当前设置即默认设置」）。
+        // 默认值 = 真库 ProcessCardColumnDefinitions 当前配置快照（2026-12-17 更新「当前设置即默认设置」）。
         // 数据库有配置行时后端读库为准；无配置行（如新启用工段）时前端兜底用本默认值。
         var cols = new List<ProcessCardColumnDef>
         {
@@ -514,13 +514,13 @@
         new() { BlockKey = "ProcessGroup", Key = "ProcessName", Label = "生产模式", Visible = true, RowIndex = 1, ColumnIndex = 1, ColumnWeight = 4 },
         new() { BlockKey = "ProcessGroup", Key = "ManufacturingSpec", Label = "制造规格", Visible = true, RowIndex = 1, ColumnIndex = 2, ColumnWeight = 4 },
         new() { BlockKey = "ProcessGroup", Key = "InnerDieSpec", Label = "内模规", Visible = true, RowIndex = 1, ColumnIndex = 3, ColumnWeight = 3 },
-        new() { BlockKey = "ProcessGroup", Key = "OuterDiameterTolerance", Label = "外径公差", Visible = true, RowIndex = 1, ColumnIndex = 4, ColumnWeight = 4 },
-        new() { BlockKey = "ProcessGroup", Key = "WallThicknessTolerance", Label = "壁厚公差", Visible = true, RowIndex = 1, ColumnIndex = 5, ColumnWeight = 4 },
+        new() { BlockKey = "ProcessGroup", Key = "OuterDiameterTolerance", Label = "外径公差", Visible = true, RowIndex = 1, ColumnIndex = 4, ColumnWeight = 5 },
+        new() { BlockKey = "ProcessGroup", Key = "WallThicknessTolerance", Label = "壁厚公差", Visible = true, RowIndex = 1, ColumnIndex = 5, ColumnWeight = 5 },
         new() { BlockKey = "ProcessGroup", Key = "CuttingTreatment", Label = "断切倍率", Visible = true, RowIndex = 1, ColumnIndex = 6, ColumnWeight = 2 },
-        new() { BlockKey = "ProcessGroup", Key = "HeatTreatmentTemp", Label = "热处理温度", Visible = true, RowIndex = 1, ColumnIndex = 7, ColumnWeight = 5 },
+        new() { BlockKey = "ProcessGroup", Key = "HeatTreatmentTemp", Label = "热处理温度", Visible = true, RowIndex = 1, ColumnIndex = 7, ColumnWeight = 4 },
         new() { BlockKey = "ProcessGroup", Key = "HeatTreatmentSoak", Label = "保温时长", Visible = true, RowIndex = 1, ColumnIndex = 8, ColumnWeight = 2 },
         new() { BlockKey = "ProcessGroup", Key = "ManufacturingLength", Label = "制造长度", Visible = true, RowIndex = 1, ColumnIndex = 9, ColumnWeight = 2 },
-        new() { BlockKey = "ProcessGroup", Key = "Remark", Label = "备注", Visible = true, RowIndex = 1, ColumnIndex = 10, ColumnWeight = 3 },
+        new() { BlockKey = "ProcessGroup", Key = "Remark", Label = "备注", Visible = true, RowIndex = 1, ColumnIndex = 10, ColumnWeight = 5 },
         };
 
         // 生产模式工段/检验项列（快照：真库当前 47 列，含隐藏列）→ (可见, 列序, 权重)
@@ -528,31 +528,31 @@
         {
             ["ColdRolling"] = (true, 11, 1),
             ["ColdDraw"] = (true, 12, 1),
-            ["OtherDeformation"] = (true, 13, 1),
+            ["OtherDeformation"] = (false, 13, 2),
             ["OilPipeCut"] = (true, 14, 1),
             ["Degrease"] = (true, 15, 1),
-            ["EmulsionWash"] = (false, 16, 1),
-            ["UltrasonicWash"] = (false, 17, 1),
+            ["EmulsionWash"] = (false, 16, 2),
+            ["UltrasonicWash"] = (false, 17, 2),
             ["ClothPolish"] = (false, 18, 1),
-            ["Solution"] = (true, 19, 1),
-            ["BrightAnnealing"] = (true, 20, 1),
-            ["Straighten"] = (true, 21, 1),
-            ["Chamfering"] = (false, 22, 1),
-            ["ThicknessMeasure"] = (false, 23, 1),
-            ["EndCutting"] = (true, 24, 1),
-            ["CutToLength"] = (true, 25, 1),
-            ["Pickle"] = (true, 26, 1),
-            ["OuterPolish"] = (true, 27, 1),
-            ["InnerPolish"] = (false, 28, 1),
-            ["OuterSpotGrinding"] = (true, 29, 1),
-            ["InnerGrinding"] = (true, 30, 1),
-            ["WeldingHead"] = (false, 31, 1),
-            ["Welding"] = (false, 32, 1),
-            ["Lubrication"] = (false, 33, 1),
-            ["SandBlasting"] = (false, 34, 1),
-            ["ShotBlasting"] = (false, 35, 1),
-            ["Extra1"] = (false, 36, 1),
-            ["Extra2"] = (false, 37, 1),
+            ["Extra2"] = (false, 19, 1),
+            ["BrightAnnealing"] = (true, 20, 2),
+            ["Solution"] = (true, 21, 1),
+            ["Straighten"] = (true, 22, 1),
+            ["Chamfering"] = (false, 23, 1),
+            ["ThicknessMeasure"] = (false, 24, 1),
+            ["EndCutting"] = (true, 25, 1),
+            ["CutToLength"] = (true, 26, 1),
+            ["Pickle"] = (true, 27, 1),
+            ["OuterPolish"] = (true, 28, 1),
+            ["InnerPolish"] = (false, 29, 1),
+            ["OuterSpotGrinding"] = (true, 30, 1),
+            ["InnerGrinding"] = (false, 31, 1),
+            ["WeldingHead"] = (false, 32, 1),
+            ["Welding"] = (false, 33, 1),
+            ["Lubrication"] = (false, 34, 1),
+            ["SandBlasting"] = (false, 35, 1),
+            ["ShotBlasting"] = (false, 36, 1),
+            ["Extra1"] = (false, 37, 1),
             ["PMIInspection"] = (true, 38, 1),
             ["Inspection"] = (true, 39, 1),
             ["Endoscopy"] = (true, 40, 1),
@@ -560,9 +560,9 @@
             ["UnderwaterPneumatic"] = (true, 42, 1),
             ["EddyCurrent"] = (true, 43, 1),
             ["Ultrasonic"] = (true, 44, 1),
-            ["PortColoring"] = (true, 45, 1),
-            ["Packing"] = (true, 46, 1),
-            ["Warehouse"] = (true, 47, 1),
+            ["PortColoring"] = (false, 45, 1),
+            ["Packing"] = (true, 46, 2),
+            ["Warehouse"] = (true, 47, 2),
         };
         var sectionStart = processGroupLayout.Values.Max(v => v.ColumnIndex) + 1;
         foreach (var (key, (visible, columnIndex, columnWeight)) in processGroupLayout)
@@ -815,7 +815,7 @@
 
     private List<ProcessCardStyleDefinitionDto> styleItems = new();
 
-    /// <summary>默认版式配置：真库 ProcessCardStyleDefinitions 当前配置快照（2026-12-09 起「当前设置即默认设置」），与 ProcessCardPrintHelper 硬编码回退值一致</summary>
+    /// <summary>默认版式配置：真库 ProcessCardStyleDefinitions 当前配置快照（2026-12-17 更新「当前设置即默认设置」），与 ProcessCardPrintHelper 硬编码回退值一致</summary>
     private static List<ProcessCardStyleDefinitionDto> GetDefaultStyleItems() => new()
     {
         new() { Key = ProcessCardStyleKeys.HeaderTitle, Value = "常州神能金属制品有限公司\n工 艺 流 转 卡", DisplayName = "主标题", Remark = "页眉主标题，可自由填写，支持换行 1~2 行" },
@@ -823,7 +823,7 @@
         new() { Key = ProcessCardStyleKeys.PageFontSize, Value = "18", DisplayName = "正文字号", Remark = "页面默认字号" },
         new() { Key = ProcessCardStyleKeys.HeaderFontFamily, Value = "SimSun", DisplayName = "主标题字体", Remark = "主标题字体族" },
         new() { Key = ProcessCardStyleKeys.HeaderFontSize, Value = "18", DisplayName = "主标题字号", Remark = "工艺流转卡标题" },
-        new() { Key = ProcessCardStyleKeys.BatchNoFontSize, Value = "14", DisplayName = "生产批号字号", Remark = "页眉生产批号" },
+        new() { Key = ProcessCardStyleKeys.BatchNoFontSize, Value = "16", DisplayName = "生产批号字号", Remark = "页眉生产批号" },
         new() { Key = ProcessCardStyleKeys.BlockTitleFontSize, Value = "10", DisplayName = "区块标题字号", Remark = "区块标题" },
         new() { Key = ProcessCardStyleKeys.TableHeaderFontSize, Value = "10", DisplayName = "表头字号", Remark = "表格表头" },
         new() { Key = ProcessCardStyleKeys.CellFontSize, Value = "12", DisplayName = "数据字号", Remark = "数据单元格" },

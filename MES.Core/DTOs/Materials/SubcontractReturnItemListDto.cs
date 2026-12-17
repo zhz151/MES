@@ -59,7 +59,7 @@ public class SubcontractReturnItemListDto
     public decimal ReturnedWeight { get; set; }
 
     /// <summary>
-    /// 退货支数（退货出库 ReturnSourceBatchNo → 原仓库批 → SourceOrderNo==委外单号）
+    /// 退货支数（退货出库 ReturnSourceInventoryBatchNo → 原仓库批 → SourceOrderNo==委外单号）
     /// </summary>
     public int ReturnQuantity { get; set; }
 

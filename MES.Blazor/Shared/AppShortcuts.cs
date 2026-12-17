@@ -13,7 +13,7 @@ public sealed class AppShortcut
     /// <summary>必须与所指向菜单叶子的 Label 完全一致（AppShortcutsTests 断言）。</summary>
     public required string Label { get; init; }
 
-    /// <summary>必须已存在于 <see cref="AppMenu.AllLeaves"/>。</summary>
+    /// <summary>必须已存在于 <see cref="AppMenu.AllLeaves()"/>。</summary>
     public required string Href { get; init; }
 
     /// <summary>见 <see cref="AppShortcuts"/> 注释第 2 条；null = 仅需登录。</summary>
@@ -32,7 +32,7 @@ public sealed class AppShortcut
 /// （AppMenu 全树约 90 个叶子，平铺既过长又比侧栏难找）。
 ///
 /// 约束：
-/// 1. 每条 <see cref="AppShortcut.Href"/> 必须已存在于 <see cref="AppMenu.AllLeaves"/>，
+/// 1. 每条 <see cref="AppShortcut.Href"/> 必须已存在于 <see cref="AppMenu.AllLeaves()"/>，
 ///    Label 与 Href 必须与所指向菜单叶子一致
 ///    （由 AppShortcutsTests 断言兜底，防止菜单改名/移动后此处静默漂移）；
 /// 2. Policy 必须等于该项在菜单树中的**有效策略**（叶子自身 Policy，未设则继承所属分组的 Policy）。

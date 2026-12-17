@@ -78,7 +78,6 @@ const LIST_PAGES = [
   { url: '/warehouse',          name: '库存查询',         module: 'Warehouse', hasPrint: true, hasSearch: true },
   { url: '/warehouse/inbound-history', name: '入库历史',  module: 'Warehouse', hasPrint: true, hasSearch: true },
   { url: '/warehouse/outbound-history', name: '出库历史', module: 'Warehouse', hasPrint: true, hasSearch: true },
-  { url: '/orders/pending-delivery', name: '订单成品(实时库存)', module: 'Orders', hasPrint: true, hasSearch: true },
 
   // ---- 生产标准 ----
   { url: '/standard-registers', name: '标准号管理',       module: 'StandardRegister', hasPrint: true, hasSearch: true },

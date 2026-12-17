@@ -10,7 +10,6 @@ using MES.Core.Interfaces.WorkOrder;
 using MES.Core.Interfaces.Batch;
 using MES.Core.Interfaces.Configuration;
 using MES.Core.Interfaces.Materials;
-using MES.Core.Interfaces.Order;
 using MES.Core.Interfaces.Warehouse;
 using MES.Core.Models;
 using MES.Services.Warehouse;
@@ -41,7 +40,6 @@ public class InventoryServiceTests : TestBase
         prMock ??= new Mock<IProductionRecordService>();
         var notifMock = new Mock<INotificationService>();
         fixedLenMock ??= new Mock<IFixedLengthWorkOrderService>();
-        var pendingDeliveryMock = new Mock<IPendingDeliveryQueryService>();
 
         var batchWrite = new InventoryBatchWriteService(ctx, woExecMock.Object, prMock.Object, syncMock.Object, notifMock.Object, fixedLenMock.Object, loggerBatch.Object);
         var outboundWrite = new OutboundWriteService(ctx, woExecMock.Object, loggerOutbound.Object);
@@ -49,7 +47,7 @@ public class InventoryServiceTests : TestBase
             new MemoryCache(new MemoryCacheOptions()),
             new Mock<ISubcontractFinishedOrderService>().Object);
 
-        return new InventoryService(ctx, batchWrite, outboundWrite, syncService, new MemoryCache(new MemoryCacheOptions()), pendingDeliveryMock.Object);
+        return new InventoryService(ctx, batchWrite, outboundWrite, syncService, new MemoryCache(new MemoryCacheOptions()));
     }
 
     // ========== 入库 ==========

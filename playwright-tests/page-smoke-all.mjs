@@ -157,7 +157,6 @@ const PAGES = [
   { name: 'WarehouseOutbound',  path: '/warehouse/outbound',        type: 'SPECIAL' },  // 同 /warehouse 双路由导航
   { name: 'InboundHistory',     path: '/warehouse/inbound-history',  type: 'LIST' },
   { name: 'OutboundHistory',    path: '/warehouse/outbound-history', type: 'LIST' },
-  { name: 'PendingDelivery',    path: '/orders/pending-delivery', type: 'LIST' },
   { name: 'MonthlyStock',       path: '/warehouse/monthly-stock',  type: 'SPECIAL' },  // 报表网格页（MudGrid），非表格列表
 
   // ================ WorkOrders ================

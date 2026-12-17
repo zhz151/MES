@@ -301,7 +301,7 @@ public class DataImportService : IDataImportService
                 var newReturnItems = new List<(int SubOrderId, int Sequence, string? SourceWorkOrderNo)>();
 
                 // ProcessGroup 特殊处理：有子记录引用的生产模式原地更新（保留ID），无引用的安全删除
-                // 避免 FK 约束冲突（FK_ProductionRecord_ProcessGroup_ProcessGroupId 等）
+                // 避免 FK 约束冲突
                 if (entityKey == "ProcessGroup")
                 {
                     var batchNoCol = def.Columns.FirstOrDefault(c => c.FkEntityKey == "ProductionBatch");

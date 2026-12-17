@@ -49,7 +49,6 @@ builder.Services.AddScoped<CustomerService>();
 builder.Services.AddScoped<OrderService>();
 builder.Services.AddScoped<ProductRequirementService>();
 builder.Services.AddScoped<OrderDemandAdjustmentService>();
-builder.Services.AddScoped<PendingDeliveryService>();
 builder.Services.AddScoped<OrderProgressService>();
 
 // ========== 产品标准上下文 ==========

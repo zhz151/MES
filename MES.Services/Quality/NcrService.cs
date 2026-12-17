@@ -810,8 +810,8 @@ public class NcrService : INcrService
                 // 工段列取记录自身工段（成品检验记录把工段存在 SectionName 列）
                 SectionName = a.SectionName,
                 InspectionItem = a.SectionName,
-                // 成检类型（由生产模式名称推导；6 段排重键口径保持不变）
-                // ⚠️ 2026-11-01：「预检」已删除 → 非「成检」生产模式一律 null（键段为空串）
+                // 成检类型（由生产模式名称推导；6 段排重键口径保持不变）：
+                // 非「成检」生产模式一律 null（键段为空串）
                 InspectionType = InspectionModeHelper.IsFinalInspectionMode(a.ProcessName)
                     ? nameof(InspectionStage.FormalInspection)
                     : null,

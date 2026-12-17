@@ -85,7 +85,6 @@ public static class ApiEndpoints
     // ===== Warehouse 仓库 =====
     public const string Warehouse = "api/warehouse";
     public const string Inventory = "api/inventory";
-    public const string PendingDelivery = "api/pending-delivery";
 
     // ===== Other =====
     public const string DataExchange = "api/data-exchange";

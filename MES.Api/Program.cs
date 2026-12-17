@@ -196,7 +196,6 @@ builder.Services.AddScoped<IUserManagementService, UserManagementService>();
 builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<IOrderProgressQueryService, OrderProgressQueryService>();
 builder.Services.AddScoped<IOrderThroughputQueryService, OrderThroughputQueryService>();
-builder.Services.AddScoped<IPendingDeliveryQueryService, PendingDeliveryQueryService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
 // Register auxiliary services
 builder.Services.AddScoped<ICustomerService, CustomerService>();

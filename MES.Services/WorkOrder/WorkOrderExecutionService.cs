@@ -1992,7 +1992,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
     /// 前提：调用方已限定 <c>ScheduleStage == 2</c>，即工单流转状态 <c>FlowStatus ∈ {0,1}</c>（未投料 / 部分）。
     /// </para>
     /// <para>
-    /// ⚠️ 全量（<c>RebuildAllAsync</c>）与增量（<c>RefreshAsync</c>）两路径**共用本方法**，防口径漂移。
+    /// ⚠️ 全量（<c>RefreshAllAsync</c>）与增量（<c>RefreshByWorkOrderNosAsync</c>）两路径**共用本方法**，防口径漂移。
     /// </para>
     /// </summary>
     private static string BuildRawMaterialLockRemark(int inputStatus, int estimatedInputStatus)

@@ -2,7 +2,7 @@ namespace MES.Core.DTOs.Quality;
 
 /// <summary>
 /// 质量证明书打印列定义（打印链路用）：BlockKey=区块标识, Key=字段名, Label=显示名,
-/// Visible=是否启用, ColumnIndex=区块内列顺序, ColumnWeight=列宽权重。
+/// ShowLabelZh/ShowLabelEn=中/英文表头显隐（两者皆关=整列不打印）, ColumnIndex=区块内列顺序, ColumnWeight=列宽权重。
 /// # 序号列为固定列，由打印模板固定置于表头首位。
 /// </summary>
 public class CertificatePrintColumnDef
@@ -19,8 +19,11 @@ public class CertificatePrintColumnDef
     /// <summary>英文显示名（表头第二行；可空，为空则不显示英文）</summary>
     public string? LabelEn { get; set; }
 
-    /// <summary>是否启用（隐藏则不打印该列）</summary>
-    public bool Visible { get; set; } = true;
+    /// <summary>是否显示中文表头（两者皆 false = 整列不打印）</summary>
+    public bool ShowLabelZh { get; set; } = true;
+
+    /// <summary>是否显示英文表头（两者皆 false = 整列不打印）</summary>
+    public bool ShowLabelEn { get; set; } = true;
 
     /// <summary>区块内列顺序（1 起）</summary>
     public int ColumnIndex { get; set; }

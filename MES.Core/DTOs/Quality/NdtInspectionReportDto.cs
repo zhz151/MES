@@ -1,5 +1,4 @@
 using System.ComponentModel.DataAnnotations;
-using MES.Core.Enums;
 
 namespace MES.Core.DTOs.Quality;
 

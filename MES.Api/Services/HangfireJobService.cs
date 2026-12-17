@@ -118,15 +118,14 @@ public class HangfireJobService
             await RunStepAsync("用料计划总览全量刷新",
                 sp => sp.GetRequiredService<IWorkOrderListSummaryRefreshService>().RefreshAllAsync());
 
-            // 4. 失效派生缓存：待发货 C0/C1/C2 + 冷轧排程三缓存键（MachineEstimate/ScheduleSuggestion/MachineGroup）
+            // 4. 失效派生缓存：冷轧排程三缓存键（MachineEstimate/ScheduleSuggestion/MachineGroup）
             await RunStepAsync("派生缓存失效", async sp =>
             {
-                await sp.GetRequiredService<IPendingDeliveryQueryService>().InvalidateCachesAsync();
-
                 var cache = sp.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>();
                 cache.Remove(CacheKeys.ColdRollPlanMachineEstimate);
                 cache.Remove(CacheKeys.ColdRollPlanScheduleSuggestion);
                 cache.Remove(CacheKeys.ColdRollPlanMachineGroups);
+                await Task.CompletedTask;
             });
 
             _logger.LogInformation("========== 全项目数据更新定时任务完成 ==========");

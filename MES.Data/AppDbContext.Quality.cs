@@ -727,10 +727,13 @@ public partial class AppDbContext
             entity.HasKey(e => e.Id);
             entity.Property(e => e.CertificateNo).IsRequired().HasMaxLength(100);
             entity.Property(e => e.IssueDate).IsRequired();
+            entity.Property(e => e.OrderNo).HasMaxLength(50);
+            entity.Property(e => e.WorkOrderNo).HasMaxLength(100);
             entity.Property(e => e.CustomerName).HasMaxLength(200);
             entity.Property(e => e.ProductStandard).HasMaxLength(100);
             entity.Property(e => e.ProductName).HasMaxLength(200);
             entity.Property(e => e.DeliveryStatus).HasMaxLength(50);
+            entity.Property(e => e.DeliveryStateAppendix).HasMaxLength(200);
             entity.Property(e => e.Remark).HasMaxLength(500);
             entity.HasIndex(e => e.CertificateNo).IsUnique().HasDatabaseName("UK_Certificate_No");
             entity.HasMany(e => e.Items)

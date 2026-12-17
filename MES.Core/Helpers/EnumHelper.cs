@@ -35,7 +35,7 @@ public static class EnumHelper
         ["InspectionStage"] = "成检类型",
         ["CutDoubtType"] = "定尺存疑类型（疑问-支数 / 疑问-缺少 / 正常）",
         ["BatchInputType"] = "批次投料类型",
-        ["InspectionRequirementStage"] = "技术要求检验项阶段（是=需要·正式成检；-=不要求；⚠️ 2026-10-12 收敛为 2 值，原「预」/「预+终」已删除）",
+        ["InspectionRequirementStage"] = "技术要求检验项阶段（是=需要·正式成检；-=不要求）",
         ["ReportTemplateType"] = "报工模板类型（决定报工写入哪张表及使用哪个表单模板）",
         ["NcrPendingSourceType"] = "不合格报告待处理批次来源类型（过程检验/成品检验/自检反馈/巡检）",
         ["InspectionResultJudgment"] = "巡检结果判定（合格/不合格）",
@@ -218,9 +218,8 @@ public static class EnumHelper
                                        ("Normal", "正常"),
                                        ("Overdue", "逾期"));
 
-        // 2026-11-02：检验项已与生产工段并级，InspectionItem 枚举删除；显示名统一走 SectionKeys / SectionDisplayHelper。
+        // 检验项与生产工段并级，显示名统一走 SectionKeys / SectionDisplayHelper。
 
-        // 2026-11-01：「预检」概念已删除，仅保留「成检」
         Register<InspectionStage>(("FormalInspection", "成检"));
 
         Register<InspectionRequirementStage>(("None", "-"),

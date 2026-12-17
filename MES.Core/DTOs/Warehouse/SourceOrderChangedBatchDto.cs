@@ -31,7 +31,7 @@ public class SourceOrderChangedBatchDto
     /// <summary>来源单号（采购单/委外单）在物料管理中已不存在（孤儿入库批）</summary>
     public bool IsSourceOrderMissing { get; set; }
 
-    /// <summary>是否为「物料类别与来源单不一致」（比较前经 <c>NormalizeCategory</c> 归一大类）</summary>
+    /// <summary>是否为「物料类别与来源单不一致」</summary>
     public bool IsMaterialCategoryMismatch { get; set; }
 
     /// <summary>

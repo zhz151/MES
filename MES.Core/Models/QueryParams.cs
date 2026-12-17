@@ -160,12 +160,12 @@ public class QueryParams
     public DateTime? ReportDateTo { get; set; }
 
     /// <summary>
-    /// 入库日期范围筛选-开始（仅订单成品(实时库存)使用，原「待发货项」）
+    /// 入库日期范围筛选-开始（库存查询 / 质保书库存候选 / 对外加工台账复用）
     /// </summary>
     public DateTime? InboundDateFrom { get; set; }
 
     /// <summary>
-    /// 入库日期范围筛选-结束（仅订单成品(实时库存)使用，原「待发货项」）
+    /// 入库日期范围筛选-结束（库存查询 / 质保书库存候选 / 对外加工台账复用）
     /// </summary>
     public DateTime? InboundDateTo { get; set; }
 

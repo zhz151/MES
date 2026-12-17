@@ -105,7 +105,6 @@ const CONTROLLERS = [
   // ========== Warehouse (4 controllers, 4 端点) ==========
   { name: 'Inventory',                     route: 'api/inventory',            listPath: 'list',                     fcPath: 'inventory-filter-contexts' },
   { name: 'InventoryOutbound',             route: 'api/inventory',            listPath: 'outbound-records',         fcPath: 'outbound-filter-contexts' },
-  { name: 'PendingDelivery',               route: 'api/pending-delivery',     listPath: 'all',                      fcPath: 'filter-contexts' },
   { name: 'Warehouse',                     route: 'api/warehouse',            listPath: 'list',                     fcPath: 'filter-contexts' },
 
   // ========== Work Orders (4 controllers, 3 端点) ==========
@@ -207,7 +206,6 @@ const SORT_KEYS = {
   'StandardInspectionRequirement': ['createdtime'],
   'SubStandardQuickView': ['createdtime'],
   'FactoryInspectionRequirement': ['createdtime'],
-  'PendingDelivery': ['createdtime'],
   'Warehouse': ['createdtime'],
   'WorkOrder': ['createdtime'],
   'OrderDemandAdjustment': ['createdtime'],

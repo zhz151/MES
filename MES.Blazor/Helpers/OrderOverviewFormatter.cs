@@ -22,6 +22,9 @@ public static class OrderOverviewFormatter
     private const string AmountColor = "#E65100";  // 橙：金额万元
 
     /// <summary>主表格：z单/x吨[/y万]（重量 kg → 吨取整，金额元 → 万元取整，单数为整数计数）。</summary>
+    /// <param name="count">单数</param>
+    /// <param name="weightKg">重量（kg）</param>
+    /// <param name="amountYuan">金额（元）</param>
     /// <param name="showAmount">是否显示金额成分（false = 只显 单/吨，默认 true 保持既有调用方行为）</param>
     public static MarkupString RenderInOutCell(int count, decimal weightKg, decimal amountYuan, bool showAmount = true)
     {
@@ -33,6 +36,9 @@ public static class OrderOverviewFormatter
     }
 
     /// <summary>交期预估两小表格：z单/x吨[/y万]（Weight 已是吨、Amount 为元）。</summary>
+    /// <param name="count">单数</param>
+    /// <param name="weightTons">重量（吨）</param>
+    /// <param name="amountYuan">金额（元）</param>
     /// <param name="showAmount">是否显示金额成分（false = 只显 单/吨，默认 true 保持既有调用方行为）</param>
     public static MarkupString RenderEstimateCell(int count, decimal weightTons, decimal amountYuan, bool showAmount = true)
     {
@@ -49,6 +55,10 @@ public static class OrderOverviewFormatter
     // weightKg 为 kg、amountYuan 为元；withCount=false 时忽略 count（无单数成分列，如 到货/待收/回收）。
 
     /// <summary>往来统计格富文本（z单/x吨[/y万] 三色，吨/万取整，0 成分省略，全 0 显「—」）。</summary>
+    /// <param name="count">单数</param>
+    /// <param name="weightKg">重量（kg）</param>
+    /// <param name="amountYuan">金额（元）</param>
+    /// <param name="withCount">是否显示单数成分</param>
     /// <param name="showAmount">是否显示金额成分（false = 只显 单/吨；默认 true 保持源列表页既有行为）</param>
     public static MarkupString RenderTradeMarkup(int count, decimal weightKg, decimal amountYuan, bool withCount = true, bool showAmount = true)
     {
@@ -60,6 +70,10 @@ public static class OrderOverviewFormatter
     }
 
     /// <summary>往来统计格纯文本（同 RenderTradeMarkup 数值口径，供 tooltip/合计/打印文本）。</summary>
+    /// <param name="count">单数</param>
+    /// <param name="weightKg">重量（kg）</param>
+    /// <param name="amountYuan">金额（元）</param>
+    /// <param name="withCount">是否显示单数成分</param>
     /// <param name="showAmount">是否显示金额成分（false = 只显 单/吨；默认 true 保持既有调用方行为）</param>
     public static string RenderTradeText(int count, decimal weightKg, decimal amountYuan, bool withCount = true, bool showAmount = true)
     {
@@ -75,9 +89,12 @@ public static class OrderOverviewFormatter
     /// 吨/万先按单行取整再求和（与单元格 <see cref="RenderTradeText"/> 的 Whole 口径一致），
     /// 避免「先求和再取整」与逐行取整的差异。
     /// </summary>
+    /// <param name="items">当前页数据行</param>
     /// <param name="countProp">单数属性（可为空，表示该列无单数成分）</param>
     /// <param name="weightProp">重量(kg)属性（可为空）</param>
     /// <param name="amountProp">金额(元)属性（可为空）</param>
+    /// <param name="withCount">是否显示单数成分</param>
+    /// <param name="showAmount">是否显示金额成分</param>
     public static string RenderTradeSumText(
         IEnumerable items,
         PropertyInfo? countProp,

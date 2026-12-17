@@ -17,7 +17,6 @@ public class InventoryService : IInventoryService
     private readonly IOutboundWriteService _outboundWriteService;
     private readonly IInventorySyncService _syncService;
     private readonly IMemoryCache _cache;
-    private readonly IPendingDeliveryQueryService _pendingDeliveryQueryService;
 
     // ========== DTO 映射辅助 ==========
 
@@ -254,15 +253,13 @@ public class InventoryService : IInventoryService
         IInventoryBatchWriteService batchWriteService,
         IOutboundWriteService outboundWriteService,
         IInventorySyncService syncService,
-        IMemoryCache cache,
-        IPendingDeliveryQueryService pendingDeliveryQueryService)
+        IMemoryCache cache)
     {
         _context = context;
         _batchWriteService = batchWriteService;
         _outboundWriteService = outboundWriteService;
         _syncService = syncService;
         _cache = cache;
-        _pendingDeliveryQueryService = pendingDeliveryQueryService;
     }
 
     // ========== 入库批次查询 ==========
@@ -631,7 +628,6 @@ public class InventoryService : IInventoryService
     public async Task<InventoryBatchDto> InboundAsync(CreateInboundRequest request)
     {
         var result = await _batchWriteService.InboundAsync(request);
-        await _pendingDeliveryQueryService.InvalidateCachesAsync();
         InvalidateFilterContexts();
         return result;
     }
@@ -639,7 +635,6 @@ public class InventoryService : IInventoryService
     public async Task<BatchInboundResult> BatchInboundAsync(BatchInboundRequest request)
     {
         var result = await _batchWriteService.BatchInboundAsync(request);
-        await _pendingDeliveryQueryService.InvalidateCachesAsync();
         InvalidateFilterContexts();
         return result;
     }
@@ -647,7 +642,6 @@ public class InventoryService : IInventoryService
     public async Task<InventoryBatchDto> UpdateInventoryBatchAsync(int id, UpdateInventoryBatchRequest request)
     {
         var result = await _batchWriteService.UpdateInventoryBatchAsync(id, request);
-        await _pendingDeliveryQueryService.InvalidateCachesAsync();
         InvalidateFilterContexts();
         return result;
     }
@@ -655,7 +649,6 @@ public class InventoryService : IInventoryService
     public async Task HardDeleteInventoryBatchAsync(int id)
     {
         await _batchWriteService.HardDeleteInventoryBatchAsync(id);
-        await _pendingDeliveryQueryService.InvalidateCachesAsync();
         InvalidateFilterContexts();
     }
 
@@ -664,7 +657,6 @@ public class InventoryService : IInventoryService
     public async Task<OutboundRecordDto> OutboundAsync(CreateOutboundRequest request)
     {
         var result = await _outboundWriteService.OutboundAsync(request);
-        await _pendingDeliveryQueryService.InvalidateCachesAsync();
         InvalidateFilterContexts();
         return result;
     }
@@ -672,7 +664,6 @@ public class InventoryService : IInventoryService
     public async Task<BatchOutboundResult> BatchOutboundAsync(BatchOutboundRequest request)
     {
         var result = await _outboundWriteService.BatchOutboundAsync(request);
-        await _pendingDeliveryQueryService.InvalidateCachesAsync();
         InvalidateFilterContexts();
         return result;
     }
@@ -961,7 +952,6 @@ public class InventoryService : IInventoryService
     public async Task<OutboundRecordDto> UpdateOutboundRecordAsync(long id, UpdateOutboundRecordRequest request)
     {
         var result = await _outboundWriteService.UpdateOutboundRecordAsync(id, request);
-        await _pendingDeliveryQueryService.InvalidateCachesAsync();
         InvalidateFilterContexts();
         return result;
     }
@@ -969,7 +959,6 @@ public class InventoryService : IInventoryService
     public async Task HardDeleteOutboundRecordAsync(long id)
     {
         await _outboundWriteService.HardDeleteOutboundRecordAsync(id);
-        await _pendingDeliveryQueryService.InvalidateCachesAsync();
         InvalidateFilterContexts();
     }
 

@@ -338,7 +338,7 @@ public class SupplierService : ISupplierService
     /// - 本年退货(kg) = 退货出库 OutboundRecord(OutboundType==ReturnOut) 按 OutboundDate.Year==year 累计。
     /// 归行键：采购=PO.SupplierName+PO.MaterialCategory（外购物料行）；委外穿孔单=WW.SupplierName+<c>#Piercing</c>（圆棒穿孔行）；委外制成品单=WZ.SupplierName+<c>#Finished</c>（委外制成品行，2026-11-24 起纳入）。
     /// 注：单据 SupplierName 快照与档案行名统一存<b>简称</b>（无简称回退全称），故两侧天然同口径。
-    /// 退货关联链：ReturnOut.ReturnSourceBatchNo → InventoryBatch.ProductionBatchNo → InventoryBatch.SourceOrderNo(CG=采购/WW=委外) → 订单号 → 订单(名,分类) → 档案行。
+    /// 退货关联链：ReturnOut.ReturnSourceInventoryBatchNo → InventoryBatch.ProductionBatchNo → InventoryBatch.SourceOrderNo(CG=采购/WW=委外) → 订单号 → 订单(名,分类) → 档案行。
     /// <para>
     /// **双区间（与客户往来同构，两个互相独立可叠加的窗口）**：
     /// <list type="bullet">
@@ -485,7 +485,7 @@ public class SupplierService : ISupplierService
                 orderKey.TryAdd(f.OrderNo, (f.SupplierName!, FinishedRowKey));
 
         // 单次仓库批查询做三件事（一次带出避免重复扫）：
-        // ① 退货归单：ReturnOut.ReturnSourceBatchNo → 批.ProductionBatchNo → 批.SourceOrderNo(采购单/委外单号)
+        // ① 退货归单：ReturnOut.ReturnSourceInventoryBatchNo → 批.ProductionBatchNo → 批.SourceOrderNo(采购单/委外单号)
         // ② 到货毛：批.InboundSource∈{Purchase,Subcontract,SubcontractManufacturing} 且批.InboundDate 落入到货窗口 → 按单累计 InitialWeight（到货发生在到货窗口，不按下单年）
         // ③ 全量累计入厂：同源不限窗口累计，供无落库累计到货快照的委外制成品单推算待收（2026-11-24）
         var orderReturn = new Dictionary<string, (decimal All, decimal Year)>(StringComparer.OrdinalIgnoreCase);

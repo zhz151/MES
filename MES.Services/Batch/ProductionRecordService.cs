@@ -623,7 +623,7 @@ public class ProductionRecordService : IProductionRecordService
                 requestErrors.Add($"{rowPrefix}加工重量({request.Weight})不能大于有效原料重量({batch.CurrentValidWeight ?? batch.InputWeight})");
 
             // 3) 「执行序号跳跃」规则已于 2026-11-06 废弃：序号恒按生产模式配置的工段步骤号落库（见构建实体阶段），
-            //    前端传入值不参与落库，也不存在「人为跳号」可言；配置行 SequenceJump/MaxJump 保留但不读取
+            //    前端传入值不参与落库，也不存在「人为跳号」可言；SequenceJump 配置类目已随迁移整类删除
         }
 
         // 收集本次提交中的变形三工段记录（用于前置工段验证）

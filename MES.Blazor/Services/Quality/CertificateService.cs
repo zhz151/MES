@@ -97,4 +97,74 @@ public class CertificateService
         catch (Exception ex) { return ApiResponse<List<CertificateItemDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
+    public async Task<ApiResponse<PagedResult<CertificateInventoryCandidateDto>>> GetInventoryCandidatesAsync(
+        int pageIndex = 1,
+        int pageSize = 20,
+        string? keyword = null,
+        string? sortBy = null,
+        bool isDescending = true,
+        DateTime? inboundDateFrom = null,
+        DateTime? inboundDateTo = null,
+        string? filters = null)
+    {
+        try
+        {
+            var url = $"{BaseUrl}/inventory-candidates?pageIndex={pageIndex}&pageSize={pageSize}&isDescending={isDescending.ToString().ToLower()}";
+            if (!string.IsNullOrEmpty(keyword)) url += $"&keyword={Uri.EscapeDataString(keyword)}";
+            if (!string.IsNullOrEmpty(sortBy)) url += $"&sortBy={Uri.EscapeDataString(sortBy)}";
+            if (inboundDateFrom.HasValue) url += $"&inboundDateFrom={inboundDateFrom.Value:yyyy-MM-dd}";
+            if (inboundDateTo.HasValue) url += $"&inboundDateTo={inboundDateTo.Value:yyyy-MM-dd}";
+            if (!string.IsNullOrEmpty(filters)) url += $"&filters={Uri.EscapeDataString(filters)}";
+            return await _http.GetFromJsonAsync<ApiResponse<PagedResult<CertificateInventoryCandidateDto>>>(url)
+                   ?? ApiResponse<PagedResult<CertificateInventoryCandidateDto>>.Fail("获取数据失败");
+        }
+        catch (Exception ex) { return ApiResponse<PagedResult<CertificateInventoryCandidateDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
+    public async Task<ApiResponse<PagedResult<CertificateOutboundCandidateDto>>> GetOutboundCandidatesAsync(
+        int pageIndex = 1,
+        int pageSize = 20,
+        string? keyword = null,
+        string? sortBy = null,
+        bool isDescending = true,
+        DateTime? outboundDateFrom = null,
+        DateTime? outboundDateTo = null,
+        string? filters = null)
+    {
+        try
+        {
+            var url = $"{BaseUrl}/outbound-candidates?pageIndex={pageIndex}&pageSize={pageSize}&isDescending={isDescending.ToString().ToLower()}";
+            if (!string.IsNullOrEmpty(keyword)) url += $"&keyword={Uri.EscapeDataString(keyword)}";
+            if (!string.IsNullOrEmpty(sortBy)) url += $"&sortBy={Uri.EscapeDataString(sortBy)}";
+            if (outboundDateFrom.HasValue) url += $"&outboundDateFrom={outboundDateFrom.Value:yyyy-MM-dd}";
+            if (outboundDateTo.HasValue) url += $"&outboundDateTo={outboundDateTo.Value:yyyy-MM-dd}";
+            if (!string.IsNullOrEmpty(filters)) url += $"&filters={Uri.EscapeDataString(filters)}";
+            return await _http.GetFromJsonAsync<ApiResponse<PagedResult<CertificateOutboundCandidateDto>>>(url)
+                   ?? ApiResponse<PagedResult<CertificateOutboundCandidateDto>>.Fail("获取数据失败");
+        }
+        catch (Exception ex) { return ApiResponse<PagedResult<CertificateOutboundCandidateDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
+    public async Task<ApiResponse<Dictionary<string, List<string>>>> GetCandidateFilterContextsAsync(string sourceType)
+    {
+        try
+        {
+            var url = $"{BaseUrl}/candidate-filter-contexts?sourceType={Uri.EscapeDataString(sourceType)}";
+            return await _http.GetFromJsonAsync<ApiResponse<Dictionary<string, List<string>>>>(url)
+                   ?? ApiResponse<Dictionary<string, List<string>>>.Fail("获取筛选上下文失败");
+        }
+        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
+    public async Task<ApiResponse<CertificateDraftDto>> BuildDraftAsync(CertificateDraftRequest request)
+    {
+        try
+        {
+            return await _http.PostAsJsonAsync<CertificateDraftRequest, ApiResponse<CertificateDraftDto>>(
+                       $"{BaseUrl}/draft", request)
+                   ?? ApiResponse<CertificateDraftDto>.Fail("组装草稿失败");
+        }
+        catch (Exception ex) { return ApiResponse<CertificateDraftDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
 }

@@ -4,7 +4,6 @@ using MES.Core.Exceptions;
 using MES.Core.Models;
 using MES.Core.Constants;
 using MES.Core.Helpers;
-using MES.Core.Interfaces.Infrastructure;
 using MES.Core.Interfaces.WorkOrder;
 using MES.Data;
 using MES.Data.Entities.Order;
@@ -3938,6 +3937,7 @@ public class BatchService : IBatchService
     /// 原批次是否「非工单 + 完成」及拆分数量疑问改为列表页实时通知提醒。
     /// </para>
     /// </summary>
+    /// <param name="items">投料来源明细（null 或空直接返回）</param>
     /// <param name="selfBatchId">本批次 Id（编辑时用于排除「源批次=自身」）</param>
     private async Task ValidateSourceItemsAsync(List<SourceBatchItemRequest>? items, int? selfBatchId)
     {

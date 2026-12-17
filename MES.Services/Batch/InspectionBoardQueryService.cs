@@ -351,7 +351,7 @@ public class InspectionBoardQueryService : IInspectionBoardQueryService
             CustomerShortName = b.CustomerShortName
         };
 
-        // 生产支数/生产重量（三态口径，参照原成检追踪 MapSourceToEntity）：
+        // 生产支数/生产重量（三态口径）：
         //   1) 无需成品切割（CutRequirement=false）→ 批次理论成品支数
         //   2) 需成品切割 + 长度状态=定尺 → 定尺成品记录切后支数(PostCutQuantity)汇总
         //   3) 需成品切割 + 长度状态<>定尺 → 定尺成品记录加工支数(Quantity)汇总

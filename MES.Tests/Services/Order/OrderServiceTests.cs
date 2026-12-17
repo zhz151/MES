@@ -15,7 +15,6 @@ using MES.Core.Constants;
 using WorkOrderEntity = MES.Data.Entities.WorkOrder.WorkOrder;
 using WorkOrderExecutionSummaryEntity = MES.Data.Entities.WorkOrder.WorkOrderExecutionSummary;
 using MES.Core.Interfaces.Configuration;
-using MES.Core.Interfaces.Order;
 using MES.Core.Interfaces.WorkOrder;
 using MES.Core.Interfaces.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
@@ -36,8 +35,7 @@ public class OrderServiceTests : TestBase
 
     private OrderService CreateService(AppDbContext ctx, INotificationService? notificationMock = null,
         Mock<IWorkOrderExecutionService>? woExecMock = null,
-        Mock<IWorkOrderListSummaryRefreshService>? listSummaryMock = null,
-        Mock<IPendingDeliveryQueryService>? pendingDeliveryMock = null)
+        Mock<IWorkOrderListSummaryRefreshService>? listSummaryMock = null)
     {
         var loggerMock = new Mock<ILogger<OrderService>>();
         notificationMock ??= Mock.Of<INotificationService>();
@@ -46,13 +44,11 @@ public class OrderServiceTests : TestBase
             .ReturnsAsync(new Dictionary<string, decimal>());
         woExecMock ??= new Mock<IWorkOrderExecutionService>();
         listSummaryMock ??= new Mock<IWorkOrderListSummaryRefreshService>();
-        pendingDeliveryMock ??= new Mock<IPendingDeliveryQueryService>();
 
-        // 真实 ServiceProvider 供 OrderService 经 scope 解析执行读模型/待发货缓存服务
+        // 真实 ServiceProvider 供 OrderService 经 scope 解析执行读模型服务
         var services = new ServiceCollection();
         services.AddSingleton(woExecMock.Object);
         services.AddSingleton(listSummaryMock.Object);
-        services.AddSingleton(pendingDeliveryMock.Object);
         var scopeFactory = services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>();
 
         return new OrderService(ctx, loggerMock.Object, notificationMock, configMock.Object,
@@ -177,7 +173,7 @@ public class OrderServiceTests : TestBase
     }
 
     [Fact]
-    public async Task UpdateAsync_订单头客户变更_刷新执行读模型与用料总览与待发货缓存()
+    public async Task UpdateAsync_订单头客户变更_刷新执行读模型与用料总览()
     {
         var ctx = CreateDbContext();
         var cust = await SeedCustomerAsync(ctx);
@@ -186,8 +182,7 @@ public class OrderServiceTests : TestBase
 
         var woExecMock = new Mock<IWorkOrderExecutionService>();
         var listSummaryMock = new Mock<IWorkOrderListSummaryRefreshService>();
-        var pendingDeliveryMock = new Mock<IPendingDeliveryQueryService>();
-        var svc = CreateService(ctx, woExecMock: woExecMock, listSummaryMock: listSummaryMock, pendingDeliveryMock: pendingDeliveryMock);
+        var svc = CreateService(ctx, woExecMock: woExecMock, listSummaryMock: listSummaryMock);
 
         var order = await svc.CreateAsync(CreateSampleOrderRequest(cust.Id, gm.StandardGrade));
         await SeedWorkOrderForFinishedAsync(ctx, order.OrderNumber, "WO-ORD-001");
@@ -200,7 +195,6 @@ public class OrderServiceTests : TestBase
 
         woExecMock.Verify(x => x.RefreshByWorkOrderNosAsync(It.Is<List<string>>(l => l.Contains("WO-ORD-001"))), Times.Once);
         listSummaryMock.Verify(x => x.RefreshBySalesOrderAsync(order.OrderNumber), Times.Once);
-        pendingDeliveryMock.Verify(x => x.InvalidateCachesAsync(), Times.Once);
     }
 
     [Fact]
@@ -1099,8 +1093,16 @@ public class OrderServiceTests : TestBase
 
     // ========== 订单接单·出库及现负荷汇总 ==========
 
+    /// <param name="orderId">订单 Id</param>
+    /// <param name="orderNo">订单号</param>
+    /// <param name="signDate">签订日期</param>
+    /// <param name="status">销售订单状态</param>
+    /// <param name="weight">订单总合同重量（kg）</param>
+    /// <param name="scheduleStage">执行关注档位</param>
     /// <param name="stock">成品库存重量（kg）</param>
     /// <param name="inbound">成品入库重量（kg）——⚠️ 库存单数口径要求 &gt;0（「已入成品库」），见 OrderInOutSummaryDto.CompletedOrderCount</param>
+    /// <param name="estimatedCompletion">预计完成日期</param>
+    /// <param name="urgency">紧急性英文 Key</param>
     private static OrderListSummaryEntity SeedSummary(int orderId, string orderNo, DateTime signDate, SalesOrderStatus status, int weight = 0, int? scheduleStage = null, decimal stock = 0m, decimal inbound = 0m, DateTime? estimatedCompletion = null, string? urgency = null)
         => new()
         {

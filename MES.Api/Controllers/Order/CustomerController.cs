@@ -27,6 +27,12 @@ public class CustomerController : ControllerBase
     /// <summary>
     /// 分页查询客户列表
     /// </summary>
+    /// <param name="pageIndex">页码（从 1 开始）</param>
+    /// <param name="pageSize">每页条数（最大 5000）</param>
+    /// <param name="keyword">关键字模糊搜索</param>
+    /// <param name="sortBy">排序字段</param>
+    /// <param name="isDescending">是否降序</param>
+    /// <param name="filters">ExcelFilter 列筛选条件（JSON）</param>
     /// <param name="signDateFrom">接单日期范围-开始（可选；传了则客户往来的接单类列按区间重算）</param>
     /// <param name="signDateTo">接单日期范围-结束（可选；闭区间含结束日）</param>
     /// <param name="shipDateFrom">发货日期范围-开始（可选；传了则客户往来的已发货类列按区间重算）</param>

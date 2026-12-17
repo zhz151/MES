@@ -3,7 +3,6 @@ using Microsoft.Extensions.Caching.Memory;
 using MES.Core.Constants;
 using MES.Core.Exceptions;
 using MES.Core.Helpers;
-using MES.Core.Interfaces.Configuration;
 using MES.Core.Models;
 using MES.Data;
 using MES.Data.Entities.Quality;

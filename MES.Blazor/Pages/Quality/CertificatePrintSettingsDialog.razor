@@ -11,7 +11,7 @@
             <MudIcon Icon="@Icons.Material.Filled.Print" Size="Size.Small" Class="mr-1" />质量证明书打印设置
         </MudText>
         <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
-            打印版式：页眉企业信息 / 标题 / 页脚说明 / 字体字号；字段布局：基本信息 + 3 张明细表（物料信息/化学成分/检验检测）字段显隐、列顺序、列宽权重、英文列名。保存后全局生效。
+            打印版式：页眉企业信息 / 标题 / 页脚说明 / 字体字号；字段布局：基本信息 + 3 张明细表（物料信息/化学成分/检验检测）中英文表头显隐、列顺序、列宽权重、英文列名。保存后全局生效。
         </MudText>
 
         @if (_isLoading)
@@ -41,7 +41,7 @@
                 </MudTabPanel>
                 <MudTabPanel Text="字段布局">
                     <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-2">
-                        启用=是否打印该字段；权重=列宽相对比例；上/下箭头调整列顺序（明细表无行概念，# 序号列固定）。保存后全局生效。
+                        中文/英文=是否打印中文表头/英文表头（两个都关=整列不打印）；权重=列宽相对比例；上/下箭头调整列顺序（明细表无行概念，# 序号列固定）。保存后全局生效。
                     </MudText>
                     @foreach (var blockGroup in FormatBlocks)
                     {
@@ -53,10 +53,13 @@
                         <div class="d-flex flex-wrap" style="gap: 6px 12px; padding-left: 12px;">
                             @foreach (var col in blockGroup.OrderBy(c => c.ColumnIndex))
                             {
-                                <div class="d-flex align-center" style="min-width: 600px; border:1px solid #eee; border-radius:6px; padding:4px 8px;">
-                                    <MudSwitch Value="col.Visible"
-                                               ValueChanged="@((bool v) => col.Visible = v)"
-                                               Color="Color.Primary" Dense="true" Size="Size.Small" />
+                                <div class="d-flex align-center" style="min-width: 680px; border:1px solid #eee; border-radius:6px; padding:4px 8px;">
+                                    <MudSwitch Value="col.ShowLabelZh"
+                                               ValueChanged="@((bool v) => col.ShowLabelZh = v)"
+                                               Label="中文" Color="Color.Primary" Dense="true" Size="Size.Small" />
+                                    <MudSwitch Value="col.ShowLabelEn"
+                                               ValueChanged="@((bool v) => col.ShowLabelEn = v)"
+                                               Label="英文" Color="Color.Primary" Dense="true" Size="Size.Small" />
                                     <MudText Typo="Typo.body2" Class="mr-1" Style="min-width:80px;">@col.Label</MudText>
                                     <MudTextField T="string" Value="col.LabelEn"
                                                   ValueChanged="@(v => col.LabelEn = string.IsNullOrWhiteSpace(v) ? null : v)"
@@ -124,7 +127,7 @@
         _ => Icons.Material.Filled.Settings
     };
 
-    /// <summary>默认配置：与真库实际值 + 种子迁移 20260818150000_SeedCertificatePrintSettingsActualValues 保持一致</summary>
+    /// <summary>默认配置：与真库实际值 + 种子迁移 20260818150000 / 20261217095536（页脚两条说明、明细表字号恢复模板设计值）保持一致</summary>
     private static List<CertificatePrintSettingDto> GetDefaultItems() => new()
     {
         new() { Key = CertificatePrintKeys.CompanyName, Value = "XXX市XXX不锈钢管有限公司", DisplayName = "公司名称", Remark = "页眉左侧企业名称" },
@@ -135,14 +138,16 @@
         new() { Key = CertificatePrintKeys.CompanyLogoPath, Value = "images/certificate-logo.png", DisplayName = "Logo图片路径", Remark = "相对后端 wwwroot" },
         new() { Key = CertificatePrintKeys.HeaderTitle, Value = "产品质量证明书", DisplayName = "页眉标题", Remark = "页眉中部标题" },
         new() { Key = CertificatePrintKeys.HeaderTitleEn, Value = "PRODUCT QUALITY CERTIFICATE", DisplayName = "页眉标题（英文）", Remark = "页眉中部标题英文（中文下方第二行）" },
-        new() { Key = CertificatePrintKeys.FooterStatement, Value = "1. 特此证明，我所生产的材料已按照规范要求和产品标准等级要求进行了检验和试验，结果合格。We hereby certify that the materials produced have been inspected and tested in accordance with the association's regulations and standard grade requirements, and the results are satisfactory.  2. 本“产品质量证明书”须盖有“产品质量专用章”有效，除非有本公司的书面批准，否则证书不允许复制。This \"Product Quality Certificate\" shall be issued with a \"Product Quality Seal\" valid, the certificate is not allowed to be reproduced unless approved in writing by the Company.", DisplayName = "页脚说明文字", Remark = "页脚第1行" },
+        new() { Key = CertificatePrintKeys.FooterStatement, Value = "1. 特此证明，我所生产的材料已按照规范要求和产品标准等级要求进行了检验和试验，结果合格。We hereby certify that the materials produced have been inspected and tested in accordance with the association's regulations and standard grade requirements, and the results are satisfactory.", DisplayName = "页脚说明文字 1", Remark = "页脚说明第1条（左对齐）" },
+        new() { Key = CertificatePrintKeys.FooterStatement2, Value = "2. 本“产品质量证明书”须盖有“产品质量专用章”有效，除非有本公司的书面批准，否则证书不允许复制。This \"Product Quality Certificate\" shall be issued with a \"Product Quality Seal\" valid, the certificate is not allowed to be reproduced unless approved in writing by the Company.", DisplayName = "页脚说明文字 2", Remark = "页脚说明第2条（左对齐）" },
         new() { Key = CertificatePrintKeys.FooterRemark, Value = "备注Note：", DisplayName = "页脚备注", Remark = "页脚第2行左" },
         new() { Key = CertificatePrintKeys.SealText, Value = "质量检验专用章", DisplayName = "盖章文字", Remark = "页脚第2行中" },
         new() { Key = CertificatePrintKeys.SealTextEn, Value = "QUALITY INSPECTION SEAL", DisplayName = "盖章文字（英文）", Remark = "页脚第2行中第2行" },
-        new() { Key = CertificatePrintKeys.InspectorText, Value = "检验员：________________", DisplayName = "检验员签字", Remark = "页脚第2行右第1行" },
-        new() { Key = CertificatePrintKeys.SignerText, Value = "工程师：", DisplayName = "签发工程师", Remark = "页脚第2行右第2行" },
+        new() { Key = CertificatePrintKeys.SignerText, Value = "签发人：________________", DisplayName = "签发人", Remark = "页脚第2行右" },
+        new() { Key = CertificatePrintKeys.SignerTextEn, Value = "Signatory: ________________", DisplayName = "签发人（英文）", Remark = "签发人中下方英文（第二行）" },
         new() { Key = CertificatePrintKeys.PageFontFamily, Value = "SimSun", DisplayName = "正文字体", Remark = "页面默认字体族" },
         new() { Key = CertificatePrintKeys.PageFontSize, Value = "12", DisplayName = "正文字号", Remark = "页面默认字号" },
+        new() { Key = CertificatePrintKeys.ContentFontFamily, Value = "FangSong", DisplayName = "内容字体", Remark = "基本信息/物料信息/化学成分/检验检测四区块字体族（仿宋=FangSong）" },
         new() { Key = CertificatePrintKeys.HeaderFontFamily, Value = "SimSun", DisplayName = "标题字体", Remark = "页眉标题字体族" },
         new() { Key = CertificatePrintKeys.HeaderFontSize, Value = "18", DisplayName = "标题字号", Remark = "页眉标题字号" },
         // === 页眉细分子号 ===
@@ -153,41 +158,45 @@
         new() { Key = CertificatePrintKeys.HeaderContactFontSize, Value = "8", DisplayName = "联系方式字号", Remark = "页眉右侧电话/邮箱" },
         new() { Key = CertificatePrintKeys.HeaderTitleEnFontSize, Value = "13", DisplayName = "页眉英文标题字号", Remark = "中文标题下方英文" },
         // === 内容细分子号 ===
-        new() { Key = CertificatePrintKeys.BasicInfoLabelFontSize, Value = "9", DisplayName = "基本信息标签字号", Remark = "标签小字在值上方" },
-        new() { Key = CertificatePrintKeys.BasicInfoValueFontSize, Value = "9", DisplayName = "基本信息值字号", Remark = "客户/标准/名称/交货状态等值" },
-        new() { Key = CertificatePrintKeys.SectionTitleFontSize, Value = "9", DisplayName = "区块标题字号", Remark = "基本信息+三张明细表标题条" },
-        new() { Key = CertificatePrintKeys.MaterialTableFontSize, Value = "9", DisplayName = "物料信息表字号", Remark = "物料信息表内容" },
-        new() { Key = CertificatePrintKeys.ChemistryTableFontSize, Value = "9", DisplayName = "化学成分表字号", Remark = "17列宽表内容" },
-        new() { Key = CertificatePrintKeys.InspectionTableFontSize, Value = "9", DisplayName = "检验检测表字号", Remark = "21列宽表内容" },
+        new() { Key = CertificatePrintKeys.BasicInfoLabelFontSize, Value = "7", DisplayName = "基本信息标签字号", Remark = "基本信息列表表头行" },
+        new() { Key = CertificatePrintKeys.BasicInfoValueFontSize, Value = "9", DisplayName = "基本信息值字号", Remark = "基本信息列表数据行" },
+        new() { Key = CertificatePrintKeys.SectionTitleFontSize, Value = "9", DisplayName = "区块标题字号", Remark = "三张明细表标题条" },
+        new() { Key = CertificatePrintKeys.MaterialTableFontSize, Value = "8.5", DisplayName = "物料信息表字号", Remark = "物料信息表内容" },
+        new() { Key = CertificatePrintKeys.ChemistryTableFontSize, Value = "6.5", DisplayName = "化学成分表字号", Remark = "17列宽表内容" },
+        new() { Key = CertificatePrintKeys.InspectionTableFontSize, Value = "5.5", DisplayName = "检验检测表字号", Remark = "21列宽表内容" },
         new() { Key = CertificatePrintKeys.TableHeaderFontSizeDelta, Value = "0.5", DisplayName = "表头字号增量", Remark = "表头=表内容字号+此增量" },
         new() { Key = CertificatePrintKeys.SectionSpacing, Value = "5", DisplayName = "区块间距", Remark = "基本信息与三张明细表之间的顶部间距" },
         // === 页脚细分子号 ===
-        new() { Key = CertificatePrintKeys.FooterStatementFontSize, Value = "8", DisplayName = "页脚说明字号", Remark = "页脚第1行" },
+        new() { Key = CertificatePrintKeys.FooterStatementFontSize, Value = "8", DisplayName = "页脚说明字号", Remark = "页脚说明文字" },
         new() { Key = CertificatePrintKeys.FooterTextFontSize, Value = "8", DisplayName = "页脚三栏字号", Remark = "备注/盖章/签发人" },
     };
 
-    /// <summary>默认列定义：与种子迁移 SeedCertificatePrintColumnDefinition（49 行）保持一致</summary>
+    /// <summary>默认列定义：与种子迁移 SeedCertificatePrintColumnDefinition（53 行）保持一致</summary>
     private static List<CertificatePrintColumnDefinitionDto> GetDefaultColumns()
     {
-        var list = new List<CertificatePrintColumnDefinitionDto>(49);
+        var list = new List<CertificatePrintColumnDefinitionDto>(53);
         void Add(string block, string key, string label, string labelEn, int idx, int weight)
-            => list.Add(new CertificatePrintColumnDefinitionDto { BlockKey = block, FieldKey = key, Label = label, LabelEn = labelEn, Visible = true, ColumnIndex = idx, ColumnWeight = weight });
+            => list.Add(new CertificatePrintColumnDefinitionDto { BlockKey = block, FieldKey = key, Label = label, LabelEn = labelEn, ShowLabelZh = true, ShowLabelEn = true, ColumnIndex = idx, ColumnWeight = weight });
 
-        // 基本信息（4）
-        Add("BasicInfo", "CustomerName", "客户名称", "Customer Name", 1, 3);
-        Add("BasicInfo", "ProductStandard", "产品标准", "Product Standard", 2, 3);
-        Add("BasicInfo", "ProductName", "产品名称", "Product Name", 3, 3);
-        Add("BasicInfo", "DeliveryStatus", "交货状态", "Delivery Status", 4, 2);
+        // 基本信息（7）
+        Add("BasicInfo", "OrderNo", "订单号", "Order No.", 1, 3);
+        Add("BasicInfo", "WorkOrderNo", "工单号", "Work Order No.", 2, 3);
+        Add("BasicInfo", "CustomerName", "客户名称", "Customer Name", 3, 3);
+        Add("BasicInfo", "ProductStandard", "产品标准", "Product Standard", 4, 3);
+        Add("BasicInfo", "ProductName", "产品名称", "Product Name", 5, 3);
+        Add("BasicInfo", "DeliveryStatus", "交货状态", "Delivery Status", 6, 2);
+        Add("BasicInfo", "DeliveryStateAppendix", "交态附录", "Delivery State Appendix", 7, 2);
 
-        // 物料信息（8）
-        Add("Material", "ProductionBatchNo", "生产批号", "Batch No.", 1, 4);
-        Add("Material", "HeatNo", "炉号", "Heat No.", 2, 4);
-        Add("Material", "SteelGrade", "牌号", "Steel Grade", 3, 3);
-        Add("Material", "Specification", "规格", "Specification", 4, 4);
-        Add("Material", "LengthDesc", "长度", "Length", 5, 3);
-        Add("Material", "Quantity", "支数", "Qty", 6, 2);
-        Add("Material", "Meters", "米数", "Meters", 7, 3);
-        Add("Material", "Weight", "重量(kg)", "Weight (kg)", 8, 3);
+        // 物料信息（9）
+        Add("Material", "InventoryBatchNo", "入库号", "Inventory Batch No.", 1, 4);
+        Add("Material", "ProductionBatchNo", "生产批号", "Batch No.", 2, 4);
+        Add("Material", "HeatNo", "炉号", "Heat No.", 3, 4);
+        Add("Material", "SteelGrade", "牌号", "Steel Grade", 4, 3);
+        Add("Material", "Specification", "规格", "Specification", 5, 4);
+        Add("Material", "LengthDesc", "长度", "Length", 6, 3);
+        Add("Material", "Quantity", "支数", "Qty", 7, 2);
+        Add("Material", "Meters", "米数", "Meters", 8, 3);
+        Add("Material", "Weight", "重量(kg)", "Weight (kg)", 9, 3);
 
         // 化学成分（17 = 元素 + C~V 16 元素）
         Add("Chemistry", "Element", "元素", "Element", 1, 2);
@@ -196,7 +205,7 @@
         for (int i = 0; i < chemKeys.Length; i++)
             Add("Chemistry", chemKeys[i], chemKeys[i], chemEn[i], i + 2, 2);
 
-        // 检验检测（20 = 成品检验 9 + 理化检测 11）
+        // 检验检测（20 = 成品检验 9 + 理化性能 11）
         Add("Inspection", "Pmi", "PMI", "PMI", 1, 2);
         Add("Inspection", "Visual", "表检", "Visual Inspection", 2, 2);
         Add("Inspection", "Dimension", "尺寸", "Dimension", 3, 2);
@@ -283,7 +292,8 @@
                 {
                     def.Label = cfg.Label;
                     def.LabelEn = cfg.LabelEn;
-                    def.Visible = cfg.Visible;
+                    def.ShowLabelZh = cfg.ShowLabelZh;
+                    def.ShowLabelEn = cfg.ShowLabelEn;
                     def.ColumnIndex = cfg.ColumnIndex;
                     def.ColumnWeight = cfg.ColumnWeight;
                 }
@@ -300,7 +310,8 @@
                     FieldKey = cfg.FieldKey,
                     Label = cfg.Label,
                     LabelEn = cfg.LabelEn,
-                    Visible = cfg.Visible,
+                    ShowLabelZh = cfg.ShowLabelZh,
+                    ShowLabelEn = cfg.ShowLabelEn,
                     ColumnIndex = cfg.ColumnIndex,
                     ColumnWeight = cfg.ColumnWeight
                 });

@@ -178,6 +178,5 @@ public class ProductionSummaryHelperTests
     }
 
     // ========== GetCutoffBucket ==========
-    // 用例已删除（2026-09-17）：报表 Tab3「理论待投料截日」表整体下线 → 该 helper 全仓无引用、已从 ProductionSummaryHelper 移除；
-    // 原锁计划页的截日表走其页面内私有副本（RawMaterialLockPlanAndExecution.razor.cs），不受影响。
+    // 用例已删除（2026-09-17）：报表 Tab3「理论待投料截日」表整体下线 → 该 helper 全仓无引用、已从 ProductionSummaryHelper 移除。
 }

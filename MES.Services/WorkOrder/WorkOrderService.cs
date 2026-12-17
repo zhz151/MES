@@ -2602,7 +2602,7 @@ public class WorkOrderService : IWorkOrderService
             _logger.LogError(ex, "读模型刷新失败: SalesOrderNo={SalesOrderNo}", workOrder.SalesOrderNo);
         }
 
-        // 增量刷新工单执行状况（更新同订单内剩余工单的聚合值，删除当前工单的行由 ReadModelService 内处理）
+        // 增量刷新工单执行状况（更新同订单内剩余工单的聚合值；当前工单的摘要行已在方法前段直接移除）
         var remainingWoNos = remainingWorkOrders.Select(w => w.WorkOrderNo).ToList();
         foreach (var woNo in remainingWoNos) await TryRefreshExecutionSummaryAsync(woNo);
     }

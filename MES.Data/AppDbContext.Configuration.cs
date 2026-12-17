@@ -263,7 +263,8 @@ public partial class AppDbContext
             entity.Property(e => e.FieldKey).IsRequired().HasMaxLength(50);
             entity.Property(e => e.Label).IsRequired().HasMaxLength(50);
             entity.Property(e => e.LabelEn).HasMaxLength(50);
-            entity.Property(e => e.Visible).IsRequired();
+            entity.Property(e => e.ShowLabelZh).IsRequired();
+            entity.Property(e => e.ShowLabelEn).IsRequired();
             entity.Property(e => e.ColumnIndex).IsRequired();
             entity.Property(e => e.ColumnWeight).IsRequired();
             entity.HasIndex(e => new { e.BlockKey, e.FieldKey })

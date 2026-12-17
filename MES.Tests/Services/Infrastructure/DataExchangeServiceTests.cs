@@ -489,7 +489,7 @@ public class DataExchangeServiceTests : TestBase
         sheet.Should().NotBeNull();
     }
 
-    // ========== 导入测试（使用 TestableDataExchangeService 跳过原生 SQL 约束管理） ==========
+    // ========== 导入测试 ==========
 
     /// <summary>
     /// 创建测试 Excel 文件的 byte[]

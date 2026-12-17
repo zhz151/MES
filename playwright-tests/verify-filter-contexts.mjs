@@ -33,7 +33,7 @@ const KNOWN_FILTER_CONTEXT_ENDPOINTS = new Set([
   'StandardRegister', 'ChemicalComposition', 'ChemicalValidationRule',
   'GradeChemicalComposition', 'GradeMapping', 'GradePhysicalProperty',
   'StandardInspectionRequirement', 'SubStandardQuickView',
-  'PendingDelivery', 'Warehouse',
+  'Warehouse',
   'WorkOrder', 'WorkOrderExecution', 'OrderDemandAdjustment',
   // Inventory 有两个特殊端点
   'InventoryInventory',     // GET inventory-filter-contexts
@@ -114,7 +114,6 @@ const PAGE_CONTROLLER_MAP = {
   'WarehouseInventory': { controller: 'Inventory', filterContextEndpoint: 'InventoryInventory' },
   'InboundHistory': { controller: 'Inventory', filterContextEndpoint: 'InventoryInventory' },
   'OutboundHistory': { controller: 'Inventory', filterContextEndpoint: 'InventoryOutbound' },
-  'PendingDelivery': { controller: 'PendingDelivery', filterContextEndpoint: true },
   // WorkOrders
   'WorkOrders': { controller: 'WorkOrder', filterContextEndpoint: true },
   'WorkOrderExecution': { controller: 'WorkOrderExecution', filterContextEndpoint: true },

@@ -55,7 +55,7 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
         _processDefService = processDefService;
     }
 
-    /// <summary>读取配置参数（沿用过程检验原实现，进程内按类别缓存）</summary>
+    /// <summary>读取配置参数（进程内按类别缓存）</summary>
     private async Task<decimal> GetConfigAsync(string category, string key, decimal defaultValue)
     {
         if (!_configMaps.TryGetValue(category, out var map))
@@ -195,7 +195,6 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
     /// <para>
     /// 仅<b>成检</b>生产模式行继续做归属校验：定尺长度必须属于该批次工单的定尺长度集合；
     /// 工单无定尺明细 → 硬阻断；「非工单」批次无可比对源 → 不阻断。
-    /// 订单定尺长度不再作为放行依据（原 B/C 档 + 强制提交已移除）。
     /// </para>
     /// 返回 null 表示通过，否则返回提示文案（不含行号前缀，由调用方补充）。
     /// </summary>
@@ -680,8 +679,6 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             if (string.IsNullOrWhiteSpace(request.ManufacturingSpec))
                 throw new BusinessException("制造规格不能为空");
 
-            // 「执行序号跳跃」规则已于 2026-11-06 统一废弃（与生产报工/去油酸洗同口径）
-
             // 重复校验：同批次 + 同生产模式 + 同工段
             // 2026-11-02：存量记录可能存老枚举名（VisualInspection）→ 归一为工段 Key 后比较，
             // 否则同一「表检」工段的新旧写法会各存一条（ToSectionKey 不能进 SQL，故先取同组记录的工段名再内存比对）
@@ -695,8 +692,7 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
                     InspectionItemDefs.ToSectionKey(s), requestSectionKey, StringComparison.OrdinalIgnoreCase)))
                 throw new BusinessException($"工段「{SectionKeys.ToChinese(request.SectionName)}」在该批次该生产模式中已存在过程检验记录，不能重复创建");
 
-            // 前置工段校验（2026-12-14 修正）：冷轧类 →「冷轧」、冷拔类 →「冷拔」。
-            // 原实现两类都只查「冷轧」，与报工侧口径不一致（拉机类报工要求「冷拔」）。
+            // 前置工段校验：冷轧类 →「冷轧」、冷拔类 →「冷拔」。
             // 委外区间覆盖到该工段同样视为已执行（与报工侧前置判定同口径）。
             var sectionPrereqMap = await _processDefService.GetSectionPrerequisiteMapAsync();
             var pgKey = ProcessKeys.ToKey(processName) ?? processName;
@@ -948,7 +944,6 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
         await _context.SaveChangesAsync();
 
         // 正式成检（表检项目 + 正式类型 + 定尺长度有值，参与定尺联通视图聚合）→ 主动失效其列表缓存（2026-09-08）
-        // 2026-10-18：「尺寸」已并入「表检」，原按尺寸判断恒不成立，改为表检
         if (string.Equals(entity.SectionName, nameof(SectionKeys.Inspection), StringComparison.OrdinalIgnoreCase)
             && InspectionModeHelper.IsFinalInspectionMode(entity.ProcessName)
             && !string.IsNullOrWhiteSpace(entity.FixedLength))
@@ -956,8 +951,7 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
 
         await _context.Entry(entity).Reference(e => e.ProductionBatch).LoadAsync();
 
-        // 2026-11-03：检验项与生产工段并级，全部检验记录都参与批次跟踪「三源并流」，
-        // 不再按「过程检验 / 成品检验」分支——统一刷新批次跟踪字段（内部已含工单执行摘要刷新）
+        // 统一刷新批次跟踪字段（内部已含工单执行摘要刷新）
         await _productionRecordService.RefreshBatchTrackingFieldsAsync(entity.ProductionBatchId);
 
         return new QualityInspectionRecordDto
@@ -1187,7 +1181,6 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
         await _context.SaveChangesAsync();
 
         // 正式成检变更（表检项目 + 正式类型 + 定尺长度有值，参与定尺联通视图聚合）→ 主动失效其列表缓存（2026-09-08）
-        // 2026-10-18：「尺寸」已并入「表检」，原按尺寸判断恒不成立，改为表检
         if (string.Equals(entity.SectionName, nameof(SectionKeys.Inspection), StringComparison.OrdinalIgnoreCase)
             && InspectionModeHelper.IsFinalInspectionMode(entity.ProcessName)
             && !string.IsNullOrWhiteSpace(entity.FixedLength))
@@ -1195,8 +1188,7 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
 
         await _context.Entry(entity).Reference(e => e.ProductionBatch).LoadAsync();
 
-        // 2026-11-03：检验项与生产工段并级，全部检验记录都参与批次跟踪「三源并流」，
-        // 不再按「过程检验 / 成品检验」分支——统一刷新批次跟踪字段（内部已含工单执行摘要刷新）
+        // 统一刷新批次跟踪字段（内部已含工单执行摘要刷新）
         await _productionRecordService.RefreshBatchTrackingFieldsAsync(entity.ProductionBatchId);
 
         return new QualityInspectionRecordDto
@@ -1255,7 +1247,6 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
 
         var productionBatchId = entity.ProductionBatchId;
         // 正式成检删除（表检项目，参与定尺联通视图聚合）→ 主动失效其列表缓存（2026-09-08）
-        // 2026-10-18：「尺寸」已并入「表检」，原按尺寸判断恒不成立，改为表检
         var affectsFixedLengthView = string.Equals(entity.SectionName, nameof(SectionKeys.Inspection), StringComparison.OrdinalIgnoreCase)
             && InspectionModeHelper.IsFinalInspectionMode(entity.ProcessName)
             && !string.IsNullOrWhiteSpace(entity.FixedLength);
@@ -1307,7 +1298,7 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             .GroupBy(f => f.ProductionBatchId)
             .ToDictionary(g => g.Key, g => g.ToList());
 
-        // 预查询：各批次的生产模式行（默认归属行；成检到料已删除，2026-10-18 起按生产模式行派生）
+        // 预查询：各批次的生产模式行（默认归属行）
         var batchProcessGroups = await _context.ProcessGroups
             .AsNoTracking()
             .Where(p => allBatchIds.Contains(p.ProductionBatchId))
@@ -1347,7 +1338,7 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             ? new List<ProcessGroup>()
             : batchProcessGroups.Where(p => requestedPgIds.Contains(p.Id)).ToList();
 
-        // 预查询：前置工段所需生产记录（2026-12-14 修正：冷轧类→冷轧、冷拔类→冷拔，原实现两类都只查冷轧）
+        // 预查询：前置工段所需生产记录
         var sectionPrereqMap = await _processDefService.GetSectionPrerequisiteMapAsync();
         var prereqSectionKeySet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var r in allProductionRecords.Where(r =>
@@ -1516,9 +1507,7 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
                         errors.Add($"第{i + 1}行：工段「{SectionKeys.ToChinese(request.SectionName)}」与本次提交中其他行重复（同批次同生产模式同工段）");
                 }
 
-                // 「执行序号跳跃」规则已于 2026-11-06 统一废弃（与生产报工/去油酸洗同口径）
-
-                // 前置工段校验（2026-12-14 修正）：冷轧类 →「冷轧」、冷拔类 →「冷拔」；
+                // 前置工段校验：冷轧类 →「冷轧」、冷拔类 →「冷拔」；
                 // 委外区间覆盖到该工段同样视为已执行（与报工侧前置判定同口径）。
                 if (effectiveMode.PgId.HasValue && effectiveMode.ProcessName != null)
                 {
@@ -1698,7 +1687,6 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
         await _context.SaveChangesAsync();
 
         // 批量含正式成检（表检项目，参与定尺联通视图聚合）→ 主动失效其列表缓存（2026-09-08）
-        // 2026-10-18：「尺寸」已并入「表检」，原按尺寸判断恒不成立，改为表检
         if (entities.Any(e => string.Equals(e.SectionName, nameof(SectionKeys.Inspection), StringComparison.OrdinalIgnoreCase)
                 && InspectionModeHelper.IsFinalInspectionMode(e.ProcessName)
                 && !string.IsNullOrWhiteSpace(e.FixedLength)))
@@ -1965,7 +1953,7 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
                 ["Shift"] = all.Select(x => x.Shift?.ToString() ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
                 ["EquipmentName"] = all.Select(x => x.EquipmentName ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
                 ["Inspector"] = all.Select(x => x.Inspector ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
-                // ⚠️ 2026-11-01：「预检」已删除 → 只有挂在「成检」生产模式行的记录才有成检类型
+                // 只有挂在「成检」生产模式行的记录才有成检类型
                 ["InspectionType"] = all
                     .Where(x => !IsProcessInspectionRecord(x.ProcessName)
                         && InspectionModeHelper.IsFinalInspectionMode(x.ProcessName))
@@ -2052,7 +2040,7 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
         };
 
         // 可选生产模式（2026-10-18 新建页「生产模式」下拉，成检记录唯一归属）：按执行顺序；
-        // 仅「成检」行属成检，其它生产模式行无成检类型（⚠️ 2026-11-01「预检」已删除）
+        // 仅「成检」行属成检，其它生产模式行无成检类型
         // 生产模式需完整实体（工段判定 + 断切倍率），故整批加载后再映射
         var lookupGroups = await _context.ProcessGroups
             .AsNoTracking()
@@ -2361,7 +2349,7 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             ("isfixedlength", true) => queryable.OrderByDescending(r => r.IsFixedLength),
             ("fixedlength", false) => queryable.OrderBy(r => r.FixedLength ?? ""),
             ("fixedlength", true) => queryable.OrderByDescending(r => r.FixedLength ?? ""),
-            // 成检附加（2026-10-18）：按生产模式名称推导排序，0=成检 1=非成检（⚠️ 2026-11-01「预检」已删除）
+            // 成检附加：按生产模式名称推导排序，0=成检 1=非成检
             ("inspectiontype", false) => queryable.OrderBy(r =>
                 r.ProcessName == null || r.ProcessName == "" || r.ProcessName == ProcessKeys.AdditionalFinalInspection ? 0 : 1),
             ("inspectiontype", true) => queryable.OrderByDescending(r =>

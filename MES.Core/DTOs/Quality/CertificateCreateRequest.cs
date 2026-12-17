@@ -10,6 +10,12 @@ public class CertificateCreateRequest
     /// <summary>订单号（用于生成 CertificateNo）</summary>
     public string OrderNo { get; set; } = null!;
 
+    /// <summary>工单号（可空）</summary>
+    public string? WorkOrderNo { get; set; }
+
+    /// <summary>签发日期（可空；未传则取当前时间）</summary>
+    public DateTime? IssueDate { get; set; }
+
     /// <summary>客户名称</summary>
     public string? CustomerName { get; set; }
 
@@ -21,6 +27,9 @@ public class CertificateCreateRequest
 
     /// <summary>交货状态</summary>
     public DeliveryState? DeliveryStatus { get; set; }
+
+    /// <summary>交态附录</summary>
+    public string? DeliveryStateAppendix { get; set; }
 
     /// <summary>备注</summary>
     public string? Remark { get; set; }
@@ -34,10 +43,14 @@ public class CertificateCreateRequest
 /// </summary>
 public class CertificateUpdateRequest
 {
+    /// <summary>签发日期（可空；传值则更新，未传则保持原值）</summary>
+    public DateTime? IssueDate { get; set; }
+
     public string? CustomerName { get; set; }
     public string? ProductStandard { get; set; }
     public string? ProductName { get; set; }
     public DeliveryState? DeliveryStatus { get; set; }
+    public string? DeliveryStateAppendix { get; set; }
     public string? Remark { get; set; }
     public List<CertificateItemUpdateDto> Items { get; set; } = new();
 }
@@ -91,7 +104,7 @@ public class CertificateItemUpdateDto
     public string? InspUltrasonic { get; set; }
     public string? InspPortDye { get; set; }
 
-    // 第4类：理化检测
+    // 第4类：理化性能
     public decimal? TensileStrength_1 { get; set; }
     public decimal? TensileStrength_2 { get; set; }
     public decimal? YieldRp02_1 { get; set; }

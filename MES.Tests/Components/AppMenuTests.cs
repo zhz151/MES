@@ -18,8 +18,8 @@ public class AppMenuTests
     [Fact]
     public void 订单组_三个子项_含受托加工登记_不含订单在库成品与工厂牌号对照()
     {
-        // 2026-10-12：「订单在库成品」自本组迁出至根级「待定」临时区（仅菜单位置变更）。
         // 2026-11-27：新增「受托加工登记」，置于「订单列表」与「客户管理」之间。
+        // 2026-12-17：「订单在库成品」页面连同「待定」临时区整链路删除。
         var order = Node("订单管理");
         order.IsLeaf.Should().BeFalse();
         order.Policy.Should().Be(Roles.Policies.OrderMenu);
@@ -27,21 +27,8 @@ public class AppMenuTests
         order.Children.Should().NotContain(n => n.Label == "订单在库成品"
             || n.Href == "/orders/pending-delivery"
             || n.Label == "工厂牌号对照" || n.Href == "/grade-mappings");
-    }
-
-    [Fact]
-    public void 待定临时区_仅管理员可见_收纳订单在库成品()
-    {
-        // 2026-10-12：「订单在库成品」实质是仓库成品库存实时查询，放在订单菜单下易误导 →
-        // 迁入根级「待定」临时区（仅管理员可见），待后续决定删除或迁往其它一级菜单。
-        // ⚠️ 仅菜单位置变更：页面路由与页级授权 PendingDeliveryView 均不变，全树该链接仍唯一。
-        var pending = Node("待定");
-        pending.IsLeaf.Should().BeFalse();
-        pending.Policy.Should().Be(Roles.Admin);                          // 仅管理员，不新增角色档
-        pending.Children.Should().ContainSingle(
-            n => n.Label == "订单在库成品" && n.Href == "/orders/pending-delivery");
-
-        AppMenu.AllLeaves().Count(n => n.Href == "/orders/pending-delivery").Should().Be(1);
+        AppMenu.Find("待定").Should().BeNull();
+        AppMenu.AllLeaves().Should().NotContain(n => n.Href == "/orders/pending-delivery");
     }
 
     [Fact]
@@ -80,8 +67,10 @@ public class AppMenuTests
             "化学检验", "硬度检验", "晶粒度检验", "点腐蚀检验", "晶间腐蚀检验",
             "室温拉伸检验", "金相检验", "压扁检验", "扩口检验");
 
-        // 炉号/化学 子组仍在
-        quality.Children.Should().ContainSingle(n => n.Label == "炉号/化学" && !n.IsLeaf);
+        // 2026-12-17：原单叶组「炉号/化学」拍平，炉号登记直接为质量管理二级叶子；旧组名不得残留
+        quality.Children.Should().ContainSingle(n => n.Label == "炉号登记" && n.Href == "/quality/furnace" && n.IsLeaf);
+        quality.Children.Should().NotContain(n => n.Label == "炉号/化学");
+        AppMenu.Find("炉号/化学").Should().BeNull();
 
         // 巡检与自检（2026-12-10 合并为一级子组）：同一条现场自报链上的两个页面
         var patrolAndSelf = quality.Children.Single(n => n.Label == "巡检与自检");
@@ -113,13 +102,16 @@ public class AppMenuTests
         patrolAndSelfIndex.Should().Be(finishedPackagingIndex + 1);
         ncrIndex.Should().Be(patrolAndSelfIndex + 1);
 
-        // 无损检验报告（2026-11-01 新增）：紧随「理化检测」之后、位于「质量证明书」之前
-        var ndt = quality.Children.Single(n => n.Label == "无损检验");
-        ndt.IsLeaf.Should().BeFalse();
-        ndt.Children.Select(c => (c.Label, c.Href)).Should().Equal(("无损检验报告", "/quality/ndt-reports"));
+        // 无损检验报告（2026-11-01 新增；2026-12-17 原单叶组「无损检验」拍平为二级叶子）：
+        // 紧随「理化检测」之后、位于「质量证明书」之前
+        var ndt = quality.Children.Single(n => n.Label == "无损检验报告");
+        ndt.IsLeaf.Should().BeTrue();
+        ndt.Href.Should().Be("/quality/ndt-reports");
+        quality.Children.Should().NotContain(n => n.Label == "无损检验");
+        AppMenu.Find("无损检验").Should().BeNull();
         AppMenu.AllLeaves().Count(n => n.Href == "/quality/ndt-reports").Should().Be(1);
         var physicalIndex = quality.Children.Select((n, i) => (n, i)).First(x => x.n.Label == "理化检测").i;
-        var ndtIndex = quality.Children.Select((n, i) => (n, i)).First(x => x.n.Label == "无损检验").i;
+        var ndtIndex = quality.Children.Select((n, i) => (n, i)).First(x => x.n.Label == "无损检验报告").i;
         var certIndex = quality.Children.Select((n, i) => (n, i)).First(x => x.n.Label == "质量证明书").i;
         ndtIndex.Should().BeGreaterThan(physicalIndex);
         ndtIndex.Should().BeLessThan(certIndex);
@@ -363,7 +355,7 @@ public class AppMenuTests
         AppMenu.Root.Select(n => n.Label).Should().Equal(
             "首页", "报表总览", "订单管理", "工单管理", "物料管理", "仓库管理", "计划排程", "生产执行", "质量管理",
             "设备管理", "产品标准",
-            "基础资料", "系统参数", "生产参数", "扫码操作", "数据工具", "用户管理", "待定");
+            "基础资料", "系统参数", "生产参数", "扫码操作", "数据工具", "用户管理");
     }
 
     [Fact]

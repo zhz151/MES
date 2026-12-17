@@ -27,7 +27,7 @@ public static class PageSumHelper
         return sum.ToString("0", CultureInfo.InvariantCulture);
     }
 
-    /// <summary>逐行取 1 位小数（AwayFromZero，与 <see cref="DisplayHelper.FormatWeight1"/> 显示一致）相加。</summary>
+    /// <summary>逐行取 1 位小数（AwayFromZero，与 <c>DisplayHelper.FormatWeight1</c> 显示一致）相加。</summary>
     public static string SumRounded1(IEnumerable items, PropertyInfo prop)
     {
         decimal sum = 0m;

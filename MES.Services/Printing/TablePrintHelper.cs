@@ -25,6 +25,9 @@ public static class TablePrintHelper
     /// <param name="items">数据行</param>
     /// <param name="columns">列定义</param>
     /// <param name="valueResolvers">可选：列值自定义解析器（Key=列名, Func=原始值→显示文本），用于枚举转中文等场景</param>
+    /// <param name="autoWidth">是否按内容自适应列宽</param>
+    /// <param name="alignCenter">数据单元格是否居中</param>
+    /// <param name="headerMaxLines">表头最大行数（0 = 不限）</param>
     public static byte[] GeneratePdf<T>(string title, List<T> items, List<PrintColumnDef> columns,
         Dictionary<string, Func<object?, string>>? valueResolvers = null,
         bool autoWidth = true,

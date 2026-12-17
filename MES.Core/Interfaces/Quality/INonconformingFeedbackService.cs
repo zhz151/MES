@@ -74,7 +74,6 @@ public class NonconformingFeedbackLookupResultDto
     /// <summary>
     /// 该批次是否存在「附加成检」生产模式 —— 成品检验档据此推导成检类型显示：
     /// 有附加成检 → 附加成检生产模式=成检、其余生产模式无成检类型（显示 "-"）；无附加成检 → 全部=成检。
-    /// ⚠️ 2026-11-01：「预检」已删除。
     /// </summary>
     public bool HasAdditionalFinalInspection { get; set; }
 

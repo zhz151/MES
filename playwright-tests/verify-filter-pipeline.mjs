@@ -46,7 +46,7 @@ const APPLYFILTER_SERVICES = new Set([
   'GradeMappingService', 'GradePhysicalPropertyService', 'StandardInspectionRequirementService',
   'StandardRegisterService', 'SubStandardQuickViewService',
   // Warehouse
-  'InventoryService', 'WarehouseService', 'PendingDeliveryQueryService',
+  'InventoryService', 'WarehouseService',
   // WorkOrders
   'WorkOrderService', 'WorkOrderExecutionService', 'OrderDemandAdjustmentService',
 ]);
@@ -116,7 +116,6 @@ const PAGE_SERVICE_MAP = {
   'WarehouseInventory': 'InventoryService',
   'InboundHistory': 'InventoryService',
   'OutboundHistory': 'InventoryService',
-  'PendingDelivery': 'PendingDeliveryQueryService',
   // WorkOrders
   'WorkOrders': 'WorkOrderService',
   'WorkOrderExecution': 'WorkOrderExecutionService',

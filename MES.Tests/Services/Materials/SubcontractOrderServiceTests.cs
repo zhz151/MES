@@ -932,7 +932,7 @@ public class SubcontractOrderServiceTests : TestBase
         ctx.InventoryBatches.AddRange(batch, current);
         await ctx.SaveChangesAsync();
 
-        // 退货出库：ReturnSourceBatchNo=原仓库批 SRI001 + 生产领用（不应计入）
+        // 退货出库：ReturnSourceInventoryBatchNo=原仓库批 SRI001 + 生产领用（不应计入）
         ctx.OutboundRecords.AddRange(
             new OutboundRecord { InventoryBatchId = current.Id, InventoryBatchNo = current.InventoryBatchNo, OutboundType = OutboundType.ReturnOut, ReturnSourceInventoryBatchNo = "SRI001", OutboundQuantity = 5, OutboundWeight = 50m, OutboundDate = DateTime.Today },
             new OutboundRecord { InventoryBatchId = current.Id, InventoryBatchNo = current.InventoryBatchNo, OutboundType = OutboundType.ReturnOut, ReturnSourceInventoryBatchNo = "SRI001", OutboundQuantity = 3, OutboundWeight = 30m, OutboundDate = DateTime.Today },

@@ -12,6 +12,10 @@ public static class ProductStatusHelper
     /// <summary>
     /// 计算产类（荒管/在制/成品，返回英文 Key）
     /// </summary>
+    /// <param name="processName">当前生产模式名</param>
+    /// <param name="manufacturingSpec">制造规格</param>
+    /// <param name="batchManufacturingItem">批次制造物品与订单匹配结果</param>
+    /// <param name="processGroups">批次生产模式工序组</param>
     /// <param name="finishedSpec">成品规格（= 批次 Specification）。成品判定标准：制造规格 == 成品规格。</param>
     public static string Calculate(
         string processName,

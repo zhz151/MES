@@ -362,7 +362,7 @@ public static class QualityInspectionRecordPrintHelper
     }
 
     /// <summary>成检类型（由生产模式名称推导）→ 中文显示名
-    /// ⚠️ 2026-11-01：「预检」已删除 → 非「成检」生产模式返回空串</summary>
+    /// 非「成检」生产模式返回空串</summary>
     private static string InspectionTypeText(string? processName)
         => InspectionModeHelper.IsFinalInspectionMode(processName)
             ? EnumHelper.GetDisplayName(InspectionStage.FormalInspection)

@@ -2,9 +2,34 @@
 @using Microsoft.AspNetCore.Authorization
 @using MES.Blazor.Services
 @using MES.Blazor.Helpers
-@using MES.Core.DTOs.Order
 @using MES.Core.DTOs.Quality
+@using MES.Core.Enums
 @attribute [Authorize(Roles = Roles.Policies.QualityEdit)]
+
+<style>
+    /* 仓库信息 / 化学成分 / 成品检验 / 理化性能 四张明细表：表头与数据值居中，各列宽度默认均分。
+       MudTable 的 Class 落在最外层 div → 用「类名 table」定位内层表格元素；
+       # 列（及仓库信息操作列）保留内联固定宽度，其余列由 table-layout:fixed 自动均分。 */
+    .cert-equal-table table {
+        table-layout: fixed;
+        width: 100%;
+    }
+    .cert-equal-table.mud-table .mud-table-cell,
+    .cert-equal-table.mud-table .mud-table-cell input {
+        text-align: center !important;
+    }
+    .cert-equal-table.mud-table th.mud-table-cell,
+    .cert-equal-table.mud-table td.mud-table-cell {
+        white-space: normal !important;
+        overflow: visible;
+        text-overflow: clip;
+        word-break: break-word;
+        line-height: 1.15;
+        height: auto !important;
+        min-height: 38px;
+        vertical-align: middle;
+    }
+</style>
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4">
     <MudCard>
@@ -13,459 +38,490 @@
                 <div class="d-flex align-center">
                     <MudIcon Icon="@Icons.Material.Filled.Verified" Class="mr-2" Color="Color.Primary" Size="Size.Medium" />
                     <MudText Typo="Typo.h5" Class="font-weight-bold">新建质量证明书</MudText>
+                    @if (_inEditor)
+                    {
+                        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="ml-4">@_certOrderNo</MudText>
+                    }
                 </div>
             </CardHeaderContent>
             <CardHeaderActions>
-                <MudButton Variant="Variant.Text" OnClick="GoBack">返回</MudButton>
+                @if (_inEditor)
+                {
+                    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack"
+                               OnClick="BackToSelection" Disabled="@_isSubmitting">
+                        返回重选
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Info"
+                               StartIcon="@Icons.Material.Filled.AutoFixHigh"
+                               OnClick="@(() => RunInspectionAutoFillAsync(false))"
+                               Loading="@_isAutoFilling">
+                        检验数据填充
+                    </MudButton>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.Save"
+                               OnClick="SubmitCertificate"
+                               Loading="@_isSubmitting">
+                        提交保存
+                    </MudButton>
+                }
+                else
+                {
+                    <MudButton Variant="Variant.Text" OnClick="GoBack">返回</MudButton>
+                }
             </CardHeaderActions>
         </MudCardHeader>
 
         <MudCardContent>
-            @* ======================================================================== *@
-            @* Step 1：选择证书头                                                      *@
-            @* ======================================================================== *@
-            <MudText Typo="Typo.subtitle1" Class="font-weight-bold mb-2">
-                <MudIcon Icon="@Icons.Material.Filled.TableChart" Size="Size.Small" Class="mr-1" />
-                Step 1：选择证书头信息
-            </MudText>
-
-            @if (!_headerConfirmed)
-            {
-                @* 表1：头选择 *@
-                <MudTextField T="string"
-                              Label="搜索订单号/客户/标准/交货状态"
-                              Value="@_headerSearchKeyword"
-                              ValueChanged="@(v => { _headerSearchKeyword = v ?? string.Empty; StateHasChanged(); })"
-                              Immediate="true"
-                              DebounceInterval="300"
-                              Adornment="Adornment.End"
-                              AdornmentIcon="@Icons.Material.Filled.Search"
-                              Class="mb-2" />
-
-                @if (_isLoadingHeaders)
-                {
-                    <MudProgressCircular Indeterminate Size="Size.Small" Class="my-4" />
-                }
-                else if (_headerOptions.Count > 0)
-                {
-                    <div style="max-height:240px;overflow-y:auto;border:1px solid #e0e0e0;border-radius:4px;">
-                        <MudTable Breakpoint="Breakpoint.None" Items="@FilteredHeaderOptions()"
-                                  Dense="true"
-                                  Hover="true"
-                                  Elevation="0"
-                                  Class="auto-table">
-                            <HeaderContent>
-                                <MudTh Style="min-width:50px;">选择</MudTh>
-                                <MudTh>订单号</MudTh>
-                                <MudTh>客户名称</MudTh>
-                                <MudTh>产品标准</MudTh>
-                                <MudTh>交货状态</MudTh>
-                            </HeaderContent>
-                            <RowTemplate Context="item">
-                                <MudTd>
-                                    <div Style="cursor:pointer;display:flex;align-items:center;min-height:24px;" @onclick="@(() => _selectedHeader = item)">
-                                        @if (_selectedHeader == item)
-                                        {
-                                            <MudIcon Icon="@Icons.Material.Filled.RadioButtonChecked" Color="Color.Primary" Size="Size.Small" />
-                                        }
-                                        else
-                                        {
-                                            <MudIcon Icon="@Icons.Material.Filled.RadioButtonUnchecked" Size="Size.Small" />
-                                        }
-                                    </div>
-                                </MudTd>
-                                <MudTd>@item.OrderNo</MudTd>
-                                <MudTd>@item.CustomerName</MudTd>
-                                <MudTd>@item.ProductStandard</MudTd>
-                                <MudTd>@DisplayHelper.GetDeliveryStateText(item.DeliveryStatus)</MudTd>
-                            </RowTemplate>
-                        </MudTable>
-                    </div>
-                    <MudButton Variant="Variant.Filled"
-                               Color="Color.Primary"
-                               OnClick="ConfirmHeaderSelection"
-                               Class="mt-2"
-                               StartIcon="@Icons.Material.Filled.ArrowForward">
-                        确认选择
-                    </MudButton>
-                }
-                else
-                {
-                    <MudAlert Severity="Severity.Info" Class="my-2">暂无待发货数据</MudAlert>
-                }
-            }
-            else
-            {
-                @* 证书头字段（已自动填入 + 手动补充） *@
-                <MudAlert Severity="Severity.Success" Class="mb-3" Dense="true">
-                    已选择订单：@_certOrderNo
-                    <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="ChangeHeaderSelection" Class="ml-4">
-                        重新选择
-                    </MudButton>
-                </MudAlert>
-
-                <MudGrid>
-                    <MudItem xs="6" md="2">
-                        <MudTextField @bind-Value="_certOrderNo" Label="订单号" Variant="Variant.Outlined" ReadOnly="true" />
-                    </MudItem>
-                    <MudItem xs="6" md="3">
-                        <MudTextField @bind-Value="_certCustomerName" Label="客户名称" Variant="Variant.Outlined" ReadOnly="true" />
-                    </MudItem>
-                    <MudItem xs="6" md="2">
-                        <MudTextField @bind-Value="_certProductStandard" Label="产品标准" Variant="Variant.Outlined" ReadOnly="true" />
-                    </MudItem>
-                    <MudItem xs="6" md="2">
-                        <MudTextField Value="@DisplayHelper.GetDeliveryStateText(_certDeliveryStatus)" Label="交货状态" Variant="Variant.Outlined" ReadOnly="true" />
-                    </MudItem>
-                    <MudItem xs="6" md="3">
-                        <MudTextField @bind-Value="_certProductName" Label="产品名称" Variant="Variant.Outlined" Placeholder="可选" />
-                    </MudItem>
-                    <MudItem xs="12" md="12">
-                        <MudTextField @bind-Value="_certRemark" Label="备注" Variant="Variant.Outlined" Placeholder="可选" />
-                    </MudItem>
-                </MudGrid>
-            }
-
-            <MudDivider Class="my-4" />
-
-            @if (_headerConfirmed)
+            @if (!_inEditor)
             {
                 @* ==================================================================== *@
-                @* Step 2：选择库存批次                                                *@
+                @* Step 1~2：选择数据源 → 勾选同一工单号下的 1 条或多条                  *@
                 @* ==================================================================== *@
-                <div class="d-flex align-center mb-2">
+                <div class="d-flex align-center mb-3" style="gap:8px;flex-wrap:wrap;">
                     <MudText Typo="Typo.subtitle1" Class="font-weight-bold">
-                        <MudIcon Icon="@Icons.Material.Filled.Inventory" Size="Size.Small" Class="mr-1" />
-                        Step 2：选择库存批次
+                        <MudIcon Icon="@Icons.Material.Filled.TableChart" Size="Size.Small" Class="mr-1" />
+                        Step 1：选择数据源并勾选记录
                     </MudText>
                     <MudSpacer />
-                    @if (_batchTableCollapsed)
-                    {
-                        <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Primary" OnClick="ExpandBatchTable">
-                            展开批次选择 (@_allFilteredItems.Count 条)
-                        </MudButton>
-                    }
-                    else
-                    {
-                        <MudButton Variant="Variant.Outlined"
-                                   Color="Color.Primary"
-                                   OnClick="FillSubItemsFromSelection"
-                                   Disabled="@(_selectedBatchNos.Count == 0)"
-                                   StartIcon="@Icons.Material.Filled.Add">
-                            填充选中到子表 (@_selectedBatchNos.Count)
-                        </MudButton>
-                    }
+                    <MudButton Variant="@(_sourceType == "Inventory" ? Variant.Filled : Variant.Outlined)"
+                               Color="@(_sourceType == "Inventory" ? Color.Primary : Color.Default)"
+                               StartIcon="@Icons.Material.Filled.Inventory"
+                               Size="Size.Small"
+                               OnClick="@(() => SwitchSourceAsync("Inventory"))">
+                        成品库存
+                    </MudButton>
+                    <MudButton Variant="@(_sourceType == "Outbound" ? Variant.Filled : Variant.Outlined)"
+                               Color="@(_sourceType == "Outbound" ? Color.Primary : Color.Default)"
+                               StartIcon="@Icons.Material.Filled.LocalShipping"
+                               Size="Size.Small"
+                               OnClick="@(() => SwitchSourceAsync("Outbound"))">
+                        已发货成品
+                    </MudButton>
+                    <MudButton Variant="Variant.Filled" Color="Color.Success"
+                               StartIcon="@Icons.Material.Filled.Edit"
+                               OnClick="EnterEditorAsync"
+                               Loading="@_isBuildingDraft"
+                               Disabled="@(!HasSelection || _isBuildingDraft)">
+                        选定库号进入编辑 (@SelectedCount)
+                    </MudButton>
                 </div>
 
-                @if (!_batchTableCollapsed)
-                {
+                <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">
+                    每张质量证明书只能选择同一个工单号下的记录；每次进入编辑页会自动填充一次，之后的修改请以手动为准。
+                </MudAlert>
 
-                <MudGrid>
+                <MudGrid Class="mb-2">
                     <MudItem xs="12" md="6">
                         <MudTextField T="string"
-                                      Label="关键字搜索"
-                                      Value="@_batchKeyword"
-                                      ValueChanged="@OnBatchSearchChanged"
+                                      Label="@(_sourceType == "Inventory" ? "搜索入库号/订单号/工单号/生产批号/炉号/牌号/客户" : "搜索出库号/入库号/订单号/工单号/生产批号/炉号/牌号/客户")"
+                                      Value="@_keyword"
+                                      ValueChanged="@OnKeywordChanged"
                                       Immediate="true"
-                                      DebounceInterval="500"
+                                      DebounceInterval="300"
                                       Adornment="Adornment.End"
-                                      AdornmentIcon="@Icons.Material.Filled.Search" />
+                                      AdornmentIcon="@Icons.Material.Filled.Search"
+                                      Variant="Variant.Outlined" />
                     </MudItem>
                     <MudItem xs="12" md="6">
-                        <div style="display:flex; gap:8px;">
-                            <MudTextField T="string"
-                                          Label="入库日期从"
-                                          Value="@_inboundDateFrom"
-                                          ValueChanged="@OnInboundDateFromChanged"
-                                          Placeholder="yyyy-MM-dd"
-                                          Style="flex:1;min-width:0" />
-                            <MudTextField T="string"
-                                          Label="入库日期至"
-                                          Value="@_inboundDateTo"
-                                          ValueChanged="@OnInboundDateToChanged"
-                                          Placeholder="yyyy-MM-dd"
-                                          Style="flex:1;min-width:0" />
+                        <div style="display:flex;gap:8px;">
+                            <div style="flex:1;min-width:0;">
+                                <MudTextField T="string"
+                                              Label="@(_sourceType == "Inventory" ? "入库日期从" : "出库日期从")"
+                                              Value="@_dateFrom"
+                                              ValueChanged="@OnDateFromChanged"
+                                              Placeholder="yyyy-MM-dd"
+                                              Variant="Variant.Outlined" />
+                            </div>
+                            <div style="flex:1;min-width:0;">
+                                <MudTextField T="string"
+                                              Label="@(_sourceType == "Inventory" ? "入库日期至" : "出库日期至")"
+                                              Value="@_dateTo"
+                                              ValueChanged="@OnDateToChanged"
+                                              Placeholder="yyyy-MM-dd"
+                                              Variant="Variant.Outlined" />
+                            </div>
                         </div>
                     </MudItem>
                 </MudGrid>
 
-                @if (_isLoadingBatches)
+                <!-- 工具栏：列显示 + 重置 -->
+                <div class="list-toolbar mb-2">
+                    <div class="d-flex align-center">
+                        <ColumnDisplaySelect Columns="_allColumns"
+                                             OnColumnToggle="OnColumnToggle"
+                                             OnMoveUp="OnColumnMove"
+                                             OnMoveDown="OnColumnMove" />
+                        <MudButton Variant="Variant.Text" Size="Size.Small"
+                                   Color="Color.Default"
+                                   StartIcon="@Icons.Material.Filled.RestartAlt"
+                                   OnClick="ResetColumnDisplayAsync" Class="ml-2">
+                            重置
+                        </MudButton>
+                    </div>
+                </div>
+
+                @if (_isLoading)
                 {
                     <MudProgressCircular Indeterminate Size="Size.Small" Class="my-4" />
                 }
-                else if (_allFilteredItems.Count > 0)
+                else if (_sourceType == "Inventory")
                 {
-                    @* 表2：批次选择表 *@
-                    <div style="max-height:300px;overflow-y:auto;border:1px solid #e0e0e0;border-radius:4px;">
-                        <MudTable Breakpoint="Breakpoint.None" Items="@_pageItems"
-                                  Dense="true"
-                                  Hover="true"
-                                  Elevation="0"
-                                  Class="auto-table">
-                            <HeaderContent>
-                                <MudTh Style="min-width:50px;">
-                                    <MudCheckBox T="bool"
-                                                 Value="@(_pageItems.Count > 0 && _pageItems.All(i => _selectedBatchNos.Contains(i.InventoryBatchNo)))"
-                                                 ValueChanged="@SelectAllBatches"
-                                                 Dense="true" />
-                                </MudTh>
-                                <MudTh Class="cursor-pointer" @onclick="@(() => ToggleBatchSort(nameof(PendingDeliveryItemDto.InventoryBatchNo)))">
-                                    入库号 @SortIcon(nameof(PendingDeliveryItemDto.InventoryBatchNo))
-                                </MudTh>
-                                <MudTh Class="cursor-pointer" @onclick="@(() => ToggleBatchSort(nameof(PendingDeliveryItemDto.InboundDate)))">
-                                    入库日期 @SortIcon(nameof(PendingDeliveryItemDto.InboundDate))
-                                </MudTh>
-                                <MudTh Class="cursor-pointer" @onclick="@(() => ToggleBatchSort(nameof(PendingDeliveryItemDto.ProductionBatchNo)))">
-                                    生产批号 @SortIcon(nameof(PendingDeliveryItemDto.ProductionBatchNo))
-                                </MudTh>
-                                <MudTh>炉号</MudTh>
-                                <MudTh Class="cursor-pointer" @onclick="@(() => ToggleBatchSort(nameof(PendingDeliveryItemDto.StandardGrade)))">
-                                    标准牌号 @SortIcon(nameof(PendingDeliveryItemDto.StandardGrade))
-                                </MudTh>
-                                <MudTh>名义规格</MudTh>
-                                <MudTh>最小长度</MudTh>
-                                <MudTh>最大长度</MudTh>
-                                <MudTh>剩余支数</MudTh>
-                                <MudTh>剩余米数</MudTh>
-                                <MudTh>剩余重量</MudTh>
-                            </HeaderContent>
-                            <RowTemplate Context="item">
-                                <MudTd>
-                                    <MudCheckBox T="bool"
-                                                 Value="@IsBatchSelected(item.InventoryBatchNo)"
-                                                 ValueChanged="@(v => { ToggleBatchSelection(item.InventoryBatchNo); StateHasChanged(); })"
-                                                 Dense="true" />
-                                </MudTd>
-                                <MudTd>@item.InventoryBatchNo</MudTd>
-                                <MudTd>@item.InboundDate.ToString("yyyy-MM-dd")</MudTd>
-                                <MudTd>@item.ProductionBatchNo</MudTd>
-                                <MudTd>@item.HeatNo</MudTd>
-                                <MudTd>@item.StandardGrade</MudTd>
-                                <MudTd>@item.Specification</MudTd>
-                                <MudTd Class="text-center">@item.MinLength?.ToString("G29")</MudTd>
-                                <MudTd Class="text-center">@item.MaxLength?.ToString("G29")</MudTd>
-                                <MudTd Class="text-center">@item.RemainingQuantity</MudTd>
-                                <MudTd Class="text-center">@item.RemainingMeters?.ToString("G29")</MudTd>
-                                <MudTd Class="text-center">@item.RemainingWeight.ToString("G29")</MudTd>
-                            </RowTemplate>
-                        </MudTable>
-                    </div>
-                    <div class="d-flex align-center mt-2">
-                        <MudText Typo="Typo.body2" Color="Color.Secondary">
-                            共 @_totalCount 条，@_pageSize 条/页
-                        </MudText>
-                        <MudSpacer />
-                        @if (_totalCount > _pageSize)
-                        {
-                            <MudButton Variant="Variant.Text" Size="Size.Small"
-                                       Disabled="@(_pageIndex <= 1)"
-                                       OnClick="@(() => OnBatchPageChanged(_pageIndex - 1))">
-                                上一页
-                            </MudButton>
-                            <MudText Typo="Typo.body2" Class="mx-2">@_pageIndex / @((_totalCount + _pageSize - 1) / _pageSize)</MudText>
-                            <MudButton Variant="Variant.Text" Size="Size.Small"
-                                       Disabled="@(_pageIndex * _pageSize >= _totalCount)"
-                                       OnClick="@(() => OnBatchPageChanged(_pageIndex + 1))">
-                                下一页
-                            </MudButton>
-                        }
-                    </div>
-
-                    <MudDivider Class="my-3" />
+                    @if (_inventoryRows.Count > 0)
+                    {
+                        <div style="max-height:460px;overflow:auto;border:1px solid #e0e0e0;border-radius:4px;">
+                            <MudTable Breakpoint="Breakpoint.None" Items="@_inventoryRows"
+                                      Dense="true" Hover="true" Elevation="0" Class="auto-table">
+                                <HeaderContent>
+                                    <MudTh Style="width:40px;">
+                                        <MudCheckBox T="bool" Value="@IsInventoryPageAllSelected()"
+                                                     ValueChanged="@SelectAllInventoryPage" Dense="true" />
+                                    </MudTh>
+                                    @foreach (var col in _visibleColumns)
+                                    {
+                                        <MudTh>
+                                            <div style="display:inline-flex; align-items:center; gap:4px;">
+                                                <span @onclick="@(() => ToggleSortAsync(col.SortKey ?? col.Key))" style="cursor:pointer">@col.Label@SortIndicator(col.SortKey)</span>
+                                                @if (col.FilterType != null)
+                                                {
+                                                    <ExcelFilter T="CertificateInventoryCandidateDto"
+                                                                 Label="@col.Label"
+                                                                 FieldKey="@col.Key"
+                                                                 FilterOptions="@(_filterContextOptions.GetValueOrDefault(col.Key))"
+                                                                 ActiveFilterValues="@(_columnFilters.GetValueOrDefault(col.Key))"
+                                                                 FilterChanged="@(args => OnColumnFilterChanged(args.fieldKey, args.selectedValues))" />
+                                                }
+                                            </div>
+                                        </MudTh>
+                                    }
+                                </HeaderContent>
+                                <RowTemplate Context="item">
+                                    <MudTd Style="width:40px;">
+                                        <MudCheckBox T="bool" Value="@IsInventorySelected(item.Id)"
+                                                     ValueChanged="@(v => SetInventorySelection(item, v))" Dense="true" />
+                                    </MudTd>
+                                    @foreach (var col in _visibleColumns)
+                                    {
+                                        <MudTd Class="@(IsNumericColumn(col) ? "text-center" : null)">
+                                            @RenderInventoryCell(item, col)
+                                        </MudTd>
+                                    }
+                                </RowTemplate>
+                            </MudTable>
+                        </div>
+                    }
+                    else
+                    {
+                        <MudAlert Severity="Severity.Info" Class="my-2">暂无符合条件的成品库存数据</MudAlert>
+                    }
                 }
                 else
                 {
-                    <MudAlert Severity="Severity.Warning" Class="my-2">当前条件下无可选批次</MudAlert>
-                }
+                    @if (_outboundRows.Count > 0)
+                    {
+                        <div style="max-height:460px;overflow:auto;border:1px solid #e0e0e0;border-radius:4px;">
+                            <MudTable Breakpoint="Breakpoint.None" Items="@_outboundRows"
+                                      Dense="true" Hover="true" Elevation="0" Class="auto-table">
+                                <HeaderContent>
+                                    <MudTh Style="width:40px;">
+                                        <MudCheckBox T="bool" Value="@IsOutboundPageAllSelected()"
+                                                     ValueChanged="@SelectAllOutboundPage" Dense="true" />
+                                    </MudTh>
+                                    @foreach (var col in _visibleColumns)
+                                    {
+                                        <MudTh>
+                                            <div style="display:inline-flex; align-items:center; gap:4px;">
+                                                <span @onclick="@(() => ToggleSortAsync(col.SortKey ?? col.Key))" style="cursor:pointer">@col.Label@SortIndicator(col.SortKey)</span>
+                                                @if (col.FilterType != null)
+                                                {
+                                                    <ExcelFilter T="CertificateOutboundCandidateDto"
+                                                                 Label="@col.Label"
+                                                                 FieldKey="@col.Key"
+                                                                 FilterOptions="@(_filterContextOptions.GetValueOrDefault(col.Key))"
+                                                                 ActiveFilterValues="@(_columnFilters.GetValueOrDefault(col.Key))"
+                                                                 FilterChanged="@(args => OnColumnFilterChanged(args.fieldKey, args.selectedValues))" />
+                                                }
+                                            </div>
+                                        </MudTh>
+                                    }
+                                </HeaderContent>
+                                <RowTemplate Context="item">
+                                    <MudTd Style="width:40px;">
+                                        <MudCheckBox T="bool" Value="@IsOutboundSelected(item.OutboundId)"
+                                                     ValueChanged="@(v => SetOutboundSelection(item, v))" Dense="true" />
+                                    </MudTd>
+                                    @foreach (var col in _visibleColumns)
+                                    {
+                                        <MudTd Class="@(IsNumericColumn(col) ? "text-center" : null)">
+                                            @RenderOutboundCell(item, col)
+                                        </MudTd>
+                                    }
+                                </RowTemplate>
+                            </MudTable>
+                        </div>
+                    }
+                    else
+                    {
+                        <MudAlert Severity="Severity.Info" Class="my-2">暂无符合条件的已发货成品数据</MudAlert>
+                    }
                 }
 
-                @* ==================================================================== *@
-                @* Step 3：子表（CertificateItem）                                      *@
-                @* ==================================================================== *@
-                <div class="d-flex align-center mb-2">
-                    <MudText Typo="Typo.subtitle1" Class="font-weight-bold">
-                        <MudIcon Icon="@Icons.Material.Filled.ListAlt" Size="Size.Small" Class="mr-1" />
-                        Step 3：证书子项明细
-                        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="d-inline ml-2">(共 @_subItems.Count 项)</MudText>
-                    </MudText>
+                @* 分页条 + 已选提示 *@
+                <div class="d-flex align-center mt-2" style="gap:12px;flex-wrap:wrap;">
+                    <MudText Typo="Typo.body2">共 @_totalCount 条，@_pageSize 条/页</MudText>
+                    <MudButton Variant="Variant.Text" Size="Size.Small"
+                               Disabled="@(_pageIndex <= 1 || _isLoading)"
+                               OnClick="@(() => GoPageAsync(_pageIndex - 1))">上一页</MudButton>
+                    <MudText Typo="Typo.body2">@_pageIndex / @(Math.Max(1, (_totalCount + _pageSize - 1) / _pageSize))</MudText>
+                    <MudButton Variant="Variant.Text" Size="Size.Small"
+                               Disabled="@(_pageIndex >= Math.Max(1, (_totalCount + _pageSize - 1) / _pageSize) || _isLoading)"
+                               OnClick="@(() => GoPageAsync(_pageIndex + 1))">下一页</MudButton>
                     <MudSpacer />
-                    @if (_subItems.Count > 0)
+                    @if (HasSelection)
                     {
-                        <MudButton Variant="Variant.Filled"
-                                   Color="Color.Info"
-                                   OnClick="AutoFillInspection"
-                                   Loading="@_isAutoFilling"
-                                   StartIcon="@Icons.Material.Filled.AutoFixHigh"
-                                   Class="mr-2">
-                            生成（自动填充检验数据）
-                        </MudButton>
-                        <MudButton Variant="Variant.Filled"
-                                   Color="Color.Primary"
-                                   OnClick="SubmitCertificate"
-                                   Loading="@_isSubmitting"
-                                   StartIcon="@Icons.Material.Filled.Save">
-                            提交保存
-                        </MudButton>
+                        <MudText Typo="Typo.body2" Color="Color.Primary">
+                            已选 @SelectedCount 条（工单号：@CurrentSelectedWorkOrderNo()）
+                        </MudText>
                     }
                 </div>
+            }
+            else
+            {
+                @* ==================================================================== *@
+                @* Step 3~4：编辑区（样式对齐详情页编辑态；编辑过程不再自动填充）       *@
+                @* ==================================================================== *@
+                @* 独立表单字段：签发日期 + 备注（同一行并排） *@
+                <MudGrid Class="mb-4">
+                    <MudItem xs="12" md="3">
+                        <MudTextField @bind-Value="_certIssueDate" Label="签发日期" Placeholder="yyyy-MM-dd"
+                                      Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="9">
+                        <MudTextField @bind-Value="_certRemark" Label="备注" Variant="Variant.Outlined" />
+                    </MudItem>
+                </MudGrid>
 
-                @if (_subItems.Count > 0)
-                {
+                <MudText Typo="Typo.subtitle1" Class="font-weight-bold mb-3">
+                    <MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" Class="mr-1" />基本信息
+                </MudText>
 
-                    @* 子表（4 组分栏水平滚动） *@
-                    <div style="overflow-x:auto;border:1px solid #e0e0e0;border-radius:4px;">
-                        <MudTable Items="@_subItems"
-                                  Dense="true"
-                                  Hover="true"
-                                  Elevation="0"
-                                  Class="auto-table"
-                                  Style="table-layout:auto;min-width:5800px">
-                            <HeaderContent>
-                                <MudTh Style="min-width:40px;">#</MudTh>
-                                <MudTh Style="min-width:40px;" />
-                                @* 第1组：仓库信息 *@
-                                <MudTh Class="col-g1-cell table-head-blue" Style="min-width:120px;">入库号</MudTh>
-                                <MudTh Class="col-g1-cell table-head-blue" Style="min-width:120px;">生产批号</MudTh>
-                                <MudTh Class="col-g1-cell table-head-blue" Style="min-width:100px;">炉号</MudTh>
-                                <MudTh Class="col-g1-cell table-head-blue" Style="min-width:100px;">牌号</MudTh>
-                                <MudTh Class="col-g1-cell table-head-blue" Style="min-width:110px;">规格</MudTh>
-                                <MudTh Class="col-g1-cell table-head-blue" Style="min-width:100px;">长度</MudTh>
-                                <MudTh Class="col-g1-cell table-head-blue" Style="min-width:90px;">支数</MudTh>
-                                <MudTh Class="col-g1-cell table-head-blue" Style="min-width:90px;">米数</MudTh>
-                                <MudTh Class="col-g1-cell table-head-blue" Style="min-width:90px;">重量</MudTh>
-                                @* 第2组：化学成分 *@
-                                <MudTh Class="col-g2-cell" Style="min-width:90px;">C</MudTh>
-                                <MudTh Class="col-g2-cell" Style="min-width:90px;">Si</MudTh>
-                                <MudTh Class="col-g2-cell" Style="min-width:90px;">Mn</MudTh>
-                                <MudTh Class="col-g2-cell" Style="min-width:90px;">P</MudTh>
-                                <MudTh Class="col-g2-cell" Style="min-width:90px;">S</MudTh>
-                                <MudTh Class="col-g2-cell" Style="min-width:90px;">Ni</MudTh>
-                                <MudTh Class="col-g2-cell" Style="min-width:90px;">Cr</MudTh>
-                                <MudTh Class="col-g2-cell" Style="min-width:90px;">Mo</MudTh>
-                                <MudTh Class="col-g2-cell" Style="min-width:90px;">Cu</MudTh>
-                                <MudTh Class="col-g2-cell" Style="min-width:90px;">N</MudTh>
-                                <MudTh Class="col-g2-cell" Style="min-width:90px;">Nb</MudTh>
-                                <MudTh Class="col-g2-cell" Style="min-width:90px;">Ti</MudTh>
-                                <MudTh Class="col-g2-cell" Style="min-width:90px;">Al</MudTh>
-                                @* 第3组：成品检验 *@
-                                <MudTh Class="col-g3-cell" Style="min-width:90px;">PMI</MudTh>
-                                <MudTh Class="col-g3-cell" Style="min-width:90px;">表检</MudTh>
-                                <MudTh Class="col-g3-cell" Style="min-width:90px;">尺寸</MudTh>
-                                <MudTh Class="col-g3-cell" Style="min-width:90px;">内窥</MudTh>
-                                <MudTh Class="col-g3-cell" Style="min-width:90px;">水压</MudTh>
-                                <MudTh Class="col-g3-cell" Style="min-width:90px;">水下气压</MudTh>
-                                <MudTh Class="col-g3-cell" Style="min-width:90px;">涡流</MudTh>
-                                <MudTh Class="col-g3-cell" Style="min-width:90px;">超声波</MudTh>
-                                <MudTh Class="col-g3-cell" Style="min-width:90px;">渗透</MudTh>
-                                @* 第4组：理化检测 *@
-                                <MudTh Class="col-g4-cell" Style="min-width:100px;">抗拉₁</MudTh>
-                                <MudTh Class="col-g4-cell" Style="min-width:100px;">抗拉₂</MudTh>
-                                <MudTh Class="col-g4-cell" Style="min-width:100px;">Rp0.2₁</MudTh>
-                                <MudTh Class="col-g4-cell" Style="min-width:100px;">Rp0.2₂</MudTh>
-                                <MudTh Class="col-g4-cell" Style="min-width:100px;">Rp1.0₁</MudTh>
-                                <MudTh Class="col-g4-cell" Style="min-width:100px;">Rp1.0₂</MudTh>
-                                <MudTh Class="col-g4-cell" Style="min-width:100px;">伸长₁</MudTh>
-                                <MudTh Class="col-g4-cell" Style="min-width:100px;">伸长₂</MudTh>
-                                <MudTh Class="col-g4-cell" Style="min-width:100px;">硬度₁</MudTh>
-                                <MudTh Class="col-g4-cell" Style="min-width:100px;">硬度₂</MudTh>
-                                <MudTh Class="col-g4-cell" Style="min-width:100px;">晶粒₁</MudTh>
-                                <MudTh Class="col-g4-cell" Style="min-width:100px;">晶粒₂</MudTh>
-                                <MudTh Class="col-g4-cell" Style="min-width:100px;">铁素₁</MudTh>
-                                <MudTh Class="col-g4-cell" Style="min-width:100px;">铁素₂</MudTh>
-                                <MudTh Class="col-g4-cell" Style="min-width:100px;">扩口</MudTh>
-                                <MudTh Class="col-g4-cell" Style="min-width:100px;">压扁</MudTh>
-                                <MudTh Class="col-g4-cell" Style="min-width:100px;">晶间腐蚀</MudTh>
-                                <MudTh Class="col-g4-cell" Style="min-width:100px;">点腐蚀</MudTh>
-                            </HeaderContent>
-                            <RowTemplate Context="item">
-                                <MudTd>@item.SeqNo</MudTd>
-                                <MudTd>
-                                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Title="删除"
-                                                   Size="Size.Small"
-                                                   Color="Color.Error"
-                                                   OnClick="@(() => RemoveSubItem(item))" />
-                                </MudTd>
-                                @* 第1组 *@
-                                <MudTd Class="col-g1-cell">
-                                    @item.InventoryBatchNo
-                                </MudTd>
-                                <MudTd Class="col-g1-cell">
-                                    <MudTextField @bind-Value="item.ProductionBatchNo" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
-                                </MudTd>
-                                <MudTd Class="col-g1-cell">
-                                    <MudTextField @bind-Value="item.HeatNo" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
-                                </MudTd>
-                                <MudTd Class="col-g1-cell">
-                                    <MudTextField @bind-Value="item.SteelGrade" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
-                                </MudTd>
-                                <MudTd Class="col-g1-cell">
-                                    <MudTextField @bind-Value="item.Specification" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
-                                </MudTd>
-                                <MudTd Class="col-g1-cell">
-                                    <MudTextField @bind-Value="item.LengthDesc" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
-                                </MudTd>
-                                <MudTd Class="col-g1-cell">
-                                    <MudNumericField @bind-Value="item.Quantity" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" />
-                                </MudTd>
-                                <MudTd Class="col-g1-cell">
-                                    <MudNumericField @bind-Value="item.Meters" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" />
-                                </MudTd>
-                                <MudTd Class="col-g1-cell">
-                                    <MudNumericField @bind-Value="item.Weight" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" />
-                                </MudTd>
-                                @* 第2组 *@
-                                <MudTd Class="col-g2-cell"><MudNumericField @bind-Value="item.ChemC" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                                <MudTd Class="col-g2-cell"><MudNumericField @bind-Value="item.ChemSi" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                                <MudTd Class="col-g2-cell"><MudNumericField @bind-Value="item.ChemMn" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                                <MudTd Class="col-g2-cell"><MudNumericField @bind-Value="item.ChemP" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                                <MudTd Class="col-g2-cell"><MudNumericField @bind-Value="item.ChemS" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                                <MudTd Class="col-g2-cell"><MudNumericField @bind-Value="item.ChemNi" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                                <MudTd Class="col-g2-cell"><MudNumericField @bind-Value="item.ChemCr" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                                <MudTd Class="col-g2-cell"><MudNumericField @bind-Value="item.ChemMo" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                                <MudTd Class="col-g2-cell"><MudNumericField @bind-Value="item.ChemCu" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                                <MudTd Class="col-g2-cell"><MudNumericField @bind-Value="item.ChemN" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                                <MudTd Class="col-g2-cell"><MudNumericField @bind-Value="item.ChemNb" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                                <MudTd Class="col-g2-cell"><MudNumericField @bind-Value="item.ChemTi" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                                <MudTd Class="col-g2-cell"><MudNumericField @bind-Value="item.ChemAl" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                                @* 第3组 *@
-                                <MudTd Class="col-g3-cell"><MudTextField @bind-Value="item.InspPMI" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
-                                <MudTd Class="col-g3-cell"><MudTextField @bind-Value="item.InspVisual" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
-                                <MudTd Class="col-g3-cell"><MudTextField @bind-Value="item.InspDimension" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
-                                <MudTd Class="col-g3-cell"><MudTextField @bind-Value="item.InspEndoscopy" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
-                                <MudTd Class="col-g3-cell"><MudTextField @bind-Value="item.InspHydro" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
-                                <MudTd Class="col-g3-cell"><MudTextField @bind-Value="item.InspUnderwaterPneumatic" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
-                                <MudTd Class="col-g3-cell"><MudTextField @bind-Value="item.InspEddyCurrent" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
-                                <MudTd Class="col-g3-cell"><MudTextField @bind-Value="item.InspUltrasonic" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
-                                <MudTd Class="col-g3-cell"><MudTextField @bind-Value="item.InspPortDye" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
-                                @* 第4组 *@
-                                <MudTd Class="col-g4-cell"><MudNumericField @bind-Value="item.TensileStrength_1" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                                <MudTd Class="col-g4-cell"><MudNumericField @bind-Value="item.TensileStrength_2" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                                <MudTd Class="col-g4-cell"><MudNumericField @bind-Value="item.YieldRp02_1" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                                <MudTd Class="col-g4-cell"><MudNumericField @bind-Value="item.YieldRp02_2" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                                <MudTd Class="col-g4-cell"><MudNumericField @bind-Value="item.YieldRp10_1" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                                <MudTd Class="col-g4-cell"><MudNumericField @bind-Value="item.YieldRp10_2" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                                <MudTd Class="col-g4-cell"><MudNumericField @bind-Value="item.Elongation_1" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                                <MudTd Class="col-g4-cell"><MudNumericField @bind-Value="item.Elongation_2" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                                <MudTd Class="col-g4-cell"><MudTextField @bind-Value="item.Hardness_1" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
-                                <MudTd Class="col-g4-cell"><MudTextField @bind-Value="item.Hardness_2" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
-                                <MudTd Class="col-g4-cell"><MudTextField @bind-Value="item.GrainSize_1" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
-                                <MudTd Class="col-g4-cell"><MudTextField @bind-Value="item.GrainSize_2" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
-                                <MudTd Class="col-g4-cell"><MudNumericField @bind-Value="item.FerriteContent_1" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                                <MudTd Class="col-g4-cell"><MudNumericField @bind-Value="item.FerriteContent_2" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                                <MudTd Class="col-g4-cell"><MudTextField @bind-Value="item.FlaringResult" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
-                                <MudTd Class="col-g4-cell"><MudTextField @bind-Value="item.FlatteningResult" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
-                                <MudTd Class="col-g4-cell"><MudTextField @bind-Value="item.IntergranularResult" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
-                                <MudTd Class="col-g4-cell"><MudTextField @bind-Value="item.PittingResult" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
-                            </RowTemplate>
-                        </MudTable>
-                    </div>
-                }
-                else
-                {
-                    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="my-4">
-                        请在 Step 2 中选择批次并点击"填充选中到子表"
+                <MudTable Breakpoint="Breakpoint.None"
+                          Items="@_basicInfoRows"
+                          Dense="true"
+                          Hover="true"
+                          Elevation="0"
+                          Class="auto-table"
+                          Striped="true">
+                    <HeaderContent>
+                        <MudTh>订单号</MudTh>
+                        <MudTh>工单号</MudTh>
+                        <MudTh>客户名称</MudTh>
+                        <MudTh>产品标准</MudTh>
+                        <MudTh>产品名称</MudTh>
+                        <MudTh>交货状态</MudTh>
+                        <MudTh>交态附录</MudTh>
+                    </HeaderContent>
+                    <RowTemplate Context="row">
+                        <MudTd>
+                            <MudTextField @bind-Value="_certOrderNo" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" ReadOnly="true" />
+                        </MudTd>
+                        <MudTd>
+                            <MudTextField @bind-Value="_certWorkOrderNo" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" ReadOnly="true" />
+                        </MudTd>
+                        <MudTd>
+                            <MudTextField @bind-Value="_certCustomerName" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
+                        </MudTd>
+                        <MudTd>
+                            <MudTextField @bind-Value="_certProductStandard" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
+                        </MudTd>
+                        <MudTd>
+                            <MudTextField @bind-Value="_certProductName" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
+                        </MudTd>
+                        <MudTd>
+                            <MudSelect T="DeliveryState?" @bind-Value="_certDeliveryStatus"
+                                       Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense">
+                                @foreach (var opt in DisplayHelper.GetEnumOptions<DeliveryState>())
+                                {
+                                    <MudSelectItem Value="@((DeliveryState?)Enum.Parse<DeliveryState>(opt.Value))">@opt.Display</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </MudTd>
+                        <MudTd>
+                            <MudSelect T="string" @bind-Value="_certDeliveryStateAppendix"
+                                       Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense">
+                                <MudSelectItem Value="@((string?)null)">（无）</MudSelectItem>
+                                @foreach (var opt in _appendixOptions)
+                                {
+                                    <MudSelectItem Value="@opt.Value">@opt.DisplayName</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </MudTd>
+                    </RowTemplate>
+                </MudTable>
+
+                <MudDivider Class="my-6" />
+
+                @* ====== 仓库信息 ====== *@
+                <div class="d-flex align-center mb-3">
+                    <MudText Typo="Typo.subtitle1" Class="font-weight-bold">
+                        <MudIcon Icon="@Icons.Material.Filled.Inventory" Size="Size.Small" Class="mr-1" />仓库信息
                     </MudText>
-                }
+                    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="ml-2">(共 @_subItems.Count 项)</MudText>
+                </div>
+
+                <MudTable Breakpoint="Breakpoint.None"
+                          Items="@_subItems"
+                          Dense="true"
+                          Hover="true"
+                          Elevation="0"
+                          Class="auto-table cert-equal-table"
+                          Striped="true">
+                    <HeaderContent>
+                        <MudTh Style="width:40px;">#</MudTh>
+                        <MudTh Style="width:50px;">操作</MudTh>
+                        <MudTh>入库号</MudTh>
+                        <MudTh>生产批号</MudTh>
+                        <MudTh>炉号</MudTh>
+                        <MudTh>牌号</MudTh>
+                        <MudTh>规格</MudTh>
+                        <MudTh>长度</MudTh>
+                        <MudTh>支数</MudTh>
+                        <MudTh>米数</MudTh>
+                        <MudTh>重量</MudTh>
+                    </HeaderContent>
+                    <RowTemplate Context="item">
+                        <MudTd>@item.SeqNo</MudTd>
+                        <MudTd>
+                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error"
+                                           OnClick="@(() => RemoveSubItem(item))" />
+                        </MudTd>
+                        <MudTd>
+                            <MudTextField @bind-Value="item.InventoryBatchNo" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
+                        </MudTd>
+                        <MudTd>
+                            <MudTextField @bind-Value="item.ProductionBatchNo" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
+                        </MudTd>
+                        <MudTd>
+                            <MudTextField @bind-Value="item.HeatNo" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
+                        </MudTd>
+                        <MudTd>
+                            <MudTextField @bind-Value="item.SteelGrade" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
+                        </MudTd>
+                        <MudTd>
+                            <MudTextField @bind-Value="item.Specification" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
+                        </MudTd>
+                        <MudTd>
+                            <MudTextField @bind-Value="item.LengthDesc" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
+                        </MudTd>
+                        <MudTd Class="text-center">
+                            <MudNumericField @bind-Value="item.Quantity" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" />
+                        </MudTd>
+                        <MudTd Class="text-center">
+                            <MudNumericField @bind-Value="item.Meters" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" />
+                        </MudTd>
+                        <MudTd Class="text-center">
+                            <MudNumericField @bind-Value="item.Weight" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" />
+                        </MudTd>
+                    </RowTemplate>
+                </MudTable>
+
+                @* ====== 化学成分 ====== *@
+                <MudDivider Class="my-6" />
+                <MudText Typo="Typo.subtitle1" Class="font-weight-bold mb-3">
+                    <MudIcon Icon="@Icons.Material.Filled.Science" Size="Size.Small" Class="mr-1" />化学成分
+                </MudText>
+                <MudTable Breakpoint="Breakpoint.None" Items="@_subItems" Dense="true" Hover="true" Elevation="0" Class="auto-table cert-equal-table" Striped="true">
+                    <HeaderContent>
+                        <MudTh Style="width:40px;">#</MudTh>
+                        <MudTh>C</MudTh><MudTh>Si</MudTh><MudTh>Mn</MudTh><MudTh>P</MudTh><MudTh>S</MudTh>
+                        <MudTh>Ni</MudTh><MudTh>Cr</MudTh><MudTh>Mo</MudTh><MudTh>Cu</MudTh><MudTh>N</MudTh>
+                        <MudTh>Nb</MudTh><MudTh>Ti</MudTh><MudTh>Fe</MudTh><MudTh>Al</MudTh><MudTh>W</MudTh><MudTh>V</MudTh><MudTh>PREN</MudTh>
+                    </HeaderContent>
+                    <RowTemplate Context="item">
+                        <MudTd>@item.SeqNo</MudTd>
+                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.ChemC" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
+                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.ChemSi" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
+                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.ChemMn" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
+                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.ChemP" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
+                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.ChemS" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
+                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.ChemNi" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
+                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.ChemCr" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
+                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.ChemMo" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
+                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.ChemCu" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
+                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.ChemN" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
+                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.ChemNb" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
+                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.ChemTi" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
+                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.ChemFe" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
+                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.ChemAl" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
+                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.ChemW" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
+                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.ChemV" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
+                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.ChemPREN" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
+                    </RowTemplate>
+                </MudTable>
+
+                @* ====== 成品检验 ====== *@
+                <MudDivider Class="my-6" />
+                <MudText Typo="Typo.subtitle1" Class="font-weight-bold mb-3">
+                    <MudIcon Icon="@Icons.Material.Filled.FactCheck" Size="Size.Small" Class="mr-1" />成品检验
+                </MudText>
+                <MudTable Breakpoint="Breakpoint.None" Items="@_subItems" Dense="true" Hover="true" Elevation="0" Class="auto-table cert-equal-table" Striped="true">
+                    <HeaderContent>
+                        <MudTh Style="width:40px;">#</MudTh>
+                        <MudTh>PMI</MudTh><MudTh>表检</MudTh><MudTh>尺寸</MudTh><MudTh>内窥</MudTh>
+                        <MudTh>水压</MudTh><MudTh>水下气压</MudTh><MudTh>涡流</MudTh><MudTh>超声波</MudTh><MudTh>渗透</MudTh>
+                    </HeaderContent>
+                    <RowTemplate Context="item">
+                        <MudTd>@item.SeqNo</MudTd>
+                        <MudTd><MudTextField @bind-Value="item.InspPMI" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
+                        <MudTd><MudTextField @bind-Value="item.InspVisual" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
+                        <MudTd><MudTextField @bind-Value="item.InspDimension" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
+                        <MudTd><MudTextField @bind-Value="item.InspEndoscopy" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
+                        <MudTd><MudTextField @bind-Value="item.InspHydro" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
+                        <MudTd><MudTextField @bind-Value="item.InspUnderwaterPneumatic" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
+                        <MudTd><MudTextField @bind-Value="item.InspEddyCurrent" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
+                        <MudTd><MudTextField @bind-Value="item.InspUltrasonic" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
+                        <MudTd><MudTextField @bind-Value="item.InspPortDye" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
+                    </RowTemplate>
+                </MudTable>
+
+                @* ====== 理化性能 ====== *@
+                <MudDivider Class="my-6" />
+                <MudText Typo="Typo.subtitle1" Class="font-weight-bold mb-3">
+                    <MudIcon Icon="@Icons.Material.Filled.Biotech" Size="Size.Small" Class="mr-1" />理化性能
+                </MudText>
+                <MudTable Breakpoint="Breakpoint.None" Items="@_subItems" Dense="true" Hover="true" Elevation="0" Class="auto-table cert-equal-table" Striped="true">
+                    <HeaderContent>
+                        <MudTh Style="width:40px;">#</MudTh>
+                        <MudTh>抗拉强度₁</MudTh><MudTh>抗拉强度₂</MudTh>
+                        <MudTh>屈服Rp0.2₁</MudTh><MudTh>屈服Rp0.2₂</MudTh>
+                        <MudTh>屈服Rp1.0₁</MudTh><MudTh>屈服Rp1.0₂</MudTh>
+                        <MudTh>伸长率₁</MudTh><MudTh>伸长率₂</MudTh>
+                        <MudTh>硬度₁</MudTh><MudTh>硬度₂</MudTh>
+                        <MudTh>晶粒度₁</MudTh><MudTh>晶粒度₂</MudTh>
+                        <MudTh>铁素体₁</MudTh><MudTh>铁素体₂</MudTh>
+                        <MudTh>扩口</MudTh><MudTh>压扁</MudTh><MudTh>晶间腐蚀</MudTh><MudTh>点蚀</MudTh>
+                    </HeaderContent>
+                    <RowTemplate Context="item">
+                        <MudTd>@item.SeqNo</MudTd>
+                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.TensileStrength_1" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
+                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.TensileStrength_2" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
+                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.YieldRp02_1" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
+                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.YieldRp02_2" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
+                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.YieldRp10_1" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
+                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.YieldRp10_2" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
+                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.Elongation_1" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
+                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.Elongation_2" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
+                        <MudTd><MudTextField @bind-Value="item.Hardness_1" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
+                        <MudTd><MudTextField @bind-Value="item.Hardness_2" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
+                        <MudTd><MudTextField @bind-Value="item.GrainSize_1" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
+                        <MudTd><MudTextField @bind-Value="item.GrainSize_2" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
+                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.FerriteContent_1" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
+                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.FerriteContent_2" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
+                        <MudTd><MudTextField @bind-Value="item.FlaringResult" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
+                        <MudTd><MudTextField @bind-Value="item.FlatteningResult" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
+                        <MudTd><MudTextField @bind-Value="item.IntergranularResult" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
+                        <MudTd><MudTextField @bind-Value="item.PittingResult" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
+                    </RowTemplate>
+                </MudTable>
             }
         </MudCardContent>
     </MudCard>

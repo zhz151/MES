@@ -938,10 +938,6 @@ public class OrderService : IOrderService
                     var execService = scope.ServiceProvider.GetRequiredService<IWorkOrderExecutionService>();
                     await execService.RefreshByWorkOrderNosAsync(woNos);
                 }
-
-                // 订单头（客户/业务员/终端客户）变更影响待发货 DTO 客户快照，失效全部缓存
-                var pendingDelivery = scope.ServiceProvider.GetRequiredService<IPendingDeliveryQueryService>();
-                await pendingDelivery.InvalidateCachesAsync();
             }
 
             // 用料计划总览按订单号刷新（新旧都刷）
@@ -956,24 +952,6 @@ public class OrderService : IOrderService
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "订单头变更读模型刷新失败（不影响主流程）: OrderNumber={OrderNumber}", orderNumber);
-        }
-    }
-
-    /// <summary>
-    /// 失效待发货缓存（订单/项次删除或订单头变更后，C2 引用数据可能过期）
-    /// </summary>
-    private async Task InvalidatePendingDeliveryCachesAsync(string? context)
-    {
-        if (_scopeFactory == null) return;
-        try
-        {
-            using var scope = _scopeFactory.CreateScope();
-            var pendingDelivery = scope.ServiceProvider.GetRequiredService<IPendingDeliveryQueryService>();
-            await pendingDelivery.InvalidateCachesAsync();
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "待发货缓存失效失败（不影响主流程）: {Context}", context);
         }
     }
 
@@ -1153,9 +1131,6 @@ public class OrderService : IOrderService
         // 6. 刷新读模型（事务已提交，在 using 块之外执行）
         await RefreshByOrderIdAsync(salesOrder.Id);
 
-        // 订单删除影响待发货 DTO 的 C2 引用数据（客户/工单/项次），失效全部缓存
-        await InvalidatePendingDeliveryCachesAsync($"DeleteOrder:Id={id}");
-
         await _operationLogService.AddLogAsync("Order", id, "删除", $"订单号={salesOrder.OrderNumber}");
 
         _logger.LogInformation("订单 {OrderNumber} 已被删除，同时自动清理了 {Count} 个关联工单",
@@ -1211,9 +1186,6 @@ public class OrderService : IOrderService
         // 刷新用料计划总览读模型（工单状态变更后同步）
         if (_listSummaryService != null)
             await _listSummaryService.RefreshBySalesOrderAsync(salesOrder.OrderNumber);
-
-        // 项次删除影响待发货 DTO 的 C2 项次引用，失效全部缓存
-        await InvalidatePendingDeliveryCachesAsync($"DeleteItem:OrderId={orderId}");
     }
 
     public async Task<SaveAllOrderResponse> SaveAllAsync(int id, SaveAllOrderRequest request)
@@ -1496,10 +1468,6 @@ public class OrderService : IOrderService
         // 自动触发工单状态检测
         if (_workOrderService != null)
             await _workOrderService.CheckAndUpdateWorkOrderStatusAsync(salesOrder.Id);
-
-        // 项次新增/更新/删除均影响待发货 DTO 的 C0 组装与 C2 项次引用，失效全部缓存
-        if (request.NewItems.Count > 0 || request.UpdatedItems.Count > 0 || request.DeletedItemIds.Count > 0)
-            await InvalidatePendingDeliveryCachesAsync($"SaveAllItems:OrderId={id}");
 
         return new SaveAllOrderResponse
         {

@@ -182,7 +182,7 @@ const APPLYSORT_PAGES = new Set([
   'StandardRegisters',
   // ※ 2026-10-15：RawMaterialLockPlanAndExecution 页面已删除
   'BatchPlans', 'WorkOrderSchedules',
-  'WarehouseInventory', 'PendingDelivery',
+  'WarehouseInventory',
   'WorkOrders', 'OrderDemandAdjustment', 'MaterialPlanOverview',
 ]);
 

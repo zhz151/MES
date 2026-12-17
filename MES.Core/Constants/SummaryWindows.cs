@@ -2,8 +2,8 @@ namespace MES.Core.Constants;
 
 /// <summary>
 /// 看板统计窗口常量：今日/前3日/前7日 汇总口径统一出口。
-/// 消除 FinalInspectionService 与 BatchPlanService 等看板摘要的重复窗口定义，
-/// 调整窗口天数只需改此处（两处口径保持一致）。
+/// 供 ProductionSummaryQueryService 与 QualityInspectionRecordService 等看板摘要共用，
+/// 调整窗口天数只需改此处（各处口径保持一致）。
 /// </summary>
 public static class SummaryWindows
 {

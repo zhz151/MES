@@ -1,8 +1,13 @@
+using System.Globalization;
+using System.Text.Json;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
+using MES.Blazor.Components;
+using MES.Blazor.Helpers;
 using MES.Blazor.Services;
+using MES.Core.Constants;
+using MES.Core.DTOs.Configuration;
 using MES.Core.DTOs.Quality;
-using MES.Core.DTOs.Order;
 using MES.Core.Enums;
 using MES.Core.Models;
 
@@ -11,87 +16,145 @@ namespace MES.Blazor.Pages.Quality;
 public partial class CertificateCreate
 {
     // ========== 注入 ==========
-    [Inject] private PendingDeliveryService PendingSvc { get; set; } = null!;
     [Inject] private CertificateService Svc { get; set; } = null!;
-    [Inject] private StandardRegisterService StdRegSvc { get; set; } = null!;
+    [Inject] private DictValueDefinitionService DictSvc { get; set; } = null!;
     [Inject] private NavigationManager Navigation { get; set; } = null!;
     [Inject] private ISnackbar Snackbar { get; set; } = null!;
+    [Inject] private ColumnPrefsService ColumnPrefs { get; set; } = null!;
 
-    // ========== Step 1：头选择表（无重复 4 字段） ==========
-    private List<CertificateHeaderOptionDto> _headerOptions = new();
-    private string _headerSearchKeyword = string.Empty;
-    private CertificateHeaderOptionDto? _selectedHeader;
-    private bool _headerConfirmed;
+    // ========== 阶段控制 ==========
+    private bool _inEditor;
 
-    // ========== StandardRegister 标准号映射（StandardNo → StandardName） ==========
-    private Dictionary<string, string> _standardNameMap = new(StringComparer.OrdinalIgnoreCase);
-    // 标准化键映射（去空白后的 StandardNo → StandardName），用于空格容错匹配
-    private Dictionary<string, string> _standardNoCleanMap = new(StringComparer.OrdinalIgnoreCase);
+    // ========== Step 1：选择数据源 ==========
+    private string _sourceType = "Inventory"; // Inventory | Outbound
+    private string _keyword = string.Empty;
+    private string _dateFrom = string.Empty;
+    private string _dateTo = string.Empty;
+    private int _pageIndex = 1;
+    private int _pageSize = 20;
+    private int _totalCount;
+    private string _sortBy = nameof(CertificateInventoryCandidateDto.InventoryBatchNo);
+    private bool _sortDesc;
+    private bool _isLoading;
+    private bool _isBuildingDraft;
 
-    // ========== Certificate 头字段（Step 1 确认后自动填入 + 手动补充） ==========
+    // 候选表列定义与筛选（仿仓库列表：列显隐偏好 + ExcelFilter 全列筛选）
+    private List<ColumnDef> _allColumns = new();
+    private List<ColumnDef> _visibleColumns => _allColumns.Where(c => c.Visible).ToList();
+    private Dictionary<string, HashSet<string>> _columnFilters = new();
+    private Dictionary<string, List<ExcelFilterOption>> _filterContextOptions = new();
+
+    private static readonly HashSet<string> _numericColumnKeys = new(StringComparer.Ordinal)
+    {
+        "MinLength", "MaxLength",
+        "RemainingQuantity", "RemainingWeight", "RemainingMeters",
+        "OutboundQuantity", "OutboundWeight", "OutboundMeters"
+    };
+    private static bool IsNumericColumn(ColumnDef col) => _numericColumnKeys.Contains(col.Key);
+
+    private const string InventoryColumnPrefsPage = "certificate_candidate_inventory";
+    private const string OutboundColumnPrefsPage = "certificate_candidate_outbound";
+    private string CurrentColumnPrefsPage => _sourceType == "Inventory" ? InventoryColumnPrefsPage : OutboundColumnPrefsPage;
+
+    private List<CertificateInventoryCandidateDto> _inventoryRows = new();
+    private List<CertificateOutboundCandidateDto> _outboundRows = new();
+
+    // 选中行：Id → 工单号（跨页保留；同一次只能同一个工单号）
+    private Dictionary<int, string?> _selectedInventory = new();
+    private Dictionary<long, string?> _selectedOutbound = new();
+
+    // ========== Step 2：证书头字段（草稿自动填入，可手动修改） ==========
+    private string _certIssueDate = DateTime.Today.ToString("yyyy-MM-dd");
     private string _certOrderNo = string.Empty;
+    private string? _certWorkOrderNo;
     private string? _certCustomerName;
     private string? _certProductStandard;
-    private string? _certDeliveryStatus;
     private string? _certProductName;
+    private DeliveryState? _certDeliveryStatus;
+    private string? _certDeliveryStateAppendix;
     private string? _certRemark;
 
-    // ========== Step 2：批次选择表（按头条件过滤） ==========
-    private List<PendingDeliveryItemDto> _allFilteredItems = new();
-    private List<PendingDeliveryItemDto> _pageItems = new();
-    private string _batchKeyword = string.Empty;
-    private string _inboundDateFrom = string.Empty;
-    private string _inboundDateTo = string.Empty;
-    private HashSet<string> _selectedBatchNos = new();
-    private int _pageIndex = 1;
-    private int _pageSize = 10;
-    private int _totalCount;
-    private string _batchSortBy = nameof(PendingDeliveryItemDto.InventoryBatchNo);
-    private bool _batchSortDesc;
-    private bool _batchTableCollapsed;
+    private List<DictValueInfoDto> _appendixOptions = new();
 
-    // ========== Step 3：子表（可编辑） ==========
+    // ========== Step 2：子表 ==========
+    // 基本信息列表模式：单行占位（值绑定在证书头字段上，不使用行对象）
+    private static readonly int[] _basicInfoRows = { 0 };
+
     private List<CertificateItemDto> _subItems = new();
     private bool _isAutoFilling;
     private bool _isSubmitting;
 
-    // ========== 表格状态 ==========
-    private bool _isLoadingHeaders = true;
-    private bool _isLoadingBatches;
-
     // ========== 初始化 ==========
     protected override async Task OnInitializedAsync()
     {
-        await LoadHeaderOptionsAsync();
+        await LoadAppendixOptionsAsync();
+        await LoadColumnsAsync();
+        await LoadFilterContextsAsync();
+        await LoadCandidatesAsync();
     }
 
-    private async Task LoadHeaderOptionsAsync()
+    private async Task LoadAppendixOptionsAsync()
     {
-        _isLoadingHeaders = true;
         try
         {
-            // 加载头选项
-            var headerResult = await PendingSvc.GetHeaderOptionsAsync();
-            if (headerResult.Success && headerResult.Data != null)
-                _headerOptions = headerResult.Data;
+            var result = await DictSvc.GetEnabledValuesAsync(DictValueDefaults.DeliveryStateAppendixKey);
+            if (result.Success && result.Data is { Count: > 0 })
+                _appendixOptions = result.Data;
             else
-                Snackbar.Add(headerResult.Message ?? "加载选项失败", Severity.Warning);
+                _appendixOptions = DeliveryStateAppendixKeys.All
+                    .Select(k => new DictValueInfoDto { Value = k, DisplayName = k, DisplayOrder = 0, IsEnabled = true })
+                    .ToList();
+        }
+        catch
+        {
+            _appendixOptions = DeliveryStateAppendixKeys.All
+                .Select(k => new DictValueInfoDto { Value = k, DisplayName = k, DisplayOrder = 0, IsEnabled = true })
+                .ToList();
+        }
+    }
 
-            // 加载标准号映射（ProductStandard → StandardName）
-            var stdResult = await StdRegSvc.GetAllAsync();
-            if (stdResult.Success && stdResult.Data != null)
+    // ========== 候选数据加载 ==========
+
+    private async Task LoadCandidatesAsync()
+    {
+        _isLoading = true;
+        try
+        {
+            var from = DateTime.TryParse(_dateFrom, out var df) ? df : (DateTime?)null;
+            var to = DateTime.TryParse(_dateTo, out var dt) ? dt : (DateTime?)null;
+            var filters = SerializeFilters();
+
+            if (_sourceType == "Inventory")
             {
-                _standardNameMap = stdResult.Data
-                    .Where(s => !string.IsNullOrEmpty(s.StandardNo))
-                    .ToDictionary(s => s.StandardNo, s => s.StandardName, StringComparer.OrdinalIgnoreCase);
-
-                // 预计算标准化键映射（仅去空白），用于容错匹配（不含年份去尾以避免重复键）
-                _standardNoCleanMap = stdResult.Data
-                    .Where(s => !string.IsNullOrEmpty(s.StandardNo))
-                    .ToDictionary(
-                        s => s.StandardNo.Replace(" ", "").Replace("\t", ""),
-                        s => s.StandardName,
-                        StringComparer.OrdinalIgnoreCase);
+                var result = await Svc.GetInventoryCandidatesAsync(
+                    _pageIndex, _pageSize, _keyword, _sortBy, _sortDesc, from, to, filters);
+                if (result.Success && result.Data != null)
+                {
+                    _inventoryRows = result.Data.Items;
+                    _totalCount = result.Data.TotalCount;
+                }
+                else
+                {
+                    _inventoryRows = new();
+                    _totalCount = 0;
+                    Snackbar.Add(result.Message ?? "加载数据失败", Severity.Error);
+                }
+            }
+            else
+            {
+                var result = await Svc.GetOutboundCandidatesAsync(
+                    _pageIndex, _pageSize, _keyword, _sortBy, _sortDesc, from, to, filters);
+                if (result.Success && result.Data != null)
+                {
+                    _outboundRows = result.Data.Items;
+                    _totalCount = result.Data.TotalCount;
+                }
+                else
+                {
+                    _outboundRows = new();
+                    _totalCount = 0;
+                    Snackbar.Add(result.Message ?? "加载数据失败", Severity.Error);
+                }
             }
         }
         catch (Exception ex)
@@ -100,355 +163,494 @@ public partial class CertificateCreate
         }
         finally
         {
-            _isLoadingHeaders = false;
+            _isLoading = false;
         }
     }
 
-    // ========== Step 1：选择头 ==========
-
-    private List<CertificateHeaderOptionDto> FilteredHeaderOptions()
+    private async Task SwitchSourceAsync(string source)
     {
-        if (string.IsNullOrWhiteSpace(_headerSearchKeyword))
-            return _headerOptions;
-        var kw = _headerSearchKeyword.Trim();
-        return _headerOptions.Where(o =>
-            (o.OrderNo ?? "").Contains(kw, StringComparison.OrdinalIgnoreCase) ||
-            (o.CustomerName ?? "").Contains(kw, StringComparison.OrdinalIgnoreCase) ||
-            (o.ProductStandard ?? "").Contains(kw, StringComparison.OrdinalIgnoreCase) ||
-            (o.DeliveryStatus?.ToString() ?? "").Contains(kw, StringComparison.OrdinalIgnoreCase)
-        ).ToList();
-    }
+        if (_sourceType == source) return;
 
-    private async Task ConfirmHeaderSelection()
-    {
-        if (_selectedHeader == null)
-        {
-            Snackbar.Add("请先选择一行", Severity.Warning);
-            return;
-        }
-
-        _certOrderNo = _selectedHeader.OrderNo;
-        _certCustomerName = _selectedHeader.CustomerName;
-        _certProductStandard = _selectedHeader.ProductStandard;
-        _certDeliveryStatus = _selectedHeader.DeliveryStatus?.ToString();
-
-        // 通过 StandardRegister 自动填充产品名称
-        _certProductName = await ResolveProductNameAsync(_certProductStandard);
-
-        _headerConfirmed = true;
-
-        // 重置 Step 2 和 Step 3
-        _selectedBatchNos.Clear();
-        _subItems.Clear();
+        _sourceType = source;
+        _keyword = string.Empty;
+        _dateFrom = string.Empty;
+        _dateTo = string.Empty;
         _pageIndex = 1;
-        _batchKeyword = string.Empty;
-        _inboundDateFrom = string.Empty;
-        _inboundDateTo = string.Empty;
+        _inventoryRows = new();
+        _outboundRows = new();
+        _totalCount = 0;
+        _selectedInventory.Clear();
+        _selectedOutbound.Clear();
+        _columnFilters.Clear();
+        _filterContextOptions.Clear();
 
-        Snackbar.Add($"已选择: {_certOrderNo}", Severity.Normal);
-        LoadBatchData();
-    }
-
-    private void ChangeHeaderSelection()
-    {
-        _headerConfirmed = false;
-        _selectedHeader = null;
-        _certOrderNo = string.Empty;
-        _certCustomerName = null;
-        _certProductStandard = null;
-        _certDeliveryStatus = null;
-        _selectedBatchNos.Clear();
-        _subItems.Clear();
-    }
-
-    // ========== 产品名称解析（标准号 → 标准名称，多级容错 + 后端兜底） ==========
-
-    private async Task<string?> ResolveProductNameAsync(string? productStandard)
-    {
-        if (string.IsNullOrEmpty(productStandard)) return null;
-
-        string? MatchInMap(string ps)
+        if (source == "Inventory")
         {
-            // 1. 精确匹配
-            if (_standardNameMap.TryGetValue(ps, out var name))
-                return name;
-
-            // 2. 去掉末尾的年份后缀再试
-            var withoutYear = System.Text.RegularExpressions.Regex.Replace(
-                ps, @"-\d{4}$", "", System.Text.RegularExpressions.RegexOptions.None,
-                TimeSpan.FromMilliseconds(100));
-            if (withoutYear != ps && _standardNameMap.TryGetValue(withoutYear, out name))
-                return name;
-
-            // 3. 标准化匹配（仅去空白后对比，不含年份去尾）
-            var cleaned = ps.Replace(" ", "").Replace("\t", "");
-            if (_standardNoCleanMap.TryGetValue(cleaned, out name))
-                return name;
-
-            return null;
+            _sortBy = nameof(CertificateInventoryCandidateDto.InventoryBatchNo);
+            _sortDesc = false;
+        }
+        else
+        {
+            _sortBy = nameof(CertificateOutboundCandidateDto.OutboundDate);
+            _sortDesc = true;
         }
 
-        // 本地 Map 匹配
-        var local = MatchInMap(productStandard);
-        if (local != null) return local;
-
-        // 本地未命中，走后端 API 兜底（与保存时的逻辑一致）
-        return await StdRegSvc.ResolveNameAsync(productStandard);
+        await LoadColumnsAsync();
+        await LoadFilterContextsAsync();
+        await LoadCandidatesAsync();
     }
 
-    // ========== Step 2：加载批次数据 ==========
+    // ========== 候选表列定义 / 列偏好 / 筛选 ==========
 
-    private async void LoadBatchData()
+    private static List<ColumnDef> GetAllInventoryColumnDefs() => new()
     {
-        if (string.IsNullOrEmpty(_certOrderNo)) return;
+        new() { Key = "InventoryBatchNo",      Label = "入库号",     SortKey = "InventoryBatchNo",      FilterType = "string" },
+        new() { Key = "InboundDate",           Label = "入库日期",   SortKey = "InboundDate" },
+        new() { Key = "InboundSource",         Label = "来源类型",   SortKey = "InboundSource",         FilterType = "string" },
+        new() { Key = "OrderMatch",            Label = "成品归属",   SortKey = "OrderMatch",            FilterType = "string" },
+        new() { Key = "SalesOrderNo",          Label = "订单号",     SortKey = "SalesOrderNo",          FilterType = "string" },
+        new() { Key = "WorkOrderNo",           Label = "工单号",     SortKey = "WorkOrderNo",           FilterType = "string" },
+        new() { Key = "CustomerShortName",     Label = "客户简称",   SortKey = "CustomerShortName",     FilterType = "string" },
+        new() { Key = "ProductionBatchNo",     Label = "生产批号",   SortKey = "ProductionBatchNo",     FilterType = "string" },
+        new() { Key = "HeatNo",                Label = "炉号",       SortKey = "HeatNo",                FilterType = "string" },
+        new() { Key = "DeliveryStatus",        Label = "交货状态",   SortKey = "DeliveryStatus",        FilterType = "enum" },
+        new() { Key = "DeliveryStateAppendix", Label = "交态附录",   SortKey = "DeliveryStateAppendix", FilterType = "string" },
+        new() { Key = "StandardGrade",         Label = "标准牌号",   SortKey = "StandardGrade",         FilterType = "string" },
+        new() { Key = "ProductStandard",       Label = "产品标准",   SortKey = "ProductStandard",       FilterType = "string" },
+        new() { Key = "Specification",         Label = "规格",       SortKey = "Specification",         FilterType = "string" },
+        new() { Key = "LengthStatus",          Label = "长度状态",   SortKey = "LengthStatus",          FilterType = "enum" },
+        new() { Key = "MinLength",             Label = "最小长度",   SortKey = "MinLength" },
+        new() { Key = "MaxLength",             Label = "最大长度",   SortKey = "MaxLength" },
+        new() { Key = "RemainingQuantity",     Label = "剩余支数",   SortKey = "RemainingQuantity" },
+        new() { Key = "RemainingWeight",       Label = "剩余重量",   SortKey = "RemainingWeight" },
+        new() { Key = "RemainingMeters",       Label = "剩余米数",   SortKey = "RemainingMeters" },
+    };
 
-        _isLoadingBatches = true;
+    private static List<ColumnDef> GetAllOutboundColumnDefs() => new()
+    {
+        new() { Key = "OutboundId",            Label = "出库号",     SortKey = "OutboundId" },
+        new() { Key = "InventoryBatchNo",      Label = "入库号",     SortKey = "InventoryBatchNo",      FilterType = "string" },
+        new() { Key = "OutboundDate",          Label = "出库日期",   SortKey = "OutboundDate" },
+        new() { Key = "OutboundType",          Label = "出库类型",   SortKey = "OutboundType",          FilterType = "enum" },
+        new() { Key = "OrderMatch",            Label = "成品归属",   SortKey = "OrderMatch",            FilterType = "string" },
+        new() { Key = "SalesOrderNo",          Label = "订单号",     SortKey = "SalesOrderNo",          FilterType = "string" },
+        new() { Key = "WorkOrderNo",           Label = "工单号",     SortKey = "WorkOrderNo",           FilterType = "string" },
+        new() { Key = "CustomerShortName",     Label = "客户简称",   SortKey = "CustomerShortName",     FilterType = "string" },
+        new() { Key = "ProductionBatchNo",     Label = "生产批号",   SortKey = "ProductionBatchNo",     FilterType = "string" },
+        new() { Key = "HeatNo",                Label = "炉号",       SortKey = "HeatNo",                FilterType = "string" },
+        new() { Key = "DeliveryStatus",        Label = "交货状态",   SortKey = "DeliveryStatus",        FilterType = "enum" },
+        new() { Key = "DeliveryStateAppendix", Label = "交态附录",   SortKey = "DeliveryStateAppendix", FilterType = "string" },
+        new() { Key = "StandardGrade",         Label = "标准牌号",   SortKey = "StandardGrade",         FilterType = "string" },
+        new() { Key = "ProductStandard",       Label = "产品标准",   SortKey = "ProductStandard",       FilterType = "string" },
+        new() { Key = "Specification",         Label = "规格",       SortKey = "Specification",         FilterType = "string" },
+        new() { Key = "LengthStatus",          Label = "长度状态",   SortKey = "LengthStatus",          FilterType = "enum" },
+        new() { Key = "MinLength",             Label = "最小长度",   SortKey = "MinLength" },
+        new() { Key = "MaxLength",             Label = "最大长度",   SortKey = "MaxLength" },
+        new() { Key = "OutboundQuantity",      Label = "出库支数",   SortKey = "OutboundQuantity" },
+        new() { Key = "OutboundWeight",        Label = "出库重量",   SortKey = "OutboundWeight" },
+        new() { Key = "OutboundMeters",        Label = "出库米数",   SortKey = "OutboundMeters" },
+    };
+
+    private async Task LoadColumnsAsync()
+    {
+        var cols = _sourceType == "Inventory" ? GetAllInventoryColumnDefs() : GetAllOutboundColumnDefs();
         try
         {
-            // 使用 PendingDelivery Service 的 GetAllAsync
-            var query = new QueryParams
+            var saved = await ColumnPrefs.LoadAsync(CurrentColumnPrefsPage, null);
+            if (saved.Count > 0)
             {
-                PageIndex = _pageIndex,
-                PageSize = 5000, // 一次加载所有（按订单+标准+交货状态过滤后数据量不会太大）
-                SortBy = "InventoryBatchNo",
-                IsDescending = false,
-            };
-
-            if (!string.IsNullOrWhiteSpace(_batchKeyword))
-                query.Keyword = _batchKeyword;
-
-            var result = await PendingSvc.GetAllAsync(
-                query,
-                inboundDateFrom: DateTime.TryParse(_inboundDateFrom, out var df) ? df : null,
-                inboundDateTo: DateTime.TryParse(_inboundDateTo, out var dt) ? dt : null);
-
-            if (result.Success && result.Data != null)
-            {
-                // 按选中的头 4 字段过滤
-                var all = result.Data.Items.Where(d =>
-                    (d.SalesOrderNo ?? "") == _certOrderNo &&
-                    (d.CustomerShortName ?? "") == (_certCustomerName ?? "") &&
-                    (d.ProductStandard ?? "") == (_certProductStandard ?? "") &&
-                    (d.DeliveryStatus?.ToString() ?? "") == (_certDeliveryStatus ?? "")
-                ).ToList();
-
-                _allFilteredItems = all;
-                _totalCount = all.Count;
-                ApplyBatchPaging();
+                foreach (var s in saved)
+                {
+                    var match = cols.FirstOrDefault(c => c.Key == s.Key);
+                    if (match != null) match.Visible = s.Visible;
+                }
+                var reordered = new List<ColumnDef>();
+                foreach (var s in saved)
+                {
+                    var match = cols.FirstOrDefault(c => c.Key == s.Key);
+                    if (match != null && !reordered.Contains(match)) reordered.Add(match);
+                }
+                foreach (var c in cols)
+                {
+                    if (!reordered.Contains(c)) reordered.Add(c);
+                }
+                cols = reordered;
             }
-            else
+        }
+        catch { }
+        _allColumns = cols;
+    }
+
+    private async Task OnColumnToggle(ColumnDef col) => await SaveColumnPrefsAsync();
+    private async Task OnColumnMove(ColumnDef col) => await SaveColumnPrefsAsync();
+    private async Task SaveColumnPrefsAsync() => await ColumnPrefs.SaveAsync(CurrentColumnPrefsPage, null, _allColumns);
+
+    private async Task ResetColumnDisplayAsync()
+    {
+        _allColumns = _sourceType == "Inventory" ? GetAllInventoryColumnDefs() : GetAllOutboundColumnDefs();
+        await SaveColumnPrefsAsync();
+    }
+
+    private string? SerializeFilters()
+    {
+        if (_columnFilters.Count == 0) return null;
+        var descriptors = new List<FilterDescriptor>();
+        foreach (var kvp in _columnFilters)
+        {
+            if (kvp.Value.Count == 0) continue;
+            descriptors.Add(new FilterDescriptor
             {
-                _allFilteredItems = new();
-                _pageItems = new();
-                _totalCount = 0;
+                Field = kvp.Key,
+                Operator = "in",
+                Values = kvp.Value.ToList()
+            });
+        }
+        return descriptors.Count > 0 ? JsonSerializer.Serialize(descriptors) : null;
+    }
+
+    private async Task LoadFilterContextsAsync()
+    {
+        try
+        {
+            var result = await Svc.GetCandidateFilterContextsAsync(_sourceType);
+            _filterContextOptions = new();
+            if (!result.Success || result.Data == null) return;
+            foreach (var kvp in result.Data)
+            {
+                _filterContextOptions[kvp.Key] = kvp.Value.Select(v => new ExcelFilterOption
+                {
+                    Value = v,
+                    Display = FormatFilterOptionDisplay(kvp.Key, v),
+                    Count = 0
+                }).ToList();
             }
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载批次失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
-            _allFilteredItems = new();
-            _pageItems = new();
+            Snackbar.Add($"加载筛选选项失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Warning);
+        }
+    }
+
+    private static string FormatFilterOptionDisplay(string fieldKey, string value) => fieldKey switch
+    {
+        "InboundSource" => DisplayHelper.GetInboundSourceText(value),
+        "OrderMatch" => DisplayHelper.GetOrderMatchText(value),
+        "OutboundType" => DisplayHelper.GetOutboundTypeText(value),
+        "DeliveryStatus" => DisplayHelper.GetDeliveryStateText(value),
+        "LengthStatus" => DisplayHelper.GetLengthStatusText(value),
+        _ => value
+    };
+
+    private async Task OnColumnFilterChanged(string fieldKey, HashSet<string> selectedValues)
+    {
+        if (selectedValues != null && selectedValues.Count > 0)
+            _columnFilters[fieldKey] = selectedValues;
+        else
+            _columnFilters.Remove(fieldKey);
+        _pageIndex = 1;
+        await LoadCandidatesAsync();
+    }
+
+    private RenderFragment RenderInventoryCell(CertificateInventoryCandidateDto item, ColumnDef col) => builder =>
+    {
+        switch (col.Key)
+        {
+            case nameof(CertificateInventoryCandidateDto.InventoryBatchNo): builder.AddContent(0, item.InventoryBatchNo); break;
+            case nameof(CertificateInventoryCandidateDto.InboundDate): builder.AddContent(0, item.InboundDate.ToString("yyyy-MM-dd")); break;
+            case nameof(CertificateInventoryCandidateDto.InboundSource): builder.AddContent(0, DisplayHelper.GetInboundSourceText(item.InboundSource)); break;
+            case nameof(CertificateInventoryCandidateDto.OrderMatch): builder.AddContent(0, DisplayHelper.GetOrderMatchText(item.OrderMatch)); break;
+            case nameof(CertificateInventoryCandidateDto.SalesOrderNo): builder.AddContent(0, item.SalesOrderNo ?? "-"); break;
+            case nameof(CertificateInventoryCandidateDto.WorkOrderNo): builder.AddContent(0, item.WorkOrderNo ?? "-"); break;
+            case nameof(CertificateInventoryCandidateDto.CustomerShortName): builder.AddContent(0, item.CustomerShortName ?? "-"); break;
+            case nameof(CertificateInventoryCandidateDto.ProductionBatchNo): builder.AddContent(0, item.ProductionBatchNo ?? "-"); break;
+            case nameof(CertificateInventoryCandidateDto.HeatNo): builder.AddContent(0, item.HeatNo ?? "-"); break;
+            case nameof(CertificateInventoryCandidateDto.DeliveryStatus): builder.AddContent(0, DisplayHelper.GetDeliveryStateText(item.DeliveryStatus)); break;
+            case nameof(CertificateInventoryCandidateDto.DeliveryStateAppendix): builder.AddContent(0, item.DeliveryStateAppendix ?? "-"); break;
+            case nameof(CertificateInventoryCandidateDto.StandardGrade): builder.AddContent(0, item.StandardGrade ?? "-"); break;
+            case nameof(CertificateInventoryCandidateDto.ProductStandard): builder.AddContent(0, item.ProductStandard ?? "-"); break;
+            case nameof(CertificateInventoryCandidateDto.Specification): builder.AddContent(0, item.Specification ?? "-"); break;
+            case nameof(CertificateInventoryCandidateDto.LengthStatus): builder.AddContent(0, DisplayHelper.GetLengthStatusText(item.LengthStatus)); break;
+            case nameof(CertificateInventoryCandidateDto.MinLength): builder.AddContent(0, item.MinLength?.ToString("G29") ?? "-"); break;
+            case nameof(CertificateInventoryCandidateDto.MaxLength): builder.AddContent(0, item.MaxLength?.ToString("G29") ?? "-"); break;
+            case nameof(CertificateInventoryCandidateDto.RemainingQuantity): builder.AddContent(0, item.RemainingQuantity); break;
+            case nameof(CertificateInventoryCandidateDto.RemainingWeight): builder.AddContent(0, DisplayHelper.FormatWeight1(item.RemainingWeight)); break;
+            case nameof(CertificateInventoryCandidateDto.RemainingMeters): builder.AddContent(0, item.RemainingMeters?.ToString("G29") ?? "-"); break;
+        }
+    };
+
+    private RenderFragment RenderOutboundCell(CertificateOutboundCandidateDto item, ColumnDef col) => builder =>
+    {
+        switch (col.Key)
+        {
+            case nameof(CertificateOutboundCandidateDto.OutboundId): builder.AddContent(0, item.OutboundId); break;
+            case nameof(CertificateOutboundCandidateDto.InventoryBatchNo): builder.AddContent(0, item.InventoryBatchNo ?? "-"); break;
+            case nameof(CertificateOutboundCandidateDto.OutboundDate): builder.AddContent(0, item.OutboundDate.ToString("yyyy-MM-dd")); break;
+            case nameof(CertificateOutboundCandidateDto.OutboundType): builder.AddContent(0, DisplayHelper.GetOutboundTypeText(item.OutboundType)); break;
+            case nameof(CertificateOutboundCandidateDto.OrderMatch): builder.AddContent(0, DisplayHelper.GetOrderMatchText(item.OrderMatch)); break;
+            case nameof(CertificateOutboundCandidateDto.SalesOrderNo): builder.AddContent(0, item.SalesOrderNo ?? "-"); break;
+            case nameof(CertificateOutboundCandidateDto.WorkOrderNo): builder.AddContent(0, item.WorkOrderNo ?? "-"); break;
+            case nameof(CertificateOutboundCandidateDto.CustomerShortName): builder.AddContent(0, item.CustomerShortName ?? "-"); break;
+            case nameof(CertificateOutboundCandidateDto.ProductionBatchNo): builder.AddContent(0, item.ProductionBatchNo ?? "-"); break;
+            case nameof(CertificateOutboundCandidateDto.HeatNo): builder.AddContent(0, item.HeatNo ?? "-"); break;
+            case nameof(CertificateOutboundCandidateDto.DeliveryStatus): builder.AddContent(0, DisplayHelper.GetDeliveryStateText(item.DeliveryStatus)); break;
+            case nameof(CertificateOutboundCandidateDto.DeliveryStateAppendix): builder.AddContent(0, item.DeliveryStateAppendix ?? "-"); break;
+            case nameof(CertificateOutboundCandidateDto.StandardGrade): builder.AddContent(0, item.StandardGrade ?? "-"); break;
+            case nameof(CertificateOutboundCandidateDto.ProductStandard): builder.AddContent(0, item.ProductStandard ?? "-"); break;
+            case nameof(CertificateOutboundCandidateDto.Specification): builder.AddContent(0, item.Specification ?? "-"); break;
+            case nameof(CertificateOutboundCandidateDto.LengthStatus): builder.AddContent(0, DisplayHelper.GetLengthStatusText(item.LengthStatus)); break;
+            case nameof(CertificateOutboundCandidateDto.MinLength): builder.AddContent(0, item.MinLength?.ToString("G29") ?? "-"); break;
+            case nameof(CertificateOutboundCandidateDto.MaxLength): builder.AddContent(0, item.MaxLength?.ToString("G29") ?? "-"); break;
+            case nameof(CertificateOutboundCandidateDto.OutboundQuantity): builder.AddContent(0, item.OutboundQuantity); break;
+            case nameof(CertificateOutboundCandidateDto.OutboundWeight): builder.AddContent(0, DisplayHelper.FormatWeight1(item.OutboundWeight)); break;
+            case nameof(CertificateOutboundCandidateDto.OutboundMeters): builder.AddContent(0, item.OutboundMeters?.ToString("G29") ?? "-"); break;
+        }
+    };
+
+    private async Task OnKeywordChanged(string value)
+    {
+        _keyword = value ?? string.Empty;
+        _pageIndex = 1;
+        await LoadCandidatesAsync();
+    }
+
+    private async Task OnDateFromChanged(string value)
+    {
+        _dateFrom = value ?? string.Empty;
+        _pageIndex = 1;
+        await LoadCandidatesAsync();
+    }
+
+    private async Task OnDateToChanged(string value)
+    {
+        _dateTo = value ?? string.Empty;
+        _pageIndex = 1;
+        await LoadCandidatesAsync();
+    }
+
+    private async Task ToggleSortAsync(string field)
+    {
+        if (_sortBy == field)
+            _sortDesc = !_sortDesc;
+        else
+        {
+            _sortBy = field;
+            _sortDesc = false;
+        }
+        _pageIndex = 1;
+        await LoadCandidatesAsync();
+    }
+
+    private string SortIndicator(string? field)
+    {
+        if (string.IsNullOrEmpty(field) || _sortBy != field) return string.Empty;
+        return _sortDesc ? " ▼" : " ▲";
+    }
+
+    private async Task GoPageAsync(int page)
+    {
+        _pageIndex = page;
+        await LoadCandidatesAsync();
+    }
+
+    // ========== 行选择（限制同一工单号） ==========
+
+    private string? CurrentSelectedWorkOrderNo()
+    {
+        IEnumerable<string?> values = _sourceType == "Inventory"
+            ? _selectedInventory.Values
+            : _selectedOutbound.Values;
+        return values.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v))?.Trim();
+    }
+
+    private bool CanSelectWorkOrder(string? workOrderNo)
+    {
+        if (string.IsNullOrWhiteSpace(workOrderNo))
+        {
+            Snackbar.Add("该记录缺少工单号，无法选择", Severity.Warning);
+            return false;
+        }
+        var current = CurrentSelectedWorkOrderNo();
+        if (!string.IsNullOrEmpty(current)
+            && !string.Equals(current, workOrderNo.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            Snackbar.Add($"每张质量证明书只能选择同一个工单号（已选：{current}）", Severity.Warning);
+            return false;
+        }
+        return true;
+    }
+
+    private void SetInventorySelection(CertificateInventoryCandidateDto row, bool selected)
+    {
+        if (selected)
+        {
+            if (!CanSelectWorkOrder(row.WorkOrderNo)) return;
+            _selectedInventory[row.Id] = row.WorkOrderNo;
+        }
+        else
+        {
+            _selectedInventory.Remove(row.Id);
+        }
+    }
+
+    private void SetOutboundSelection(CertificateOutboundCandidateDto row, bool selected)
+    {
+        if (selected)
+        {
+            if (!CanSelectWorkOrder(row.WorkOrderNo)) return;
+            _selectedOutbound[row.OutboundId] = row.WorkOrderNo;
+        }
+        else
+        {
+            _selectedOutbound.Remove(row.OutboundId);
+        }
+    }
+
+    private bool IsInventorySelected(int id) => _selectedInventory.ContainsKey(id);
+    private bool IsOutboundSelected(long outboundId) => _selectedOutbound.ContainsKey(outboundId);
+
+    private bool IsInventoryPageAllSelected()
+    {
+        var selectable = _inventoryRows.Where(r => !string.IsNullOrWhiteSpace(r.WorkOrderNo)).ToList();
+        return selectable.Count > 0 && selectable.All(r => _selectedInventory.ContainsKey(r.Id));
+    }
+
+    private bool IsOutboundPageAllSelected()
+    {
+        var selectable = _outboundRows.Where(r => !string.IsNullOrWhiteSpace(r.WorkOrderNo)).ToList();
+        return selectable.Count > 0 && selectable.All(r => _selectedOutbound.ContainsKey(r.OutboundId));
+    }
+
+    private void SelectAllInventoryPage(bool value)
+    {
+        if (!value)
+        {
+            foreach (var r in _inventoryRows) _selectedInventory.Remove(r.Id);
+            return;
+        }
+        var selectable = _inventoryRows.Where(r => !string.IsNullOrWhiteSpace(r.WorkOrderNo)).ToList();
+        if (selectable.Count == 0)
+        {
+            Snackbar.Add("当前页没有可选择的记录（缺少工单号）", Severity.Warning);
+            return;
+        }
+        var current = CurrentSelectedWorkOrderNo();
+        if (string.IsNullOrEmpty(current))
+        {
+            var distinctWos = selectable.Select(r => r.WorkOrderNo!.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (distinctWos.Count > 1)
+            {
+                Snackbar.Add("当前页包含多个工单号，请先勾选一条记录后再使用全选", Severity.Warning);
+                return;
+            }
+            current = distinctWos[0];
+        }
+        foreach (var r in selectable.Where(r => string.Equals(r.WorkOrderNo!.Trim(), current, StringComparison.OrdinalIgnoreCase)))
+            _selectedInventory[r.Id] = r.WorkOrderNo;
+    }
+
+    private void SelectAllOutboundPage(bool value)
+    {
+        if (!value)
+        {
+            foreach (var r in _outboundRows) _selectedOutbound.Remove(r.OutboundId);
+            return;
+        }
+        var selectable = _outboundRows.Where(r => !string.IsNullOrWhiteSpace(r.WorkOrderNo)).ToList();
+        if (selectable.Count == 0)
+        {
+            Snackbar.Add("当前页没有可选择的记录（缺少工单号）", Severity.Warning);
+            return;
+        }
+        var current = CurrentSelectedWorkOrderNo();
+        if (string.IsNullOrEmpty(current))
+        {
+            var distinctWos = selectable.Select(r => r.WorkOrderNo!.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (distinctWos.Count > 1)
+            {
+                Snackbar.Add("当前页包含多个工单号，请先勾选一条记录后再使用全选", Severity.Warning);
+                return;
+            }
+            current = distinctWos[0];
+        }
+        foreach (var r in selectable.Where(r => string.Equals(r.WorkOrderNo!.Trim(), current, StringComparison.OrdinalIgnoreCase)))
+            _selectedOutbound[r.OutboundId] = r.WorkOrderNo;
+    }
+
+    private int SelectedCount => _sourceType == "Inventory" ? _selectedInventory.Count : _selectedOutbound.Count;
+    private bool HasSelection => SelectedCount > 0;
+
+    // ========== 进入编辑（组装草稿 + 自动填充一次） ==========
+
+    private async Task EnterEditorAsync()
+    {
+        if (!HasSelection)
+        {
+            Snackbar.Add("请先选择要开具质量证明书的记录", Severity.Warning);
+            return;
+        }
+
+        _isBuildingDraft = true;
+        try
+        {
+            var request = new CertificateDraftRequest
+            {
+                SourceType = _sourceType,
+                InventoryBatchIds = _sourceType == "Inventory" ? _selectedInventory.Keys.ToList() : new(),
+                OutboundIds = _sourceType == "Outbound" ? _selectedOutbound.Keys.ToList() : new()
+            };
+
+            var result = await Svc.BuildDraftAsync(request);
+            if (!result.Success || result.Data == null)
+            {
+                Snackbar.Add(result.Message ?? "生成草稿失败", Severity.Error);
+                return;
+            }
+
+            ApplyDraft(result.Data);
+            _inEditor = true;
+
+            // 进入编辑页自动填充一次，此后的修改全部由用户手动控制
+            await RunInspectionAutoFillAsync(isInitial: true);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"生成草稿失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
-            _isLoadingBatches = false;
-            StateHasChanged();
+            _isBuildingDraft = false;
         }
     }
 
-    private void OnBatchSearchChanged(string value)
+    private void ApplyDraft(CertificateDraftDto draft)
     {
-        _batchKeyword = value ?? string.Empty;
-        _pageIndex = 1;
-        LoadBatchData();
+        _certIssueDate = DateTime.Today.ToString("yyyy-MM-dd");
+        _certOrderNo = draft.OrderNo ?? string.Empty;
+        _certWorkOrderNo = draft.WorkOrderNo;
+        _certCustomerName = draft.CustomerName;
+        _certProductStandard = draft.ProductStandard;
+        _certProductName = draft.ProductName;
+        _certDeliveryStatus = draft.DeliveryStatus;
+        _certDeliveryStateAppendix = draft.DeliveryStateAppendix;
+        _certRemark = draft.Remark;
+        _subItems = draft.Items.Select(CloneItem).ToList();
     }
 
-    private void OnInboundDateFromChanged(string value)
+    private void BackToSelection()
     {
-        _inboundDateFrom = value ?? string.Empty;
-        _pageIndex = 1;
-        LoadBatchData();
+        _inEditor = false;
+        _subItems = new();
+        _certWorkOrderNo = null;
     }
 
-    private void OnInboundDateToChanged(string value)
+    // ========== 生成（自动填充检验数据，可手动二次触发） ==========
+
+    private async Task RunInspectionAutoFillAsync(bool isInitial)
     {
-        _inboundDateTo = value ?? string.Empty;
-        _pageIndex = 1;
-        LoadBatchData();
-    }
-
-    private void ApplyBatchPaging()
-    {
-        var query = _allFilteredItems.AsEnumerable();
-
-        // 应用排序
-        query = (_batchSortBy, _batchSortDesc) switch
-        {
-            (nameof(PendingDeliveryItemDto.InventoryBatchNo), false) => query.OrderBy(i => i.InventoryBatchNo),
-            (nameof(PendingDeliveryItemDto.InventoryBatchNo), true) => query.OrderByDescending(i => i.InventoryBatchNo),
-            (nameof(PendingDeliveryItemDto.InboundDate), false) => query.OrderBy(i => i.InboundDate),
-            (nameof(PendingDeliveryItemDto.InboundDate), true) => query.OrderByDescending(i => i.InboundDate),
-            (nameof(PendingDeliveryItemDto.ProductionBatchNo), false) => query.OrderBy(i => i.ProductionBatchNo ?? ""),
-            (nameof(PendingDeliveryItemDto.ProductionBatchNo), true) => query.OrderByDescending(i => i.ProductionBatchNo ?? ""),
-            (nameof(PendingDeliveryItemDto.StandardGrade), false) => query.OrderBy(i => i.StandardGrade ?? ""),
-            (nameof(PendingDeliveryItemDto.StandardGrade), true) => query.OrderByDescending(i => i.StandardGrade ?? ""),
-            _ => query.OrderBy(i => i.InventoryBatchNo)
-        };
-
-        var list = query.ToList();
-        _totalCount = list.Count;
-        _pageItems = list.Skip((_pageIndex - 1) * _pageSize).Take(_pageSize).ToList();
-        StateHasChanged();
-    }
-
-    private void OnBatchPageChanged(int page)
-    {
-        _pageIndex = page;
-        ApplyBatchPaging();
-    }
-
-    private void ToggleBatchSelection(string batchNo)
-    {
-        if (_selectedBatchNos.Contains(batchNo))
-            _selectedBatchNos.Remove(batchNo);
-        else
-            _selectedBatchNos.Add(batchNo);
-    }
-
-    private bool IsBatchSelected(string batchNo) => _selectedBatchNos.Contains(batchNo);
-
-    private void SelectAllBatches(bool value)
-    {
-        if (value)
-            _selectedBatchNos = _pageItems.Select(i => i.InventoryBatchNo).ToHashSet();
-        else
-            _selectedBatchNos.Clear();
-    }
-
-    // ========== 批次表排序 ==========
-
-    private void ToggleBatchSort(string field)
-    {
-        if (_batchSortBy == field)
-            _batchSortDesc = !_batchSortDesc;
-        else
-        {
-            _batchSortBy = field;
-            _batchSortDesc = false;
-        }
-        ApplyBatchPaging();
-    }
-
-    private string SortIcon(string field)
-    {
-        if (_batchSortBy != field) return string.Empty;
-        return _batchSortDesc ? " ▼" : " ▲";
-    }
-
-    private void ExpandBatchTable()
-    {
-        _batchTableCollapsed = false;
-    }
-
-    // ========== 选中批次 → 填充子表 ==========
-
-    private void FillSubItemsFromSelection()
-    {
-        if (_selectedBatchNos.Count == 0)
-        {
-            Snackbar.Add("请先选择批次", Severity.Warning);
-            return;
-        }
-
-        // 按当前排序顺序选取
-        var selectedItems = _allFilteredItems
-            .Where(i => _selectedBatchNos.Contains(i.InventoryBatchNo))
-            .AsEnumerable();
-
-        selectedItems = (_batchSortBy, _batchSortDesc) switch
-        {
-            (nameof(PendingDeliveryItemDto.InventoryBatchNo), false) => selectedItems.OrderBy(i => i.InventoryBatchNo),
-            (nameof(PendingDeliveryItemDto.InventoryBatchNo), true) => selectedItems.OrderByDescending(i => i.InventoryBatchNo),
-            (nameof(PendingDeliveryItemDto.InboundDate), false) => selectedItems.OrderBy(i => i.InboundDate),
-            (nameof(PendingDeliveryItemDto.InboundDate), true) => selectedItems.OrderByDescending(i => i.InboundDate),
-            (nameof(PendingDeliveryItemDto.ProductionBatchNo), false) => selectedItems.OrderBy(i => i.ProductionBatchNo ?? ""),
-            (nameof(PendingDeliveryItemDto.ProductionBatchNo), true) => selectedItems.OrderByDescending(i => i.ProductionBatchNo ?? ""),
-            (nameof(PendingDeliveryItemDto.StandardGrade), false) => selectedItems.OrderBy(i => i.StandardGrade ?? ""),
-            (nameof(PendingDeliveryItemDto.StandardGrade), true) => selectedItems.OrderByDescending(i => i.StandardGrade ?? ""),
-            _ => selectedItems.OrderBy(i => i.InventoryBatchNo)
-        };
-
-        var selectedList = selectedItems.ToList();
-        if (selectedList.Count == 0) return;
-
-        var existingKeys = _subItems
-            .Where(s => s.InventoryBatchNo != null)
-            .Select(s => s.InventoryBatchNo)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        var nextSeq = _subItems.Count > 0 ? _subItems.Max(s => s.SeqNo) + 1 : 1;
-
-        foreach (var item in selectedList)
-        {
-            // 避免重复添加
-            if (existingKeys.Contains(item.InventoryBatchNo))
-                continue;
-
-            existingKeys.Add(item.InventoryBatchNo);
-
-            // 构建长度描述
-            string? lengthDesc = null;
-            if (item.MinLength.HasValue && item.MaxLength.HasValue)
-                lengthDesc = item.MinLength == item.MaxLength
-                    ? $"{item.MinLength:G29}"
-                    : $"{item.MinLength:G29}-{item.MaxLength:G29}";
-            else if (item.MinLength.HasValue)
-                lengthDesc = $"{item.MinLength:G29}";
-            else if (item.MaxLength.HasValue)
-                lengthDesc = $"{item.MaxLength:G29}";
-
-            _subItems.Add(new CertificateItemDto
-            {
-                SeqNo = nextSeq++,
-                InventoryBatchNo = item.InventoryBatchNo,
-                ProductionBatchNo = item.ProductionBatchNo,
-                HeatNo = item.HeatNo,
-                SteelGrade = item.StandardGrade,
-                Specification = item.Specification,
-                LengthDesc = lengthDesc,
-                Quantity = item.RemainingQuantity,
-                Meters = item.RemainingMeters,
-                Weight = item.RemainingWeight
-            });
-        }
-
-        // 清空选择
-        _selectedBatchNos.Clear();
-        _batchTableCollapsed = true;
-        Snackbar.Add($"已填充 {selectedList.Count} 项到子表", Severity.Normal);
-    }
-
-    // ========== 子表操作 ==========
-
-    private void RemoveSubItem(CertificateItemDto item)
-    {
-        _subItems.Remove(item);
-        // 重新编号
-        for (int i = 0; i < _subItems.Count; i++)
-            _subItems[i].SeqNo = i + 1;
-    }
-
-    // ========== 生成（自动填充检验数据） ==========
-
-    private async Task AutoFillInspection()
-    {
-        if (_subItems.Count == 0)
-        {
-            Snackbar.Add("子表为空，请先选择批次", Severity.Warning);
-            return;
-        }
-
-        _isAutoFilling = true;
+        if (_subItems.Count == 0) return;
+        if (!isInitial) _isAutoFilling = true;
         try
         {
             var fillItems = _subItems.Select(s => new AutoFillInspectionItem
@@ -462,67 +664,19 @@ public partial class CertificateCreate
 
             if (result.Success && result.Data != null)
             {
-                // 用填充后的数据更新子表（保留已有的仓库信息，只覆盖化学/成品检验/理化）
                 var fillDict = result.Data.ToDictionary(f => f.SeqNo, f => f);
                 foreach (var item in _subItems)
                 {
                     if (fillDict.TryGetValue(item.SeqNo, out var filled))
-                    {
-                        // Chemical (Group 2)
-                        item.ChemC = filled.ChemC;
-                        item.ChemSi = filled.ChemSi;
-                        item.ChemMn = filled.ChemMn;
-                        item.ChemP = filled.ChemP;
-                        item.ChemS = filled.ChemS;
-                        item.ChemNi = filled.ChemNi;
-                        item.ChemCr = filled.ChemCr;
-                        item.ChemMo = filled.ChemMo;
-                        item.ChemCu = filled.ChemCu;
-                        item.ChemN = filled.ChemN;
-                        item.ChemNb = filled.ChemNb;
-                        item.ChemTi = filled.ChemTi;
-                        item.ChemFe = filled.ChemFe;
-                        item.ChemAl = filled.ChemAl;
-                        item.ChemW = filled.ChemW;
-                        item.ChemV = filled.ChemV;
-
-                        // Inspection (Group 3)
-                        item.InspPMI = filled.InspPMI;
-                        item.InspVisual = filled.InspVisual;
-                        item.InspDimension = filled.InspDimension;
-                        item.InspEndoscopy = filled.InspEndoscopy;
-                        item.InspHydro = filled.InspHydro;
-                        item.InspUnderwaterPneumatic = filled.InspUnderwaterPneumatic;
-                        item.InspEddyCurrent = filled.InspEddyCurrent;
-                        item.InspUltrasonic = filled.InspUltrasonic;
-                        item.InspPortDye = filled.InspPortDye;
-
-                        // Physical (Group 4)
-                        item.TensileStrength_1 = filled.TensileStrength_1;
-                        item.TensileStrength_2 = filled.TensileStrength_2;
-                        item.YieldRp02_1 = filled.YieldRp02_1;
-                        item.YieldRp02_2 = filled.YieldRp02_2;
-                        item.YieldRp10_1 = filled.YieldRp10_1;
-                        item.YieldRp10_2 = filled.YieldRp10_2;
-                        item.Elongation_1 = filled.Elongation_1;
-                        item.Elongation_2 = filled.Elongation_2;
-                        item.Hardness_1 = filled.Hardness_1;
-                        item.Hardness_2 = filled.Hardness_2;
-                        item.GrainSize_1 = filled.GrainSize_1;
-                        item.GrainSize_2 = filled.GrainSize_2;
-                        item.FerriteContent_1 = filled.FerriteContent_1;
-                        item.FerriteContent_2 = filled.FerriteContent_2;
-                        item.FlaringResult = filled.FlaringResult;
-                        item.FlatteningResult = filled.FlatteningResult;
-                        item.IntergranularResult = filled.IntergranularResult;
-                        item.PittingResult = filled.PittingResult;
-                    }
+                        CopyInspectionData(filled, item);
                 }
-                Snackbar.Add("检验数据自动填充完成", Severity.Success);
+                Snackbar.Add(isInitial ? "草稿已生成，检验数据已填充" : "检验数据填充完成", Severity.Success);
             }
             else
             {
-                Snackbar.Add(result.Message ?? "填充失败", Severity.Error);
+                var msg = result.Message ?? "检验数据填充失败";
+                Snackbar.Add(isInitial ? $"{msg}（可在编辑区手动修改后点「检验数据填充」重试）" : msg,
+                    isInitial ? Severity.Warning : Severity.Error);
             }
         }
         catch (Exception ex)
@@ -535,6 +689,68 @@ public partial class CertificateCreate
         }
     }
 
+    private static void CopyInspectionData(CertificateItemDto src, CertificateItemDto dst)
+    {
+        // Chemical (Group 2)
+        dst.ChemC = src.ChemC;
+        dst.ChemSi = src.ChemSi;
+        dst.ChemMn = src.ChemMn;
+        dst.ChemP = src.ChemP;
+        dst.ChemS = src.ChemS;
+        dst.ChemNi = src.ChemNi;
+        dst.ChemCr = src.ChemCr;
+        dst.ChemMo = src.ChemMo;
+        dst.ChemCu = src.ChemCu;
+        dst.ChemN = src.ChemN;
+        dst.ChemNb = src.ChemNb;
+        dst.ChemTi = src.ChemTi;
+        dst.ChemFe = src.ChemFe;
+        dst.ChemAl = src.ChemAl;
+        dst.ChemW = src.ChemW;
+        dst.ChemV = src.ChemV;
+        dst.ChemPREN = src.ChemPREN;
+
+        // Inspection (Group 3)
+        dst.InspPMI = src.InspPMI;
+        dst.InspVisual = src.InspVisual;
+        dst.InspDimension = src.InspDimension;
+        dst.InspEndoscopy = src.InspEndoscopy;
+        dst.InspHydro = src.InspHydro;
+        dst.InspUnderwaterPneumatic = src.InspUnderwaterPneumatic;
+        dst.InspEddyCurrent = src.InspEddyCurrent;
+        dst.InspUltrasonic = src.InspUltrasonic;
+        dst.InspPortDye = src.InspPortDye;
+
+        // Physical (Group 4)
+        dst.TensileStrength_1 = src.TensileStrength_1;
+        dst.TensileStrength_2 = src.TensileStrength_2;
+        dst.YieldRp02_1 = src.YieldRp02_1;
+        dst.YieldRp02_2 = src.YieldRp02_2;
+        dst.YieldRp10_1 = src.YieldRp10_1;
+        dst.YieldRp10_2 = src.YieldRp10_2;
+        dst.Elongation_1 = src.Elongation_1;
+        dst.Elongation_2 = src.Elongation_2;
+        dst.Hardness_1 = src.Hardness_1;
+        dst.Hardness_2 = src.Hardness_2;
+        dst.GrainSize_1 = src.GrainSize_1;
+        dst.GrainSize_2 = src.GrainSize_2;
+        dst.FerriteContent_1 = src.FerriteContent_1;
+        dst.FerriteContent_2 = src.FerriteContent_2;
+        dst.FlaringResult = src.FlaringResult;
+        dst.FlatteningResult = src.FlatteningResult;
+        dst.IntergranularResult = src.IntergranularResult;
+        dst.PittingResult = src.PittingResult;
+    }
+
+    // ========== 子表操作 ==========
+
+    private void RemoveSubItem(CertificateItemDto item)
+    {
+        _subItems.Remove(item);
+        for (int i = 0; i < _subItems.Count; i++)
+            _subItems[i].SeqNo = i + 1;
+    }
+
     // ========== 提交保存 ==========
 
     private async Task SubmitCertificate()
@@ -542,6 +758,12 @@ public partial class CertificateCreate
         if (string.IsNullOrWhiteSpace(_certOrderNo))
         {
             Snackbar.Add("订单号不能为空", Severity.Warning);
+            return;
+        }
+
+        if (!DateTime.TryParseExact(_certIssueDate?.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var issueDate))
+        {
+            Snackbar.Add("签发日期格式不正确（yyyy-MM-dd）", Severity.Warning);
             return;
         }
 
@@ -557,10 +779,13 @@ public partial class CertificateCreate
             var request = new CertificateCreateRequest
             {
                 OrderNo = _certOrderNo,
+                IssueDate = issueDate,
+                WorkOrderNo = _certWorkOrderNo,
                 CustomerName = _certCustomerName,
                 ProductStandard = _certProductStandard,
                 ProductName = _certProductName,
-                DeliveryStatus = string.IsNullOrEmpty(_certDeliveryStatus) ? null : Enum.Parse<DeliveryState>(_certDeliveryStatus),
+                DeliveryStatus = _certDeliveryStatus,
+                DeliveryStateAppendix = _certDeliveryStateAppendix,
                 Remark = _certRemark,
                 Items = _subItems.Select(s => new CertificateItemUpdateDto
                 {
@@ -643,6 +868,67 @@ public partial class CertificateCreate
         }
     }
 
-    private void GoBack() => Navigation.NavigateTo("/quality/certificates");
+    private static CertificateItemDto CloneItem(CertificateItemDto i)
+    {
+        return new CertificateItemDto
+        {
+            Id = i.Id,
+            SeqNo = i.SeqNo,
+            InventoryBatchNo = i.InventoryBatchNo,
+            ProductionBatchNo = i.ProductionBatchNo,
+            HeatNo = i.HeatNo,
+            SteelGrade = i.SteelGrade,
+            Specification = i.Specification,
+            LengthDesc = i.LengthDesc,
+            Quantity = i.Quantity,
+            Meters = i.Meters,
+            Weight = i.Weight,
+            ChemC = i.ChemC,
+            ChemSi = i.ChemSi,
+            ChemMn = i.ChemMn,
+            ChemP = i.ChemP,
+            ChemS = i.ChemS,
+            ChemNi = i.ChemNi,
+            ChemCr = i.ChemCr,
+            ChemMo = i.ChemMo,
+            ChemCu = i.ChemCu,
+            ChemN = i.ChemN,
+            ChemNb = i.ChemNb,
+            ChemTi = i.ChemTi,
+            ChemFe = i.ChemFe,
+            ChemAl = i.ChemAl,
+            ChemW = i.ChemW,
+            ChemV = i.ChemV,
+            ChemPREN = i.ChemPREN,
+            InspPMI = i.InspPMI,
+            InspVisual = i.InspVisual,
+            InspDimension = i.InspDimension,
+            InspEndoscopy = i.InspEndoscopy,
+            InspHydro = i.InspHydro,
+            InspUnderwaterPneumatic = i.InspUnderwaterPneumatic,
+            InspEddyCurrent = i.InspEddyCurrent,
+            InspUltrasonic = i.InspUltrasonic,
+            InspPortDye = i.InspPortDye,
+            TensileStrength_1 = i.TensileStrength_1,
+            TensileStrength_2 = i.TensileStrength_2,
+            YieldRp02_1 = i.YieldRp02_1,
+            YieldRp02_2 = i.YieldRp02_2,
+            YieldRp10_1 = i.YieldRp10_1,
+            YieldRp10_2 = i.YieldRp10_2,
+            Elongation_1 = i.Elongation_1,
+            Elongation_2 = i.Elongation_2,
+            Hardness_1 = i.Hardness_1,
+            Hardness_2 = i.Hardness_2,
+            GrainSize_1 = i.GrainSize_1,
+            GrainSize_2 = i.GrainSize_2,
+            FerriteContent_1 = i.FerriteContent_1,
+            FerriteContent_2 = i.FerriteContent_2,
+            FlaringResult = i.FlaringResult,
+            FlatteningResult = i.FlatteningResult,
+            IntergranularResult = i.IntergranularResult,
+            PittingResult = i.PittingResult
+        };
+    }
 
+    private void GoBack() => Navigation.NavigateTo("/quality/certificates");
 }

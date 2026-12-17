@@ -18,6 +18,7 @@ public interface IAttachmentStorage
     /// </summary>
     /// <param name="content">文件流</param>
     /// <param name="originalFileName">原始文件名（仅用于取扩展名与校验）</param>
+    /// <param name="cancellationToken">取消令牌</param>
     Task<string> SaveAsync(Stream content, string originalFileName, CancellationToken cancellationToken = default);
 
     /// <summary>读取文件内容；文件不存在返回 null。</summary>

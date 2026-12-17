@@ -516,6 +516,8 @@ public class BatchPlanService : IBatchPlanService
     /// 定位该模式的同名行 → 取主工段的「全局工位号」（跨生产模式可比较，与 ExecutionSequence/TargetSequence 同尺度）。
     /// 未配置主工段/批次无该生产模式行/该行无主工段 → null。
     /// </summary>
+    /// <param name="pgs">批次生产模式工序组</param>
+    /// <param name="attentionProcess">关注生产模式名（空则返回 null）</param>
     /// <param name="mainSectionMap">配置表映射：ProcessKey / ProcessName → MainSection（见 IProcessDefinitionService.GetMainSectionMapAsync）</param>
     public static int? ComputeAttentionProcessSectionSequence(
         List<ProcessGroup> pgs,

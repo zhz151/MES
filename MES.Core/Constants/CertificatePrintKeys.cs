@@ -36,8 +36,11 @@ public static class CertificatePrintKeys
 
     // ========== 页脚 ==========
 
-    /// <summary>页脚第 1 行：对本质量证明书的说明文字</summary>
+    /// <summary>页脚说明文字第 1 条</summary>
     public const string FooterStatement = "FooterStatement";
+
+    /// <summary>页脚说明文字第 2 条</summary>
+    public const string FooterStatement2 = "FooterStatement2";
 
     /// <summary>页脚第 2 行左侧：备注说明</summary>
     public const string FooterRemark = "FooterRemark";
@@ -48,10 +51,13 @@ public static class CertificatePrintKeys
     /// <summary>页脚第 2 行中间：盖章区域文字（英文，中文下方第二行）</summary>
     public const string SealTextEn = "SealTextEn";
 
-    /// <summary>页脚第 2 行右侧：签发工程师签字区域文字（第 2 行）</summary>
+    /// <summary>页脚第 2 行右侧：签发人（中文，粗体）</summary>
     public const string SignerText = "SignerText";
 
-    /// <summary>页脚第 2 行右侧：检验员签字区域文字（第 1 行）</summary>
+    /// <summary>页脚第 2 行右侧：签发人（英文，中文下方第二行，同盖章区域模式）</summary>
+    public const string SignerTextEn = "SignerTextEn";
+
+    /// <summary>页脚第 2 行右侧：检验员签字区域文字（已停用：检验员与工程师合并为「签发人」，保留常量兼容存量配置键）</summary>
     public const string InspectorText = "InspectorText";
 
     // ========== 字体/字号 ==========
@@ -61,6 +67,9 @@ public static class CertificatePrintKeys
 
     /// <summary>正文字号（页面默认字号）</summary>
     public const string PageFontSize = "PageFontSize";
+
+    /// <summary>内容字体族（基本信息 / 物料信息 / 化学成分 / 检验检测 四区块文字，默认 FangSong 仿宋）</summary>
+    public const string ContentFontFamily = "ContentFontFamily";
 
     /// <summary>主标题字体族（页眉标题）</summary>
     public const string HeaderFontFamily = "HeaderFontFamily";

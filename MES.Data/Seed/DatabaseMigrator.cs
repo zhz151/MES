@@ -47,7 +47,7 @@ public static class DatabaseMigrator
                     VALUES ('20260521022534_AddOrderListSummary', '8.0.0');
                 END
             ");
-            // 然后应用新增迁移（AddWorkOrderReadModels）
+            // 然后应用新增迁移
             await context.Database.MigrateAsync();
         }
     }

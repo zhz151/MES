@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Text.RegularExpressions;
 using FluentAssertions;
+using MES.Core.Constants;
 using MES.Data.Entities.Quality;
 using MES.Services.Printing;
 using MES.Tests.Tests;
@@ -136,5 +137,70 @@ public class CertificatePdfContentCheckTests : TestBase
         tjCounts[0].Should().BeGreaterThan(0);
         (tjCounts[1] / (double)tjCounts[0]).Should().BeGreaterThan(0.64,
             $"基本信息组每页重复 → 第二页 Tj 应与第一页相近；实际两页 Tj 数 {string.Join(" / ", tjCounts)}");
+    }
+
+    /// <summary>与真库一致的新默认打印配置（迁移 SeedCertificatePrintFooterStatement2AndTableFontDefaults 之后的值）</summary>
+    private static Dictionary<string, string> BuildDbLikeSettings() => new(StringComparer.OrdinalIgnoreCase)
+    {
+        [CertificatePrintKeys.CompanyName] = "XXX市XXX不锈钢管有限公司",
+        [CertificatePrintKeys.CompanyNameEn] = "XXX XXX Stainless Steel Pipe Co.,Ltd",
+        [CertificatePrintKeys.CompanyAddress] = "地址：XXX市XXXXXX路 12 号",
+        [CertificatePrintKeys.CompanyAddressEn] = "Add：XXXXXXXX",
+        [CertificatePrintKeys.CompanyContact] = "电话/Tel: 86-111-1111111111",
+        [CertificatePrintKeys.HeaderTitle] = "产品质量证明书",
+        [CertificatePrintKeys.HeaderTitleEn] = "PRODUCT QUALITY CERTIFICATE",
+        [CertificatePrintKeys.FooterStatement] = "1. 特此证明，我所生产的材料已按照规范要求和产品标准等级要求进行了检验和试验，结果合格。We hereby certify that the materials produced have been inspected and tested in accordance with the association's regulations and standard grade requirements, and the results are satisfactory.",
+        [CertificatePrintKeys.FooterStatement2] = "2. 本“产品质量证明书”须盖有“产品质量专用章”有效，除非有本公司的书面批准，否则证书不允许复制。This \"Product Quality Certificate\" shall be issued with a \"Product Quality Seal\" valid, the certificate is not allowed to be reproduced unless approved in writing by the Company.",
+        [CertificatePrintKeys.FooterRemark] = "备注Note：",
+        [CertificatePrintKeys.SealText] = "质量检验专用章",
+        [CertificatePrintKeys.SealTextEn] = "QUALITY INSPECTION SEAL",
+        [CertificatePrintKeys.SignerText] = "签发人：________________",
+        [CertificatePrintKeys.SignerTextEn] = "Signatory: ________________",
+        [CertificatePrintKeys.PageFontFamily] = "SimSun",
+        [CertificatePrintKeys.PageFontSize] = "12",
+        [CertificatePrintKeys.ContentFontFamily] = "FangSong",
+        [CertificatePrintKeys.HeaderFontFamily] = "SimSun",
+        [CertificatePrintKeys.HeaderFontSize] = "18",
+        [CertificatePrintKeys.HeaderCompanyNameFontSize] = "14",
+        [CertificatePrintKeys.HeaderCompanyNameEnFontSize] = "9",
+        [CertificatePrintKeys.HeaderAddressFontSize] = "8",
+        [CertificatePrintKeys.HeaderAddressEnFontSize] = "8",
+        [CertificatePrintKeys.HeaderContactFontSize] = "8",
+        [CertificatePrintKeys.HeaderTitleEnFontSize] = "13",
+        [CertificatePrintKeys.BasicInfoLabelFontSize] = "7",
+        [CertificatePrintKeys.BasicInfoValueFontSize] = "9",
+        [CertificatePrintKeys.SectionTitleFontSize] = "9",
+        [CertificatePrintKeys.MaterialTableFontSize] = "8.5",
+        [CertificatePrintKeys.ChemistryTableFontSize] = "6.5",
+        [CertificatePrintKeys.InspectionTableFontSize] = "5.5",
+        [CertificatePrintKeys.TableHeaderFontSizeDelta] = "0.5",
+        [CertificatePrintKeys.SectionSpacing] = "5",
+        [CertificatePrintKeys.FooterStatementFontSize] = "8",
+        [CertificatePrintKeys.FooterTextFontSize] = "8",
+    };
+
+    [Fact]
+    public void FourItemsWithDbLikeSettingsFitsOnePage()
+    {
+        // 回归：真库默认字号（Material 8.5 / Chem 6.5 / Insp 5.5 / BasicInfoLabel 7）+ 两条页脚说明
+        // + 检验检测「合格 OK」同行显示 → 4 个数据行应恰好 1 页
+        var pdfBytes = CertificatePrintHelper.GeneratePdf(
+            new List<Certificate> { BuildCert(4) },
+            BuildDbLikeSettings());
+
+        var pages = ExtractPageContentStreams(pdfBytes);
+        pages.Count.Should().Be(1, "4 个数据行按默认配置应放得下 1 页");
+    }
+
+    [Fact]
+    public void FiveItemsWithDbLikeSettingsNeedsTwoPages()
+    {
+        // 边界：超过 4 行后按每页 4 行分页 → 2 页
+        var pdfBytes = CertificatePrintHelper.GeneratePdf(
+            new List<Certificate> { BuildCert(5) },
+            BuildDbLikeSettings());
+
+        var pages = ExtractPageContentStreams(pdfBytes);
+        pages.Count.Should().Be(2, "5 个数据行应拆为 2 页");
     }
 }

@@ -20,7 +20,7 @@ public enum InTransitSourceType
 /// · 采购单 —— <c>PurchaseOrder.SourceWorkOrderNo</c> 关联，取 <c>Weight &gt; ReceivedWeight</c>；
 /// · 委外单（圆棒穿孔）—— <c>SubcontractReturnItem.SourceWorkOrderNo</c> 关联 + 产出物料分类 = 荒管，
 ///   取 <c>RequiredWeight &gt; ReturnedWeight</c>。
-/// ⚠️ 退货量不在实体上，由「退货出库（ReturnOut）→ ReturnSourceBatchNo → 库存批 SourceOrderNo」
+/// ⚠️ 退货量不在实体上，由「退货出库（ReturnOut）→ ReturnSourceInventoryBatchNo → 库存批 SourceOrderNo」
 ///    反查归集（采购按单号聚合、委外按序号聚合），与采购/委外模块列表页同口径。
 /// ⚠️ 枚举/字典类字段一律只送英文 Key（物料分类 = MaterialForm 名、执行状态 = 各自状态枚举名），
 ///    中文由页面侧 DisplayHelper 解析（后端/DB 英文、前端中文）。

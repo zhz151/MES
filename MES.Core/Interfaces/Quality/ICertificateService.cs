@@ -35,6 +35,18 @@ public interface ICertificateService
     /// </summary>
     Task<List<CertificateItemDto>> AutoFillInspectionDataAsync(List<AutoFillInspectionItem> items);
 
+    /// <summary>质量证明书新建 — 库存候选分页（数据源：订单成品区 FG 的剩余库存）</summary>
+    Task<PagedResult<CertificateInventoryCandidateDto>> GetInventoryCandidatesAsync(CertificateCandidateQueryParams query);
+
+    /// <summary>质量证明书新建 — 出库候选分页（数据源：订单成品区 FG 的全部出库记录）</summary>
+    Task<PagedResult<CertificateOutboundCandidateDto>> GetOutboundCandidatesAsync(CertificateCandidateQueryParams query);
+
+    /// <summary>质量证明书新建 — 候选表筛选上下文（各列 DISTINCT 值，用于 ExcelFilter；sourceType=Inventory/Outbound）</summary>
+    Task<Dictionary<string, List<string>>> GetCandidateFilterContextsAsync(string sourceType);
+
+    /// <summary>质量证明书新建 — 按选中的候选行组装草稿（进入编辑页时自动填充一次）</summary>
+    Task<CertificateDraftDto> BuildDraftAsync(CertificateDraftRequest request);
+
     /// <summary>打印 PDF：按 Id 集合查质保书（含子项）渲染质量证明书模板，返回 PDF 字节</summary>
     Task<byte[]> PrintFileAsync(CertificatePrintRequest request);
 

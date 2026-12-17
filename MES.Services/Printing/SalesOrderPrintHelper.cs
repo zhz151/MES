@@ -22,6 +22,7 @@ public static class SalesOrderPrintHelper
     /// <summary>
     /// 批量订单合并打印（连续排版，每单独占区域）
     /// </summary>
+    /// <param name="orders">订单详情列表（批量连续排版）</param>
     /// <param name="includeAmounts">true=含金额模式（显示结算方式/计价单位/单价/总价并合计订单总价）；false=不含金额模式（仅保留结算方式，供不同用户）</param>
     public static byte[] GenerateBatchOrderPdf(List<SalesOrderDetailDto> orders, bool includeAmounts = true)
     {

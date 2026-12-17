@@ -451,6 +451,7 @@ public class InventoryController : ControllerBase
     /// 获取成品包装记录候选（成品库入库页「包装编号」下拉 + 自动填充）。
     /// 成品包装接口要求质量角色，仓库用户无法调用，故在此以仓库权限提供只读查询。
     /// </summary>
+    /// <param name="keyword">关键字模糊搜索（可选）</param>
     /// <param name="warehouseCode">目标仓库编码：只返回入库向匹配的包装记录（FG / FG_STOCK）；空则不按去向过滤</param>
     /// <param name="destination">直接指定入库向（对外库 = EntrustedFinished，无对应仓库编码时使用）；优先于 warehouseCode</param>
     [HttpGet("packaging-options")]

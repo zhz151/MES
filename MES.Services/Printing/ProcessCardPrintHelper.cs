@@ -16,7 +16,6 @@ namespace MES.Services.Printing;
 /// - 工单信息 → 多列多行
 /// - 技术要求 → 多列多行（批次技术要求快照，非工单批次不渲染）
 /// - 生产模式 → 动态列表格
-/// 列宽根据内容自动调整（AutoColumn）
 /// </summary>
 public static class ProcessCardPrintHelper
 {
@@ -57,7 +56,7 @@ public static class ProcessCardPrintHelper
     private static void ComposeHeader(IContainer container, string title, ProductionBatch batch, IReadOnlyDictionary<string, string>? style)
     {
         var qrBytes = QRCodeHelper.GeneratePng(batch.ProductionBatchNo);
-        var batchNoFontSize = GetStyleFloat(style, ProcessCardStyleKeys.BatchNoFontSize, 14);
+        var batchNoFontSize = GetStyleFloat(style, ProcessCardStyleKeys.BatchNoFontSize, 16);
         var headerFontSize = GetStyleFloat(style, ProcessCardStyleKeys.HeaderFontSize, 18);
         var headerFontFamily = GetStyleString(style, ProcessCardStyleKeys.HeaderFontFamily, "SimSun");
 
@@ -327,7 +326,7 @@ public static class ProcessCardPrintHelper
 
     private static IContainer DataCellStyle(IContainer container)
     {
-        return container.Border(CellBorderWidth).BorderColor(Colors.Grey.Lighten1)
+        return container.Border(CellBorderWidth).BorderColor(Colors.Grey.Darken1)
             .PaddingVertical(0.5f).PaddingHorizontal(6)
             .AlignMiddle();
     }
@@ -335,7 +334,7 @@ public static class ProcessCardPrintHelper
     private static IContainer HeaderCellStyle(IContainer container)
     {
         // 列名行用比标题更浅的一档灰，形成「白底标题条 → 浅灰列名 → 白底数据」三级层次
-        return container.Border(CellBorderWidth).BorderColor(Colors.Grey.Lighten1)
+        return container.Border(CellBorderWidth).BorderColor(Colors.Grey.Darken1)
             .Background(Colors.Grey.Lighten3)
             .PaddingVertical(0.5f).PaddingHorizontal(6)
             .AlignMiddle();
@@ -343,14 +342,14 @@ public static class ProcessCardPrintHelper
 
     private static IContainer CellStyle(IContainer container)
     {
-        return container.Border(CellBorderWidth).BorderColor(Colors.Grey.Lighten1)
+        return container.Border(CellBorderWidth).BorderColor(Colors.Grey.Darken1)
             .PaddingVertical(0.5f).PaddingHorizontal(ProcessGroupCellPadding)
             .AlignMiddle();
     }
 
     private static IContainer CellHeaderStyle(IContainer container)
     {
-        return container.Border(CellBorderWidth).BorderColor(Colors.Grey.Lighten1)
+        return container.Border(CellBorderWidth).BorderColor(Colors.Grey.Darken1)
             .Background(Colors.Grey.Lighten3)
             .PaddingVertical(0.5f).PaddingHorizontal(ProcessGroupCellPadding)
             .AlignMiddle();

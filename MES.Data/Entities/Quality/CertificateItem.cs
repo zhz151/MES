@@ -73,7 +73,7 @@ public class CertificateItem : BaseEntity
     /// <summary>渗透</summary>
     public string? InspPortDye { get; set; }
 
-    // ========== 第4类：理化检测结果 ==========
+    // ========== 第4类：理化性能结果 ==========
 
     // -- 室温拉伸（4字段 × 2样） --
     public decimal? TensileStrength_1 { get; set; }

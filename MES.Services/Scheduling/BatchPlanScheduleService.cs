@@ -70,7 +70,7 @@ public class BatchPlanScheduleService : IBatchPlanScheduleService
     }
 
     /// <summary>
-    /// 实时排程档位 → 薄表等级（V5.28 五档映射，与前端 PlanLevelFromScheduleTier 保持一致）：
+    /// 实时排程档位 → 薄表等级（V5.28 五档映射）：
     /// 优先急→1 优先急 / 顺位急→2 顺位急 / 待料急→3 待料急 / 顺·带→4 一般 / 略→5 略
     /// </summary>
     private static int MapScheduleTierToPlanLevel(int tier) => tier switch

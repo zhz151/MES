@@ -1005,8 +1005,7 @@ public partial class QualityInspectionRecords
             cache.WorkOrderNo = lookup.Data.WorkOrderNo;
             cache.WorkOrderFixedLengths = lookup.Data.FixedLengths ?? new();
             // 存量记录未落生产模式：成检记录回填到「成检」行
-            // ⚠️ 2026-11-01：「预检」已删除，不再有「无法推断具体行」的分支
-            // ⚠️ 2026-11-03：记录类型只看生产模式，表检挂在「成检」行同样属成品检验 → 不再按 SectionName 排除
+            // 记录类型只看生产模式，表检挂在「成检」行同样属成品检验 → 不再按 SectionName 排除
             if (cache.ProcessGroupId == null
                 && InspectionModeHelper.IsFinalInspectionMode(item.ProcessName))
                 cache.ProcessGroupId = cache.ProcessModes
@@ -1716,7 +1715,7 @@ public partial class QualityInspectionRecords
                 }
                 else
                 {
-                    // 存量记录未落生产模式：回退显示成检类型（⚠️ 2026-11-01「预检」已删除）
+                    // 存量记录未落生产模式：回退显示成检类型
                     builder.AddContent(0, string.IsNullOrWhiteSpace(item.ProcessName)
                         ? (string.Equals(item.SectionName, SectionKeys.Inspection, StringComparison.OrdinalIgnoreCase)
                             ? "-"

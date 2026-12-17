@@ -101,7 +101,7 @@ public static class AppMenu
             // 2026-12-13：删除「工艺卡打印」菜单项（入口已在生产批次页页头按钮，避免重复）
         ] },
 
-        // ─── 质量管理（含三级子组：巡检与自检、炉号/化学、理化检测）───
+        // ─── 质量管理（含三级子组：巡检与自检、理化检测；2026-12-17 单叶组「炉号/化学」「无损检验」共 2 项拍平为二级叶子）───
         new() { Label = "质量管理", Policy = Roles.Policies.QualityMenu, Children =
         [
             new() { Label = "检验记录", Href = "/quality/inspection-records" },
@@ -115,10 +115,8 @@ public static class AppMenu
             ] },
             // 2026-12-10：不合格报告平铺至质量管理（原「不合格处置」分组取消）
             new() { Label = "不合格报告", Href = "/quality/ncr" },
-            new() { Label = "炉号/化学", Children =
-            [
-                new() { Label = "炉号登记", Href = "/quality/furnace" },
-            ] },
+            // 2026-12-17：原单叶组「炉号/化学」拍平（仅「炉号登记」一项；化学检验在「理化检测」下）
+            new() { Label = "炉号登记", Href = "/quality/furnace" },
             new() { Label = "理化检测", Children =
             [
                 new() { Label = "化学检验", Href = "/quality/chemical-analysis" },
@@ -131,11 +129,9 @@ public static class AppMenu
                 new() { Label = "压扁检验", Href = "/quality/flattening-test" },
                 new() { Label = "扩口检验", Href = "/quality/flaring-test" },
             ] },
-            // 2026-11-01：无损检验（涡流/超声波）单独成表 —— 检验记录记流水、无损报告记 14 项技术参数
-            new() { Label = "无损检验", Children =
-            [
-                new() { Label = "无损检验报告", Href = "/quality/ndt-reports" },
-            ] },
+            // 2026-11-01：无损检验（涡流/超声波）单独成表 —— 检验记录记流水、无损报告记 14 项技术参数；
+            // 2026-12-17：原单叶组「无损检验」拍平为二级叶子「无损检验报告」
+            new() { Label = "无损检验报告", Href = "/quality/ndt-reports" },
             new() { Label = "质量证明书", Href = "/quality/certificates" },
         ] },
 
@@ -210,15 +206,6 @@ public static class AppMenu
 
         // ─── 用户管理（单项，非分组）───
         new() { Label = "用户管理", Href = "/admin/users", Policy = Roles.Policies.UserView },
-
-        // ─── 待定（临时区：仅管理员可见；2026-10-12 自「订单管理」迁出）───
-        //     原「订单在库成品」实质是仓库成品库存的实时查询（InventoryBatch × 订单 × 工单），
-        //     放在订单菜单下易被误认为订单自有数据 → 暂时移入本区，待后续决定删除或迁往其它一级菜单。
-        //     ⚠️ 仅改菜单位置，页面路由 /orders/pending-delivery 与页级授权 PendingDeliveryView 均不变。
-        new() { Label = "待定", Policy = Roles.Admin, Children =
-        [
-            new() { Label = "订单在库成品", Href = "/orders/pending-delivery" },
-        ] },
     ];
 
     /// <summary>深度优先收集所有叶子节点（供测试与通用逻辑使用）。</summary>

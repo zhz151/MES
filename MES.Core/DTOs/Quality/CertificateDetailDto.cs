@@ -10,10 +10,13 @@ public class CertificateDetailDto
     public int Id { get; set; }
     public string CertificateNo { get; set; } = null!;
     public DateTime IssueDate { get; set; }
+    public string? OrderNo { get; set; }
+    public string? WorkOrderNo { get; set; }
     public string? CustomerName { get; set; }
     public string? ProductStandard { get; set; }
     public string? ProductName { get; set; }
     public DeliveryState? DeliveryStatus { get; set; }
+    public string? DeliveryStateAppendix { get; set; }
     public string? Remark { get; set; }
     public List<CertificateItemDto> Items { get; set; } = new();
 }
@@ -67,7 +70,7 @@ public class CertificateItemDto
     public string? InspUltrasonic { get; set; }
     public string? InspPortDye { get; set; }
 
-    // 第4类：理化检测
+    // 第4类：理化性能
     public decimal? TensileStrength_1 { get; set; }
     public decimal? TensileStrength_2 { get; set; }
     public decimal? YieldRp02_1 { get; set; }

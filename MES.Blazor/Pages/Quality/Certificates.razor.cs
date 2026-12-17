@@ -67,11 +67,14 @@ public partial class Certificates
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
         new() { Key = "certificateno",  Label = "质保书编号", SortKey = "certificateno",  FilterType = "string", IsRequired = true },
+        new() { Key = "orderno",        Label = "订单号",     SortKey = "orderno",        FilterType = "string" },
+        new() { Key = "workorderno",    Label = "工单号",     SortKey = "workorderno",    FilterType = "string" },
         new() { Key = "issuedate",      Label = "签发日期",   SortKey = "issuedate",      FilterType = "string" },
         new() { Key = "customername",   Label = "客户名称",   SortKey = "customername",   FilterType = "string" },
         new() { Key = "productstandard",Label = "产品标准",   SortKey = "productstandard", FilterType = "string" },
         new() { Key = "productname",    Label = "产品名称",   SortKey = "productname",    FilterType = "string" },
         new() { Key = "deliverystatus", Label = "交货状态",   SortKey = "deliverystatus", FilterType = "string" },
+        new() { Key = "deliverystateappendix", Label = "交态附录", SortKey = "deliverystateappendix", FilterType = "string" },
         new() { Key = "createdby",     Label = "创建人",     SortKey = "createdby",     FilterType = "string", Width = "100", Visible = false },
         new() { Key = "createdtime",   Label = "创建时间",   SortKey = "createdtime",   FilterType = "string", Width = "130", Visible = false },
         new() { Key = "updatedby",     Label = "更新人",     SortKey = "updatedby",     FilterType = "string", Width = "100", Visible = false },
@@ -306,7 +309,7 @@ public partial class Certificates
 
     private async Task SaveColumnPrefs()
     {
-        await ColumnPrefs.SaveAsync("quality_certificates", null, _allColumns);
+        await ColumnPrefs.SaveAsync("quality_certificates_v2", null, _allColumns);
     }
 
     private async Task ResetColumnDisplay()
@@ -330,7 +333,7 @@ public partial class Certificates
     protected override async Task OnInitializedAsync()
     {
         _allColumns = GetAllColumnDefs();
-        var saved = await ColumnPrefs.LoadAsync("quality_certificates", null);
+        var saved = await ColumnPrefs.LoadAsync("quality_certificates_v2", null);
         if (saved.Count > 0)
         {
             foreach (var s in saved)
@@ -354,7 +357,7 @@ public partial class Certificates
             _allColumns = reordered;
         }
 
-        var savedState = await PageState.LoadAsync("quality_certificates");
+        var savedState = await PageState.LoadAsync("quality_certificates_v2");
         if (savedState != null)
         {
             sortColumn = savedState.SortBy ?? "issuedate";
@@ -404,6 +407,12 @@ public partial class Certificates
                 builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, item.CertificateNo)));
                 builder.CloseComponent();
                 break;
+            case "orderno":
+                ProgressLinkHelper.RenderSalesOrder(builder, item.OrderNo);
+                break;
+            case "workorderno":
+                ProgressLinkHelper.RenderWorkOrder(builder, item.WorkOrderNo, item.OrderNo);
+                break;
             case "issuedate":
                 builder.AddContent(0, item.IssueDate.ToString("yyyy-MM-dd"));
                 break;
@@ -426,6 +435,9 @@ public partial class Certificates
                 break;
             case "deliverystatus":
                 builder.AddContent(0, DisplayHelper.GetDeliveryStateText(item.DeliveryStatus));
+                break;
+            case "deliverystateappendix":
+                builder.AddContent(0, item.DeliveryStateAppendix ?? "-");
                 break;
             case "createdby":
                 builder.AddContent(0, string.IsNullOrEmpty(item.CreatedBy) ? "-" : item.CreatedBy);
@@ -450,11 +462,14 @@ public partial class Certificates
     private string? GetCellDisplayText(CertificateDto item, string key) => key switch
     {
         "certificateno" => item.CertificateNo,
+        "orderno" => item.OrderNo,
+        "workorderno" => item.WorkOrderNo,
         "issuedate" => item.IssueDate.ToString("yyyy-MM-dd"),
         "customername" => item.CustomerName,
         "productstandard" => item.ProductStandard,
         "productname" => item.ProductName,
         "deliverystatus" => DisplayHelper.GetDeliveryStateText(item.DeliveryStatus),
+        "deliverystateappendix" => item.DeliveryStateAppendix,
         "createdby" => string.IsNullOrEmpty(item.CreatedBy) ? "-" : item.CreatedBy,
         "createdtime" => item.CreatedTime == default ? "-" : item.CreatedTime.ToString("yyyy-MM-dd HH:mm"),
         "updatedby" => string.IsNullOrEmpty(item.UpdatedBy) ? "-" : item.UpdatedBy,
@@ -469,7 +484,7 @@ public partial class Certificates
 
     // ========== 打印 ==========
 
-    /// <summary>打开「打印设置」对话框（页眉/页脚/字体配置，全局生效）</summary>
+    /// <summary>打开「打印设置」对话框（页眉/页脚/字体/字段布局配置，全局生效）</summary>
     private async Task OpenPrintSettings()
     {
         var options = new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true };
@@ -591,6 +606,6 @@ public partial class Certificates
             PageIndex = _currentPage,
             Extras = extras
         };
-        await PageState.SaveAsync("quality_certificates", state);
+        await PageState.SaveAsync("quality_certificates_v2", state);
     }
 }

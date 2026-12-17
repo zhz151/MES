@@ -119,6 +119,98 @@ public class CertificateController : ControllerBase
     }
 
     /// <summary>
+    /// 质量证明书新建 — 库存候选分页（数据源：订单成品区 FG 的剩余库存）
+    /// </summary>
+    [HttpGet("inventory-candidates")]
+    [Authorize(Roles = Roles.Policies.QualityView)]
+    public async Task<ActionResult<ApiResponse<PagedResult<CertificateInventoryCandidateDto>>>> GetInventoryCandidates(
+        [FromQuery] int pageIndex = 1,
+        [FromQuery] int pageSize = 20,
+        [FromQuery] string? keyword = null,
+        [FromQuery] string? sortBy = null,
+        [FromQuery] bool isDescending = true,
+        [FromQuery] DateTime? inboundDateFrom = null,
+        [FromQuery] DateTime? inboundDateTo = null,
+        [FromQuery] string? filters = null)
+    {
+        if (pageSize > 5000) pageSize = 5000;
+        var query = new CertificateCandidateQueryParams
+        {
+            PageIndex = pageIndex,
+            PageSize = pageSize,
+            Keyword = keyword,
+            SortBy = sortBy ?? nameof(CertificateInventoryCandidateDto.InventoryBatchNo),
+            IsDescending = isDescending,
+            InboundDateFrom = inboundDateFrom,
+            InboundDateTo = inboundDateTo
+        };
+        if (!string.IsNullOrEmpty(filters))
+            try { query.Filters = JsonSerializer.Deserialize<List<FilterDescriptor>>(filters, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }); }
+            catch { }
+        var result = await _service.GetInventoryCandidatesAsync(query);
+        return Ok(ApiResponse<PagedResult<CertificateInventoryCandidateDto>>.Ok(result, "查询成功"));
+    }
+
+    /// <summary>
+    /// 质量证明书新建 — 出库候选分页（数据源：订单成品区 FG 的全部出库记录）
+    /// </summary>
+    [HttpGet("outbound-candidates")]
+    [Authorize(Roles = Roles.Policies.QualityView)]
+    public async Task<ActionResult<ApiResponse<PagedResult<CertificateOutboundCandidateDto>>>> GetOutboundCandidates(
+        [FromQuery] int pageIndex = 1,
+        [FromQuery] int pageSize = 20,
+        [FromQuery] string? keyword = null,
+        [FromQuery] string? sortBy = null,
+        [FromQuery] bool isDescending = true,
+        [FromQuery] DateTime? outboundDateFrom = null,
+        [FromQuery] DateTime? outboundDateTo = null,
+        [FromQuery] string? filters = null)
+    {
+        if (pageSize > 5000) pageSize = 5000;
+        var query = new CertificateCandidateQueryParams
+        {
+            PageIndex = pageIndex,
+            PageSize = pageSize,
+            Keyword = keyword,
+            SortBy = sortBy ?? nameof(CertificateOutboundCandidateDto.OutboundDate),
+            IsDescending = isDescending,
+            OutboundDateFrom = outboundDateFrom,
+            OutboundDateTo = outboundDateTo
+        };
+        if (!string.IsNullOrEmpty(filters))
+            try { query.Filters = JsonSerializer.Deserialize<List<FilterDescriptor>>(filters, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }); }
+            catch { }
+        var result = await _service.GetOutboundCandidatesAsync(query);
+        return Ok(ApiResponse<PagedResult<CertificateOutboundCandidateDto>>.Ok(result, "查询成功"));
+    }
+
+    /// <summary>
+    /// 质量证明书新建 — 候选表筛选上下文（各列 DISTINCT 值，sourceType=Inventory/Outbound）
+    /// </summary>
+    [HttpGet("candidate-filter-contexts")]
+    [Authorize(Roles = Roles.Policies.QualityView)]
+    public async Task<ActionResult<ApiResponse<Dictionary<string, List<string>>>>> GetCandidateFilterContexts(
+        [FromQuery] string sourceType = "Inventory")
+    {
+        var result = await _service.GetCandidateFilterContextsAsync(sourceType);
+        return Ok(ApiResponse<Dictionary<string, List<string>>>.Ok(result, "查询成功"));
+    }
+
+    /// <summary>
+    /// 质量证明书新建 — 按选中的候选行组装草稿（进入编辑页时自动填充一次）
+    /// </summary>
+    [HttpPost("draft")]
+    [Authorize(Roles = Roles.Policies.QualityEdit)]
+    public async Task<ActionResult<ApiResponse<CertificateDraftDto>>> BuildDraft(
+        [FromBody] CertificateDraftRequest request)
+    {
+        if (!ModelState.IsValid)
+            return BadRequest(ApiResponse<CertificateDraftDto>.Fail("请求参数无效"));
+        var result = await _service.BuildDraftAsync(request);
+        return Ok(ApiResponse<CertificateDraftDto>.Ok(result, "组装成功"));
+    }
+
+    /// <summary>
     /// 获取筛选上下文
     /// </summary>
     [HttpGet("filter-contexts")]

@@ -394,11 +394,9 @@ public class InventoryService
     }
 
     /// <summary>
-    /// 获取库存批次筛选上下文（各列去重值），用于 ExcelFilter 下拉选项（入库/库存页面使用）
-    /// </summary>
-    /// <summary>
     /// 获取成品包装记录候选（成品库入库页「包装编号」下拉 + 自动填充）
     /// </summary>
+    /// <param name="keyword">关键字模糊搜索（可选）</param>
     /// <param name="warehouseCode">目标仓库编码：只返回入库向匹配的包装记录（FG / FG_STOCK）</param>
     /// <param name="destination">直接指定入库向（对外库 = EntrustedFinished）；优先于 warehouseCode</param>
     public async Task<ApiResponse<List<PackagingInboundOptionDto>>> GetPackagingOptionsAsync(

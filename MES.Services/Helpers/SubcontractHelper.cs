@@ -10,7 +10,7 @@ public static class SubcontractHelper
 {
     /// <summary>
     /// 从退货出库记录 + 回收入库仓库批，聚合出「委外单号(OrdinalIgnoreCase) → 序号 → 退货量/退货重」。
-    /// returnOutbounds 需已按 OutboundType==ReturnOut 且 ReturnSourceBatchNo 非空过滤；
+    /// returnOutbounds 需已按 OutboundType==ReturnOut 且 ReturnSourceInventoryBatchNo 非空过滤；
     /// batches 提供 SourceOrderNo/SourceOrderSequence（SourceOrderSequence 为空 → 归入序号 0，不匹配任何子项序号 1..n）。
     /// 供 SubcontractOrderService 与 InventorySyncService 共用，保证退货口径一致。
     /// </summary>

@@ -7,7 +7,6 @@ using MES.Core.Enums;
 using MES.Core.Exceptions;
 using MES.Core.Interfaces.Configuration;
 using MES.Core.Interfaces.Infrastructure;
-using MES.Core.Interfaces.Order;
 using MES.Core.Interfaces.WorkOrder;
 using MES.Data;
 using MES.Services.Order;
@@ -33,12 +32,10 @@ public class OrderServiceNumericTests : TestBase
         configMock.Setup(x => x.GetConfigMapAsync(It.IsAny<string>()))
             .ReturnsAsync(new Dictionary<string, decimal>());
         var listSummaryMock = new Mock<IWorkOrderListSummaryRefreshService>();
-        var pendingDeliveryMock = new Mock<IPendingDeliveryQueryService>();
 
         var services = new ServiceCollection();
         services.AddSingleton(new Mock<IWorkOrderExecutionService>().Object);
         services.AddSingleton(listSummaryMock.Object);
-        services.AddSingleton(pendingDeliveryMock.Object);
         var scopeFactory = services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>();
 
         return new OrderService(ctx, loggerMock.Object, notificationMock, configMock.Object,

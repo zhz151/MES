@@ -1,10 +1,38 @@
 @page "/quality/certificates/{Id:int}"
+@using System.Globalization
 @using Microsoft.AspNetCore.Authorization
 @using MES.Blazor.Services
+@using MES.Core.Constants
+@using MES.Core.DTOs.Configuration
 @using MES.Core.DTOs.Quality
 @using MES.Core.Enums
 @using MES.Blazor.Helpers
 @attribute [Authorize(Roles = Roles.Policies.QualityView)]
+
+<style>
+    /* 仓库信息 / 化学成分 / 成品检验 / 理化性能 四张明细表（详情 / 编辑）：表头与数据值居中，各列宽度默认均分。
+       MudTable 的 Class 落在最外层 div → 用「类名 table」定位内层表格元素；
+       # 列保留内联固定宽度，其余列由 table-layout:fixed 自动均分。 */
+    .cert-equal-table table {
+        table-layout: fixed;
+        width: 100%;
+    }
+    .cert-equal-table.mud-table .mud-table-cell,
+    .cert-equal-table.mud-table .mud-table-cell input {
+        text-align: center !important;
+    }
+    .cert-equal-table.mud-table th.mud-table-cell,
+    .cert-equal-table.mud-table td.mud-table-cell {
+        white-space: normal !important;
+        overflow: visible;
+        text-overflow: clip;
+        word-break: break-word;
+        line-height: 1.15;
+        height: auto !important;
+        min-height: 38px;
+        vertical-align: middle;
+    }
+</style>
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4">
     @if (_isLoading)
@@ -33,6 +61,11 @@
                     }
                     else
                     {
+                        <MudButton Variant="Variant.Text" Color="Color.Info"
+                                   StartIcon="@Icons.Material.Filled.Settings"
+                                   OnClick="OpenPrintSettings">
+                            打印设置
+                        </MudButton>
                         <MudButton Variant="Variant.Outlined" Color="Color.Info"
                                    StartIcon="@Icons.Material.Filled.Print"
                                    OnClick="PrintPdf"
@@ -47,74 +80,21 @@
             </MudCardHeader>
 
             <MudCardContent>
-                @* ====== 基本信息 ====== *@
-                <MudText Typo="Typo.subtitle1" Class="font-weight-bold mb-3">
-                    <MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" Class="mr-1" />基本信息
-                </MudText>
-
-                <MudGrid>
-                    <MudItem xs="6" md="3">
+                @* ====== 独立表单字段：签发日期 + 备注（同一行并排） ====== *@
+                <MudGrid Class="mb-4">
+                    <MudItem xs="12" md="3">
                         @if (_isEditMode)
                         {
-                            <MudTextField @bind-Value="_editDto!.CustomerName"
-                                          Label="客户名称"
+                            <MudTextField @bind-Value="_editIssueDate" Label="签发日期" Placeholder="yyyy-MM-dd"
                                           Variant="Variant.Outlined" />
                         }
                         else
                         {
-                            <MudText Typo="Typo.body2" Class="mb-1 mud-text-secondary">客户名称</MudText>
-                            <MudText Typo="Typo.body1">@(_dto?.CustomerName ?? "-")</MudText>
+                            <MudText Typo="Typo.body2" Class="mb-1 mud-text-secondary">签发日期</MudText>
+                            <MudText Typo="Typo.body1">@(_dto?.IssueDate.ToString("yyyy-MM-dd") ?? "-")</MudText>
                         }
                     </MudItem>
-                    <MudItem xs="6" md="2">
-                        @if (_isEditMode)
-                        {
-                            <MudTextField @bind-Value="_editDto!.ProductStandard"
-                                          Label="产品标准"
-                                          Variant="Variant.Outlined" />
-                        }
-                        else
-                        {
-                            <MudText Typo="Typo.body2" Class="mb-1 mud-text-secondary">产品标准</MudText>
-                            <MudText Typo="Typo.body1">@(_dto?.ProductStandard ?? "-")</MudText>
-                        }
-                    </MudItem>
-                    <MudItem xs="6" md="3">
-                        @if (_isEditMode)
-                        {
-                            <MudTextField @bind-Value="_editDto!.ProductName"
-                                          Label="产品名称"
-                                          Variant="Variant.Outlined" />
-                        }
-                        else
-                        {
-                            <MudText Typo="Typo.body2" Class="mb-1 mud-text-secondary">产品名称</MudText>
-                            <MudText Typo="Typo.body1">@(_dto?.ProductName ?? "-")</MudText>
-                        }
-                    </MudItem>
-                    <MudItem xs="6" md="2">
-                        @if (_isEditMode)
-                        {
-                            <MudSelect T="DeliveryState?" @bind-Value="_editDto!.DeliveryStatus"
-                                       Label="交货状态"
-                                       Variant="Variant.Outlined">
-                                @foreach (var opt in DisplayHelper.GetEnumOptions<DeliveryState>())
-                                {
-                                    <MudSelectItem Value="@((DeliveryState?)Enum.Parse<DeliveryState>(opt.Value))">@opt.Display</MudSelectItem>
-                                }
-                            </MudSelect>
-                        }
-                        else
-                        {
-                            <MudText Typo="Typo.body2" Class="mb-1 mud-text-secondary">交货状态</MudText>
-                            <MudText Typo="Typo.body1">@(DisplayHelper.GetDeliveryStateText(_dto?.DeliveryStatus))</MudText>
-                        }
-                    </MudItem>
-                    <MudItem xs="6" md="2">
-                        <MudText Typo="Typo.body2" Class="mb-1 mud-text-secondary">签发日期</MudText>
-                        <MudText Typo="Typo.body1">@(_dto?.IssueDate.ToString("yyyy-MM-dd") ?? "-")</MudText>
-                    </MudItem>
-                    <MudItem xs="12" md="4">
+                    <MudItem xs="12" md="9">
                         @if (_isEditMode)
                         {
                             <MudTextField @bind-Value="_editDto!.Remark"
@@ -128,6 +108,96 @@
                         }
                     </MudItem>
                 </MudGrid>
+
+                @* ====== 基本信息（列表模式：编辑态与非编辑态统一） ====== *@
+                <MudText Typo="Typo.subtitle1" Class="font-weight-bold mb-3">
+                    <MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" Class="mr-1" />基本信息
+                </MudText>
+
+                <MudTable Breakpoint="Breakpoint.None"
+                          Items="@_basicInfoRows"
+                          Dense="true"
+                          Hover="true"
+                          Elevation="0"
+                          Class="auto-table"
+                          Striped="true">
+                    <HeaderContent>
+                        <MudTh>订单号</MudTh>
+                        <MudTh>工单号</MudTh>
+                        <MudTh>客户名称</MudTh>
+                        <MudTh>产品标准</MudTh>
+                        <MudTh>产品名称</MudTh>
+                        <MudTh>交货状态</MudTh>
+                        <MudTh>交态附录</MudTh>
+                    </HeaderContent>
+                    <RowTemplate Context="row">
+                        <MudTd>@(_dto?.OrderNo ?? "-")</MudTd>
+                        <MudTd>@(_dto?.WorkOrderNo ?? "-")</MudTd>
+                        <MudTd>
+                            @if (_isEditMode)
+                            {
+                                <MudTextField @bind-Value="_editDto!.CustomerName" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
+                            }
+                            else
+                            {
+                                @(_dto?.CustomerName ?? "-")
+                            }
+                        </MudTd>
+                        <MudTd>
+                            @if (_isEditMode)
+                            {
+                                <MudTextField @bind-Value="_editDto!.ProductStandard" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
+                            }
+                            else
+                            {
+                                @(_dto?.ProductStandard ?? "-")
+                            }
+                        </MudTd>
+                        <MudTd>
+                            @if (_isEditMode)
+                            {
+                                <MudTextField @bind-Value="_editDto!.ProductName" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
+                            }
+                            else
+                            {
+                                @(_dto?.ProductName ?? "-")
+                            }
+                        </MudTd>
+                        <MudTd>
+                            @if (_isEditMode)
+                            {
+                                <MudSelect T="DeliveryState?" @bind-Value="_editDto!.DeliveryStatus"
+                                           Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense">
+                                    @foreach (var opt in DisplayHelper.GetEnumOptions<DeliveryState>())
+                                    {
+                                        <MudSelectItem Value="@((DeliveryState?)Enum.Parse<DeliveryState>(opt.Value))">@opt.Display</MudSelectItem>
+                                    }
+                                </MudSelect>
+                            }
+                            else
+                            {
+                                @(DisplayHelper.GetDeliveryStateText(_dto?.DeliveryStatus))
+                            }
+                        </MudTd>
+                        <MudTd>
+                            @if (_isEditMode)
+                            {
+                                <MudSelect T="string" @bind-Value="_editDto!.DeliveryStateAppendix"
+                                           Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense">
+                                    <MudSelectItem Value="@((string?)null)">（无）</MudSelectItem>
+                                    @foreach (var opt in _appendixOptions)
+                                    {
+                                        <MudSelectItem Value="@opt.Value">@opt.DisplayName</MudSelectItem>
+                                    }
+                                </MudSelect>
+                            }
+                            else
+                            {
+                                @(_dto?.DeliveryStateAppendix ?? "-")
+                            }
+                        </MudTd>
+                    </RowTemplate>
+                </MudTable>
 
                 <MudDivider Class="my-6" />
 
@@ -144,7 +214,7 @@
                           Dense="true"
                           Hover="true"
                           Elevation="0"
-                          Class="auto-table"
+                          Class="auto-table cert-equal-table"
                           Striped="true"
                           ReadOnly="@(!_isEditMode)">
                     <HeaderContent>
@@ -259,7 +329,7 @@
                 <MudText Typo="Typo.subtitle1" Class="font-weight-bold mb-3">
                     <MudIcon Icon="@Icons.Material.Filled.Science" Size="Size.Small" Class="mr-1" />化学成分
                 </MudText>
-                <MudTable Breakpoint="Breakpoint.None" Items="@_items" Dense="true" Hover="true" Elevation="0" Class="auto-table" Striped="true">
+                <MudTable Breakpoint="Breakpoint.None" Items="@_items" Dense="true" Hover="true" Elevation="0" Class="auto-table cert-equal-table" Striped="true">
                     <HeaderContent>
                         <MudTh Style="width:40px;">#</MudTh>
                         <MudTh>C</MudTh><MudTh>Si</MudTh><MudTh>Mn</MudTh><MudTh>P</MudTh><MudTh>S</MudTh>
@@ -293,7 +363,7 @@
                 <MudText Typo="Typo.subtitle1" Class="font-weight-bold mb-3">
                     <MudIcon Icon="@Icons.Material.Filled.FactCheck" Size="Size.Small" Class="mr-1" />成品检验
                 </MudText>
-                <MudTable Breakpoint="Breakpoint.None" Items="@_items" Dense="true" Hover="true" Elevation="0" Class="auto-table" Striped="true">
+                <MudTable Breakpoint="Breakpoint.None" Items="@_items" Dense="true" Hover="true" Elevation="0" Class="auto-table cert-equal-table" Striped="true">
                     <HeaderContent>
                         <MudTh Style="width:40px;">#</MudTh>
                         <MudTh>PMI</MudTh><MudTh>表检</MudTh><MudTh>尺寸</MudTh><MudTh>内窥</MudTh>
@@ -313,12 +383,12 @@
                     </RowTemplate>
                 </MudTable>
 
-                @* ====== 理化检测 ====== *@
+                @* ====== 理化性能 ====== *@
                 <MudDivider Class="my-6" />
                 <MudText Typo="Typo.subtitle1" Class="font-weight-bold mb-3">
-                    <MudIcon Icon="@Icons.Material.Filled.Biotech" Size="Size.Small" Class="mr-1" />理化检测
+                    <MudIcon Icon="@Icons.Material.Filled.Biotech" Size="Size.Small" Class="mr-1" />理化性能
                 </MudText>
-                <MudTable Breakpoint="Breakpoint.None" Items="@_items" Dense="true" Hover="true" Elevation="0" Class="auto-table" Striped="true">
+                <MudTable Breakpoint="Breakpoint.None" Items="@_items" Dense="true" Hover="true" Elevation="0" Class="auto-table cert-equal-table" Striped="true">
                     <HeaderContent>
                         <MudTh Style="width:40px;">#</MudTh>
                         <MudTh>抗拉强度₁</MudTh><MudTh>抗拉强度₂</MudTh>
@@ -362,18 +432,32 @@
 
     private CertificateDetailDto? _dto;
     private CertificateUpdateRequest? _editDto;
+    private string _editIssueDate = string.Empty;
+
+    // 基本信息列表模式：单行占位（值绑定在证书头字段上，不使用行对象）
+    private static readonly int[] _basicInfoRows = { 0 };
     private List<CertificateItemDto> _items = new();
     private List<CertificateItemDto> _itemsBackup = new();
 
     private bool _isLoading = true;
     private bool _isEditMode;
     private bool _isSubmitting;
+    private List<DictValueInfoDto> _appendixOptions = new();
 
     [Inject] private CertificateService Svc { get; set; } = null!;
+    [Inject] private DictValueDefinitionService DictSvc { get; set; } = null!;
     [Inject] private NavigationManager Navigation { get; set; } = null!;
     [Inject] private ISnackbar Snackbar { get; set; } = null!;
     [Inject] private IDialogService DialogService { get; set; } = null!;
     [Inject] private IJSRuntime JS { get; set; } = null!;
+
+    /// <summary>打开「打印设置」对话框（页眉/页脚/字体/字段布局配置，全局生效）</summary>
+    private async Task OpenPrintSettings()
+    {
+        var options = new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<CertificatePrintSettingsDialog>("打印设置", options);
+        await dialog.Result;
+    }
 
     private async Task PrintPdf()
     {
@@ -394,7 +478,28 @@
 
     protected override async Task OnInitializedAsync()
     {
+        await LoadAppendixOptionsAsync();
         await LoadDataAsync();
+    }
+
+    private async Task LoadAppendixOptionsAsync()
+    {
+        try
+        {
+            var result = await DictSvc.GetEnabledValuesAsync(DictValueDefaults.DeliveryStateAppendixKey);
+            if (result.Success && result.Data is { Count: > 0 })
+                _appendixOptions = result.Data;
+            else
+                _appendixOptions = DeliveryStateAppendixKeys.All
+                    .Select(k => new DictValueInfoDto { Value = k, DisplayName = k, DisplayOrder = 0, IsEnabled = true })
+                    .ToList();
+        }
+        catch
+        {
+            _appendixOptions = DeliveryStateAppendixKeys.All
+                .Select(k => new DictValueInfoDto { Value = k, DisplayName = k, DisplayOrder = 0, IsEnabled = true })
+                .ToList();
+        }
     }
 
     private async Task LoadDataAsync()
@@ -488,12 +593,15 @@
     private void EnterEditMode()
     {
         if (_dto == null) return;
+        _editIssueDate = _dto.IssueDate.ToString("yyyy-MM-dd");
         _editDto = new CertificateUpdateRequest
         {
+            IssueDate = _dto.IssueDate.Date,
             CustomerName = _dto.CustomerName,
             ProductStandard = _dto.ProductStandard,
             ProductName = _dto.ProductName,
             DeliveryStatus = _dto.DeliveryStatus,
+            DeliveryStateAppendix = _dto.DeliveryStateAppendix,
             Remark = _dto.Remark
         };
         _itemsBackup = CloneItems(_items);
@@ -509,6 +617,12 @@
     private async Task SaveAll()
     {
         if (_editDto == null) return;
+        if (!DateTime.TryParseExact(_editIssueDate?.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var issueDate))
+        {
+            Snackbar.Add("签发日期格式不正确（yyyy-MM-dd）", Severity.Warning);
+            return;
+        }
+        _editDto.IssueDate = issueDate;
         _isSubmitting = true;
         try
         {

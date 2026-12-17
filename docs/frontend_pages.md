@@ -1,7 +1,8 @@
 # MES 前端页面结构参考
 
-> 版本：V411（2026-12-16；生成 2026-08-19）
-> **本次实质变更（V411，2026-12-16）：批次拆分改「先拆再改」—— 新建页拆分面板删除 + 编辑页新增「批次拆分」模式 + 列表页两条拆分通知** —— ① `BatchCreate.razor` 的「待投料-生产批次拆分」面板/按钮/相关字段整块删除；② `BatchEdit.razor` 顶部新增「批次拆分 / 退出拆分」按钮进入拆分模式（标题变「批次拆分（原批次 批号）」、保存按钮「保存拆分」）：批号可编辑（格式 = 原批次号 + 单个大写字母 A-Z，进入时调 `GET api/batch/{id}/split-next-no` 自动建议下一个未用字母并预填）、投料信息只显示单行「来源（来自原批次）」`SplitFromNumber`（默认带出原批次领料支数/重量，可改，不能加仓库投料行；原「按入库号填充」「来源库存批次」隐藏），其余字段默认复制原批次可改；保存调 `POST api/batch/{id}/split` 只创建子批次（原批次任何字段/量都不动），成功后留在原批次编辑页并预填下一个未用字母；③ `Batches.razor` 顶部新增两条红色不可消除通知（初始化 + 2 分钟轮询，无关闭按钮）：通知①「此原始批号必须为"非工单"且必须为"完成"状态！」、通知②「数量存在疑问，请修正！」（数据来自 `GET api/batch/split-alerts`，按直接子批次统计）；④ 术语显示名仍「编号拆分」。**含 `MES.Core` + `MES.Services` + `MES.Api` + WASM → 打包须重发 `api/` + `web/`**；零迁移 / 零权限 / 零路由 / 零 CSS / 零 JS / 不抬 `?v=`；`dotnet build MES.Blazor` 与 `dotnet build MES.Tests -c Release` 均 0 错 0 警；定向 `BatchServiceTests | BatchesTests` **127 + 11 过**；详见《批次模块详细设计》V5.172 /《批次上下文接口设计》V5.95
+> 版本：V412（2026-12-17；生成 2026-08-19）
+> **本次实质变更（V412，2026-12-17）：删除根级「待定」菜单与「订单在库成品」（订单成品(实时库存)）整链路（用户拍板）** —— ① 删除根级「待定」菜单组及叶子「订单在库成品」（`AppMenu.cs`）；② 删除页面 `PendingDelivery.razor(.cs)`、前端服务 `PendingDeliveryService`、`PendingDeliveryController`、`PendingDeliveryQueryService`、`IPendingDeliveryQueryService`、`PendingDeliveryPrintHelper`、DTO（`PendingDeliveryItemDto` / `PendingDeliveryPrintRequest` / `CertificateHeaderOptionDto`）；③ 清理 `Program.cs`（Api/Blazor）DI 注册、`InventoryService` 8 处缓存联动、`OrderService` 私有待发货失效方法、`HangfireJobService` 全量刷新第 4 步的待发货缓存失效、`CacheKeys.PendingDeliveryLoadDtos`、`ApiEndpoints.PendingDelivery`、`Roles.Policies.PendingDeliveryView`；④ 测试同步（`AppMenuTests` / `OrderServiceTests` / `OrderServiceNumericTests` / `InventoryServiceTests`，删除 `PendingDeliveryQueryServiceTests`）；⑤ **无实体 / 无表 / 无迁移 / 无 DataExchange 注册、无角色档变化（`PendingDeliveryView` 为策略字符串非角色）**；订单上下文列表页 4 → 3、页面数 10 → 9。**含 `MES.Core` + `MES.Services` + `MES.Api` + WASM → 打包须重发 `api/` + `web/`**；零迁移 / 零权限档位 / 零路由新增 / 零 CSS / 零 JS / 不抬 `?v=`
+> **历史实质变更（V411，2026-12-16）：批次拆分改「先拆再改」——新建页拆分面板删除 + 编辑页新增「批次拆分」模式 + 列表页两条拆分通知** —— ① `BatchCreate.razor` 的「待投料-生产批次拆分」面板/按钮/相关字段整块删除；② `BatchEdit.razor` 顶部新增「批次拆分 / 退出拆分」按钮进入拆分模式（标题变「批次拆分（原批次 批号）」、保存按钮「保存拆分」）：批号可编辑（格式 = 原批次号 + 单个大写字母 A-Z，进入时调 `GET api/batch/{id}/split-next-no` 自动建议下一个未用字母并预填）、投料信息只显示单行「来源（来自原批次）」`SplitFromNumber`（默认带出原批次领料支数/重量，可改，不能加仓库投料行；原「按入库号填充」「来源库存批次」隐藏），其余字段默认复制原批次可改；保存调 `POST api/batch/{id}/split` 只创建子批次（原批次任何字段/量都不动），成功后留在原批次编辑页并预填下一个未用字母；③ `Batches.razor` 顶部新增两条红色不可消除通知（初始化 + 2 分钟轮询，无关闭按钮）：通知①「此原始批号必须为"非工单"且必须为"完成"状态！」、通知②「数量存在疑问，请修正！」（数据来自 `GET api/batch/split-alerts`，按直接子批次统计）；④ 术语显示名仍「编号拆分」。**含 `MES.Core` + `MES.Services` + `MES.Api` + WASM → 打包须重发 `api/` + `web/`**；零迁移 / 零权限 / 零路由 / 零 CSS / 零 JS / 不抬 `?v=`；`dotnet build MES.Blazor` 与 `dotnet build MES.Tests -c Release` 均 0 错 0 警；定向 `BatchServiceTests | BatchesTests` **127 + 11 过**；详见《批次模块详细设计》V5.172 /《批次上下文接口设计》V5.95
 > **历史实质变更（V410，2026-12-14）：轧拉坯称重同日重复提交改「删旧建新」覆盖** —— 手动新建页 `BatchWeighingCreate.razor` 的 `CanWeigh` 不再因 `HasWeighing` 置灰（仅 `NextProcessGroupId == null` 无下变形工段置灰）；扫码页 `ScanExecute.razor` 可称重模式列表去掉 `!o.HasWeighing` 过滤（`HasWeighing` 仅参考提示），委外手改同步新建确认提示补「同一天已有称重记录将覆盖旧记录」、删除原前端同日预检报错块；服务端 `BatchWeighingService.CreateManyAsync` 同日同键删旧建新覆盖（含旧记录照片附件行与磁盘文件，关系库事务）；跨天仍允许多次、下游取最近一次。**含 `MES.Services` + WASM → 打包须重发 `api/` + `web/`**；零权限 / 零路由 / 零迁移 / 零 CSS / 零 JS / 不抬 `?v=`
 > **历史实质变更（V409，2026-12-14）：「坯料称重」显示名更名为「轧拉坯称重」+ 委外手改支数/重量同步新建称重仅限变形工段** —— 菜单「生产执行 → 轧拉坯称重」、列表页标题 / 新建按钮 / 照片弹窗、扫码页称重分支标题与提交文案、工段委外新建页 / 扫码页手改支数/重量提示与确认弹窗均改名；**非变形工段**手改发出支数/重量仅保存委外记录、不新建称重、不显示提示；**仅变形工段**（冷轧 / 冷拔 / 其它变形）保留同步新建称重。物理名 / 路由 `/batch-weighings` / API / 列偏好键均不动。数据库迁移 `20261214152211_RenameBilletWeighingDisplayName`（工位名 / 枚举显示名 / 配置备注）；**含迁移 + 后端 + WASM → 打包须重发 `api/` + `web/`**；零权限 / 零路由 / 零 CSS / 零 JS / 不抬 `?v=`
 > **历史实质变更（V408，2026-12-14）：工段委外预填支数/重量改「支数锚点」口径（成检纯手填）** —— 手动新建页 `SectionOutsourceCreate.razor` 与报工扫码页 `ScanExecute.razor` 的委外发出预填：① 委外规格保持原口径（按坯料称重匹配 + 生产模式制造规格回退，`OutsourceWeighingFillHelper` 收缩为仅匹配规格，删支数/重量）；② **成检模式**（`InspectionModeHelper.IsFinalInspectionMode`）纯手填、不预填支数/重量；③ 其余模式按支数锚点预填：手动页调已有 `GET api/production-record/inspection-defaults`（目标工段 `sectionName`），扫码页直接取解析结果 `SectionAutoQuantities/SectionAutoWeights`（目标 = 委外起始工段）；自动值仅预填、手改优先。**纯 WASM 变更 → 发布仅重发 `web/`（`api/` 无变更）**；零迁移 / 零权限 / 零路由 / 零 CSS / 零 JS / 不抬 `?v=`
@@ -1045,7 +1046,7 @@
 | 上下文 | 导航标签 | RBAC 角色 | 页面数 | 列表页数 |
 |-------|---------|----------|-------|---------|
 | 首页 | 首页 | 所有 | 1 | 0 |
-| 订单 | 订单管理 | OrderViewer/Editor/Full + Admin | 10 | 4 |
+| 订单 | 订单管理 | OrderViewer/Editor/Full + Admin | 9 | 3 |
 | 工单 | 工单管理 | WorkOrderViewer/Editor/Full + Admin | 18 | 6 |
 | 计划排程 | 计划排程 | SchedulingViewer/Editor/Full + Admin | 6 | 5 |
 | 生产执行 | 生产执行 | BatchViewer/Editor/Full + Admin | 17 | 9 |
@@ -1063,10 +1064,10 @@
 | 生产参数 | 生产参数 | ProductionParamViewer/Editor/Full + Admin | 4 | 2 |
 | 用户管理 | (Admin按钮) | UserViewer/Editor/Full + Admin | 1 | 0 |
 
-> **计数口径（2026-09-16 对账）**：「页面数」= 归属本上下文、**含 `@page` 路由**的 `.razor` 文件数（**无路由的弹窗不计入**，弹窗在各 §2 页块内以「（无路由）」单独标注；`Login.razor` 为全站登录页、不属任何上下文，未列表内）。「列表页数」= §3 清单中归属该上下文的行数，两列合计与 §3「共 79 个列表页」一致。
+> **计数口径（2026-09-16 对账）**：「页面数」= 归属本上下文、**含 `@page` 路由**的 `.razor` 文件数（**无路由的弹窗不计入**，弹窗在各 §2 页块内以「（无路由）」单独标注；`Login.razor` 为全站登录页、不属任何上下文，未列表内）。「列表页数」= §3 清单中归属该上下文的行数，两列合计与 §3「共 78 个列表页」一致。
 > 设备上下文 8 = 台账/新增 2 + 维修记录/新增 2 + 保养记录/新增 2 + 点检记录/新增 2；`EquipmentScan` / `EquipmentRepair` / `RepairExecute` 三张扫码页归 §2.12「其他页」。
 > 仓库 8 = `WarehouseInventory` / `WarehouseInbound` / `WarehouseOutbound` / `InboundHistory` / `OutboundHistory` / `EntrustedInventoryRaw` / `EntrustedInventoryFinished`（`Pages/Warehouse/`，后两页复用无路由组件 `EntrustedInventoryList`） + `MonthlyStock`（文件在 `Pages/Reports/`，菜单归「仓库管理 → 物料进出存报表」）。
-> 订单 10 = 原 8 + `EntrustedProcessings`（列表）/ `EntrustedProcessingCreate`（新建/编辑，2026-11-28 对外加工）。
+> 订单 9 = 原 8 + `EntrustedProcessings`（列表）/ `EntrustedProcessingCreate`（新建/编辑，2026-11-28 对外加工）− `PendingDelivery`（2026-12-17 整链路删除）。
 
 ---
 
@@ -1075,11 +1076,11 @@
 ### 2.1 订单上下文
 
 ```
-路由前缀: /orders, /customers, /orders/progress, /orders/pending-delivery,
+路由前缀: /orders, /customers, /orders/progress,
          /orders/entrusted-processing
 菜单: 订单管理 → [订单列表, 受托加工登记, 客户管理]
       （「受托加工登记」2026-11-28 新增，位于订单列表与客户管理之间）
-      （原「订单在库成品」2026-10-12 迁至根级「待定」临时区，仅管理员可见）
+      （原「订单在库成品」/「订单成品(实时库存)」及根级「待定」菜单组 2026-12-17 整链路删除）
 
 ┌─ 订单管理 ───────────────────────────────────────────────┐
 │                                                           │
@@ -1099,9 +1100,6 @@
 │  CustomerCreate.razor  /customers/create    [创建页]       │
 │      ⚠ 客户简称必填（表头红星 + 汇总校验），位于「最终用户」之后    │
 │                                                           │
-│  PendingDelivery.razor  /orders/pending-delivery [列表页]  │
-│      ⚠ 2026-10-12 菜单入口已移至根级「待定」组（仅管理员），代码仍属订单上下文 │
-│                                                           │
 │  EntrustedProcessings.razor /orders/entrusted-processing [列表页]│
 │  EntrustedProcessingCreate.razor                        │
 │      /orders/entrusted-processing/create        [创建页] │
@@ -1110,7 +1108,7 @@
 │        客户来料（牌号/规格/支数/重量）+ 要求交期 + 状态；    │
 │        下游由「对外加工库」原料区承接进料、成品区交付       │
 │                                                           │
-│  列表页: Orders, Customers, PendingDelivery,               │
+│  列表页: Orders, Customers,                                 │
 │          EntrustedProcessings（2026-11-28 新增）           │
 │                                                           │
 └───────────────────────────────────────────────────────────┘
@@ -1369,10 +1367,10 @@
          /quality/tensile-test, /quality/metallographic-test,
          /quality/flattening-test, /quality/flaring-test,
          /quality/certificates
-菜单: 质量管理 → [检验记录, 成品包装, 巡检与自检(子组), 不合格报告, 炉号/化学(子组), 理化检测(子组), 质量证明书]
+菜单: 质量管理 → [检验记录, 成品包装, 巡检与自检(子组), 不合格报告, 炉号登记, 理化检测(子组), 无损检验报告, 质量证明书]
       巡检与自检子组: [巡检, 自检]（2026-12-10 成立：巡检 + 原「不合格反馈」更名的「自检反馈」；原「不合格处置」三级子组取消，「不合格报告」平铺至质量管理下）
-      炉号/化学子组: [炉号登记]
       理化检测子组: [化学检验, 硬度检验, 晶粒度检验, 点腐蚀检验, 晶间腐蚀检验, 室温拉伸检验, 金相检验, 压扁检验, 扩口检验]
+      （2026-12-17：原单叶组「炉号/化学」「无损检验」拍平为二级叶子「炉号登记」「无损检验报告」，位置不变）
 
 ┌─ 质量管理 ───────────────────────────────────────────────┐
 │                                                           │
@@ -1493,7 +1491,7 @@
           物料进出存报表,
           对外加工库（对外加工原料区 / 对外加工成品区）]（2026-11-23 八库 + 2026-11-28 对外加工库二级组；
           2026-12-08 删除「不合格品查询」占位页、报表移到对外加工库之上）
-      （报表系统已删除并入仓库管理；原「待发货项」已迁至订单管理上下文，更名「订单成品(实时库存)」）
+      （报表系统已删除并入仓库管理；原「待发货项」→「订单成品(实时库存)」已于 2026-12-17 整链路删除）
 
 ┌─ 仓库管理 ───────────────────────────────────────────────┐
 │                                                           │
@@ -1757,8 +1755,9 @@
 │    检验记录 / 成品包装
 │    ▾ 巡检与自检 → 巡检 / 自检（2026-12-10 成立，原「不合格反馈」更名「自检」）
 │    不合格报告（2026-12-10 平铺；原「不合格处置」子组取消）
-│    ▾ 炉号/化学 → 炉号登记
+│    炉号登记（2026-12-17 原「炉号/化学」单叶组拍平）
 │    ▾ 理化检测 → 化学 / 硬度 / 晶粒度 / 点腐蚀 / 晶间腐蚀 / 室温拉伸 / 金相 / 压扁 / 扩口
+│    无损检验报告（2026-12-17 原「无损检验」单叶组拍平）
 │    质量证明书
 │ ▸ 物料管理 → 采购订单 / 圆棒穿孔（圆棒穿孔 / 子项查询）/ 委外制成品单 / 供应商管理
 │ ▾ 仓库管理（3 级嵌套）
@@ -1790,8 +1789,6 @@
 │               2026-12-11 起巡检 / 自检反馈并入报工扫码 → 4 项收敛为 2 项）
 │ ▸ 数据工具（单项，置扫码操作之后、用户管理之前）
 │ 用户管理
-│ ▸ 待定 → 订单在库成品（根级末尾；Policy=Roles.Admin 仅管理员可见）
-│          （2026-10-12 新增临时区：自订单管理迁出，待决策删除或迁往其它一级菜单）
 │                                                           │
 └───────────────────────────────────────────────────────────┘
 ```
@@ -1800,7 +1797,7 @@
 
 ## 3. 列表页完整清单（需检查加载/排序/筛选）
 
-共 **79 个列表页**（编号最大 92；16 / 26 / 37 / 38 / 39 / 63 / 69 / 76–85.1 为历史删除留空，31.1 / 31.2 / 35.1 / 35.2 为补录子号；90–92 为 2026-11-28 对外加工补录），采用 `ServerData` + `ExcelFilter` 模式：
+共 **78 个列表页**（编号最大 92；16 / 26 / 37 / 38 / 39 / 63 / 65 / 69 / 76–85.1 为历史删除留空，31.1 / 31.2 / 35.1 / 35.2 为补录子号；90–92 为 2026-11-28 对外加工补录），采用 `ServerData` + `ExcelFilter` 模式：
 
 | # | 页面文件 | 路由 | 上下文 | 内联编辑 | 备注 |
 |---|---------|------|-------|---------|------|
@@ -1865,7 +1862,7 @@
 | 61 | FlaringTests.razor | /quality/flaring-test | 质量 | | 理化检测-扩口检验；2026-09-09 更新日期 默认隐藏（首并列偏好键 col_prefs_flaring-test_v1） |
 | 62 | ~~DailyProductionCapacities.razor~~ | ~~/daily-production-capacities~~ | ~~配置~~ | | **2026-12-02 整页删除**（菜单「排程-重点工段日产」同步移除；实体 / DTO / Service / Controller `api/daily-production-capacity` 4 端点 / Blazor 服务一并删除）。语义迁入「排程-段落日产」：日产值 = `SectionParagraphConfig.DailyFlowTarget`、重点工段标记 = `KeySectionOrder`。行号 62 保留占位，后续行号不重排。以下为删除前快照：**排程-重点工段日产**（2026-11-04 改名）查改一体表，仿ConfigParameters模式；行键=荒管抛光固定 Polish + 冷轧机台组 GroupKey（2026-08-30 起配置表驱动下拉） |
 | 64 | Certificates.razor | /quality/certificates | 质量 | | 质量证明书列表页（打印选中/打印全部 + 打印设置对话框：打印版式/字段布局） |
-| 65 | PendingDelivery.razor | /orders/pending-delivery | 订单 | | 订单成品(实时库存)列表页（原仓库「待发货项」，2026-08-26 迁入订单上下文；**⚠️ 2026-10-12 菜单入口移至根级「待定」组（仅管理员），代码仍属订单上下文**；订单关联组含「执行阶段」列（V319 2026-11-14 由「执行关注」改名）：取工单执行状况读模型执行阶段档位，按工单号关联）；默认隐藏列：工单号/客户简称/产品标准/工厂牌号/最小长度/最大长度/仓库批次/来源/来料单位/剩余米数/**物料形态 / 质量等级**（2026-11-16 阶段 6 收尾：二维，原「物料类型」「物料产生方式」均已删列） |
+| 65 | ~~PendingDelivery.razor~~ | ~~/orders/pending-delivery~~ | ~~订单~~ | | **2026-12-17 整链路删除**（根级「待定」菜单组 + 页面/前端服务/控制器/查询服务/打印 Helper/DTO/接口 + 缓存联动、`PendingDeliveryView` 策略一并移除；无实体/无表/无迁移）。行号 65 保留占位，后续行号不重排。以下为删除前快照：订单成品(实时库存)列表页（原仓库「待发货项」，2026-08-26 迁入订单上下文；**⚠️ 2026-10-12 菜单入口移至根级「待定」组（仅管理员），代码仍属订单上下文**；订单关联组含「执行阶段」列（V319 2026-11-14 由「执行关注」改名）：取工单执行状况读模型执行阶段档位，按工单号关联）；默认隐藏列：工单号/客户简称/产品标准/工厂牌号/最小长度/最大长度/仓库批次/来源/来料单位/剩余米数/**物料形态 / 质量等级**（2026-11-16 阶段 6 收尾：二维，原「物料类型」「物料产生方式」均已删列） |
 | 66 | SubcontractReturnItems.razor | /subcontract-return-items | 物料 | | 委外子项查询—列表页+复选框选择列+打印选中+ExcelFilter全列筛选；**共 25 列 / 3 组**（`GroupKey` 1~3）：**G1 委外信息 15 列**（委外单号/**序号**（首列，`SortKey=sequence`，**可排序**——原「当前页行号」语义已废止）/供应商/下单日期/来源工单号/牌号/规格/单重(kg)/需求支数/需求重量(kg)/**计价单位·加工单价·加工金额**（默认隐藏）/要求到货日/委外备注（默认隐藏））；**G2 工单实时关注 4 列**（工单执行阶段/原锁执行备注/工单紧急性/理论截止投料日（默认隐藏；前两列 V319 2026-11-14 由「工单关注」「计划性」改名），取工单执行状况读模型按来源工单号关联，无记录显 `-`）；**G3 执行状态 6 列**（执行状态/截止回收日/回收支数/回收重量(kg)/退货量/**强制完成**（原「属强制完成」））；执行状态4档（已发出/部分收回/已完成/超量到货，MudChip与采购订单一致）；**加载方式=服务端分页**（`ServerData` + `ReloadServerData`，原「全量加载+内存筛选」已废止） |
 | 67 | FixedLengthWorkOrderView.razor | /fixed-length-work-order-view | 工单 | | 定尺工单联通视图，工单级按长度实时聚合 + 分组标题栏 + 分页汇总（可汇总列：G1需求支数/G3切后支数/G4到料·成切·非成切·次品·合格·合格盈缺/G5入库·入库盈缺，**G6 定尺切割分析**不参与求和；组名 2026-10-13 由「主号数据及现况分析」更名）；默认隐藏：G3成品切割/G4成检数据/G5成品入库三组 + 基础数据「客户简称·订单日期」（2026-09-08，组头/列显隐可打开）；**2026-09-26（V186）新增三列**：「标准牌号」（「工厂牌号」前）、「交态附录」（「交货状态」后）、「壁厚类型」（「长度状态」后），**三列默认隐藏**；本页为**纯客户端页**（前端本地排序 / 筛选 / 模糊搜索 / 列显隐），已在 `Keyword` / `GetFilterValue` / 客户端排序 `switch` / `ResolvePrintValue` / `GetRawPropertyValue` 五处同步；后端 `FixedLengthWorkOrderService` 按 `WorkOrderNo` 回查源 `WorkOrder` 填 DTO |
 | 68 | SectionParagraphConfigSettings.razor | /section-paragraph-config-settings | 配置 | ✅ | **排程-段落日产**（2026-11-04 改名，已冻结待排程重构）3类配置驱动自动生成：冷轧拔/普通工段/检验，段落仅参数可编辑，Tab 筛选 |
@@ -1988,7 +1985,6 @@
 | 用料计划 · 料况查询「库料改制查询」 | `/workorders/{WorkOrderId:int}/material-plan` → 跳转 `/workorders/{WorkOrderId:int}/rework-plan/create` | 入库号 | 同上（**2026-11-09 V289 起改为跳转入口**，跳转页标题「库料改制查询」，「确认仓库投料」按钮与 `SavePlans` 已删除）；**2026-11-10 V295 起由 Tab5 移出为 Tab 下方虚线框按钮区入口** |
 | 入库历史 | `/warehouse/inbound-history` | 生产批号 | `InventoryBatchDto.ProductionBatchNo` 为 string，无 Id |
 | 库存查询 | `/warehouse` | 生产批号 | 同上 |
-| 订单成品(实时库存) | `/orders/pending-delivery` | 生产批号 | `PendingDeliveryItemDto.ProductionBatchNo` 为 string，无 Id |
 
 **C 组 · 8 个试验页（列标签「生产批号」，字段名 `BatchNo`）**
 

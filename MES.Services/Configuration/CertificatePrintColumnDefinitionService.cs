@@ -39,7 +39,8 @@ public class CertificatePrintColumnDefinitionService : ICertificatePrintColumnDe
                 FieldKey = x.FieldKey,
                 Label = x.Label,
                 LabelEn = x.LabelEn,
-                Visible = x.Visible,
+                ShowLabelZh = x.ShowLabelZh,
+                ShowLabelEn = x.ShowLabelEn,
                 ColumnIndex = x.ColumnIndex,
                 ColumnWeight = x.ColumnWeight
             })
@@ -103,10 +104,11 @@ public class CertificatePrintColumnDefinitionService : ICertificatePrintColumnDe
             var key = $"{dto.BlockKey}|{dto.FieldKey}";
             if (byKey.TryGetValue(key, out var entity))
             {
-                // 锚点行已存在：仅更新可调字段（Label/LabelEn/Visible/ColumnIndex/ColumnWeight）
+                // 锚点行已存在：仅更新可调字段（Label/LabelEn/ShowLabelZh/ShowLabelEn/ColumnIndex/ColumnWeight）
                 entity.Label = dto.Label;
                 entity.LabelEn = dto.LabelEn;
-                entity.Visible = dto.Visible;
+                entity.ShowLabelZh = dto.ShowLabelZh;
+                entity.ShowLabelEn = dto.ShowLabelEn;
                 entity.ColumnIndex = dto.ColumnIndex;
                 entity.ColumnWeight = dto.ColumnWeight;
             }
@@ -118,7 +120,8 @@ public class CertificatePrintColumnDefinitionService : ICertificatePrintColumnDe
                     FieldKey = dto.FieldKey,
                     Label = dto.Label,
                     LabelEn = dto.LabelEn,
-                    Visible = dto.Visible,
+                    ShowLabelZh = dto.ShowLabelZh,
+                    ShowLabelEn = dto.ShowLabelEn,
                     ColumnIndex = dto.ColumnIndex,
                     ColumnWeight = dto.ColumnWeight
                 });

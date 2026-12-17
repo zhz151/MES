@@ -161,12 +161,12 @@ public class CertificateServiceTests : TestBase
             ["Material|Quantity"] = new CertificatePrintColumnDefinitionDto
             {
                 BlockKey = "Material", FieldKey = "Quantity", Label = "支数",
-                Visible = false, ColumnIndex = 6, ColumnWeight = 2
+                ShowLabelZh = false, ShowLabelEn = false, ColumnIndex = 6, ColumnWeight = 2
             },
             ["Material|HeatNo"] = new CertificatePrintColumnDefinitionDto
             {
                 BlockKey = "Material", FieldKey = "HeatNo", Label = "熔炼炉号",
-                Visible = true, ColumnIndex = 2, ColumnWeight = 4
+                ShowLabelZh = true, ShowLabelEn = true, ColumnIndex = 2, ColumnWeight = 4
             }
         };
         var svc = CreateService(ctx, columnConfigMap: configMap);
@@ -176,5 +176,80 @@ public class CertificateServiceTests : TestBase
         pdfBytes.Should().NotBeNull();
         pdfBytes.Should().NotBeEmpty();
         pdfBytes[0].Should().Be((byte)'%');
+    }
+
+    [Fact]
+    public async Task PrintFileAsync_列配置_仅英文表头与仅中文表头_生成PDF()
+    {
+        var ctx = CreateDbContext();
+        var cert = await SeedCertificateAsync(ctx, "SO20240714001-01", itemCount: 1);
+
+        // 中英表头独立开关：炉号=仅英文、规格=仅中文、支数=两者皆关（整列隐藏）
+        var configMap = new Dictionary<string, CertificatePrintColumnDefinitionDto>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Material|HeatNo"] = new CertificatePrintColumnDefinitionDto
+            {
+                BlockKey = "Material", FieldKey = "HeatNo", Label = "炉号", LabelEn = "Heat No.",
+                ShowLabelZh = false, ShowLabelEn = true, ColumnIndex = 2, ColumnWeight = 4
+            },
+            ["Material|Specification"] = new CertificatePrintColumnDefinitionDto
+            {
+                BlockKey = "Material", FieldKey = "Specification", Label = "规格", LabelEn = "Specification",
+                ShowLabelZh = true, ShowLabelEn = false, ColumnIndex = 5, ColumnWeight = 4
+            },
+            ["Material|Quantity"] = new CertificatePrintColumnDefinitionDto
+            {
+                BlockKey = "Material", FieldKey = "Quantity", Label = "支数", LabelEn = "Qty",
+                ShowLabelZh = false, ShowLabelEn = false, ColumnIndex = 6, ColumnWeight = 2
+            }
+        };
+        var svc = CreateService(ctx, columnConfigMap: configMap);
+
+        var pdfBytes = await svc.PrintFileAsync(new CertificatePrintRequest { Ids = new[] { cert.Id } });
+
+        pdfBytes.Should().NotBeNull();
+        pdfBytes.Should().NotBeEmpty();
+        pdfBytes[0].Should().Be((byte)'%');
+    }
+
+    // ========== IssueDate（签发日期可手动修改并保存） ==========
+
+    [Fact]
+    public async Task CreateAsync_指定签发日期_按日保存()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var dto = await svc.CreateAsync(new CertificateCreateRequest
+        {
+            OrderNo = "SO20261217001",
+            IssueDate = new DateTime(2026, 12, 15),
+            Items = new List<CertificateItemUpdateDto> { new() { SeqNo = 1, HeatNo = "H1" } }
+        });
+
+        dto.IssueDate.Date.Should().Be(new DateTime(2026, 12, 15));
+    }
+
+    [Fact]
+    public async Task UpdateAsync_指定签发日期_更新保存_未传保持原值()
+    {
+        var ctx = CreateDbContext();
+        var cert = await SeedCertificateAsync(ctx, "SO20240714001-01");
+        var svc = CreateService(ctx);
+
+        var updated = await svc.UpdateAsync(cert.Id, new CertificateUpdateRequest
+        {
+            IssueDate = new DateTime(2026, 12, 15),
+            Remark = "改日期",
+            Items = null!
+        });
+        updated.IssueDate.Date.Should().Be(new DateTime(2026, 12, 15));
+
+        var unchanged = await svc.UpdateAsync(cert.Id, new CertificateUpdateRequest
+        {
+            Remark = "不改日期",
+            Items = null!
+        });
+        unchanged.IssueDate.Date.Should().Be(new DateTime(2026, 12, 15));
     }
 }

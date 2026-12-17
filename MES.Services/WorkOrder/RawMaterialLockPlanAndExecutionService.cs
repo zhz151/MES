@@ -23,9 +23,9 @@ public class RawMaterialLockPlanAndExecutionService : IRawMaterialLockPlanAndExe
 
     /// <summary>
     /// 原锁「待投料量汇总」：标量 + 待投料矩阵（备注 × 计划性）。
-    /// 口径 = 前端 RawMaterialLockPlanAndExecution.RecalculateSummary（2026-08-19 配置化后）：
-    /// - PendingCalc 走 ProductionSummaryHelper.CalcPending（质量补料按流转比缺口折算不减已投料，其余减已投料，倍率走 ProcessingDiscount/RawMaterialRatio 默认 1.1）；
-    /// - PurchaseCalc（基础 3 行）= Max(0, 成品计划量 − 成品到货量)；
+    /// 口径（2026-08-19 配置化后）：
+    /// - 待投料走 ProductionSummaryHelper.CalcPending（质量补料按流转比缺口折算不减已投料，其余减已投料，倍率走 ProcessingDiscount/RawMaterialRatio 默认 1.1）；
+    /// - 成购（基础 3 行）= Max(0, 成品计划量 − 成品到货量)；
     /// - 执行档拆行（拆行模式）各行的量走未购量 / 在途量等阶段口径（同工单页「未购量·在途量」列口径）；
     ///   成购亦拆四行，与执行档两行同键（未购行 = 成品未购量、在途行 = 成品在途量）。
     /// 全部数值 kg，前端 /1000 转吨 F1。
@@ -35,7 +35,7 @@ public class RawMaterialLockPlanAndExecutionService : IRawMaterialLockPlanAndExe
     /// 待投料 7 行 = 完善用料单行（粗略补料量）+ 执行用料 5 阶段（计划料未购 / 已购未至 / 已至在库 / 已出库未开卡 / 非计划料；
     /// 原料侧剔除成品档、不门控）+ 质量补料单行（与完善用料同公式）；
     /// 成购 4 行 = 部分采购 / 已计划 / 未购 / 在途（共 11 行，见 <see cref="RawMaterialLockMatrixRows.SplitRows"/>）。
-    /// false（默认）= 基础 3 行（<see cref="RawMaterialLockRemarkKeys.All"/>，原锁计划页不传此参）。
+    /// false（默认）= 基础 3 行（<see cref="RawMaterialLockRemarkKeys.All"/>）。
     /// </param>
     public async Task<RawMaterialLockPendingSummaryDto> GetPendingSummaryAsync(bool splitRows = false)
     {
@@ -60,7 +60,7 @@ public class RawMaterialLockPlanAndExecutionService : IRawMaterialLockPlanAndExe
         var rawRatioMap = await _configService.GetConfigMapAsync("ProcessingDiscount");
         var rawRatio = rawRatioMap.GetValueOrDefault("RawMaterialRatio", 1.1m);
 
-        // 标量（口径 = 前端 RecalculateSummary；方案 B：待投料排除「单一成品采购」工单，
+        // 标量（方案 B：待投料排除「单一成品采购」工单，
         // 成购 2026-09-10 用户决策收紧为「仅执行用料工单」）
         // 「单一成品采购」= FinishPlanWeight > 0 且其余 6 类计划量（穿孔/荒管/库存/库改/在产改/主工单）全部 ≤ 0
         var totalWeight = 0m;

@@ -9,6 +9,7 @@ namespace MES.Core.Interfaces.Materials;
 /// </summary>
 public interface ISubcontractFinishedOrderService
 {
+    /// <param name="query">分页与筛选参数</param>
     /// <param name="linkFilter">未完成卡片点击联动筛选（null = 不筛选）</param>
     Task<PagedResult<SubcontractFinishedOrderDto>> GetPagedAsync(SubcontractFinishedOrderQueryParams query, SubcontractFinishedLinkFilterDto? linkFilter = null);
     Task<SubcontractFinishedOrderDto> GetByIdAsync(int id);

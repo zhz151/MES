@@ -68,7 +68,7 @@ public class NcrPendingCheckDto
     /// <summary>检验项目（成品检验来源必填；其余来源可空）</summary>
     public string? InspectionItem { get; set; }
 
-    /// <summary>成检类型（<see cref="InspectionStage"/> 枚举名，仅成品检验来源且挂在「成检」生产模式行时有值：成检；其余 null。⚠️ 2026-11-01「预检」已删除）</summary>
+    /// <summary>成检类型（<see cref="InspectionStage"/> 枚举名，仅成品检验来源且挂在「成检」生产模式行时有值：成检；其余 null）</summary>
     public string? InspectionType { get; set; }
 
     /// <summary>生产模式名称（过程检验来源必填，存英文 Key；其余来源可空）</summary>

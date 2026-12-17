@@ -59,7 +59,6 @@ public static class ProductionSummaryHelper
     /// 冷轧拔工段按所在生产模式分化为「冷轧拔-&lt;生产模式&gt;」行（含暂未启用的 90 冷轧），非冷轧/冷拔生产模式的冷轧拔记录丢弃。
     /// 供近日/月度生产量汇总（GetSummaryAsync/GetMonthlySummaryAsync）与月度委外汇总（GetMonthlyOutsourceAsync）使用；
     /// 无对应行返回 null。
-    /// 注意：实时委外在产（GetOutsourcePendingAsync）仍用 BatchPlanService.ResolveSummaryTabName（按生产模式分化列序），勿改。
     /// </summary>
     public static string? ResolveAllSectionTabName(string? processName, string? sectionName)
     {
@@ -144,7 +143,7 @@ public static class ProductionSummaryHelper
     }
 
     /// <summary>
-    /// 单工单待投料计算（与原锁计划 RecalculateSummary.pendingCalc 口径一致）：
+    /// 单工单待投料计算：
     /// 成购缺口 = Max(0, 成品计划量 − 已到货量)；质量补料按流转比缺口折算不减已投料，其余减已投料；逐工单 Max(0)。
     /// 配置倍率 rawRatio 由调用方传入（订单负荷/原锁走 ProcessingDiscount/RawMaterialRatio 配置，默认 1.1）。
     /// </summary>
