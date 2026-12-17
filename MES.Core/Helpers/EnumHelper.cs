@@ -162,7 +162,6 @@ public static class EnumHelper
                                     ("OrderDeleted", "订单已删除"),
                                     ("OrderChanged", "订单已变更"),
                                     ("WorkOrderChanged", "工单内容已变更"),
-                                    ("BatchPlanAutoCompleted", "批次变更自动完成"),
                                     ("InboundMismatchAlert", "入库状态不一致"),
                                     ("ExemptTransferInPending", "免检转入待确认"),
                                     ("PackagingInboundPending", "成品包装入库待确认"));
@@ -231,8 +230,7 @@ public static class EnumHelper
                                  ("Scrap", "入次品库"),
                                  ("Return", "退货"));
 
-        Register<NcrStatus>(("Pending", "待处理"),
-                             ("Processing", "处理中"),
+        Register<NcrStatus>(("Processing", "处理中"),
                              ("Closed", "已关闭"),
                              ("Ignored", "忽略"));
 

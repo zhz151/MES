@@ -56,7 +56,7 @@ public class DataExchangeEnumRoundTripTests
         (typeof(RepairOrderStatus), "Pending", "待维修"),
         (typeof(EquipmentTaskStatus), "NotApplicable", "不适用"),
         (typeof(FlowDirection), "Rework", "返整"),
-        (typeof(NcrStatus), "Pending", "待处理"),
+        (typeof(NcrStatus), "Processing", "处理中"),
         (typeof(PicklingStatus), "Soaking", "浸泡中"),
         (typeof(SeverityLevel), "Critical", "严重"),
         (typeof(VerifyResult), "Passed", "通过"),
