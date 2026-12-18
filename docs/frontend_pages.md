@@ -138,7 +138,9 @@
 │  ※ 生产执行计划工段 Tab 多选并集 + 无数据 Tab 自动隐藏    │
 │     （计数端点 section-tab-counts）                       │
 │  ※ 生产执行计划含「近日检验数据」独立卡片（独立按钮切换，  │
-│     与「近日生产数据」并排于其右侧）                      │
+│     与「近日生产数据」并排于其右侧）；「近日生产数据」    │
+│     行可按「工段+生产模式」点击筛选（仅显匹配行、合计行   │
+│     按可见行重算、筛选 Chips 可清除，与生产记录页同款）   │
 │  ※ 生产执行计划「生产批号」可点开弹窗：                    │
 │     Shared/BatchProgressDialog（批次执行进度卡片，        │
 │     不跳转详情页；需 BatchView 角色，无权限显纯文本）     │
@@ -724,7 +726,7 @@
 | 43 | Employees.razor | /employees | 基础资料 | ✅ | 查改一体表（列偏好 v7）；「部门（岗位类别）」「岗位」自由文本直存；含工段/生产模式/报工职责等字段 |
 | 43.1 | WorkshopAreas.razor | /workshop-areas | 基础资料 | ✅ | 「区域车间」名称/备注/启用 三列查改一体表（内联编辑 + 列显隐 + ExcelFilter + 模糊搜索 + PageState，`ColumnPrefsVersion="v1"`）；存储复用 `DictValueDefinitions`（`DictKey="WorkshopArea"`），走 `api/workshop-area`；页级 `BasicDataView` / 编辑 `BasicDataEdit` / 删除 `BasicDataDelete`；`options` 仅需登录，供巡检、设备区域、委外本厂模式共用 |
 | 44 | ColdRollPlans.razor | /cold-roll-plans | 计划排程 | | 冷轧按规格维度聚合时间桶分布计划 + 简化/明细视图切换 + 打印 + 排程编辑模式（4 列：在轧要求 CompletionType / 待轧要求 RollType / 待轧单位或设备 SchedMachineNo / 单机单日量 DailyOutput）；右上角排机估算折叠表（4 行×5 列，懒加载，可打印）+ 排程建议折叠卡片（三步决策 优先急锁定→流转保底→产能平衡，「一键采用建议」走 save-all 全量同步）；搜索栏 + ExcelFilter |
-| 45 | BatchPlans.razor | /batch-plans | 计划排程 | | 全量加载 Items 模式；「生产批号」可点开「批次执行进度」弹窗（`BatchProgressDialog`，需 `BatchView` 角色，无权限纯文本）；工段筛选 Tab 配置驱动；G11/G13 列改「目标生产模式 / 工段 / 执行规格」（目标序反套）；「产检负荷」卡行=启用生产模式（6 档紧急性+无 / 主工段待在产 / 累加待在产 / 预产天数，50↔60、20↔30 合并产能池同值；懒加载 + 折叠 + 可打印，`GET api/production-overview/inspection-load`）；表检按流水线解析；近日生产量数据按「工段+生产模式」拆行 |
+| 45 | BatchPlans.razor | /batch-plans | 计划排程 | | 全量加载 Items 模式；「生产批号」可点开「批次执行进度」弹窗（`BatchProgressDialog`，需 `BatchView` 角色，无权限纯文本）；工段筛选 Tab 配置驱动；G11/G13 列改「目标生产模式 / 工段 / 执行规格」（目标序反套）；「产检负荷」卡行=启用生产模式（6 档紧急性+无 / 主工段待在产 / 累加待在产 / 预产天数，50↔60、20↔30 合并产能池同值；懒加载 + 折叠 + 可打印，`GET api/production-overview/inspection-load`）；表检按流水线解析；近日生产量数据按「工段+生产模式」拆行，行可按「工段+生产模式」点击筛选（与生产记录页同名卡片同款：仅显匹配行、合计行按可见行前端重算、筛选 Chips 可清除、无匹配显「暂无数据」并自动重置） |
 | 47 | StandardRegisters.razor | /standard-registers | 产品标准 | | ExcelFilter 列筛选 + RenderCell 模板 + FooterContent 分页汇总 + 导航至详情页；Save/SaveItem 返回 Id 防 SeqNo 重复 |
 | 48 | GradeChemicalCompositions.razor | /grade-chemical-compositions | 产品标准 | ✅ | 15元素内联编辑 + 全列ExcelFilter(17列) + 列显隐 |
 | 49 | GradePhysicalProperties.razor | /grade-physical-properties | 产品标准 | ✅ | 12物理性能字段内联编辑 + 全列ExcelFilter(12列) + 列显隐 |

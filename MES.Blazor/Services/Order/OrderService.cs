@@ -174,11 +174,12 @@ public class OrderService
     }
 
     /// <summary>
-    /// 业务总况单元格下钻：按单元格口径反查该格对应的订单清单（与汇总统计同源同口径）
+    /// 业务总况单元格下钻（订单级口径）：按单元格口径反查该格对应的订单清单（与汇总统计同源同口径）。
+    /// 仅接单量 / 订单负荷量(实时) / 交期预估桶；出库量与成品库存两档为工单级口径，见 <see cref="GetInOutCellWorkOrdersAsync"/>。
     /// </summary>
-    /// <param name="metric">口径标识（sign/outbound/stock-completed/stock-uncompleted/load/estimate）</param>
-    /// <param name="year">年份（sign/outbound 用）</param>
-    /// <param name="month">月份 1-12；0 = 年度合计（sign/outbound 用）</param>
+    /// <param name="metric">口径标识（sign/load/estimate）</param>
+    /// <param name="year">年份（sign 用）</param>
+    /// <param name="month">月份 1-12；0 = 年度合计（sign 用）</param>
     /// <param name="table">交期预估表标识 complete/delay（estimate 用）</param>
     /// <param name="dateFrom">桶日期起始（含；estimate 用）</param>
     /// <param name="dateTo">桶日期结束（含；estimate 用）</param>
@@ -197,6 +198,26 @@ public class OrderService
         catch (Exception ex)
         {
             return ApiResponse<List<OrderCellOrderDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
+        }
+    }
+
+    /// <summary>
+    /// 业务总况单元格下钻（工单级口径）：出库量 / 成品库存(工单完工) / 成品库存(工单未完工) 对应的工单清单
+    /// </summary>
+    /// <param name="metric">口径标识（outbound/stock-completed/stock-uncompleted）</param>
+    /// <param name="year">年份（outbound 用）</param>
+    /// <param name="month">月份 1-12；0 = 年度合计（outbound 用）</param>
+    public async Task<ApiResponse<List<OrderCellWorkOrderDto>>> GetInOutCellWorkOrdersAsync(string metric, int year = 0, int month = 0)
+    {
+        try
+        {
+            var query = $"in-out-summary/work-orders?metric={Uri.EscapeDataString(metric)}&year={year}&month={month}";
+            var response = await _http.GetFromJsonAsync<ApiResponse<List<OrderCellWorkOrderDto>>>($"{BaseUrl}/{query}");
+            return response ?? ApiResponse<List<OrderCellWorkOrderDto>>.Fail("获取单元格工单清单失败");
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<List<OrderCellWorkOrderDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 

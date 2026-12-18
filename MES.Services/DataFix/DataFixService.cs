@@ -672,7 +672,8 @@ public class DataFixService : IDataFixService
 
     /// <summary>
     /// 重算工单系统派生字段：壁厚类型、总项次数、项次明细。
-    /// 口径与 WorkOrderService 建单/更新分支一致（取项次集合首项，仅定尺拼接项次明细）。
+    /// 口径与 WorkOrderService 建单/更新分支一致（取项次集合首项；项次数 > 1 才拼明细，
+    /// 定尺族「#项次-长度mm,支数支；」、非定尺「#项次,合同重量Kg；」）。
     /// </summary>
     private async Task<int> FixWorkOrderDerivedFieldsAsync()
     {
@@ -731,15 +732,24 @@ public class DataFixService : IDataFixService
                 changed = true;
             }
 
-            // 与 WorkOrderService.CalculateAggregates 同口径：仅定尺项次拼接项次明细，其他为 null
+            // 与 WorkOrderService.CalculateAggregates 同口径：项次数 > 1 才拼明细（单项次为 null）；
+            // 定尺族 #项次-长度mm,支数支；非定尺 #项次,合同重量Kg；
             string? itemDetails = null;
-            if (firstItem.LengthStatus == LengthStatus.Fixed)
+            if (groupItems.Count > 1)
             {
                 var sb = new StringBuilder();
+                var isFixed = firstItem.LengthStatus.IsFixedFamily();
                 foreach (var item in groupItems)
                 {
-                    if (item.Quantity.HasValue && item.Quantity > 0 && item.MaxLength.HasValue && item.MaxLength > 0)
-                        sb.Append($"{item.Sequence}项,{item.MaxLength:G29}mm,{item.Quantity}支;");
+                    if (isFixed)
+                    {
+                        if (item.Quantity.HasValue && item.Quantity > 0 && item.MaxLength.HasValue && item.MaxLength > 0)
+                            sb.Append($"#{item.Sequence}-{item.MaxLength.Value.ToString("G29")}mm,{item.Quantity}支；");
+                    }
+                    else if (item.ContractWeight > 0)
+                    {
+                        sb.Append($"#{item.Sequence},{item.ContractWeight.ToString("G29")}Kg；");
+                    }
                 }
 
                 if (sb.Length > 0) itemDetails = sb.ToString();

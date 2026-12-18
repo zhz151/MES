@@ -470,18 +470,10 @@ public partial class WorkOrders : IAsyncDisposable
         switch (col.Key)
         {
             case "WorkOrderNo":
-                builder.OpenComponent<MudLink>(0);
-                builder.AddAttribute(1, "Typo", Typo.body2);
-                builder.AddAttribute(2, "OnClick", EventCallback.Factory.Create<MouseEventArgs?>(this, () => Navigation.NavigateTo($"/workorders/{item.Id}")));
-                builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, item.WorkOrderNo)));
-                builder.CloseComponent();
+                builder.AddContent(0, item.WorkOrderNo);
                 break;
             case "SalesOrderNo":
-                builder.OpenComponent<MudLink>(0);
-                builder.AddAttribute(1, "Typo", Typo.body2);
-                builder.AddAttribute(2, "OnClick", EventCallback.Factory.Create<MouseEventArgs?>(this, () => NavigateToTrace(item.SalesOrderNo)));
-                builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, item.SalesOrderNo)));
-                builder.CloseComponent();
+                builder.AddContent(0, item.SalesOrderNo);
                 break;
             case "CombinedItemNos":
                 builder.AddContent(0, string.IsNullOrEmpty(item.CombinedItemNos) ? "-" : item.CombinedItemNos);
@@ -740,10 +732,6 @@ public partial class WorkOrders : IAsyncDisposable
         Navigation.NavigateTo($"/workorders/generate?salesOrderNo={Uri.EscapeDataString(salesOrderNo)}&status={status}&update=true");
     }
 
-    private void NavigateToTrace(string salesOrderNo)
-    {
-        Navigation.NavigateTo($"/workorders/relation?salesOrderNo={Uri.EscapeDataString(salesOrderNo)}");
-    }
 
     // ========== 物理删除 ==========
 

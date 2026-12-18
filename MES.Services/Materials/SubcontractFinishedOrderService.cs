@@ -233,9 +233,6 @@ public class SubcontractFinishedOrderService : ISubcontractFinishedOrderService
     {
         var entity = await _context.SubcontractFinishedOrders.FirstOrDefaultAsync(s => s.Id == id);
         if (entity == null) throw new BusinessException("委外制成品单不存在");
-        // 强制完成的单据允许改回（取消强制完成），自然完成的不可修改
-        if (entity.Status == SubcontractOrderStatus.Completed && !entity.IsForceCompleted)
-            throw new BusinessException("已完成的委外制成品单不能修改");
 
         ValidateRequest(request.SupplierId, request.OutPlantGrade, request.OutSpecification, request.TargetSpecification,
             request.OutQuantity, request.OutWeight, request.TargetQuantity, request.TargetWeight,
@@ -289,8 +286,6 @@ public class SubcontractFinishedOrderService : ISubcontractFinishedOrderService
     {
         var entity = await _context.SubcontractFinishedOrders.FirstOrDefaultAsync(s => s.Id == id);
         if (entity == null) throw new BusinessException("委外制成品单不存在");
-        if (entity.Status == SubcontractOrderStatus.Completed && !entity.IsForceCompleted)
-            throw new BusinessException("已完成的委外制成品单不能删除");
 
         var referenced = await _context.OutboundRecords.AsNoTracking()
                                 .AnyAsync(r => r.SourceOrderNo == entity.OrderNo)

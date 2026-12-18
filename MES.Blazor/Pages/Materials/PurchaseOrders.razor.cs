@@ -593,16 +593,7 @@ public partial class PurchaseOrders : IAsyncDisposable
         switch (col.Key)
         {
             case "OrderNo":
-                builder.OpenComponent<MudLink>(0);
-                builder.AddAttribute(1, "Typo", Typo.body2);
-                builder.AddAttribute(2, "OnClick", EventCallback.Factory.Create<MouseEventArgs?>(this, () => ViewDetail(item.Id)));
-                builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 =>
-                {
-                    b2.OpenElement(4, "strong");
-                    b2.AddContent(5, item.OrderNo);
-                    b2.CloseElement();
-                }));
-                builder.CloseComponent();
+                builder.AddContent(0, item.OrderNo);
                 break;
             case "SourceWorkOrderNo":
                 // 来源工单号 → 就地弹「工单进度树」（只出该工单二级卡；缺订单号则退化为纯文本）
@@ -1203,7 +1194,6 @@ public partial class PurchaseOrders : IAsyncDisposable
     // ========== 导航 ==========
 
     private void NavigateToCreate() => Navigation.NavigateTo("/purchase-orders/create");
-    private void ViewDetail(int id) => Navigation.NavigateTo($"/purchase-orders/{id}");
     private void NavigateToEdit(int id) => Navigation.NavigateTo($"/purchase-orders/{id}");
 
     // ========== 取消订单 ==========

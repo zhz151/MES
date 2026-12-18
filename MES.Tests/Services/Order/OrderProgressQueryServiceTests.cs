@@ -1293,6 +1293,124 @@ public class OrderProgressQueryServiceTests : TestBase
         segs.Should().NotContainKey("InStock");
     }
 
+    // ===================== 订单成品收发存（已入库/现库存/已出库，仅订单成品口径） =====================
+
+    [Fact]
+    public async Task GetTreeAsync_订单成品收发存_仅订单成品批次_按工单汇总并合并到订单级()
+    {
+        var ctx = CreateDbContext();
+        var fg = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.FinishedGoods, "订单成品区");
+        var fgStock = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.FinishedStock, "备料成品区");
+        ctx.WorkOrders.AddRange(NewWorkOrder("WO-001"), NewWorkOrder("WO-002"));
+
+        // WO-001：订单成品检验入库 400（余 300，入库 09-10）+ 订单成品免检转入 100（余 50，入库 09-20）+ 临界成品 200（不计）
+        var b1 = NewOrderFinishedBatch(fg.Id, "FG-1", "WO-001", initialWeight: 400m, remainingWeight: 300m);
+        b1.ManufacturingStatus = nameof(DeliveryState.SolutionAnnealedAndPickled);
+        b1.InboundDate = new DateTime(2026, 9, 10);
+        var b2 = NewOrderFinishedBatch(fg.Id, "FG-2", "WO-001", initialWeight: 100m, remainingWeight: 50m);
+        b2.InboundSource = InboundSourceKeys.ExemptTransferIn;
+        b2.ManufacturingStatus = nameof(DeliveryState.SolutionAnnealedAndPickled);
+        b2.InboundDate = new DateTime(2026, 9, 20);
+        var critical = NewOrderFinishedBatch(fg.Id, "FG-C", "WO-001", initialWeight: 200m, remainingWeight: 150m);
+        critical.ManufacturingStatus = nameof(DeliveryState.Bright);
+
+        // WO-002：订单成品 500（余 400，入库 09-15）+ 备料成品 300（C，不计）
+        var b4 = NewOrderFinishedBatch(fg.Id, "FG-4", "WO-002", initialWeight: 500m, remainingWeight: 400m);
+        b4.ManufacturingStatus = nameof(DeliveryState.SolutionAnnealedAndPickled);
+        b4.InboundDate = new DateTime(2026, 9, 15);
+        ctx.InventoryBatches.AddRange(b1, b2, critical, b4);
+        ctx.ProductionBatches.Add(NewProductionBatch("2609-9001", "WO-002"));
+        await ctx.SaveChangesAsync();
+
+        ctx.InventoryBatches.Add(NewInboundBatch(fgStock.Id, "CK-S1", MaterialForm.Finished, QualityStatus.Qualified,
+            InboundSourceKeys.ProductionInbound, "2609-9001", 300m));
+        // 销售出库：b1 100（09-25）、b4 50（09-28）；临界批 30 与非 SalesOut 20 均不计
+        var o1 = NewSalesOut(9001, b1.Id, 100m);
+        o1.OutboundDate = new DateTime(2026, 9, 25);
+        var o2 = NewSalesOut(9002, b4.Id, 50m);
+        o2.OutboundDate = new DateTime(2026, 9, 28);
+        var oCritical = NewSalesOut(9003, critical.Id, 30m);
+        oCritical.OutboundDate = new DateTime(2026, 9, 26);
+        var oOther = NewOutbound(9004, b1.Id, OutboundType.ReturnOut, 20m);
+        oOther.OutboundDate = new DateTime(2026, 9, 27);
+        ctx.OutboundRecords.AddRange(o1, o2, oCritical, oOther);
+        ctx.Set<WorkOrderExecutionSummary>().AddRange(NewSummary(1, stage: 1), NewSummary(2, stage: 1));
+        await ctx.SaveChangesAsync();
+
+        var tree = await CreateService(ctx).GetTreeAsync(SO);
+        var wo1 = tree!.WorkOrders.Should().ContainSingle(w => w.WorkOrderNo == "WO-001").Subject;
+        wo1.OrderFinishedGoods.InboundWeightKg.Should().Be(500m);
+        wo1.OrderFinishedGoods.FirstInboundDate.Should().Be(new DateTime(2026, 9, 10));
+        wo1.OrderFinishedGoods.LastInboundDate.Should().Be(new DateTime(2026, 9, 20));
+        wo1.OrderFinishedGoods.StockWeightKg.Should().Be(350m);
+        wo1.OrderFinishedGoods.OutboundWeightKg.Should().Be(100m);
+        wo1.OrderFinishedGoods.FirstOutboundDate.Should().Be(new DateTime(2026, 9, 25));
+        wo1.OrderFinishedGoods.LastOutboundDate.Should().Be(new DateTime(2026, 9, 25));
+
+        var wo2 = tree.WorkOrders.Should().ContainSingle(w => w.WorkOrderNo == "WO-002").Subject;
+        wo2.OrderFinishedGoods.InboundWeightKg.Should().Be(500m);
+        wo2.OrderFinishedGoods.FirstInboundDate.Should().Be(new DateTime(2026, 9, 15));
+        wo2.OrderFinishedGoods.LastInboundDate.Should().Be(new DateTime(2026, 9, 15));
+        wo2.OrderFinishedGoods.StockWeightKg.Should().Be(400m);
+        wo2.OrderFinishedGoods.OutboundWeightKg.Should().Be(50m);
+        wo2.OrderFinishedGoods.FirstOutboundDate.Should().Be(new DateTime(2026, 9, 28));
+        wo2.OrderFinishedGoods.LastOutboundDate.Should().Be(new DateTime(2026, 9, 28));
+
+        // 订单级 = 各工单合并（重量求和、日期取最早/最晚）
+        tree.OrderFinishedGoods.InboundWeightKg.Should().Be(1000m);
+        tree.OrderFinishedGoods.FirstInboundDate.Should().Be(new DateTime(2026, 9, 10));
+        tree.OrderFinishedGoods.LastInboundDate.Should().Be(new DateTime(2026, 9, 20));
+        tree.OrderFinishedGoods.StockWeightKg.Should().Be(750m);
+        tree.OrderFinishedGoods.OutboundWeightKg.Should().Be(150m);
+        tree.OrderFinishedGoods.FirstOutboundDate.Should().Be(new DateTime(2026, 9, 25));
+        tree.OrderFinishedGoods.LastOutboundDate.Should().Be(new DateTime(2026, 9, 28));
+    }
+
+    [Fact]
+    public async Task GetTreeAsync_订单成品收发存_无数据为零且日期为空_单日期仅一端()
+    {
+        var ctx = CreateDbContext();
+        var fg = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.FinishedGoods, "订单成品区");
+        ctx.WorkOrders.AddRange(NewWorkOrder("WO-001"), NewWorkOrder("WO-002"));
+
+        var only = NewOrderFinishedBatch(fg.Id, "FG-ONLY", "WO-002", initialWeight: 200m, remainingWeight: 200m);
+        only.ManufacturingStatus = nameof(DeliveryState.SolutionAnnealedAndPickled);
+        only.InboundDate = new DateTime(2026, 10, 5);
+        ctx.InventoryBatches.Add(only);
+        ctx.Set<WorkOrderExecutionSummary>().AddRange(NewSummary(1, stage: 3), NewSummary(2, stage: 3));
+        await ctx.SaveChangesAsync();
+
+        var tree = await CreateService(ctx).GetTreeAsync(SO);
+
+        // WO-001 无订单成品数据 → 全 0 且日期为空（前端不显示括号）
+        var wo1 = tree!.WorkOrders.Should().ContainSingle(w => w.WorkOrderNo == "WO-001").Subject;
+        wo1.OrderFinishedGoods.InboundWeightKg.Should().Be(0m);
+        wo1.OrderFinishedGoods.StockWeightKg.Should().Be(0m);
+        wo1.OrderFinishedGoods.OutboundWeightKg.Should().Be(0m);
+        wo1.OrderFinishedGoods.FirstInboundDate.Should().BeNull();
+        wo1.OrderFinishedGoods.LastInboundDate.Should().BeNull();
+        wo1.OrderFinishedGoods.FirstOutboundDate.Should().BeNull();
+        wo1.OrderFinishedGoods.LastOutboundDate.Should().BeNull();
+
+        // WO-002 仅 1 个入库日期、无出库 → 出库日期为空
+        var wo2 = tree.WorkOrders.Should().ContainSingle(w => w.WorkOrderNo == "WO-002").Subject;
+        wo2.OrderFinishedGoods.InboundWeightKg.Should().Be(200m);
+        wo2.OrderFinishedGoods.FirstInboundDate.Should().Be(new DateTime(2026, 10, 5));
+        wo2.OrderFinishedGoods.LastInboundDate.Should().Be(new DateTime(2026, 10, 5));
+        wo2.OrderFinishedGoods.OutboundWeightKg.Should().Be(0m);
+        wo2.OrderFinishedGoods.FirstOutboundDate.Should().BeNull();
+        wo2.OrderFinishedGoods.LastOutboundDate.Should().BeNull();
+
+        // 订单级合并 = WO-002 单批
+        tree.OrderFinishedGoods.InboundWeightKg.Should().Be(200m);
+        tree.OrderFinishedGoods.FirstInboundDate.Should().Be(new DateTime(2026, 10, 5));
+        tree.OrderFinishedGoods.LastInboundDate.Should().Be(new DateTime(2026, 10, 5));
+        tree.OrderFinishedGoods.StockWeightKg.Should().Be(200m);
+        tree.OrderFinishedGoods.OutboundWeightKg.Should().Be(0m);
+        tree.OrderFinishedGoods.FirstOutboundDate.Should().BeNull();
+        tree.OrderFinishedGoods.LastOutboundDate.Should().BeNull();
+    }
+
     // ===================== 排序：一律按工单号升序（完结与紧急程度不再参与排序） =====================
 
     [Fact]

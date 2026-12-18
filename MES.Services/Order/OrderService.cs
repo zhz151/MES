@@ -274,15 +274,16 @@ public class OrderService : IOrderService
     }
 
     /// <summary>
-    /// 获取订单接单·出库及现库存 / 当前负荷 汇总（本年按月：接单量/出库量；当前存量：成品库存(完工/未完工)/订单负荷量(实时)）
-    /// 口径：
-    /// 1. 接单量 = 本年签订、排除已取消订单的合同重量，按签订月份分布 12 列；单数 = 同源订单数（每单仅一个签订日，年度值=各月之和）
-    /// 2. 出库量 = 本年成品销售出库（OutboundType=SalesOut）重量，按出库月份分布 12 列；
-    ///    单数 = 该月出库批次所挂销售订单号（InventoryBatch.SalesOrderNo）的去重数（批次未挂订单号则只计重量不计单）；
-    ///    年度单数 = 本年去重订单数（⚠️ 非各月之和，同单跨月出库不去重相加会重复计）
-    /// 3. 成品库存(完工/未完工) = 所有年份、排除已取消订单的成品库存量（FinishedStockWeight），按执行关注 ScheduleStage==1（工单完成）分档，为当前存量，非月度累计；
-    ///    单数 = 对应分档<b>且有成品入库（FinishedInboundWeight&gt;0）</b>的订单数（2026-09-16 修正：原只按 ScheduleStage 计，会混入无任何成品入库的订单；2026-11-26 口径统一：FinishedInboundWeight=Σ工单有效入库〔订单成品检验入库 + 免检转入入库〕，故判据语义由「曾进 FG」放宽为「有效入库&gt;0」）
-    /// 4. 订单负荷量(实时) = 执行关注&lt;&gt;工单完成 的订单合同重量 − 成品库存(未完工)，为当前存量，非月度累计；
+    /// 获取订单接单·出库及现库存 / 当前负荷 汇总（本年按月：接单量/出库量；当前存量：成品库存(工单完工/工单未完工)/订单负荷量(实时)）
+    /// 口径（2026-12-19 起区分订单级与工单级两套）：
+    /// 1. 接单量（订单级）= 本年签订、排除已取消订单的合同重量，按签订月份分布 12 列；单数 = 同源订单数（每单仅一个签订日，年度值=各月之和）
+    /// 2. 出库量（工单级）= 本年销售出库的<b>订单成品</b>（成品库 FG + 成品 + 合格 + 成品归属=订单）重量，按出库月份分布 12 列；
+    ///    工单数 = 该月出库涉及的工单号去重数（工单归属=出库记录工单号优先→回退批次归属工单 AttrWorkOrderNo）；
+    ///    年度工单数 = 本年去重工单数（⚠️ 非各月之和，同工单跨月出库不去重相加会重复计）
+    /// 3. 成品库存(工单完工/工单未完工)（工单级）= 订单成品批当前剩余重量，按归属工单的执行读模型 ScheduleStage==1（工单完成）分档，当前存量；
+    ///    工单数 = 对应分档<b>且有效入库&gt;0（WarehousingTotalWeight&gt;0）</b>的工单数；
+    ///    金额 = 订单级库存额（结算分治）按该订单下工单级库存重量占比分摊（两档之和与订单级库存额守恒）
+    /// 4. 订单负荷量(实时)（订单级，未改）= 执行关注&lt;&gt;工单完成 的订单合同重量 − 订单级未完工成品库存（o.FinishedStockWeight），为当前存量；
     ///    单数 = 未完工订单<b>全量</b>计数（TurnoverOrderCount，不加「已入成品库」条件——尚无成品的在产订单同样占用负荷）
     /// </summary>
     public async Task<OrderInOutSummaryDto> GetOrderInOutSummaryAsync(int year)
@@ -310,19 +311,53 @@ public class OrderService : IOrderService
         var pools = await LoadPoolsByOrderAsync();
         var orderByNo = orders.Where(o => !string.IsNullOrEmpty(o.OrderNumber))
             .ToDictionary(o => o.OrderNumber!, o => o, StringComparer.OrdinalIgnoreCase);
+        var activeOrderNos = orderByNo.Keys.ToList();
+
+        // ===== 工单级口径取数（与下钻 GetInOutCellWorkOrdersAsync 共用同一批 helper，保证同源） =====
+        var woExecMap = await LoadActiveWorkOrderExecMapAsync(activeOrderNos);
+        var woStateMap = await LoadActiveWorkOrderStateMapAsync(activeOrderNos);
+        var finishedBatches = await LoadOrderFinishedBatchesAsync(woStateMap);
+
+        // 工单级成品库存：按归属工单的执行读模型分档（缺执行读模型行 → 归未完工，保证两档之和 = 订单成品总存量）
+        var finishedStockCompleted = 0m;
+        var finishedStockUncompleted = 0m;
+        var completedStockByOrderNo = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+        var uncompletedStockByOrderNo = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+        foreach (var b in finishedBatches)
+        {
+            var isCompleted = woExecMap.TryGetValue(b.AttrWorkOrderNo, out var ex) && ex.ScheduleStage == 1;
+            if (isCompleted) finishedStockCompleted += b.RemainingWeight;
+            else finishedStockUncompleted += b.RemainingWeight;
+
+            if (woStateMap.TryGetValue(b.AttrWorkOrderNo, out var ws) && !string.IsNullOrEmpty(ws.SalesOrderNo))
+            {
+                var dict = isCompleted ? completedStockByOrderNo : uncompletedStockByOrderNo;
+                dict.TryGetValue(ws.SalesOrderNo, out var cur);
+                dict[ws.SalesOrderNo] = cur + b.RemainingWeight;
+            }
+        }
+
+        // 工单数：有有效入库（WarehousingTotalWeight>0）的工单按 ScheduleStage 分档
+        var completedWorkOrderCount = 0;
+        var uncompletedWorkOrderCount = 0;
+        foreach (var ex in woExecMap.Values)
+        {
+            if (ex.WarehousingTotalWeight <= 0m) continue;
+            if (ex.ScheduleStage == 1) completedWorkOrderCount++;
+            else uncompletedWorkOrderCount++;
+        }
 
         var orderWeightByMonth = new decimal[12];
         var orderAmountByMonth = new decimal[12];
         var orderCountByMonth = new int[12];
-        var finishedStockCompleted = 0m;
         var finishedStockCompletedAmount = 0m;
-        var completedOrderCount = 0;
-        var finishedStockUncompleted = 0m;
         var finishedStockUncompletedAmount = 0m;
-        var uncompletedOrderCount = 0;
         var turnoverOrderCount = 0;
         var uncompletedOrderWeight = 0m;
         var uncompletedOrderAmount = 0m;
+        // 订单级未完工库存（负荷量行的减数：保持本次改动之前的订单级口径不变）
+        var orderLevelUncompletedStock = 0m;
+        var orderLevelUncompletedStockAmount = 0m;
         foreach (var o in orders)
         {
             pools.TryGetValue(o.OrderId, out var p);
@@ -341,46 +376,54 @@ public class OrderService : IOrderService
                 o.FinishedInboundWeight, o.FinishedOutboundWeight, o.FinishedStockWeight,
                 p.WWeigh, p.MWeigh, p.WFixed, p.MFixed);
 
-            if (o.ScheduleStage == 1)
+            // 工单级库存金额：订单级 stockMoney 按该订单下工单级库存重量占比分摊（两档之和 = 订单级库存额）
+            if (!string.IsNullOrEmpty(o.OrderNumber))
             {
-                finishedStockCompleted += o.FinishedStockWeight;
-                finishedStockCompletedAmount += stockMoney;
-                // ⚠️ 单数只计「有成品入库」的订单（FinishedInboundWeight>0）：2026-11-26 起 FinishedInboundWeight=Σ工单有效入库
-                //    （订单成品检验入库 + 免检转入入库），判据语义由「曾进 FG」放宽为「有效入库>0」；库存重量口径不变（纯 FG 剩余）
-                if (o.FinishedInboundWeight > 0m) completedOrderCount++;
+                completedStockByOrderNo.TryGetValue(o.OrderNumber, out var compStock);
+                uncompletedStockByOrderNo.TryGetValue(o.OrderNumber, out var uncompStock);
+                var totalWoStock = compStock + uncompStock;
+                if (totalWoStock > 0m)
+                {
+                    finishedStockCompletedAmount += stockMoney * compStock / totalWoStock;
+                    finishedStockUncompletedAmount += stockMoney * uncompStock / totalWoStock;
+                }
             }
-            else
+
+            if (o.ScheduleStage != 1)
             {
-                finishedStockUncompleted += o.FinishedStockWeight;
-                finishedStockUncompletedAmount += stockMoney;
+                orderLevelUncompletedStock += o.FinishedStockWeight;
+                orderLevelUncompletedStockAmount += stockMoney;
                 uncompletedOrderWeight += o.TotalContractWeight;
                 uncompletedOrderAmount += amount;
                 // 负荷量单数 = 全部未完工订单（不含「已入成品库」条件：尚无成品的在产订单同样占用负荷）
                 turnoverOrderCount++;
-                // 「成品库存(未完工)」单数 = 未完工且有成品入库的订单（同上，2026-11-26 口径放宽为有效入库>0）
-                if (o.FinishedInboundWeight > 0m) uncompletedOrderCount++;
             }
         }
 
-        // 出库量：本年成品销售出库（SalesOut + 成品+合格 批次，2026-11-16 阶段 6 三维）；金额按订单结算折算、本年按月分摊
+        // 出库量：本年销售出库的订单成品（工单级口径；金额按订单结算折算、本年按月分摊）
         var outboundWeightByMonth = new decimal[12];
         var outboundAmountByMonth = new decimal[12];
-        var outboundRows = await BuildSalesOutboundQuery(yearStart, nextYearStart).ToListAsync();
+        var outboundRows = await LoadOrderFinishedSalesOutboundAsync(finishedBatches, woStateMap, yearStart, nextYearStart);
 
         var monthOutByOrderNo = new Dictionary<string, decimal[]>(StringComparer.OrdinalIgnoreCase);
-        // 出库单数：逐月去重订单号集合 + 年度去重集合（⚠️ 年度值取并集计数，不能对各月求和）
-        var monthOutOrderNos = new HashSet<string>[12];
-        for (var m = 0; m < 12; m++) monthOutOrderNos[m] = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var yearOutOrderNos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // 出库工单数：逐月去重工单号集合 + 年度去重集合（⚠️ 年度值取并集计数，不能对各月求和）；
+        // 仅统计工单执行读模型存在的工单（与下钻工单清单同源）
+        var monthOutWorkOrders = new HashSet<string>[12];
+        for (var m = 0; m < 12; m++) monthOutWorkOrders[m] = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var yearOutWorkOrders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var o in outboundRows)
         {
-            outboundWeightByMonth[o.Date.Month - 1] += o.Weight;
+            var monthIdx = o.Date.Month - 1;
+            outboundWeightByMonth[monthIdx] += o.Weight;
+
+            if (woExecMap.TryGetValue(o.WorkOrderNo, out var ex))
+            {
+                monthOutWorkOrders[monthIdx].Add(ex.WorkOrderNo);
+                yearOutWorkOrders.Add(ex.WorkOrderNo);
+            }
 
             var no = o.OrderNumber;
-            if (string.IsNullOrEmpty(no)) continue;   // 未挂销售订单号的批次：只计重量不计单、不计金额
-
-            monthOutOrderNos[o.Date.Month - 1].Add(no);
-            yearOutOrderNos.Add(no);
+            if (string.IsNullOrEmpty(no)) continue;   // 未挂销售订单号的批次：只计重量不计工单、不计金额
 
             if (!orderByNo.ContainsKey(no)) continue;
             if (!monthOutByOrderNo.TryGetValue(no, out var arr))
@@ -388,9 +431,9 @@ public class OrderService : IOrderService
                 arr = new decimal[12];
                 monthOutByOrderNo[no] = arr;
             }
-            arr[o.Date.Month - 1] += o.Weight;
+            arr[monthIdx] += o.Weight;
         }
-        var outboundOrderCountByMonth = monthOutOrderNos.Select(s => s.Count).ToArray();
+        var outboundWorkOrderCountByMonth = monthOutWorkOrders.Select(s => s.Count).ToArray();
 
         foreach (var kv in monthOutByOrderNo)
         {
@@ -425,17 +468,17 @@ public class OrderService : IOrderService
             OrderCountYear = orderCountByMonth.Sum(),
             OutboundWeightByMonth = outboundWeightByMonth,
             OutboundAmountByMonth = outboundAmountByMonth,
-            OutboundOrderCountByMonth = outboundOrderCountByMonth,
-            OutboundOrderCountYear = yearOutOrderNos.Count,
+            OutboundWorkOrderCountByMonth = outboundWorkOrderCountByMonth,
+            OutboundWorkOrderCountYear = yearOutWorkOrders.Count,
             FinishedStockCompleted = finishedStockCompleted,
             FinishedStockCompletedAmount = finishedStockCompletedAmount,
-            CompletedOrderCount = completedOrderCount,
+            CompletedWorkOrderCount = completedWorkOrderCount,
             FinishedStockUncompleted = finishedStockUncompleted,
             FinishedStockUncompletedAmount = finishedStockUncompletedAmount,
-            UncompletedOrderCount = uncompletedOrderCount,
+            UncompletedWorkOrderCount = uncompletedWorkOrderCount,
             TurnoverOrderCount = turnoverOrderCount,
-            TurnoverTotal = uncompletedOrderWeight - finishedStockUncompleted,
-            TurnoverAmount = uncompletedOrderAmount - finishedStockUncompletedAmount
+            TurnoverTotal = uncompletedOrderWeight - orderLevelUncompletedStock,
+            TurnoverAmount = uncompletedOrderAmount - orderLevelUncompletedStockAmount
         };
     }
 
@@ -645,36 +688,201 @@ public class OrderService : IOrderService
         return q;
     }
 
-    /// <summary>
-    /// 成品销售出库明细（出库类型=SalesOut 且批次为成品+合格），按出库日期区间 [from, to)。
-    /// ⚠️ 业务总况「出库量」汇总与单元格下钻共用本查询，两处口径必须同源。
-    /// OrderNumber = 批次挂载的销售订单号（批次未挂则为 null → 只计重量、不计单不计金额）。
-    /// </summary>
-    private IQueryable<SalesOutboundRow> BuildSalesOutboundQuery(DateTime rangeFrom, DateTime rangeTo)
-        => from r in _context.OutboundRecords.AsNoTracking()
-           join ib in _context.InventoryBatches.AsNoTracking() on r.InventoryBatchId equals ib.Id
-           // 订单号已不落库存批，经工单号 LEFT JOIN 反查（无工单 → null，只计重量不计单）
-           // 2026-11-24：出库记录工单号优先（备料成品区销售出库手填工单号需计入该单），回退库存批工单号
-           join w in _context.WorkOrders.AsNoTracking() on (r.WorkOrderNo ?? ib.WorkOrderNo) equals w.WorkOrderNo into wj
-           from w in wj.DefaultIfEmpty()
-           where r.OutboundType == OutboundType.SalesOut
-               // 2026-11-16 阶段 6：库存批已无 MaterialType 列，订单成品 = 成品 + 合格
-               && ib.MaterialForm == MaterialForm.Finished
-               && ib.QualityStatus == QualityStatus.Qualified
-               && r.OutboundDate >= rangeFrom && r.OutboundDate < rangeTo
-           select new SalesOutboundRow
-           {
-               OrderNumber = w == null ? null : w.SalesOrderNo,
-               Date = r.OutboundDate,
-               Weight = r.OutboundWeight
-           };
+    // ========== 订单成品工单级口径 helper（业务总况「出库量 / 成品库存(工单完工 / 工单未完工)」汇总与下钻共用，保证同源） ==========
 
-    /// <summary>成品销售出库明细行（BuildSalesOutboundQuery 投影）</summary>
-    private sealed class SalesOutboundRow
+    /// <summary>未取消订单的订单号集合（工单级取数限定范围，与业务总况订单范围一致）</summary>
+    private async Task<List<string>> GetActiveOrderNumbersAsync()
+        => (await _context.Set<OrderListSummary>().AsNoTracking()
+            .Where(s => s.Status != SalesOrderStatus.Cancelled)
+            .Select(s => s.OrderNumber)
+            .ToListAsync())
+            .Where(no => !string.IsNullOrWhiteSpace(no))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+    /// <summary>未取消订单下工单的归属状态（工单号 → 订单号 / 交态 / 交态附录），用于成品归属判定</summary>
+    private async Task<Dictionary<string, ActiveWorkOrderState>> LoadActiveWorkOrderStateMapAsync(List<string> activeOrderNos)
     {
-        public string? OrderNumber { get; set; }
-        public DateTime Date { get; set; }
-        public decimal Weight { get; set; }
+        var map = new Dictionary<string, ActiveWorkOrderState>(StringComparer.OrdinalIgnoreCase);
+        if (activeOrderNos.Count == 0) return map;
+
+        var rows = await _context.WorkOrders.AsNoTracking()
+            .Where(w => activeOrderNos.Contains(w.SalesOrderNo))
+            .Select(w => new { w.WorkOrderNo, w.SalesOrderNo, w.DeliveryState, w.DeliveryStateAppendix })
+            .ToListAsync();
+        foreach (var w in rows)
+        {
+            if (string.IsNullOrWhiteSpace(w.WorkOrderNo)) continue;
+            map[w.WorkOrderNo] = new ActiveWorkOrderState
+            {
+                SalesOrderNo = w.SalesOrderNo ?? "",
+                DeliveryState = w.DeliveryState,
+                DeliveryStateAppendix = w.DeliveryStateAppendix
+            };
+        }
+        return map;
+    }
+
+    /// <summary>
+    /// 订单成品批（成品库 FG + 成品 + 合格 + 成品归属=订单），按归属工单归集当前剩余重量。
+    /// 口径与 <see cref="RefreshByOrderIdAsync"/> 严格同源（含免检转入按入库工单归集、OrderMatch 内存判定）。
+    /// </summary>
+    private async Task<List<OrderFinishedBatchRow>> LoadOrderFinishedBatchesAsync(Dictionary<string, ActiveWorkOrderState> woStateMap)
+    {
+        if (woStateMap.Count == 0) return new List<OrderFinishedBatchRow>();
+        var woNos = woStateMap.Keys.ToList();
+
+        var raw = await (
+            from ib in _context.InventoryBatches.AsNoTracking()
+            join pb in _context.ProductionBatches.AsNoTracking()
+                on ib.ProductionBatchNo equals pb.ProductionBatchNo into pbs
+            from pb in pbs.DefaultIfEmpty()
+            join wh in _context.Warehouses.AsNoTracking() on ib.WarehouseId equals wh.Id
+            where wh.Code == WarehouseCodes.FinishedGoods
+                && ib.MaterialForm == MaterialForm.Finished
+                && ib.QualityStatus == QualityStatus.Qualified
+                && (ib.InboundSource == InboundSourceKeys.ExemptTransferIn
+                        ? ib.WorkOrderNo
+                        : (pb.WorkOrderNo ?? ib.WorkOrderNo)) != null
+                && woNos.Contains((ib.InboundSource == InboundSourceKeys.ExemptTransferIn
+                        ? ib.WorkOrderNo
+                        : (pb.WorkOrderNo ?? ib.WorkOrderNo))!)
+            select new
+            {
+                ib.Id,
+                ib.RemainingWeight,
+                AttrWorkOrderNo = (ib.InboundSource == InboundSourceKeys.ExemptTransferIn
+                    ? ib.WorkOrderNo
+                    : (pb.WorkOrderNo ?? ib.WorkOrderNo))!,
+                ib.ManufacturingStatus,
+                ib.ManufacturingStatusAppendix
+            })
+            .ToListAsync();
+
+        // 成品归属必须为「订单成品」；临界成品（Critical）/ 备料（Stock）一律不计入
+        return raw
+            .Where(x => woStateMap.TryGetValue(x.AttrWorkOrderNo, out var w)
+                && OrderMatchHelper.Resolve(
+                    MaterialForm.Finished,
+                    x.AttrWorkOrderNo,
+                    EnumHelper.TryParse<DeliveryState>(x.ManufacturingStatus),
+                    x.ManufacturingStatusAppendix,
+                    w.DeliveryState,
+                    w.DeliveryStateAppendix) == OrderMatch.Order)
+            .Select(x => new OrderFinishedBatchRow
+            {
+                Id = x.Id,
+                AttrWorkOrderNo = x.AttrWorkOrderNo,
+                RemainingWeight = x.RemainingWeight
+            })
+            .ToList();
+    }
+
+    /// <summary>未取消订单下工单的执行读模型行（工单号 → ScheduleStage / 有效入库 / 所属订单）</summary>
+    private async Task<Dictionary<string, ActiveWorkOrderExec>> LoadActiveWorkOrderExecMapAsync(List<string> activeOrderNos)
+    {
+        var map = new Dictionary<string, ActiveWorkOrderExec>(StringComparer.OrdinalIgnoreCase);
+        if (activeOrderNos.Count == 0) return map;
+
+        var rows = await _context.Set<WorkOrderExecutionSummary>().AsNoTracking()
+            .Where(e => activeOrderNos.Contains(e.SalesOrderNo))
+            .Select(e => new { e.WorkOrderId, e.WorkOrderNo, e.SalesOrderNo, e.ScheduleStage, e.WarehousingTotalWeight })
+            .ToListAsync();
+        foreach (var e in rows)
+        {
+            if (string.IsNullOrWhiteSpace(e.WorkOrderNo)) continue;
+            map[e.WorkOrderNo] = new ActiveWorkOrderExec
+            {
+                WorkOrderId = e.WorkOrderId,
+                WorkOrderNo = e.WorkOrderNo,
+                SalesOrderNo = e.SalesOrderNo ?? "",
+                ScheduleStage = e.ScheduleStage,
+                WarehousingTotalWeight = e.WarehousingTotalWeight
+            };
+        }
+        return map;
+    }
+
+    /// <summary>
+    /// 订单成品批的销售出库明细（出库类型=SalesOut），按出库日期区间 [from, to)。
+    /// 工单归属 = 出库记录工单号优先（备料成品区销售出库手填工单号需计入），回退批次归属工单；
+    /// 订单号按归属工单反查（无归属 → null，只计重量、不计工单不计金额）。
+    /// </summary>
+    private async Task<List<OrderFinishedSalesOutboundRow>> LoadOrderFinishedSalesOutboundAsync(
+        List<OrderFinishedBatchRow> finishedBatches,
+        Dictionary<string, ActiveWorkOrderState> woStateMap,
+        DateTime rangeFrom,
+        DateTime rangeTo)
+    {
+        var rows = new List<OrderFinishedSalesOutboundRow>();
+        if (finishedBatches.Count == 0) return rows;
+
+        var batchById = finishedBatches.ToDictionary(b => b.Id);
+        foreach (var chunk in finishedBatches.Select(b => b.Id).Chunk(1000))
+        {
+            var chunkIds = chunk.ToList();
+            var raw = await _context.OutboundRecords.AsNoTracking()
+                .Where(r => r.OutboundType == OutboundType.SalesOut
+                    && chunkIds.Contains(r.InventoryBatchId)
+                    && r.OutboundDate >= rangeFrom && r.OutboundDate < rangeTo)
+                .Select(r => new { r.InventoryBatchId, r.WorkOrderNo, r.OutboundDate, r.OutboundWeight })
+                .ToListAsync();
+
+            foreach (var r in raw)
+            {
+                if (!batchById.TryGetValue(r.InventoryBatchId, out var batch)) continue;
+                var wo = !string.IsNullOrWhiteSpace(r.WorkOrderNo) ? r.WorkOrderNo!.Trim() : batch.AttrWorkOrderNo;
+                string? orderNo = woStateMap.TryGetValue(wo, out var ws) ? ws.SalesOrderNo : null;
+                if (orderNo == null && !string.Equals(wo, batch.AttrWorkOrderNo, StringComparison.OrdinalIgnoreCase))
+                {
+                    wo = batch.AttrWorkOrderNo;
+                    orderNo = woStateMap.TryGetValue(wo, out var bws) ? bws.SalesOrderNo : null;
+                }
+                rows.Add(new OrderFinishedSalesOutboundRow
+                {
+                    WorkOrderNo = wo,
+                    OrderNumber = string.IsNullOrEmpty(orderNo) ? null : orderNo,
+                    Date = r.OutboundDate,
+                    Weight = r.OutboundWeight
+                });
+            }
+        }
+        return rows;
+    }
+
+    /// <summary>工单归属状态（订单成品判定用）</summary>
+    private sealed class ActiveWorkOrderState
+    {
+        public string SalesOrderNo { get; init; } = "";
+        public DeliveryState DeliveryState { get; init; }
+        public string? DeliveryStateAppendix { get; init; }
+    }
+
+    /// <summary>工单执行读模型精简行</summary>
+    private sealed class ActiveWorkOrderExec
+    {
+        public int WorkOrderId { get; init; }
+        public string WorkOrderNo { get; init; } = "";
+        public string SalesOrderNo { get; init; } = "";
+        public int ScheduleStage { get; init; }
+        public decimal WarehousingTotalWeight { get; init; }
+    }
+
+    /// <summary>订单成品批行（归属工单 + 当前剩余重量）</summary>
+    private sealed class OrderFinishedBatchRow
+    {
+        public int Id { get; init; }
+        public string AttrWorkOrderNo { get; init; } = "";
+        public decimal RemainingWeight { get; init; }
+    }
+
+    /// <summary>订单成品销售出库明细行</summary>
+    private sealed class OrderFinishedSalesOutboundRow
+    {
+        public string WorkOrderNo { get; init; } = "";
+        public string? OrderNumber { get; init; }
+        public DateTime Date { get; init; }
+        public decimal Weight { get; init; }
     }
 
     /// <summary>统计区间解析：month 1-12 取该月，其余（含 0）取整年</summary>
@@ -716,9 +924,10 @@ public class OrderService : IOrderService
             .ToListAsync();
 
     /// <summary>
-    /// 业务总况单元格下钻：按单元格口径反查该格对应的订单清单。
-    /// ⚠️ 参与范围与 <see cref="GetOrderInOutSummaryAsync"/> 严格同源（排除已取消订单；库存按 ScheduleStage 分档且须「已入成品库」、
-    /// 负荷按 ScheduleStage 分档；出库按批次挂载销售订单号去重；交期桶复用 <see cref="ApplyEstimateFilter"/>）。
+    /// 业务总况单元格下钻（订单级口径）：按单元格口径反查该格对应的订单清单。
+    /// 2026-12-19 起「出库量 / 成品库存(工单完工) / 成品库存(工单未完工)」改工单级口径，走 <see cref="GetInOutCellWorkOrdersAsync"/>。
+    /// 本方法保留的订单级口径：接单量 / 订单负荷量(实时) / 交期预估桶；
+    /// ⚠️ 参与范围与 <see cref="GetOrderInOutSummaryAsync"/> 严格同源（排除已取消订单；负荷按 ScheduleStage 分档；交期桶复用 <see cref="ApplyEstimateFilter"/>）。
     /// </summary>
     public async Task<List<OrderCellOrderDto>> GetInOutCellOrdersAsync(string metric, int year, int month = 0, string? table = null, DateTime? dateFrom = null, DateTime? dateTo = null)
     {
@@ -739,14 +948,6 @@ public class OrderService : IOrderService
             return await ProjectCellOrdersAsync(filtered, SortByDeliveryEnd(m));
         }
 
-        // 出库量：本年（或本月）出库批次挂载的销售订单号去重集合（子查询下推为 IN，避免大参数列表）
-        if (m == OrderCellMetrics.Outbound)
-        {
-            var (from, to) = ResolveMonthRange(year, month);
-            var q = baseQuery.Where(s => BuildSalesOutboundQuery(from, to).Select(r => r.OrderNumber).Contains(s.OrderNumber));
-            return await ProjectCellOrdersAsync(q, SortByDeliveryEnd(m));
-        }
-
         IQueryable<OrderListSummary> query;
         switch (m)
         {
@@ -756,24 +957,92 @@ public class OrderService : IOrderService
                     query = baseQuery.Where(s => s.SignDate >= from && s.SignDate < to);
                     break;
                 }
-            // ⚠️ 库存两档的「已入成品库」条件必须与 GetOrderInOutSummaryAsync 的单数口径完全一致（含 null 判据），
-            //    否则弹窗清单条数与单元格「z单」对不上（护栏测试逐格断言）
-            case OrderCellMetrics.StockCompleted:
-                query = baseQuery.Where(s => s.ScheduleStage == 1 && s.FinishedInboundWeight > 0m);
-                break;
-            // ⚠️ C# 中 null != 1 为真，SQL 的 <> 遇 NULL 为 UNKNOWN 会漏行 → 显式补 null 判断
-            case OrderCellMetrics.StockUncompleted:
-                query = baseQuery.Where(s => (s.ScheduleStage == null || s.ScheduleStage != 1) && s.FinishedInboundWeight > 0m);
-                break;
             // 负荷量 = 全部未完工订单（不加「已入成品库」，与 TurnoverOrderCount 同口径）
             case OrderCellMetrics.Load:
                 query = baseQuery.Where(s => s.ScheduleStage == null || s.ScheduleStage != 1);
                 break;
+            // 出库量 / 库存两档已改工单级口径，由 GetInOutCellWorkOrdersAsync 提供
+            case OrderCellMetrics.Outbound:
+            case OrderCellMetrics.StockCompleted:
+            case OrderCellMetrics.StockUncompleted:
+                throw new BusinessException($"该单元格为工单级口径，请使用工单清单接口：{metric}");
             default:
                 throw new BusinessException($"未知的单元格口径：{metric}");
         }
 
         return await ProjectCellOrdersAsync(query, SortByDeliveryEnd(m));
+    }
+
+    /// <summary>
+    /// 业务总况单元格下钻（工单级口径）：出库量 / 成品库存(工单完工) / 成品库存(工单未完工)。
+    /// ⚠️ 参与范围与 <see cref="GetOrderInOutSummaryAsync"/> 严格同源：
+    ///   出库量 = 本年（或本月）订单成品销售出库涉及的工单号（仅统计工单执行读模型存在的工单）；
+    ///   成品库存(工单完工) = ScheduleStage==1 且有效入库&gt;0 的工单；
+    ///   成品库存(工单未完工) = ScheduleStage&lt;&gt;1 且有效入库&gt;0 的工单。
+    /// </summary>
+    public async Task<List<OrderCellWorkOrderDto>> GetInOutCellWorkOrdersAsync(string metric, int year, int month = 0)
+    {
+        var m = (metric ?? "").Trim().ToLowerInvariant();
+        // 口径校验前置于空库短路（无数据也应拒绝非工单级口径）
+        if (m != OrderCellMetrics.Outbound && m != OrderCellMetrics.StockCompleted && m != OrderCellMetrics.StockUncompleted)
+            throw new BusinessException($"该单元格非工单级口径：{metric}");
+
+        var activeOrderNos = await GetActiveOrderNumbersAsync();
+        if (activeOrderNos.Count == 0) return new List<OrderCellWorkOrderDto>();
+        var woExecMap = await LoadActiveWorkOrderExecMapAsync(activeOrderNos);
+        if (woExecMap.Count == 0) return new List<OrderCellWorkOrderDto>();
+
+        var targetNos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (m == OrderCellMetrics.Outbound)
+        {
+            var woStateMap = await LoadActiveWorkOrderStateMapAsync(activeOrderNos);
+            var finishedBatches = await LoadOrderFinishedBatchesAsync(woStateMap);
+            var (from, to) = ResolveMonthRange(year, month);
+            var outboundRows = await LoadOrderFinishedSalesOutboundAsync(finishedBatches, woStateMap, from, to);
+            foreach (var r in outboundRows)
+            {
+                if (woExecMap.TryGetValue(r.WorkOrderNo, out var ex))
+                    targetNos.Add(ex.WorkOrderNo);
+            }
+        }
+        else if (m == OrderCellMetrics.StockCompleted)
+        {
+            foreach (var ex in woExecMap.Values)
+            {
+                if (ex.WarehousingTotalWeight > 0m && ex.ScheduleStage == 1)
+                    targetNos.Add(ex.WorkOrderNo);
+            }
+        }
+        else
+        {
+            foreach (var ex in woExecMap.Values)
+            {
+                if (ex.WarehousingTotalWeight > 0m && ex.ScheduleStage != 1)
+                    targetNos.Add(ex.WorkOrderNo);
+            }
+        }
+
+        if (targetNos.Count == 0) return new List<OrderCellWorkOrderDto>();
+
+        var targetList = targetNos.ToList();
+        return await _context.Set<WorkOrderExecutionSummary>().AsNoTracking()
+            .Where(e => targetList.Contains(e.WorkOrderNo))
+            .OrderBy(e => e.SignDate).ThenBy(e => e.WorkOrderNo)
+            .Select(e => new OrderCellWorkOrderDto
+            {
+                WorkOrderId = e.WorkOrderId,
+                WorkOrderNo = e.WorkOrderNo,
+                SalesOrderNo = e.SalesOrderNo,
+                SignDate = e.SignDate,
+                Salesman = e.Salesman,
+                CustomerShortName = e.CustomerShortName,
+                DeliveryDate = e.DeliveryDate,
+                TotalWeight = e.TotalWeight,
+                ScheduleStage = e.ScheduleStage,
+                UrgencyLevel = e.UrgencyLevel,
+                EstimatedCompletionDate = e.ScheduleStage == 1 ? e.WarehousingEndDate : e.EstimatedProcessCompletionDate
+            })
+            .ToListAsync();
     }
 
     public async Task<SalesOrderDetailDto> GetByIdAsync(int id)

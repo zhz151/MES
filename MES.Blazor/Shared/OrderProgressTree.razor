@@ -54,6 +54,15 @@
                     <span>。</span>
                 </div>
             }
+
+            @* ===== 订单成品收发存（最下一行）：已入库 / 现库存 / 已出库，三色；日期区间【首次;截止】 ===== *@
+            <div class="op-fin-line op-fin-line-root">
+                <span class="op-fin-item op-fin-in">已入库：@FmtKg(tree.OrderFinishedGoods.InboundWeightKg)Kg@(FinDateRange(tree.OrderFinishedGoods.FirstInboundDate, tree.OrderFinishedGoods.LastInboundDate))</span>
+                <span class="op-fin-sep">；</span>
+                <span class="op-fin-item op-fin-stock">现库存：@FmtKg(tree.OrderFinishedGoods.StockWeightKg)Kg</span>
+                <span class="op-fin-sep">；</span>
+                <span class="op-fin-item op-fin-out">已出库：@FmtKg(tree.OrderFinishedGoods.OutboundWeightKg)Kg@(FinDateRange(tree.OrderFinishedGoods.FirstOutboundDate, tree.OrderFinishedGoods.LastOutboundDate))</span>
+            </div>
         </div>
     </div>
     }
@@ -118,6 +127,15 @@
                         }
                     </div>
 
+                    @* ===== 明细行（交货之后换行；为空不显示） ===== *@
+                    @if (!string.IsNullOrEmpty(wo.ItemDetails))
+                    {
+                        <div class="op-main-detail">
+                            <span class="op-l2-lbl">明细：</span>
+                            <span class="op-l2-val">@wo.ItemDetails</span>
+                        </div>
+                    }
+
                     <div class="op-main-line2">
                         @if (wo.IsCompleted)
                         {
@@ -157,6 +175,15 @@
                             <span>。</span>
                         </div>
                     }
+
+                    @* ===== 订单成品收发存（最下一行）：已入库 / 现库存 / 已出库，三色；日期区间【首次;截止】 ===== *@
+                    <div class="op-fin-line op-fin-line-wo">
+                        <span class="op-fin-item op-fin-in">已入库：@FmtKg(wo.OrderFinishedGoods.InboundWeightKg)Kg@(FinDateRange(wo.OrderFinishedGoods.FirstInboundDate, wo.OrderFinishedGoods.LastInboundDate))</span>
+                        <span class="op-fin-sep">；</span>
+                        <span class="op-fin-item op-fin-stock">现库存：@FmtKg(wo.OrderFinishedGoods.StockWeightKg)Kg</span>
+                        <span class="op-fin-sep">；</span>
+                        <span class="op-fin-item op-fin-out">已出库：@FmtKg(wo.OrderFinishedGoods.OutboundWeightKg)Kg@(FinDateRange(wo.OrderFinishedGoods.FirstOutboundDate, wo.OrderFinishedGoods.LastOutboundDate))</span>
+                    </div>
                 </div>
 
                 @if (!IsCollapsed(wo.WorkOrderNo))

@@ -924,16 +924,20 @@ public class OrderServiceTests : TestBase
     /// </summary>
     private async Task SeedExecutionSummaryAsync(AppDbContext ctx, int workOrderId,
         string workOrderNo, string salesOrderNo, int scheduleStage,
-        decimal warehousingTotalWeight = 0m)
+        decimal warehousingTotalWeight = 0m,
+        string salesman = "测试业务员", string customerShortName = "测试客户",
+        DateTime? signDate = null, DateTime? deliveryDate = null,
+        decimal totalWeight = 0m, string? urgencyLevel = null,
+        DateTime? estimatedProcessCompletionDate = null, DateTime? warehousingEndDate = null)
     {
         ctx.Set<WorkOrderExecutionSummaryEntity>().Add(new WorkOrderExecutionSummaryEntity
         {
             WorkOrderId = workOrderId,
             WorkOrderNo = workOrderNo,
-            Salesman = "测试业务员",
-            CustomerShortName = "测试客户",
-            SignDate = DateTime.Today,
-            DeliveryDate = DateTime.Today.AddMonths(1),
+            Salesman = salesman,
+            CustomerShortName = customerShortName,
+            SignDate = signDate ?? DateTime.Today,
+            DeliveryDate = deliveryDate ?? DateTime.Today.AddMonths(1),
             SettlementMethod = SettlementMethod.Theoretical.ToString(),
             SalesOrderNo = salesOrderNo,
             MaterialName = "无缝管",
@@ -941,7 +945,11 @@ public class OrderServiceTests : TestBase
             PlantGrade = "Q345B",
             Specification = "219*8",
             LengthStatus = LengthStatus.Fixed.ToString(),
+            TotalWeight = totalWeight,
             ScheduleStage = scheduleStage,
+            UrgencyLevel = urgencyLevel,
+            EstimatedProcessCompletionDate = estimatedProcessCompletionDate,
+            WarehousingEndDate = warehousingEndDate,
             // 订单汇总「成品入库量」直接取工单执行读模型的有效入库汇总（2026-11-26 口径）
             WarehousingTotalWeight = warehousingTotalWeight
         });
@@ -1199,46 +1207,18 @@ public class OrderServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetOrderInOutSummaryAsync_出库量按出库月份汇总_仅成品销售出库()
+    public async Task GetOrderInOutSummaryAsync_出库量按出库月份汇总_仅订单成品销售出库()
     {
         var ctx = CreateDbContext();
         var year = DateTime.Today.Year;
-
-        var finished = new InventoryBatch
-        {
-            InventoryBatchNo = "CK-FG-001",
-            WarehouseId = 1,
-            MaterialForm = MaterialForm.Finished,
-            QualityStatus = QualityStatus.Qualified,
-            PlantGrade = "Q345B",
-            Specification = "219*8",
-            InboundSource = "成检入库",
-            SourceName = "测试",
-            InboundDate = new DateTime(year, 1, 1),
-            InitialQuantity = 100,
-            InitialWeight = 10000m,
-            RemainingQuantity = 100,
-            RemainingWeight = 10000m
-        };
-        var nonFinished = new InventoryBatch
-        {
-            InventoryBatchNo = "CK-HT-001",
-            WarehouseId = 1,
-            MaterialForm = MaterialForm.RoughTube,
-            QualityStatus = QualityStatus.Qualified,
-            PlantGrade = "Q345B",
-            Specification = "219*8",
-            InboundSource = "荒管入库",
-            SourceName = "测试",
-            InboundDate = new DateTime(year, 1, 1),
-            InitialQuantity = 100,
-            InitialWeight = 10000m,
-            RemainingQuantity = 100,
-            RemainingWeight = 10000m
-        };
-        ctx.InventoryBatches.AddRange(finished, nonFinished);
+        ctx.Set<OrderListSummaryEntity>().Add(
+            SeedSummary(1, "SO-OUT", new DateTime(year, 1, 1), SalesOrderStatus.Confirmed, weight: 10000));
         await ctx.SaveChangesAsync();
 
+        var wo = await SeedWorkOrderForFinishedAsync(ctx, "SO-OUT", "WO-OUT");
+        await SeedExecutionSummaryAsync(ctx, wo.Id, "WO-OUT", "SO-OUT", 3);
+        var finished = await SeedFinishedInventoryBatchAsync(ctx, "WO-OUT", MaterialForm.Finished, QualityStatus.Qualified, 10000m, 10000m);
+        var nonFinished = await SeedFinishedInventoryBatchAsync(ctx, "WO-OUT", MaterialForm.RoughTube, QualityStatus.Qualified, 10000m, 10000m);
         ctx.OutboundRecords.AddRange(
             new OutboundRecord
             {
@@ -1282,53 +1262,104 @@ public class OrderServiceTests : TestBase
         result.OutboundWeightByMonth[7].Should().Be(250m);   // 8月
         result.OutboundWeightByMonth[2].Should().Be(0m);     // 3月 非成品批次不计
         result.OutboundWeightByMonth.Sum().Should().Be(350m);
+        result.OutboundWorkOrderCountByMonth[1].Should().Be(1);   // 2月 WO-OUT
+        result.OutboundWorkOrderCountByMonth[7].Should().Be(1);   // 8月 WO-OUT
+        result.OutboundWorkOrderCountYear.Should().Be(1);
     }
 
     [Fact]
-    public async Task GetOrderInOutSummaryAsync_库存按执行关注分档_所有年份_并算周转总量()
+    public async Task GetOrderInOutSummaryAsync_库存按工单关注分档_所有年份_并算周转总量()
     {
         var ctx = CreateDbContext();
         var year = DateTime.Today.Year;
         ctx.Set<OrderListSummaryEntity>().AddRange(
-            SeedSummary(1, "SO-01", new DateTime(year, 2, 1), SalesOrderStatus.Confirmed, weight: 8000, scheduleStage: 1, stock: 300m, inbound: 500m),      // 完工：已入成品库，库存 300
-            SeedSummary(2, "SO-02", new DateTime(year, 3, 1), SalesOrderStatus.Confirmed, weight: 6000, scheduleStage: 3, stock: 500m, inbound: 900m),      // 未完工：已入成品库
-            SeedSummary(3, "SO-03", new DateTime(year, 4, 1), SalesOrderStatus.Confirmed, weight: 2000, scheduleStage: null, stock: 200m, inbound: 200m),   // 未完工（未排产）：已入成品库
+            SeedSummary(1, "SO-01", new DateTime(year, 2, 1), SalesOrderStatus.Confirmed, weight: 8000, scheduleStage: 1, stock: 300m, inbound: 300m),      // 完工工单：库存 300
+            SeedSummary(2, "SO-02", new DateTime(year, 3, 1), SalesOrderStatus.Confirmed, weight: 6000, scheduleStage: 3, stock: 500m, inbound: 500m),      // 未完工工单：已入成品库
+            SeedSummary(3, "SO-03", new DateTime(year, 4, 1), SalesOrderStatus.Confirmed, weight: 2000, scheduleStage: null, stock: 200m, inbound: 200m),   // 未完工（未排产）
             SeedSummary(4, "SO-04", new DateTime(year - 1, 11, 1), SalesOrderStatus.Confirmed, weight: 3000, scheduleStage: 3, stock: 100m, inbound: 100m), // 上年未完工：全年份计入
             SeedSummary(5, "SO-05", new DateTime(year, 5, 1), SalesOrderStatus.Cancelled, weight: 999, scheduleStage: 3, stock: 999m, inbound: 999m),       // 已取消：不计入
-            // 未完工但从未入成品库（inbound=0）：不计「成品库存(未完工)」单数，但仍占「订单负荷量」单数
+            // 未完工工单但从未入成品库（warehousing=0）：不计「成品库存(工单未完工)」工单数，但仍占「订单负荷量」单数
             SeedSummary(6, "SO-06", new DateTime(year, 6, 1), SalesOrderStatus.Confirmed, weight: 4000, scheduleStage: 3),
-            // 工单完成但从未入成品库：不计「成品库存(完工)」单数（原口径会误计）
+            // 工单完成但从未入成品库：不计「成品库存(工单完工)」工单数
             SeedSummary(7, "SO-07", new DateTime(year, 7, 1), SalesOrderStatus.Confirmed, weight: 5000, scheduleStage: 1));
         await ctx.SaveChangesAsync();
+
+        // 工单执行读模型：ScheduleStage==1 → 工单完工；WarehousingTotalWeight>0 → 计工单数
+        var wo01 = await SeedWorkOrderForFinishedAsync(ctx, "SO-01", "WO-01");
+        await SeedExecutionSummaryAsync(ctx, wo01.Id, "WO-01", "SO-01", 1, warehousingTotalWeight: 300m);
+        await SeedFinishedInventoryBatchAsync(ctx, "WO-01", MaterialForm.Finished, QualityStatus.Qualified, 300m, 300m);
+        var wo02 = await SeedWorkOrderForFinishedAsync(ctx, "SO-02", "WO-02");
+        await SeedExecutionSummaryAsync(ctx, wo02.Id, "WO-02", "SO-02", 3, warehousingTotalWeight: 500m);
+        await SeedFinishedInventoryBatchAsync(ctx, "WO-02", MaterialForm.Finished, QualityStatus.Qualified, 500m, 500m);
+        var wo03 = await SeedWorkOrderForFinishedAsync(ctx, "SO-03", "WO-03");
+        await SeedExecutionSummaryAsync(ctx, wo03.Id, "WO-03", "SO-03", 2, warehousingTotalWeight: 200m);
+        await SeedFinishedInventoryBatchAsync(ctx, "WO-03", MaterialForm.Finished, QualityStatus.Qualified, 200m, 200m);
+        var wo04 = await SeedWorkOrderForFinishedAsync(ctx, "SO-04", "WO-04");
+        await SeedExecutionSummaryAsync(ctx, wo04.Id, "WO-04", "SO-04", 3, warehousingTotalWeight: 100m);
+        await SeedFinishedInventoryBatchAsync(ctx, "WO-04", MaterialForm.Finished, QualityStatus.Qualified, 100m, 100m);
+        // 已取消订单（SO-05）的工单与成品批：整单排除
+        var wo05 = await SeedWorkOrderForFinishedAsync(ctx, "SO-05", "WO-05");
+        await SeedExecutionSummaryAsync(ctx, wo05.Id, "WO-05", "SO-05", 1, warehousingTotalWeight: 999m);
+        await SeedFinishedInventoryBatchAsync(ctx, "WO-05", MaterialForm.Finished, QualityStatus.Qualified, 999m, 999m);
+        // 未完工但从未入成品库（warehousing=0）
+        var wo06 = await SeedWorkOrderForFinishedAsync(ctx, "SO-06", "WO-06");
+        await SeedExecutionSummaryAsync(ctx, wo06.Id, "WO-06", "SO-06", 3);
+        // 工单完成但从未入成品库（warehousing=0）
+        var wo07 = await SeedWorkOrderForFinishedAsync(ctx, "SO-07", "WO-07");
+        await SeedExecutionSummaryAsync(ctx, wo07.Id, "WO-07", "SO-07", 1);
 
         var svc = CreateService(ctx);
         var result = await svc.GetOrderInOutSummaryAsync(year);
 
-        result.FinishedStockCompleted.Should().Be(300m);      // 完工库存仅 SO-01
+        result.FinishedStockCompleted.Should().Be(300m);      // 完工工单库存仅 WO-01
         result.FinishedStockUncompleted.Should().Be(800m);    // 500 + 200 + 100（含上年，全年份口径）
         // 周转总量 = 未完工订单合同重量(6000+2000+3000+4000) − 未完工库存(800)
         result.TurnoverTotal.Should().Be(14200m);
-        // 库存单数：只计「已入成品库」（inbound>0）——完工档 1 单（SO-01，SO-07 无入库不计）；
-        // 未完工档 3 单（SO-02/03/04，含上年；已取消 SO-05 不计、无入库 SO-06 不计）
-        result.CompletedOrderCount.Should().Be(1);
-        result.UncompletedOrderCount.Should().Be(3);
+        // 库存工单数：只计有效入库>0 的工单——完工档 1 单（WO-01，WO-07 无入库不计）；
+        // 未完工档 3 单（WO-02/03/04，含上年；已取消 SO-05 不计、无入库 WO-06 不计）
+        result.CompletedWorkOrderCount.Should().Be(1);
+        result.UncompletedWorkOrderCount.Should().Be(3);
         // 负荷量单数：全部未完工订单（含尚无成品入库的 SO-06）
         result.TurnoverOrderCount.Should().Be(4);
     }
 
     [Fact]
-    public async Task GetOrderInOutSummaryAsync_出库单数按批次所挂订单号逐月去重_年度取并集()
+    public async Task GetOrderInOutSummaryAsync_出库工单数按工单号逐月去重_年度取并集()
     {
         var ctx = CreateDbContext();
         var year = DateTime.Today.Year;
+        ctx.Set<OrderListSummaryEntity>().AddRange(
+            SeedSummary(1, "SO-01", new DateTime(year, 1, 10), SalesOrderStatus.Confirmed, weight: 1000),
+            SeedSummary(2, "SO-02", new DateTime(year, 1, 10), SalesOrderStatus.Confirmed, weight: 2000));
+        await ctx.SaveChangesAsync();
 
-        // 两个成品批次分别经工单号挂 SO-01 / SO-02；SO-01 跨 2 月与 8 月各出一次（年度去重后仍为 1 单）
-        await SeedWorkOrderForFinishedAsync(ctx, "SO-01", "WO-101");
-        await SeedWorkOrderForFinishedAsync(ctx, "SO-02", "WO-102");
-        var b1 = NewFinishedBatch("CK-FG-101", "WO-101");
-        var b2 = NewFinishedBatch("CK-FG-102", "WO-102");
-        var b3 = NewFinishedBatch("CK-FG-103", null);          // 未挂工单号：只计重量不计单
-        ctx.InventoryBatches.AddRange(b1, b2, b3);
+        // 两个订单的工单各有成品批；WO-101 跨 2 月与 8 月各出一次（年度去重后仍为 1 工单）
+        var wo101 = await SeedWorkOrderForFinishedAsync(ctx, "SO-01", "WO-101");
+        var wo102 = await SeedWorkOrderForFinishedAsync(ctx, "SO-02", "WO-102");
+        await SeedExecutionSummaryAsync(ctx, wo101.Id, "WO-101", "SO-01", 3);
+        await SeedExecutionSummaryAsync(ctx, wo102.Id, "WO-102", "SO-02", 3);
+        var b1 = await SeedFinishedInventoryBatchAsync(ctx, "WO-101", MaterialForm.Finished, QualityStatus.Qualified, 10000m, 10000m);
+        var b2 = await SeedFinishedInventoryBatchAsync(ctx, "WO-102", MaterialForm.Finished, QualityStatus.Qualified, 10000m, 10000m);
+        // 未挂工单号的成品批：不属订单成品（无法判定成品归属）→ 重量与工单均不计
+        var b3 = new InventoryBatch
+        {
+            InventoryBatchNo = "CK-FG-103",
+            WarehouseId = await EnsureWarehouseAsync(ctx, WarehouseCodes.FinishedGoods, "订单成品区", 1),
+            MaterialForm = MaterialForm.Finished,
+            QualityStatus = QualityStatus.Qualified,
+            PlantGrade = "Q345B",
+            Specification = "219*8",
+            InboundSource = "成检入库",
+            SourceName = "测试",
+            WorkOrderNo = null,
+            InboundDate = new DateTime(year, 1, 1),
+            InitialQuantity = 100,
+            InitialWeight = 10000m,
+            UnitWeight = 100m,
+            RemainingQuantity = 100,
+            RemainingWeight = 10000m
+        };
+        ctx.InventoryBatches.Add(b3);
         await ctx.SaveChangesAsync();
 
         ctx.OutboundRecords.AddRange(
@@ -1341,33 +1372,14 @@ public class OrderServiceTests : TestBase
         var svc = CreateService(ctx);
         var result = await svc.GetOrderInOutSummaryAsync(year);
 
-        result.OutboundOrderCountByMonth[1].Should().Be(2);   // 2月：SO-01 + SO-02
-        result.OutboundOrderCountByMonth[7].Should().Be(1);   // 8月：SO-01（跨月复用，月内去重）
-        result.OutboundOrderCountByMonth[2].Should().Be(0);   // 3月：批次未挂订单号，只计重量不计单
-        result.OutboundWeightByMonth[2].Should().Be(400m);    // 重量仍计
-        result.OutboundOrderCountByMonth.Sum().Should().Be(3);
-        // ⚠️ 年度值 = 本年去重订单数（SO-01/SO-02），不等于各月之和 3
-        result.OutboundOrderCountYear.Should().Be(2);
+        result.OutboundWorkOrderCountByMonth[1].Should().Be(2);   // 2月：WO-101 + WO-102
+        result.OutboundWorkOrderCountByMonth[7].Should().Be(1);   // 8月：WO-101（跨月复用，月内去重）
+        result.OutboundWorkOrderCountByMonth[2].Should().Be(0);   // 3月：未挂工单批次不计
+        result.OutboundWeightByMonth[2].Should().Be(0m);          // 未挂工单批次重量亦不计
+        result.OutboundWorkOrderCountByMonth.Sum().Should().Be(3);
+        // ⚠️ 年度值 = 本年去重工单数（WO-101/WO-102），不等于各月之和 3
+        result.OutboundWorkOrderCountYear.Should().Be(2);
     }
-
-    private static InventoryBatch NewFinishedBatch(string batchNo, string? workOrderNo)
-        => new()
-        {
-            InventoryBatchNo = batchNo,
-            WarehouseId = 1,
-            MaterialForm = MaterialForm.Finished,
-            QualityStatus = QualityStatus.Qualified,
-            PlantGrade = "Q345B",
-            Specification = "219*8",
-            InboundSource = "成检入库",
-            SourceName = "测试",
-            WorkOrderNo = workOrderNo,
-            InboundDate = new DateTime(DateTime.Today.Year, 1, 1),
-            InitialQuantity = 100,
-            InitialWeight = 10000m,
-            RemainingQuantity = 100,
-            RemainingWeight = 10000m
-        };
 
     private static OutboundRecord NewSalesOut(InventoryBatch batch, DateTime outboundDate, decimal weight)
         => new()
@@ -1406,6 +1418,14 @@ public class OrderServiceTests : TestBase
             SeedOrderItem(3, SettlementMethod.Weighing, 2000m, 8000m),
             SeedOrderItem(4, SettlementMethod.Weighing, 999m, 99999m));
         await ctx.SaveChangesAsync();
+
+        // 工单级库存来源（订单成品批）：SO-01 完工工单 1000kg、SO-02 未完工工单 600kg
+        var wo1 = await SeedWorkOrderForFinishedAsync(ctx, "SO-01", "WO-1");
+        var wo2 = await SeedWorkOrderForFinishedAsync(ctx, "SO-02", "WO-2");
+        await SeedExecutionSummaryAsync(ctx, wo1.Id, "WO-1", "SO-01", 1, warehousingTotalWeight: 1000m);
+        await SeedExecutionSummaryAsync(ctx, wo2.Id, "WO-2", "SO-02", 3, warehousingTotalWeight: 600m);
+        await SeedFinishedInventoryBatchAsync(ctx, "WO-1", MaterialForm.Finished, QualityStatus.Qualified, 1000m, 1000m);
+        await SeedFinishedInventoryBatchAsync(ctx, "WO-2", MaterialForm.Finished, QualityStatus.Qualified, 600m, 600m);
 
         var svc = CreateService(ctx);
         var result = await svc.GetOrderInOutSummaryAsync(year);
@@ -1715,7 +1735,7 @@ public class OrderServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetInOutCellOrdersAsync_出库量_按批次挂载订单号去重_年度取并集()
+    public async Task GetInOutCellWorkOrdersAsync_出库量_按涉及工单去重_年度取并集()
     {
         var ctx = CreateDbContext();
         var year = DateTime.Today.Year;
@@ -1725,17 +1745,39 @@ public class OrderServiceTests : TestBase
         await ctx.SaveChangesAsync();
 
         // 订单归属经工单号反查
-        await SeedWorkOrderForFinishedAsync(ctx, "SO-01", "WO-A");
-        await SeedWorkOrderForFinishedAsync(ctx, "SO-02", "WO-C");
+        var woA = await SeedWorkOrderForFinishedAsync(ctx, "SO-01", "WO-A");
+        var woC = await SeedWorkOrderForFinishedAsync(ctx, "SO-02", "WO-C");
+        await SeedExecutionSummaryAsync(ctx, woA.Id, "WO-A", "SO-01", 3);
+        await SeedExecutionSummaryAsync(ctx, woC.Id, "WO-C", "SO-02", 3);
         var batchA = await SeedFinishedInventoryBatchAsync(ctx, "WO-A", MaterialForm.Finished, QualityStatus.Qualified, 1000m, 0m);
-        // 未挂工单号的成品批次：只计重量不计单 → 下钻不应列出任何订单
-        var batchB = await SeedFinishedInventoryBatchAsync(ctx, "WO-B", MaterialForm.Finished, QualityStatus.Qualified, 1000m, 0m);
+        // 非成品批次（荒管）：不属订单成品 → 不列出任何工单
         var nonFinished = await SeedFinishedInventoryBatchAsync(ctx, "WO-C", MaterialForm.RoughTube, QualityStatus.Qualified, 1000m, 0m);
+        // 未挂工单号的成品批次：不属订单成品 → 不列出任何工单
+        var orphan = new InventoryBatch
+        {
+            InventoryBatchNo = "CK-FG-ORPHAN",
+            WarehouseId = await EnsureWarehouseAsync(ctx, WarehouseCodes.FinishedGoods, "订单成品区", 1),
+            MaterialForm = MaterialForm.Finished,
+            QualityStatus = QualityStatus.Qualified,
+            PlantGrade = "Q345B",
+            Specification = "219*8",
+            InboundSource = "成检入库",
+            SourceName = "测试",
+            WorkOrderNo = null,
+            InboundDate = new DateTime(year, 1, 1),
+            InitialQuantity = 10,
+            InitialWeight = 1000m,
+            UnitWeight = 100m,
+            RemainingQuantity = 10,
+            RemainingWeight = 1000m
+        };
+        ctx.InventoryBatches.Add(orphan);
+        await ctx.SaveChangesAsync();
 
         ctx.OutboundRecords.AddRange(
             new OutboundRecord { InventoryBatchId = batchA.Id, InventoryBatchNo = batchA.InventoryBatchNo, OutboundType = OutboundType.SalesOut, OutboundDate = new DateTime(year, 2, 10), OutboundQuantity = 1, OutboundWeight = 100m, CreatedTime = DateTimeOffset.Now, UpdatedTime = DateTimeOffset.Now },
             new OutboundRecord { InventoryBatchId = batchA.Id, InventoryBatchNo = batchA.InventoryBatchNo, OutboundType = OutboundType.SalesOut, OutboundDate = new DateTime(year, 8, 20), OutboundQuantity = 1, OutboundWeight = 150m, CreatedTime = DateTimeOffset.Now, UpdatedTime = DateTimeOffset.Now },
-            new OutboundRecord { InventoryBatchId = batchB.Id, InventoryBatchNo = batchB.InventoryBatchNo, OutboundType = OutboundType.SalesOut, OutboundDate = new DateTime(year, 2, 15), OutboundQuantity = 1, OutboundWeight = 300m, CreatedTime = DateTimeOffset.Now, UpdatedTime = DateTimeOffset.Now },
+            new OutboundRecord { InventoryBatchId = orphan.Id, InventoryBatchNo = orphan.InventoryBatchNo, OutboundType = OutboundType.SalesOut, OutboundDate = new DateTime(year, 2, 15), OutboundQuantity = 1, OutboundWeight = 300m, CreatedTime = DateTimeOffset.Now, UpdatedTime = DateTimeOffset.Now },
             new OutboundRecord { InventoryBatchId = nonFinished.Id, InventoryBatchNo = nonFinished.InventoryBatchNo, OutboundType = OutboundType.SalesOut, OutboundDate = new DateTime(year, 2, 15), OutboundQuantity = 1, OutboundWeight = 400m, CreatedTime = DateTimeOffset.Now, UpdatedTime = DateTimeOffset.Now });
         await ctx.SaveChangesAsync();
 
@@ -1744,24 +1786,24 @@ public class OrderServiceTests : TestBase
 
         for (var m = 1; m <= 12; m++)
         {
-            var rows = await svc.GetInOutCellOrdersAsync(OrderCellMetrics.Outbound, year, m);
-            rows.Should().HaveCount(summary.OutboundOrderCountByMonth[m - 1], $"{m} 月出库下钻单数应与汇总同格一致");
+            var rows = await svc.GetInOutCellWorkOrdersAsync(OrderCellMetrics.Outbound, year, m);
+            rows.Should().HaveCount(summary.OutboundWorkOrderCountByMonth[m - 1], $"{m} 月出库下钻工单数应与汇总同格一致");
         }
 
-        // 2 月：SO-01（batchA）+ 未挂订单号/非成品批次不计单 → 1 单
-        (await svc.GetInOutCellOrdersAsync(OrderCellMetrics.Outbound, year, 2))
-            .Should().ContainSingle().Which.OrderNumber.Should().Be("SO-01");
-        // 8 月：SO-01 跨月再次出库 → 仍是 1 单
-        (await svc.GetInOutCellOrdersAsync(OrderCellMetrics.Outbound, year, 8))
-            .Should().ContainSingle().Which.OrderNumber.Should().Be("SO-01");
-        // 年度：去重后 1 单（不等于各月之和 2）
-        var yearRows = await svc.GetInOutCellOrdersAsync(OrderCellMetrics.Outbound, year, 0);
-        yearRows.Should().ContainSingle().Which.OrderNumber.Should().Be("SO-01");
-        yearRows.Should().HaveCount(summary.OutboundOrderCountYear);
+        // 2 月：WO-A（未挂工单号/非成品批次不计）
+        (await svc.GetInOutCellWorkOrdersAsync(OrderCellMetrics.Outbound, year, 2))
+            .Should().ContainSingle().Which.WorkOrderNo.Should().Be("WO-A");
+        // 8 月：WO-A 跨月再次出库 → 仍是 1 工单
+        (await svc.GetInOutCellWorkOrdersAsync(OrderCellMetrics.Outbound, year, 8))
+            .Should().ContainSingle().Which.WorkOrderNo.Should().Be("WO-A");
+        // 年度：去重后 1 工单（不等于各月之和 2）
+        var yearRows = await svc.GetInOutCellWorkOrdersAsync(OrderCellMetrics.Outbound, year, 0);
+        yearRows.Should().ContainSingle().Which.WorkOrderNo.Should().Be("WO-A");
+        yearRows.Should().HaveCount(summary.OutboundWorkOrderCountYear);
     }
 
     [Fact]
-    public async Task GetInOutCellOrdersAsync_成品库存与负荷_分档含未排产_与汇总同集合()
+    public async Task GetInOutCellOrdersAsync_成品库存与负荷_分档与汇总同集合()
     {
         var ctx = CreateDbContext();
         var year = DateTime.Today.Year;
@@ -1771,24 +1813,44 @@ public class OrderServiceTests : TestBase
             // ScheduleStage 为空（未排产）：C# 的 null != 1 为真 → 归「未完工」，SQL 的 <> 遇 NULL 会漏行（回归点）
             SeedSummary(3, "SO-U2", new DateTime(year, 1, 12), SalesOrderStatus.Confirmed, weight: 3000, stock: 300m, inbound: 300m),
             SeedSummary(4, "SO-X", new DateTime(year, 1, 13), SalesOrderStatus.Cancelled, weight: 9000, scheduleStage: 1, stock: 900m, inbound: 900m),
-            // 未完工但从未入成品库：不入「成品库存(未完工)」，但入「订单负荷量」
+            // 未完工但从未入成品库：不入「成品库存(工单未完工)」，但入「订单负荷量」
             SeedSummary(5, "SO-U3", new DateTime(year, 1, 14), SalesOrderStatus.Confirmed, weight: 4000, scheduleStage: 2),
-            // 完工但从未入成品库：不入「成品库存(完工)」
+            // 完工但从未入成品库：不入「成品库存(工单完工)」
             SeedSummary(6, "SO-C2", new DateTime(year, 1, 15), SalesOrderStatus.Confirmed, weight: 5000, scheduleStage: 1));
         await ctx.SaveChangesAsync();
+
+        // 工单执行读模型 + 订单成品批（工单级库存口径）
+        var woC1 = await SeedWorkOrderForFinishedAsync(ctx, "SO-C1", "WO-C1");
+        await SeedExecutionSummaryAsync(ctx, woC1.Id, "WO-C1", "SO-C1", 1, warehousingTotalWeight: 100m);
+        await SeedFinishedInventoryBatchAsync(ctx, "WO-C1", MaterialForm.Finished, QualityStatus.Qualified, 100m, 100m);
+        var woU1 = await SeedWorkOrderForFinishedAsync(ctx, "SO-U1", "WO-U1");
+        await SeedExecutionSummaryAsync(ctx, woU1.Id, "WO-U1", "SO-U1", 3, warehousingTotalWeight: 200m);
+        await SeedFinishedInventoryBatchAsync(ctx, "WO-U1", MaterialForm.Finished, QualityStatus.Qualified, 200m, 200m);
+        var woU2 = await SeedWorkOrderForFinishedAsync(ctx, "SO-U2", "WO-U2");
+        await SeedExecutionSummaryAsync(ctx, woU2.Id, "WO-U2", "SO-U2", 2, warehousingTotalWeight: 300m);
+        await SeedFinishedInventoryBatchAsync(ctx, "WO-U2", MaterialForm.Finished, QualityStatus.Qualified, 300m, 300m);
+        var woU3 = await SeedWorkOrderForFinishedAsync(ctx, "SO-U3", "WO-U3");
+        await SeedExecutionSummaryAsync(ctx, woU3.Id, "WO-U3", "SO-U3", 2);
+        var woC2 = await SeedWorkOrderForFinishedAsync(ctx, "SO-C2", "WO-C2");
+        await SeedExecutionSummaryAsync(ctx, woC2.Id, "WO-C2", "SO-C2", 1);
+        // 已取消订单的工单：整单排除
+        var woX = await SeedWorkOrderForFinishedAsync(ctx, "SO-X", "WO-X");
+        await SeedExecutionSummaryAsync(ctx, woX.Id, "WO-X", "SO-X", 1, warehousingTotalWeight: 900m);
+        await SeedFinishedInventoryBatchAsync(ctx, "WO-X", MaterialForm.Finished, QualityStatus.Qualified, 900m, 900m);
 
         var svc = CreateService(ctx);
         var summary = await svc.GetOrderInOutSummaryAsync(year);
 
-        var completed = await svc.GetInOutCellOrdersAsync(OrderCellMetrics.StockCompleted, year);
-        completed.Should().ContainSingle().Which.OrderNumber.Should().Be("SO-C1");
-        completed.Should().HaveCount(summary.CompletedOrderCount);
+        // 成品库存两档：工单级口径
+        var completed = await svc.GetInOutCellWorkOrdersAsync(OrderCellMetrics.StockCompleted, year);
+        completed.Should().ContainSingle().Which.WorkOrderNo.Should().Be("WO-C1");
+        completed.Should().HaveCount(summary.CompletedWorkOrderCount);
 
-        var uncompleted = await svc.GetInOutCellOrdersAsync(OrderCellMetrics.StockUncompleted, year);
-        uncompleted.Select(r => r.OrderNumber).Should().BeEquivalentTo(new[] { "SO-U1", "SO-U2" });
-        uncompleted.Should().HaveCount(summary.UncompletedOrderCount);
+        var uncompleted = await svc.GetInOutCellWorkOrdersAsync(OrderCellMetrics.StockUncompleted, year);
+        uncompleted.Select(r => r.WorkOrderNo).Should().BeEquivalentTo(new[] { "WO-U1", "WO-U2" });
+        uncompleted.Should().HaveCount(summary.UncompletedWorkOrderCount);
 
-        // 订单负荷量(实时)：全部未完工订单（含尚无成品入库的 SO-U3），单数与汇总 TurnoverOrderCount 同源
+        // 订单负荷量(实时)：仍为订单级——全部未完工订单（含尚无成品入库的 SO-U3），单数与汇总 TurnoverOrderCount 同源
         var load = await svc.GetInOutCellOrdersAsync(OrderCellMetrics.Load, year);
         load.Select(r => r.OrderNumber).Should().BeEquivalentTo(new[] { "SO-U1", "SO-U2", "SO-U3" });
         load.Should().HaveCount(summary.TurnoverOrderCount);
@@ -1861,8 +1923,127 @@ public class OrderServiceTests : TestBase
         var svc = CreateService(ctx);
 
         var act = () => svc.GetInOutCellOrdersAsync("not-a-metric", 2026);
-
         await act.Should().ThrowAsync<BusinessException>();
+
+        // 出库量 / 成品库存两档已改工单级口径 → 订单清单接口拒绝
+        foreach (var metric in new[] { OrderCellMetrics.Outbound, OrderCellMetrics.StockCompleted, OrderCellMetrics.StockUncompleted })
+        {
+            var orderAct = () => svc.GetInOutCellOrdersAsync(metric, 2026);
+            await orderAct.Should().ThrowAsync<BusinessException>();
+        }
+
+        // 非工单级口径 → 工单清单接口拒绝
+        foreach (var metric in new[] { OrderCellMetrics.Sign, OrderCellMetrics.Load, OrderCellMetrics.Estimate })
+        {
+            var woAct = () => svc.GetInOutCellWorkOrdersAsync(metric, 2026);
+            await woAct.Should().ThrowAsync<BusinessException>();
+        }
+    }
+
+    [Fact]
+    public async Task GetOrderInOutSummaryAsync_出库工单号优先取记录工单号_回退批次归属工单()
+    {
+        var ctx = CreateDbContext();
+        var year = DateTime.Today.Year;
+        ctx.Set<OrderListSummaryEntity>().AddRange(
+            SeedSummary(1, "SO-01", new DateTime(year, 1, 10), SalesOrderStatus.Confirmed, weight: 1000),
+            SeedSummary(2, "SO-02", new DateTime(year, 1, 10), SalesOrderStatus.Confirmed, weight: 2000));
+        await ctx.SaveChangesAsync();
+
+        var woA = await SeedWorkOrderForFinishedAsync(ctx, "SO-01", "WO-A");
+        var woB = await SeedWorkOrderForFinishedAsync(ctx, "SO-02", "WO-B");
+        await SeedExecutionSummaryAsync(ctx, woA.Id, "WO-A", "SO-01", 3);
+        await SeedExecutionSummaryAsync(ctx, woB.Id, "WO-B", "SO-02", 3);
+        var batchA = await SeedFinishedInventoryBatchAsync(ctx, "WO-A", MaterialForm.Finished, QualityStatus.Qualified, 1000m, 300m);
+        ctx.OutboundRecords.AddRange(
+            // 出库记录工单号=WO-B（优先于批次归属的 WO-A）
+            new OutboundRecord { InventoryBatchId = batchA.Id, InventoryBatchNo = batchA.InventoryBatchNo, WorkOrderNo = "WO-B", OutboundType = OutboundType.SalesOut, OutboundDate = new DateTime(year, 2, 10), OutboundQuantity = 1, OutboundWeight = 100m, CreatedTime = DateTimeOffset.Now, UpdatedTime = DateTimeOffset.Now },
+            // 无工单号 → 回退批次归属工单 WO-A
+            new OutboundRecord { InventoryBatchId = batchA.Id, InventoryBatchNo = batchA.InventoryBatchNo, OutboundType = OutboundType.SalesOut, OutboundDate = new DateTime(year, 3, 10), OutboundQuantity = 1, OutboundWeight = 50m, CreatedTime = DateTimeOffset.Now, UpdatedTime = DateTimeOffset.Now },
+            // 工单号不存在于在读订单工单 → 回退批次归属工单 WO-A
+            new OutboundRecord { InventoryBatchId = batchA.Id, InventoryBatchNo = batchA.InventoryBatchNo, WorkOrderNo = "WO-UNKNOWN", OutboundType = OutboundType.SalesOut, OutboundDate = new DateTime(year, 4, 10), OutboundQuantity = 1, OutboundWeight = 60m, CreatedTime = DateTimeOffset.Now, UpdatedTime = DateTimeOffset.Now });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var summary = await svc.GetOrderInOutSummaryAsync(year);
+
+        summary.OutboundWorkOrderCountByMonth[1].Should().Be(1);   // 2月：WO-B
+        summary.OutboundWorkOrderCountByMonth[2].Should().Be(1);   // 3月：WO-A
+        summary.OutboundWorkOrderCountByMonth[3].Should().Be(1);   // 4月：WO-A
+        summary.OutboundWeightByMonth.Sum().Should().Be(210m);
+        summary.OutboundWorkOrderCountYear.Should().Be(2);         // WO-A + WO-B
+
+        var feb = await svc.GetInOutCellWorkOrdersAsync(OrderCellMetrics.Outbound, year, 2);
+        feb.Should().ContainSingle();
+        feb[0].WorkOrderNo.Should().Be("WO-B");
+        feb[0].SalesOrderNo.Should().Be("SO-02");
+
+        var mar = await svc.GetInOutCellWorkOrdersAsync(OrderCellMetrics.Outbound, year, 3);
+        mar.Should().ContainSingle().Which.WorkOrderNo.Should().Be("WO-A");
+        mar[0].SalesOrderNo.Should().Be("SO-01");
+
+        var apr = await svc.GetInOutCellWorkOrdersAsync(OrderCellMetrics.Outbound, year, 4);
+        apr.Should().ContainSingle().Which.WorkOrderNo.Should().Be("WO-A");
+    }
+
+    [Fact]
+    public async Task GetInOutCellWorkOrdersAsync_字段投影与排序_签订日期升序同日期按工单号()
+    {
+        var ctx = CreateDbContext();
+        var year = DateTime.Today.Year;
+        ctx.Set<OrderListSummaryEntity>().AddRange(
+            SeedSummary(1, "SO-01", new DateTime(year, 1, 1), SalesOrderStatus.Confirmed, weight: 1000),
+            SeedSummary(2, "SO-02", new DateTime(year, 1, 1), SalesOrderStatus.Confirmed, weight: 2000));
+        await ctx.SaveChangesAsync();
+
+        var woZ1 = await SeedWorkOrderForFinishedAsync(ctx, "SO-01", "WO-Z1");
+        var woA1 = await SeedWorkOrderForFinishedAsync(ctx, "SO-02", "WO-A1");
+        var woM1 = await SeedWorkOrderForFinishedAsync(ctx, "SO-01", "WO-M1");
+        var woU1 = await SeedWorkOrderForFinishedAsync(ctx, "SO-02", "WO-U1");
+        await SeedExecutionSummaryAsync(ctx, woZ1.Id, "WO-Z1", "SO-01", 1, warehousingTotalWeight: 1200m,
+            salesman: "业务员甲", customerShortName: "客户甲",
+            signDate: new DateTime(year, 1, 10), deliveryDate: new DateTime(year, 3, 1),
+            totalWeight: 1200m, urgencyLevel: UrgencyLevelKeys.AUrgent,
+            estimatedProcessCompletionDate: new DateTime(year, 5, 1),
+            warehousingEndDate: new DateTime(year, 5, 20));
+        await SeedExecutionSummaryAsync(ctx, woA1.Id, "WO-A1", "SO-02", 1, warehousingTotalWeight: 2300m,
+            salesman: "业务员乙", customerShortName: "客户乙",
+            signDate: new DateTime(year, 1, 10), deliveryDate: new DateTime(year, 3, 15),
+            totalWeight: 2300m, urgencyLevel: UrgencyLevelKeys.CSlow,
+            warehousingEndDate: new DateTime(year, 6, 15));
+        await SeedExecutionSummaryAsync(ctx, woM1.Id, "WO-M1", "SO-01", 1, warehousingTotalWeight: 500m,
+            signDate: new DateTime(year, 2, 5), totalWeight: 500m,
+            warehousingEndDate: new DateTime(year, 7, 1));
+        await SeedExecutionSummaryAsync(ctx, woU1.Id, "WO-U1", "SO-02", 3, warehousingTotalWeight: 400m,
+            signDate: new DateTime(year, 3, 1), totalWeight: 400m,
+            estimatedProcessCompletionDate: new DateTime(year, 8, 8),
+            warehousingEndDate: new DateTime(year, 9, 9));
+
+        var svc = CreateService(ctx);
+
+        // 工单完工：按签订日期升序，同日期按工单号序（WO-A1 → WO-Z1 → WO-M1）
+        var completed = await svc.GetInOutCellWorkOrdersAsync(OrderCellMetrics.StockCompleted, year);
+        completed.Select(r => r.WorkOrderNo).Should().ContainInOrder("WO-A1", "WO-Z1", "WO-M1");
+
+        var z1 = completed.Single(r => r.WorkOrderNo == "WO-Z1");
+        z1.WorkOrderId.Should().Be(woZ1.Id);
+        z1.SalesOrderNo.Should().Be("SO-01");
+        z1.SignDate.Should().Be(new DateTime(year, 1, 10));
+        z1.Salesman.Should().Be("业务员甲");
+        z1.CustomerShortName.Should().Be("客户甲");
+        z1.DeliveryDate.Should().Be(new DateTime(year, 3, 1));
+        z1.TotalWeight.Should().Be(1200m);
+        z1.ScheduleStage.Should().Be(1);
+        z1.ScheduleStageText.Should().Be("工单完成");
+        z1.UrgencyLevel.Should().Be(UrgencyLevelKeys.AUrgent);
+        // 工单完成 → 预计完成取有效入库截止日 WarehousingEndDate
+        z1.EstimatedCompletionDate.Should().Be(new DateTime(year, 5, 20));
+
+        // 工单未完工 → 预计完成取工艺预计完成日 EstimatedProcessCompletionDate
+        var uncompleted = await svc.GetInOutCellWorkOrdersAsync(OrderCellMetrics.StockUncompleted, year);
+        uncompleted.Should().ContainSingle().Which.WorkOrderNo.Should().Be("WO-U1");
+        uncompleted[0].ScheduleStageText.Should().Be("生产执行");
+        uncompleted[0].EstimatedCompletionDate.Should().Be(new DateTime(year, 8, 8));
     }
 
     [Fact]

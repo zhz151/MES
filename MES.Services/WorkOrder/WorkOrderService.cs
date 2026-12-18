@@ -1119,6 +1119,7 @@ public class WorkOrderService : IWorkOrderService
         decimal totalWeight = 0;
         var itemDetailsBuilder = new System.Text.StringBuilder();
         bool hasSpecialRequirement = false;
+        bool isFixed = lengthStatus.IsFixedFamily();
 
         foreach (var item in items)
         {
@@ -1134,20 +1135,32 @@ public class WorkOrderService : IWorkOrderService
             if (item.ProductRequirement != null && item.ProductRequirement.RequirementType == RequirementType.Special)
                 hasSpecialRequirement = true;
 
-            if (lengthStatus == LengthStatus.Fixed)
+            if (isFixed)
             {
                 totalQuantity += item.Quantity ?? 0;
                 totalMeters += item.Meters ?? 0;
                 totalWeight += item.TheoreticalWeight;
-
-                if (item.Quantity.HasValue && item.Quantity > 0 && item.MaxLength.HasValue && item.MaxLength > 0)
-                {
-                    itemDetailsBuilder.Append($"{item.Sequence}项,{item.MaxLength:G29}mm,{item.Quantity}支;");
-                }
             }
             else
             {
                 totalWeight += item.ContractWeight;
+            }
+        }
+
+        // 明细：仅当工单项次数 > 1 时生成（单项次无需明细）；定尺族 #项次-长度mm,支数支；非定尺 #项次,合同重量Kg；
+        if (items.Count > 1)
+        {
+            foreach (var item in items)
+            {
+                if (isFixed)
+                {
+                    if (item.Quantity.HasValue && item.Quantity > 0 && item.MaxLength.HasValue && item.MaxLength > 0)
+                        itemDetailsBuilder.Append($"#{item.Sequence}-{item.MaxLength.Value.ToString("G29")}mm,{item.Quantity}支；");
+                }
+                else if (item.ContractWeight > 0)
+                {
+                    itemDetailsBuilder.Append($"#{item.Sequence},{item.ContractWeight.ToString("G29")}Kg；");
+                }
             }
         }
 

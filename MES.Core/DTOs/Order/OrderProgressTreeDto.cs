@@ -46,6 +46,42 @@ public class OrderProgressTreeDto
 
     /// <summary>工单进度（排序：一律按工单号升序，混排含完结工单）</summary>
     public List<OrderWorkOrderProgressDto> WorkOrders { get; set; } = new();
+
+    /// <summary>
+    /// 订单成品收发存（订单级汇总，只统计「订单成品」= FG 合格成品且 OrderMatch=Order，含检验入库+免检转入入库；
+    /// 临界成品/备料成品/余料/次品不计）。已入库/已出库日期区间为整单合并后的最早/最晚。
+    /// </summary>
+    public OrderFinishedGoodsStatsDto OrderFinishedGoods { get; set; } = new();
+}
+
+/// <summary>
+/// 订单成品收发存统计（订单级 / 工单级共用）：
+/// 已入库 = Σ 订单成品库存批 InitialWeight；现库存 = Σ RemainingWeight；
+/// 已出库 = Σ 这些库存批的 FG 正规销售出库（OutboundType.SalesOut）OutboundWeight。
+/// 日期区间取对应记录日期的最小/最大值（无数据为 null）。
+/// </summary>
+public class OrderFinishedGoodsStatsDto
+{
+    /// <summary>已入库重量(kg)</summary>
+    public decimal InboundWeightKg { get; set; }
+
+    /// <summary>首次入库日期</summary>
+    public DateTime? FirstInboundDate { get; set; }
+
+    /// <summary>截止入库日期（最后入库日期）</summary>
+    public DateTime? LastInboundDate { get; set; }
+
+    /// <summary>现库存重量(kg) = Σ RemainingWeight</summary>
+    public decimal StockWeightKg { get; set; }
+
+    /// <summary>已出库重量(kg) = Σ SalesOut 出库重量</summary>
+    public decimal OutboundWeightKg { get; set; }
+
+    /// <summary>首次出库日期</summary>
+    public DateTime? FirstOutboundDate { get; set; }
+
+    /// <summary>截止出库日期（最后出库日期）</summary>
+    public DateTime? LastOutboundDate { get; set; }
 }
 
 /// <summary>
@@ -76,6 +112,9 @@ public class OrderWorkOrderProgressDto
 
     /// <summary>交货日期（快照，工单级 DeliveryDate）</summary>
     public DateTime? DeliveryDate { get; set; }
+
+    /// <summary>明细（实时取 WorkOrder.ItemDetails；单项次/非定尺无值为 null，前端空则不渲染）</summary>
+    public string? ItemDetails { get; set; }
 
     /// <summary>尺寸/规格（快照，工单级代表行）</summary>
     public string? Specification { get; set; }
@@ -155,6 +194,9 @@ public class OrderWorkOrderProgressDto
 
     /// <summary>备余次入库量 Z(kg) = C 备料成品 + D 余料 + E 次品·报废（入库累计，不减退货）。仅完结工单有值</summary>
     public decimal OtherInboundInKg { get; set; }
+
+    /// <summary>订单成品收发存（工单级，口径同 <see cref="OrderFinishedGoodsStatsDto"/>；无数据为全 0）</summary>
+    public OrderFinishedGoodsStatsDto OrderFinishedGoods { get; set; } = new();
 }
 
 /// <summary>

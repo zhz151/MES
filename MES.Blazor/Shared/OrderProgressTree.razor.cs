@@ -41,12 +41,6 @@ public partial class OrderProgressTree
     [Parameter] public OrderProgressTreeDto? Tree { get; set; }
 
     /// <summary>
-    /// 紧凑态（首页「订单进度查询」卡 / 报表下钻弹窗）。**2026-12 起所有宿主统一：全部工单默认折叠**，
-    /// 由用户自行点开；本参数保留为宿主兼容，不再影响默认折叠态。
-    /// </summary>
-    [Parameter] public bool Compact { get; set; }
-
-    /// <summary>
     /// 只渲染该工单（null/空 = 整棵订单树）。用于「工单执行」页点工单号：弹窗只出「该工单的二级卡及其下方内容」
     /// 并默认展开，**不渲染订单头（一级）与其它工单卡片**，避免整单内容视觉污染；卡片内各分支/叶子仍可自由折叠展开。
     /// </summary>
@@ -392,6 +386,21 @@ public partial class OrderProgressTree
 
     /// <summary>日期 yyyy-MM-dd</summary>
     private static string FmtDate(DateTime? value) => DisplayHelper.FormatNullableDate(value);
+
+    /// <summary>
+    /// 订单成品收发存日期区间文本：两端皆有且不同日 → 【首次;截止】；仅一端有值或同日 → 【日期】；
+    /// 两端皆空 → 空串（不显示括号）。
+    /// </summary>
+    private static string FinDateRange(DateTime? first, DateTime? last)
+    {
+        if (!first.HasValue && !last.HasValue)
+            return string.Empty;
+        if (!first.HasValue)
+            return $"【{FmtDate(last)}】";
+        if (!last.HasValue || first.Value.Date == last.Value.Date)
+            return $"【{FmtDate(first)}】";
+        return $"【{FmtDate(first)};{FmtDate(last)}】";
+    }
 
     /// <summary>延期罚款 有/无</summary>
     private static string PenaltyText(bool value) => value ? "有" : "无";

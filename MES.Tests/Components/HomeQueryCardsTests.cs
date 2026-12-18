@@ -9,8 +9,8 @@ namespace MES.Tests.Components;
 
 /// <summary>
 /// 首页两张查询卡（2026-09-14 新增）：
-///  ① 订单进度查询卡 → 结果**就地渲染**订单进度树（不是链接跳转），且传 Compact=true
-///     → **全部工单默认折叠**（首页半屏宽，避免刷屏），点工单才展开分支；
+///  ① 订单进度查询卡 → 结果**就地渲染**订单进度树（不是链接跳转），
+///     **全部工单默认折叠**（首页半屏宽，避免刷屏），点工单才展开分支；
 ///  ② 生产批次进度查询卡 → 卡内输入生产批号，查不到时给业务提示且不渲染进度卡。
 /// 两卡均有「清除」按钮（取消查询）：清空输入与结果、回到未查询空态（用户反馈原无取消入口）。
 /// 数据源端点（api/order/progress、api/batch/by-batch-no、api/batch/{id}/tracking）的授权口径
@@ -99,7 +99,7 @@ public class HomeQueryCardsTests : TestBase
 
         cut.WaitForAssertion(() => cut.FindAll(".op-root").Count.Should().Be(1));
 
-        // Compact=true：含未完结的 X02 在内**所有工单默认折叠** → 三级分支一条都不渲染
+        // 含未完结的 X02 在内**所有工单默认折叠** → 三级分支一条都不渲染
         cut.FindAll(".op-main-head").Count.Should().Be(2);
         cut.FindAll(".op-stage").Should().BeEmpty("首页紧凑态下所有工单默认折叠，展开才出分支");
 

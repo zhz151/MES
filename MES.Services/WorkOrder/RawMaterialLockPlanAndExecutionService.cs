@@ -353,12 +353,12 @@ public class RawMaterialLockPlanAndExecutionService : IRawMaterialLockPlanAndExe
             if (!include) continue;
 
             var rate = r.s?.MaterialPlanRate ?? 0m;
-            var missing = r.e.TotalWeight * rawRatio * (1 - rate / 100m);
 
             list.Add(new PendingMaterialOrderDto
             {
                 WorkOrderId = r.e.WorkOrderId,
                 WorkOrderNo = r.e.WorkOrderNo,
+                SalesOrderNo = r.e.SalesOrderNo,
                 Salesman = r.e.Salesman,
                 CustomerShortName = r.e.CustomerShortName,
                 DeliveryDate = r.e.DeliveryDate,
@@ -376,7 +376,6 @@ public class RawMaterialLockPlanAndExecutionService : IRawMaterialLockPlanAndExe
                 MaterialPlanProportion = r.s?.MaterialPlanProportion,
                 TheoreticalCutoffDate = r.s?.TheoreticalCutoffDate,
                 MaterialPlanRate = rate,
-                TheoryMissingWeight = missing > 0 ? missing : 0m,
                 // 理论补料量 = 本行矩阵格同源的待投料量：
                 //   完善/质量 = 粗略补料量（CalcRoughPending）；执行 5 阶段 = 该阶段重量
                 TheoryReplenishWeight = (isImproveRow || isQualityRow) ? roughPending : stageWeight,

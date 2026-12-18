@@ -145,6 +145,10 @@ public partial class BatchPlans
     private bool _showSummaryCard;
     private bool _isLoadingSummary;
     private List<BatchPlanSummaryRowDto> _summaryRows = new();
+    /// <summary>近日生产数据卡片：工段筛选（null=不筛选；含全部生产模式）</summary>
+    private string? _selectedSummarySection;
+    /// <summary>近日生产数据卡片：生产模式筛选（null=不筛选）</summary>
+    private string? _selectedSummaryProcess;
 
     // ========== 近日检验数据卡片（独立卡片，复用质量上下文汇总） ==========
     private bool _showInspectionSummaryCard;
@@ -520,6 +524,7 @@ public partial class BatchPlans
             _isLoadingSummary = true;
             StateHasChanged();
             _summaryRows = await BatchPlanSvc.GetSummaryAsync();
+            ResetSummaryFilterIfNoMatch();
         }
         catch (Exception ex)
         {
@@ -530,6 +535,84 @@ public partial class BatchPlans
             _isLoadingSummary = false;
             StateHasChanged();
         }
+    }
+
+    /// <summary>当前筛选下的「近日生产数据」可见行（排除后端合计行）</summary>
+    private List<BatchPlanSummaryRowDto> GetVisibleSummaryRows()
+        => _summaryRows.Where(r => MatchSummaryFilter(r.SectionName, r.ProcessName)).ToList();
+
+    /// <summary>行是否命中「工段 + 生产模式」筛选（排除后端「合计」行）</summary>
+    private bool MatchSummaryFilter(string? sectionName, string? processName)
+    {
+        if (string.Equals(sectionName, "合计", StringComparison.OrdinalIgnoreCase)) return false;
+        if (_selectedSummarySection != null
+            && !string.Equals(sectionName ?? string.Empty, _selectedSummarySection, StringComparison.OrdinalIgnoreCase)) return false;
+        if (_selectedSummaryProcess != null
+            && !string.Equals(processName ?? string.Empty, _selectedSummaryProcess, StringComparison.OrdinalIgnoreCase)) return false;
+        return true;
+    }
+
+    /// <summary>点击工段：筛选该工段的全部生产模式（并清掉生产模式筛选），再点取消</summary>
+    private void ToggleSummarySectionFilter(string? sectionName)
+    {
+        var target = sectionName ?? string.Empty;
+        var same = _selectedSummarySection != null
+            && string.Equals(_selectedSummarySection, target, StringComparison.OrdinalIgnoreCase);
+        _selectedSummarySection = same ? null : target;
+        _selectedSummaryProcess = null;
+    }
+
+    /// <summary>清除工段与生产模式筛选（返回全部组合行）</summary>
+    private void ClearSummarySectionFilter()
+    {
+        _selectedSummarySection = null;
+        _selectedSummaryProcess = null;
+    }
+
+    /// <summary>点击生产模式：同一模式再次点击=取消，否则筛选该模式（工段筛选保留，可继续下钻）</summary>
+    private void ToggleSummaryProcessFilter(string? processName)
+    {
+        var target = processName ?? string.Empty;
+        _selectedSummaryProcess = _selectedSummaryProcess != null
+            && string.Equals(_selectedSummaryProcess, target, StringComparison.OrdinalIgnoreCase)
+            ? null
+            : target;
+    }
+
+    /// <summary>清除生产模式筛选（保留工段筛选）</summary>
+    private void ClearSummaryProcessFilter() => _selectedSummaryProcess = null;
+
+    /// <summary>数据重载后筛选值已不存在则自动清除，避免卡片恒空</summary>
+    private void ResetSummaryFilterIfNoMatch()
+    {
+        if (_selectedSummarySection != null
+            && !_summaryRows.Any(r => !string.Equals(r.SectionName, "合计", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(r.SectionName ?? string.Empty, _selectedSummarySection, StringComparison.OrdinalIgnoreCase)))
+            _selectedSummarySection = null;
+        if (_selectedSummaryProcess != null
+            && !_summaryRows.Any(r => !string.Equals(r.SectionName, "合计", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(r.ProcessName ?? string.Empty, _selectedSummaryProcess, StringComparison.OrdinalIgnoreCase)))
+            _selectedSummaryProcess = null;
+    }
+
+    /// <summary>工段单元格样式（点击筛选）</summary>
+    private string GetSummarySectionCellStyle(string? sectionName)
+    {
+        var isSelected = _selectedSummarySection != null
+            && string.Equals(_selectedSummarySection, sectionName ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+        return isSelected
+            ? "cursor:pointer;color:#212121;font-weight:700;text-decoration:underline;"
+            : "cursor:pointer;color:#212121;font-weight:600;";
+    }
+
+    /// <summary>生产模式单元格样式（常态加粗；被筛选的模式加下划线）</summary>
+    private string GetSummaryModeCellStyle(string? processName)
+    {
+        var isSelected = _selectedSummaryProcess != null
+            && string.Equals(_selectedSummaryProcess, processName ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+        return isSelected
+            ? "cursor:pointer;color:#212121;font-weight:700;text-decoration:underline;"
+            : "cursor:pointer;color:#212121;font-weight:700;";
     }
 
     /// <summary>加载「近日检验数据」卡片（复用质量上下文汇总，按「检验项目+生产模式」）</summary>

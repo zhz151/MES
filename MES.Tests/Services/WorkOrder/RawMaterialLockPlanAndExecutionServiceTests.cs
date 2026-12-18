@@ -242,8 +242,6 @@ public class RawMaterialLockPlanAndExecutionServiceTests : TestBase
         row.DeliveryState.Should().Be(DeliveryState.SolutionAnnealedAndPickled);
         row.LengthStatus.Should().Be(LengthStatus.Fixed);
         row.TheoreticalCutoffDate.Should().Be(new DateTime(2026, 10, 1));
-        // 理论缺少量 = 总重量 × 1.1 × (1 − 满足率/100) = 1000 × 1.1 × 0.5
-        row.TheoryMissingWeight.Should().Be(550m);
         // 理论补料量 = 粗略补料量 = 总重 × 1.1 × Max(0, 1.05 − 估算投料总比/100)；本夹具估算比 0 → 1.05
         row.TheoryReplenishWeight.Should().Be(1000m * 1.1m * 1.05m);
     }
@@ -285,7 +283,6 @@ public class RawMaterialLockPlanAndExecutionServiceTests : TestBase
         r.Should().HaveCount(2);
         r.Select(x => x.MaterialPlanStatus)
             .Should().BeEquivalentTo(new[] { MaterialPlanStatus.Satisfied, MaterialPlanStatus.Excess });
-        r.Single(x => x.WorkOrderNo == "WO001").TheoryMissingWeight.Should().Be(0m);   // 满足率 100 → 归零
         // 理论补料量 = 该阶段重量（与矩阵阶段格同源）
         r.Single(x => x.WorkOrderNo == "WO001").TheoryReplenishWeight.Should().Be(500m);
         r.Single(x => x.WorkOrderNo == "WO002").TheoryReplenishWeight.Should().Be(1000m);
@@ -303,12 +300,14 @@ public class RawMaterialLockPlanAndExecutionServiceTests : TestBase
 
         r.Should().HaveCount(1);
         r.Single().MaterialPlanStatus.Should().Be(MaterialPlanStatus.NotPlanned);
-        r.Single().TheoryMissingWeight.Should().Be(110m);   // 100 × 1.1 × (1 − 0)
+        r.Single().MaterialPlanRate.Should().Be(0m);
+        // 理论补料量 = 总重 × 1.1 × Max(0, 1.05 − 0) = 100 × 1.1 × 1.05
+        r.Single().TheoryReplenishWeight.Should().Be(100m * 1.1m * 1.05m);
         r.Single().TheoreticalCutoffDate.Should().BeNull();
     }
 
     [Fact]
-    public async Task GetPendingOrderDetailsAsync_满足率超一百_理论缺少量归零_并按交货日期升序()
+    public async Task GetPendingOrderDetailsAsync_并按交货日期升序()
     {
         using var ctx = CreateDbContext();
         // ⚠️ 交货日期取自执行读模型（下钻行的 DeliveryDate 来源）→ 排序断言须在这里区分
@@ -323,8 +322,8 @@ public class RawMaterialLockPlanAndExecutionServiceTests : TestBase
 
         // 按交货日期升序 → WO002(11/1) 在前
         r.Select(x => x.WorkOrderNo).Should().Equal("WO002", "WO001");
-        r.Single(x => x.WorkOrderNo == "WO001").TheoryMissingWeight.Should().Be(0m);
-        r.Single(x => x.WorkOrderNo == "WO002").TheoryMissingWeight.Should().Be(600m * 1.1m * 0.4m);
+        r.Single(x => x.WorkOrderNo == "WO001").MaterialPlanRate.Should().Be(120m);
+        r.Single(x => x.WorkOrderNo == "WO002").MaterialPlanRate.Should().Be(60m);
     }
 
     [Fact]
@@ -339,7 +338,7 @@ public class RawMaterialLockPlanAndExecutionServiceTests : TestBase
         var svc = CreateService(ctx, new Dictionary<string, decimal>(), procMap);
 
         (await svc.GetPendingOrderDetailsAsync(RawMaterialLockRemarkKeys.ImprovePlan, UrgencyLevelKeys.APlusUrgent, false))
-            .Single().TheoryMissingWeight.Should().Be(150m);
+            .Single().TheoryReplenishWeight.Should().Be(100m * 1.5m * 1.05m);
 
         // 计划性不符 → 空
         (await svc.GetPendingOrderDetailsAsync(RawMaterialLockRemarkKeys.ImprovePlan, UrgencyLevelKeys.DSlow, false))
@@ -672,7 +671,7 @@ public class RawMaterialLockPlanAndExecutionServiceTests : TestBase
     public async Task GetPendingOrderDetailsAsync_下钻量与矩阵格同源_成购四阶段取成品各阶段量()
     {
         using var ctx = CreateDbContext();
-        // 完善档：理论缺少量 = 总重 × 倍率 × (1 − 用料计划满足率) = 1000 × 1.1 × 1 = 1100
+        // 完善档：理论补料量 = 粗略补料量 = 总重 × 倍率 × 1.05（估算投料总比 0）= 1000 × 1.1 × 1.05
         SeedComputedSummary(ctx, "WO001", e =>
         {
             e.ScheduleStage = 2;
@@ -713,10 +712,10 @@ public class RawMaterialLockPlanAndExecutionServiceTests : TestBase
 
         var svc = CreateService(ctx);
 
-        // ① 完善用料（单行）：弹窗「理论缺少量」列取 TheoryMissingWeight（原「待投料量」列已删，2026-09-17 用户决策）
+        // ① 完善用料（单行）：弹窗关键量列「理论补料量」取 TheoryReplenishWeight（原「理论缺少量」列已于 2026-12-19 删除）
         var pendingRows = await svc.GetPendingOrderDetailsAsync(
             RawMaterialLockRemarkKeys.ImprovePlan, UrgencyLevelKeys.APlusUrgent, purchaseOnly: false);
-        pendingRows.Single().TheoryMissingWeight.Should().Be(1100m);
+        pendingRows.Single().TheoryReplenishWeight.Should().Be(1000m * 1.1m * 1.05m);
         pendingRows.Single().TotalWeight.Should().Be(1000m);   // 总重列口径不变
 
         // ② 执行档·原料未购行（待投料格）：两单均「单一成品采购」→ 原料侧无缺口 → 空清单

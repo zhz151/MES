@@ -1,4 +1,4 @@
-@* 订单进度树弹窗（2026-09-16）：报表页下钻卡片内「查看进度树」就地弹出，树本体复用 OrderProgressTree（Compact=true）。
+@* 订单进度树弹窗（2026-09-16）：报表页下钻卡片内「查看进度树」就地弹出，树本体复用 OrderProgressTree。
    取数由调用方（报表总览页）完成后经 Tree 传入；本弹窗无打印（树样式在 scoped CSS 中，打印窗口会丢版式）。 *@
 @namespace MES.Blazor.Shared
 @using MES.Core.DTOs.Order
@@ -31,7 +31,7 @@
         else
         {
             <div style="overflow:auto; max-height:68vh;">
-                <OrderProgressTree Tree="Tree" Compact="true" SingleWorkOrderNo="@WorkOrderNo" />
+                <OrderProgressTree Tree="Tree" SingleWorkOrderNo="@WorkOrderNo" />
             </div>
         }
     </DialogContent>

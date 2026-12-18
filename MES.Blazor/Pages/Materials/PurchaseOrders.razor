@@ -131,7 +131,7 @@
                                         <MudTh Style="width: 100px;" Class="text-right">待购量(kg)</MudTh>
                                     </HeaderContent>
                                     <RowTemplate>
-                                        <MudTd>@context.WorkOrderNo</MudTd>
+                                        <MudTd><ProgressLink Kind="ProgressLinkKind.WorkOrder" Text="@context.WorkOrderNo" SalesOrderNo="@context.SalesOrderNo" /></MudTd>
                                         <MudTd>@IntStatusDisplayHelper.GetScheduleStageText(context.ExecutionScheduleStage, "-")</MudTd>
                                         <MudTd>@(context.ExecutionRawMaterialLockRemark != null ? (DictValueDisplayHelper.GetText(DictValueDefaults.RawMaterialLockRemarkKey, context.ExecutionRawMaterialLockRemark) ?? "-") : "-")</MudTd>
                                         <MudTd>@(context.ExecutionUrgencyLevel != null ? (DictValueDisplayHelper.GetText(DictValueDefaults.UrgencyLevelKey, context.ExecutionUrgencyLevel) ?? "-") : "-")</MudTd>
@@ -314,7 +314,7 @@
                                         <MudTh Style="width: 100px;" Class="text-right">待购量(kg)</MudTh>
                                     </HeaderContent>
                                     <RowTemplate>
-                                        <MudTd>@context.WorkOrderNo</MudTd>
+                                        <MudTd><ProgressLink Kind="ProgressLinkKind.WorkOrder" Text="@context.WorkOrderNo" SalesOrderNo="@context.SalesOrderNo" /></MudTd>
                                         <MudTd>@IntStatusDisplayHelper.GetScheduleStageText(context.ExecutionScheduleStage, "-")</MudTd>
                                         <MudTd>@(context.ExecutionRawMaterialLockRemark != null ? (DictValueDisplayHelper.GetText(DictValueDefaults.RawMaterialLockRemarkKey, context.ExecutionRawMaterialLockRemark) ?? "-") : "-")</MudTd>
                                         <MudTd>@(context.ExecutionUrgencyLevel != null ? (DictValueDisplayHelper.GetText(DictValueDefaults.UrgencyLevelKey, context.ExecutionUrgencyLevel) ?? "-") : "-")</MudTd>

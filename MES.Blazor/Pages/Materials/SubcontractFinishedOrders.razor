@@ -290,11 +290,8 @@
                         <MudTd Class="@($"{_cellClass} {_cellAlignClass}")">@RenderCell(item, col)</MudTd>
                     }
                     <MudTd Style="min-width:90px;">
-                        @if (item.Status != SubcontractOrderStatus.Completed || item.IsForceCompleted)
-                        {
-                            <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Warning" Size="Size.Small" Title="编辑" OnClick="() => NavigateToEdit(item.Id)" />
-                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" Title="删除" OnClick="() => DeleteOrder(item)" />
-                        }
+                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Warning" Size="Size.Small" Title="编辑" OnClick="() => NavigateToEdit(item.Id)" />
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" Title="删除" OnClick="() => DeleteOrder(item)" />
                     </MudTd>
                 </RowTemplate>
                 <FooterContent>

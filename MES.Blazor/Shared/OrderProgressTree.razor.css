@@ -166,6 +166,16 @@
     font-weight: 500;
 }
 
+/* 明细行（行1下方，紧跟交货之后换行；仅明细有值渲染） */
+.op-main-detail {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 8px;
+    row-gap: 4px;
+    margin-left: 26px;
+}
+
 /* 行2：执行阶段 / 紧急性 / 预计完成（改显眼：标签加粗上色，档位/紧急度淡色胶囊粗体） */
 .op-main-line2 {
     display: flex;
@@ -203,6 +213,34 @@
 .op-sum-hl {
     color: #c62828;
     font-weight: 700;
+}
+
+/* 订单成品收发存行（订单头 / 工单头最下一行）：已入库绿 / 现库存蓝 / 已出库橙 */
+.op-fin-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    margin-top: 4px;
+    font-size: 14px;
+    line-height: 1.6;
+    font-variant-numeric: tabular-nums;
+}
+
+.op-fin-line-wo {
+    margin-left: 26px;
+}
+
+.op-fin-item {
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.op-fin-in { color: #2e7d32; }
+.op-fin-stock { color: #1565c0; }
+.op-fin-out { color: #ef6c00; }
+
+.op-fin-sep {
+    color: #37474f;
 }
 
 .op-l2-lbl {
@@ -388,7 +426,7 @@
     margin: 0 0 4px 44px;
 }
 
-/* 原料锁定子分组小标题（旧版遗留，已由折叠行取代；保留供兼容） */
+/* 子分组小标题（成品入库：相邻 GroupName 变化处出一次） */
 .op-leaf-group {
     margin: 4px 0 1px 0;
     padding: 1px 6px;
@@ -458,14 +496,6 @@
 
 .op-leaf-kg {
     color: #4f6476;
-    font-size: 16px;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-}
-
-/* 同叶退货出库量（仅余次备产「非合格」叶有值；与左侧入库量并列对照） */
-.op-leaf-return {
-    color: #b71c1c;
     font-size: 16px;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -592,6 +622,12 @@
 
 .mh-shell .op-batch-summary {
     max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+/* 订单成品收发存行：窄屏允许整项换行，防「已入库：…【日期;日期】」nowrap 溢出 */
+.mh-shell .op-fin-item {
     white-space: normal;
     overflow-wrap: anywhere;
 }

@@ -91,6 +91,7 @@ public class OrderProgressQueryService : IOrderProgressQueryService
             ItemCount = itemInfo.ItemCount,
         };
 
+        var orderFinishedGoods = new OrderFinishedGoodsStatsDto();
         foreach (var group in rows.GroupBy(r => r.WorkOrderNo))
         {
             var items = group.ToList();
@@ -107,6 +108,7 @@ public class OrderProgressQueryService : IOrderProgressQueryService
                 ProductStandard = specInfo.ProductStandard,
                 WallThicknessType = specInfo.WallThicknessType,
                 DeliveryDate = rep.DeliveryDate == default ? null : rep.DeliveryDate,
+                ItemDetails = specInfo.ItemDetails,
                 Specification = rep.Specification,
                 LengthStatus = rep.LengthStatus,
                 MinLength = rep.MinLength,
@@ -138,6 +140,9 @@ public class OrderProgressQueryService : IOrderProgressQueryService
             // 成品入库块（A~F）：所有工单实时显示（非完结工单可为部分入库）
             var fg = finishedGoods.GetValueOrDefault(group.Key);
             node.FinishedGoods = BuildFinishedGoodsBranch(fg);
+            // 工单级订单成品收发存（已入库/现库存/已出库），并合并进订单级汇总
+            node.OrderFinishedGoods = BuildOrderFinishedGoodsStats(fg);
+            MergeOrderFinishedGoodsStats(orderFinishedGoods, node.OrderFinishedGoods);
 
             // 两处「投料产出」汇总行使的四个标量：仅完结工单计算（非完结保持 0，前端不渲染）
             if (completed)
@@ -157,7 +162,52 @@ public class OrderProgressQueryService : IOrderProgressQueryService
             .OrderBy(n => n.WorkOrderNo, StringComparer.Ordinal)
             .ToList();
 
+        tree.OrderFinishedGoods = orderFinishedGoods;
+
         return tree;
+    }
+
+    // ===================== 订单成品收发存（已入库/现库存/已出库） =====================
+
+    private static OrderFinishedGoodsStatsDto BuildOrderFinishedGoodsStats(FinishedGoodsBucket? bucket)
+    {
+        if (bucket == null)
+            return new OrderFinishedGoodsStatsDto();
+        return new OrderFinishedGoodsStatsDto
+        {
+            InboundWeightKg = bucket.OrderWeight + bucket.ExemptTransferWeight,
+            FirstInboundDate = bucket.FirstInboundDate,
+            LastInboundDate = bucket.LastInboundDate,
+            StockWeightKg = bucket.OrderStockWeight,
+            OutboundWeightKg = bucket.OrderOutboundWeight,
+            FirstOutboundDate = bucket.FirstOutboundDate,
+            LastOutboundDate = bucket.LastOutboundDate,
+        };
+    }
+
+    private static void MergeOrderFinishedGoodsStats(OrderFinishedGoodsStatsDto target, OrderFinishedGoodsStatsDto source)
+    {
+        target.InboundWeightKg += source.InboundWeightKg;
+        target.StockWeightKg += source.StockWeightKg;
+        target.OutboundWeightKg += source.OutboundWeightKg;
+        target.FirstInboundDate = MinDate(target.FirstInboundDate, source.FirstInboundDate);
+        target.LastInboundDate = MaxDate(target.LastInboundDate, source.LastInboundDate);
+        target.FirstOutboundDate = MinDate(target.FirstOutboundDate, source.FirstOutboundDate);
+        target.LastOutboundDate = MaxDate(target.LastOutboundDate, source.LastOutboundDate);
+    }
+
+    private static DateTime? MinDate(DateTime? a, DateTime? b)
+    {
+        if (!a.HasValue) return b;
+        if (!b.HasValue) return a;
+        return a.Value <= b.Value ? a : b;
+    }
+
+    private static DateTime? MaxDate(DateTime? a, DateTime? b)
+    {
+        if (!a.HasValue) return b;
+        if (!b.HasValue) return a;
+        return a.Value >= b.Value ? a : b;
     }
 
     // ===================== 成品入库（A~F，实时） =====================
@@ -183,6 +233,17 @@ public class OrderProgressQueryService : IOrderProgressQueryService
         /// <summary>B 免检转入入库：订单成品区（FG）中来源=「免检转入」且 OrderMatch=Order 的成品批</summary>
         public decimal ExemptTransferWeight { get; set; }
         public int ExemptTransferQty { get; set; }
+
+        // 订单成品收发存（只计 OrderMatch=Order 的 B 订单成品：检验入库 + 免检转入入库；临界不计）
+        /// <summary>现库存 = Σ 订单成品批 RemainingWeight</summary>
+        public decimal OrderStockWeight { get; set; }
+        public DateTime? FirstInboundDate { get; set; }
+        public DateTime? LastInboundDate { get; set; }
+        /// <summary>已出库 = Σ 订单成品批的 FG 正规销售出库（OutboundType.SalesOut）</summary>
+        public decimal OrderOutboundWeight { get; set; }
+        public DateTime? FirstOutboundDate { get; set; }
+        public DateTime? LastOutboundDate { get; set; }
+
         public decimal StockWeight { get; set; }
         public int StockQty { get; set; }
         public decimal SurplusWeight { get; set; }
@@ -286,11 +347,16 @@ public class OrderProgressQueryService : IOrderProgressQueryService
                                   ib.InboundSource,
                                   WoDeliveryState = (DeliveryState?)w.DeliveryState,
                                   w.DeliveryStateAppendix,
+                                  ib.Id,
                                   ib.InitialWeight,
                                   ib.InitialQuantity,
+                                  ib.RemainingWeight,
+                                  ib.InboundDate,
                               })
                               .ToListAsync();
 
+        // 订单成品批 → 所属工单（供 SalesOut 出库按工单归集）
+        var orderBatchWorkOrders = new Dictionary<int, string>();
         foreach (var f in finished)
         {
             var bucket = FgBucket(result, f.WorkOrderNo);
@@ -301,6 +367,14 @@ public class OrderProgressQueryService : IOrderProgressQueryService
             var nos = BatchNosOf(f.ProductionBatchNo, f.AdditionalBatchEntries);
             if (match == OrderMatch.Order)
             {
+                // 订单成品收发存：本批计入已入库（含检验+免检转入）、现库存、入/出库日期区间
+                bucket.OrderStockWeight += f.RemainingWeight;
+                orderBatchWorkOrders[f.Id] = f.WorkOrderNo!;
+                if (!bucket.FirstInboundDate.HasValue || f.InboundDate < bucket.FirstInboundDate.Value)
+                    bucket.FirstInboundDate = f.InboundDate;
+                if (!bucket.LastInboundDate.HasValue || f.InboundDate > bucket.LastInboundDate.Value)
+                    bucket.LastInboundDate = f.InboundDate;
+
                 // B 订单成品按入库来源互斥二分：免检转入 vs 检验入库
                 if (string.Equals(f.InboundSource, InboundSourceKeys.ExemptTransferIn, StringComparison.OrdinalIgnoreCase))
                 {
@@ -333,6 +407,30 @@ public class OrderProgressQueryService : IOrderProgressQueryService
                     bucket.CriticalQty += f.InitialQuantity;
                     foreach (var no in nos)
                         bucket.CriticalBatchNos.Add(no);
+                }
+            }
+        }
+
+        // 订单成品已出库：上述订单成品批次上的 FG 正规销售出库（OutboundType.SalesOut），按库存批归属工单
+        if (orderBatchWorkOrders.Count > 0)
+        {
+            foreach (var chunk in orderBatchWorkOrders.Keys.Chunk(1000))
+            {
+                var chunkIds = chunk.ToList();
+                var outRows = await _context.OutboundRecords.AsNoTracking()
+                    .Where(r => r.OutboundType == OutboundType.SalesOut && chunkIds.Contains(r.InventoryBatchId))
+                    .Select(r => new { r.InventoryBatchId, r.OutboundWeight, r.OutboundDate })
+                    .ToListAsync();
+                foreach (var r in outRows)
+                {
+                    if (!orderBatchWorkOrders.TryGetValue(r.InventoryBatchId, out var woNo))
+                        continue;
+                    var bucket = FgBucket(result, woNo);
+                    bucket.OrderOutboundWeight += r.OutboundWeight;
+                    if (!bucket.FirstOutboundDate.HasValue || r.OutboundDate < bucket.FirstOutboundDate.Value)
+                        bucket.FirstOutboundDate = r.OutboundDate;
+                    if (!bucket.LastOutboundDate.HasValue || r.OutboundDate > bucket.LastOutboundDate.Value)
+                        bucket.LastOutboundDate = r.OutboundDate;
                 }
             }
         }
@@ -1139,7 +1237,7 @@ public class OrderProgressQueryService : IOrderProgressQueryService
         // 收集该订单下各工单合并的项次 Sequence（逗号分隔，真库实测如 "27,29,30"）
         var woRows = await _context.WorkOrders.AsNoTracking()
             .Where(wo => wo.SalesOrderNo == salesOrderNo)
-            .Select(wo => new { wo.WorkOrderNo, wo.OrderItemIds, wo.DeliveryStateAppendix, wo.WallThicknessType })
+            .Select(wo => new { wo.WorkOrderNo, wo.OrderItemIds, wo.DeliveryStateAppendix, wo.WallThicknessType, wo.ItemDetails })
             .ToListAsync();
 
         var seqSet = new HashSet<int>();
@@ -1181,17 +1279,17 @@ public class OrderProgressQueryService : IOrderProgressQueryService
                     break;
             }
             byWorkOrder.TryAdd(wo.WorkOrderNo,
-                new WorkOrderItemInfo(grade, standard, wo.DeliveryStateAppendix, wo.WallThicknessType.ToString()));
+                new WorkOrderItemInfo(grade, standard, wo.DeliveryStateAppendix, wo.WallThicknessType.ToString(), wo.ItemDetails));
         }
 
         return new OrderItemSpecInfo(byWorkOrder, itemsBySeq.Count);
     }
 
-    /// <summary>工单头实时信息：标准牌号 / 产品标准 / 交态附录 / 壁厚类型（均来自 OrderItem 或 WorkOrder 实时口径）</summary>
+    /// <summary>工单头实时信息：标准牌号 / 产品标准 / 交态附录 / 壁厚类型 / 明细（均来自 OrderItem 或 WorkOrder 实时口径）</summary>
     private sealed record WorkOrderItemInfo(
-        string? StandardGrade, string? ProductStandard, string? DeliveryStateAppendix, string? WallThicknessType)
+        string? StandardGrade, string? ProductStandard, string? DeliveryStateAppendix, string? WallThicknessType, string? ItemDetails)
     {
-        public static readonly WorkOrderItemInfo Empty = new(null, null, null, null);
+        public static readonly WorkOrderItemInfo Empty = new(null, null, null, null, null);
     }
 
     /// <summary>项次规格信息：工单→(牌号/标准/交态附录) 映射 + 整单去重项次数</summary>

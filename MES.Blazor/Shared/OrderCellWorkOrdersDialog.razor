@@ -1,0 +1,96 @@
+@* 业务总况单元格下钻弹窗（工单级口径）：出库量 / 成品库存(工单完工) / 成品库存(工单未完工)
+   → 列出该格对应的工单清单（按业务员分组）。
+   ⚠️ 数据由调用方预取后经 Items 传入（本组件同步渲染、无加载态）。
+   ⚠️ 首列「工单号」点击直接开「工单进度树」（2026-12-19 用户指定：不要订单进度树图标）。
+   ⚠️ 「打印」取当前 DOM（getElementHtml 剔除 .print-hide 后取本表 outerHTML）→ 不重新请求。
+   ⚠️ 内容必须是**单张原生 HTML 表格**，业务员分组头用合并行，保证一次取全。 *@
+@namespace MES.Blazor.Shared
+@using MES.Core.DTOs.Order
+
+<MudDialog>
+    <TitleContent>
+        <div class="d-flex align-center flex-wrap" Style="gap:6px;">
+            <MudIcon Icon="@Icons.Material.Filled.ListAlt" Size="Size.Small" Color="Color.Primary" />
+            <MudText Typo="Typo.h6">@Title</MudText>
+            @if (!string.IsNullOrWhiteSpace(ScopeText))
+            {
+                <MudText Typo="Typo.body2" Color="Color.Primary" Class="font-weight-bold">@ScopeText</MudText>
+            }
+            @if (Items.Count > 0)
+            {
+                <MudText Typo="Typo.caption" Class="text-hint">共 @Items.Count 工单 / @FormatTons(TotalWeightKg)</MudText>
+            }
+        </div>
+    </TitleContent>
+    <DialogContent>
+        @if (Items.Count == 0)
+        {
+            <MudText Class="text-hint" Style="padding:8px 0;">该单元格当前无工单</MudText>
+        }
+        else
+        {
+            <div class="report-table-scroll" style="overflow:auto; max-height:62vh;">
+                <table id="order-cell-workorders-table" style="border-collapse:collapse; width:100%; font-size:0.8125rem;">
+                    <thead>
+                        <tr>
+                            <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:left;">工单号</th>
+                            <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:left;">销售订单号</th>
+                            <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:left; width:100px;">签订日期</th>
+                            <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:left;">客户简称</th>
+                            <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:left; width:100px;">交期截止</th>
+                            <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:right; width:110px;">工单总重量(kg)</th>
+                            <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:left; width:100px;">工单关注</th>
+                            <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:left; width:70px;">紧急性</th>
+                            <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:left; width:100px;">预计完成</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var g in _groups)
+                        {
+                            <tr>
+                                <td colspan="9" style="padding:4px 8px; border:1px solid #e0e0e0; background:#eef3fb; font-weight:600;">
+                                    @g.Salesman · @g.Rows.Count 工单 / @FormatTons(g.WeightKg)
+                                </td>
+                            </tr>
+                            @foreach (var r in g.Rows)
+                            {
+                                var row = r;
+                                <tr>
+                                    <td style="padding:4px 8px; border:1px solid #e0e0e0; white-space:nowrap;">
+                                        <span style="cursor:pointer; color:#1565c0; text-decoration:underline;"
+                                              title="查看工单进度树"
+                                              @onclick="() => OnViewProgressTree.InvokeAsync((row.SalesOrderNo, row.WorkOrderNo))">@row.WorkOrderNo</span>
+                                    </td>
+                                    <td style="padding:4px 8px; border:1px solid #e0e0e0; white-space:nowrap;">@(string.IsNullOrWhiteSpace(r.SalesOrderNo) ? "-" : r.SalesOrderNo)</td>
+                                    <td style="padding:4px 8px; border:1px solid #e0e0e0;">@FormatDate(r.SignDate)</td>
+                                    <td style="padding:4px 8px; border:1px solid #e0e0e0;">@(string.IsNullOrWhiteSpace(r.CustomerShortName) ? "-" : r.CustomerShortName)</td>
+                                    <td style="padding:4px 8px; border:1px solid #e0e0e0;">@FormatDate(r.DeliveryDate)</td>
+                                    <td style="padding:4px 8px; border:1px solid #e0e0e0; text-align:right;">@MES.Blazor.Helpers.DisplayHelper.FormatWeight1(r.TotalWeight)</td>
+                                    <td style="padding:4px 8px; border:1px solid #e0e0e0; background:@StageBgColor(r.ScheduleStage);">@r.ScheduleStageText</td>
+                                    <td style="padding:4px 8px; border:1px solid #e0e0e0;">@FormatUrgency(r.UrgencyLevel)</td>
+                                    <td style="padding:4px 8px; border:1px solid #e0e0e0;">@FormatDate(r.EstimatedCompletionDate)</td>
+                                </tr>
+                            }
+                        }
+                        <tr>
+                            <td colspan="5" style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; font-weight:600; text-align:right;">合计</td>
+                            <td style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; font-weight:600; text-align:right;">@MES.Blazor.Helpers.DisplayHelper.FormatWeight1(TotalWeightKg)</td>
+                            <td style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa;"></td>
+                            <td style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa;"></td>
+                            <td style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa;"></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                   StartIcon="@Icons.Material.Filled.Print"
+                   OnClick="PrintAsync"
+                   Disabled="@(Items.Count == 0)">
+            打印
+        </MudButton>
+        <MudButton Variant="Variant.Text" OnClick="Close">关闭</MudButton>
+    </DialogActions>
+</MudDialog>

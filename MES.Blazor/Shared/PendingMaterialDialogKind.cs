@@ -11,7 +11,7 @@ namespace MES.Blazor.Shared;
 /// </summary>
 public enum PendingMaterialDialogKind
 {
-    /// <summary>完善用料（单行，关键量 = 理论补料量 = 粗略补料量；另列「理论缺少量」），无「分类用料占比」列</summary>
+    /// <summary>完善用料（单行，关键量 = 理论补料量 = 粗略补料量），无「分类用料占比」列</summary>
     Improve,
 
     /// <summary>执行用料 · 计划料未购（关键量 = 计划料未购量）</summary>

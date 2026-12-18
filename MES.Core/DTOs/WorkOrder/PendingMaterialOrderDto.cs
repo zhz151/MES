@@ -16,6 +16,9 @@ public class PendingMaterialOrderDto
     /// <summary>工单号</summary>
     public string WorkOrderNo { get; set; } = null!;
 
+    /// <summary>源订单号（工单进度树下钻用，取自 <c>WorkOrderExecutionSummary.SalesOrderNo</c>）</summary>
+    public string? SalesOrderNo { get; set; }
+
     /// <summary>业务员</summary>
     public string Salesman { get; set; } = null!;
 
@@ -133,18 +136,12 @@ public class PendingMaterialOrderDto
     public decimal MaterialPlanRate { get; set; }
 
     /// <summary>
-    /// 理论缺少量(kg) = 总重量 × 投料倍率(RawMaterialRatio，配置 ProcessingDiscount，默认 1.1) × (1 − 工单满足率/100)，
-    /// 负值（满足率 &gt; 100%）归 0。
-    /// </summary>
-    public decimal TheoryMissingWeight { get; set; }
-
-    /// <summary>
     /// 理论补料量(kg) —— 与**矩阵格同源同口径**的本行待投料量（`ProductionSummaryHelper.CalcPending`），
     /// 即「该工单在本行单元格里贡献的那个数」：
     /// · 质量补料行 = Max(0, (总重量 − 成品采购缺口) × 投料倍率 × (1 − 流转比/100))（**不减已投料**，缺口即流转差）；
     /// · 其余行 = Max(0, 同一基准 − 已投料量)。
     /// 不变式：同一行同一列，弹窗本列合计 ≡ 矩阵该格重量（故下钻数字与格子对得上）。
-    /// ⚠️ 本列**仅「质量补料」形态渲染**（2026-09-17 用户指定）；其余形态已按各自关键量列表达，不重复展示。
+    /// ⚠️ 本列在「完善用料」与「质量补料」形态渲染（完善档原「理论缺少量」列已于 2026-12-19 删除）；其余形态按各自关键量列表达，不重复展示。
     /// </summary>
     public decimal TheoryReplenishWeight { get; set; }
 }

@@ -200,22 +200,25 @@ public partial class ReportOverview
     // ========== 业务总况单元格下钻（2026-09-16：点击数值格 → 该格对应订单清单弹窗） ==========
     // 口径由服务端按 OrderCellMetrics 同源反查；**数据在此处取好再开弹窗**（弹窗只渲染，无加载态）
 
-    /// <summary>接单量 / 出库量单元格（month 1-12 为月份格，0 为「汇总」年度格）</summary>
+    /// <summary>接单量（订单级）/ 出库量（工单级）单元格（month 1-12 为月份格，0 为「汇总」年度格）</summary>
     private Task ShowInOutCellAsync(string metric, int month)
     {
         if (_inOutSummary == null) return Task.CompletedTask;
         var label = metric == OrderCellMetrics.Outbound ? "出库量" : "接单量";
         var scope = month is >= 1 and <= 12 ? _inOutSummary.MonthLabels[month - 1] : $"{_inOutSummary.Year}年全年";
-        return ShowCellOrdersAsync(metric, label, scope, _inOutSummary.Year, month);
+        // 2026-12-19：出库量改工单级口径 → 走工单清单弹窗；接单量仍为订单级
+        return metric == OrderCellMetrics.Outbound
+            ? ShowCellWorkOrdersAsync(metric, label, scope, _inOutSummary.Year, month)
+            : ShowCellOrdersAsync(metric, label, scope, _inOutSummary.Year, month);
     }
 
-    /// <summary>成品库存(完工)单元格（当前时点存量）</summary>
+    /// <summary>成品库存(工单完工)单元格（当前时点存量，工单级）</summary>
     private Task ShowStockCompletedAsync()
-        => ShowCellOrdersAsync(OrderCellMetrics.StockCompleted, "成品库存(完工)", "当前时点库存");
+        => ShowCellWorkOrdersAsync(OrderCellMetrics.StockCompleted, "成品库存(工单完工)", "当前时点库存");
 
-    /// <summary>成品库存(未完工)单元格（当前时点存量）</summary>
+    /// <summary>成品库存(工单未完工)单元格（当前时点存量，工单级）</summary>
     private Task ShowStockUncompletedAsync()
-        => ShowCellOrdersAsync(OrderCellMetrics.StockUncompleted, "成品库存(未完工)", "当前时点库存");
+        => ShowCellWorkOrdersAsync(OrderCellMetrics.StockUncompleted, "成品库存(工单未完工)", "当前时点库存");
 
     /// <summary>订单负荷量(实时)单元格（当前时点存量；集合 = 全部未完工订单，含尚无成品入库者）</summary>
     private Task ShowLoadCellAsync()
@@ -260,6 +263,35 @@ public partial class ReportOverview
         await DialogService.ShowAsync<OrderCellOrdersDialog>(title, parameters,
             new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true, CloseButton = true });
     }
+
+    /// <summary>
+    /// 工单级单元格下钻（出库量 / 成品库存(工单完工) / 成品库存(工单未完工)）：取数 → 开弹窗。
+    /// 首列「工单号」点击经回调就地开「工单进度树」（不设订单进度树图标，2026-12-19 用户指定）。
+    /// </summary>
+    private async Task ShowCellWorkOrdersAsync(string metric, string title, string scopeText, int year = 0, int month = 0)
+    {
+        var resp = await OrderService.GetInOutCellWorkOrdersAsync(metric, year, month);
+        if (!resp.Success)
+        {
+            Snackbar.Add(string.IsNullOrWhiteSpace(resp.Message) ? "获取工单清单失败" : resp.Message, Severity.Error);
+            return;
+        }
+
+        var parameters = new DialogParameters
+        {
+            { nameof(OrderCellWorkOrdersDialog.Title), title },
+            { nameof(OrderCellWorkOrdersDialog.ScopeText), scopeText },
+            { nameof(OrderCellWorkOrdersDialog.Items), resp.Data ?? new List<OrderCellWorkOrderDto>() },
+            { nameof(OrderCellWorkOrdersDialog.OnViewProgressTree),
+                EventCallback.Factory.Create<(string SalesOrderNo, string WorkOrderNo)>(this, ShowWorkOrderProgressTreeAsync) }
+        };
+        await DialogService.ShowAsync<OrderCellWorkOrdersDialog>(title, parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true, CloseButton = true });
+    }
+
+    /// <summary>工单清单弹窗内点「工单号」→ 就地弹该工单的进度树（原弹窗保留、进度树叠在上面）</summary>
+    private Task ShowWorkOrderProgressTreeAsync((string SalesOrderNo, string WorkOrderNo) args)
+        => OrderProgressDialogHelper.ShowAsync(DialogService, OrderProgressSvc, Snackbar, args.SalesOrderNo, args.WorkOrderNo);
 
     private void OnActivePanelIndexChanged(int index)
     {
@@ -343,7 +375,7 @@ public partial class ReportOverview
 
     private List<CustomerProfileDto> _customerTradeRows = new();
     private string _customerTradeKeyword = "";
-    private string? _customerTradeSortBy;   // null=原序；salesman / endcustomer
+    private string? _customerTradeSortBy;   // null=原序；salesman / businesstype / customershortname
     private bool _customerTradeDesc;
     private int _customerTradeTake = 10;    // 显示行数：0=全部；默认 10
     private string _customerTradeSignFrom = "";   // 接单区间-开始（yyyy-MM-dd，空=不限）
@@ -458,7 +490,8 @@ public partial class ReportOverview
 
     /// <summary>
     /// 客户往来可见行：任一区间生效时先剔除「激活列全为 0」的客户行（防区间口径下满屏空行），
-    /// 再做身份列关键字过滤 + 业务员/最终用户点击排序（中文按 Unicode，客户端小集够用）。
+    /// 再做身份列关键字过滤（业务员/业务类型显示名/客户简称，空格拆多关键词 AND）
+    /// + 业务员/业务类型/客户简称点击排序（中文按 Unicode，客户端小集够用）。
     /// </summary>
     private List<CustomerProfileDto> CustomerTradeVisible()
     {
@@ -475,22 +508,24 @@ public partial class ReportOverview
         }
 
         if (!string.IsNullOrWhiteSpace(_customerTradeKeyword))
-        {
-            var kw = _customerTradeKeyword.Trim();
-            q = q.Where(r => r.Salesman.Contains(kw, StringComparison.OrdinalIgnoreCase)
-                          || r.EndCustomer.Contains(kw, StringComparison.OrdinalIgnoreCase));
-        }
+            q = q.Where(r => OrderOverviewFormatter.MatchesCustomerTradeKeyword(r, _customerTradeKeyword));
         if (_customerTradeSortBy != null)
         {
-            var sel = _customerTradeSortBy == "endcustomer"
-                ? (Func<CustomerProfileDto, string>)(r => r.EndCustomer)
-                : r => r.Salesman;
+            var sel = CustomerTradeSortValue(_customerTradeSortBy);
             q = _customerTradeDesc
                 ? q.OrderByDescending(sel, StringComparer.OrdinalIgnoreCase)
                 : q.OrderBy(sel, StringComparer.OrdinalIgnoreCase);
         }
         return q.ToList();
     }
+
+    /// <summary>身份列排序取值：业务类型取中文显示名（销售/加工），其余取原文</summary>
+    private static Func<CustomerProfileDto, string> CustomerTradeSortValue(string sortBy) => sortBy switch
+    {
+        "businesstype" => r => EnumHelper.GetDisplayName(r.BusinessType),
+        "customershortname" => r => r.CustomerShortName,
+        _ => r => r.Salesman
+    };
 
     /// <summary>客户往来显示行：过滤排序后按行数设置截取（0=全部；无翻页，显示前 N 条）</summary>
     private List<CustomerProfileDto> CustomerTradeShown()
@@ -808,6 +843,10 @@ public partial class ReportOverview
             // 「在途量」数值点击 → 弹在途明细（宿主承接，本弹窗不注入对话框服务）
             { nameof(PendingMaterialOrdersDialog.OnViewInTransit),
                 EventCallback.Factory.Create<string>(this, ShowInTransitDetailsAsync) },
+            // 「工单号」数值点击 → 弹工单进度树（原弹窗保留、进度树叠在上层；与在购/在穿孔下钻同范式）
+            { nameof(PendingMaterialOrdersDialog.OnViewProgressTree),
+                EventCallback.Factory.Create<PendingMaterialOrderDto>(this, item =>
+                    OrderProgressDialogHelper.ShowAsync(DialogService, OrderProgressSvc, Snackbar, item.SalesOrderNo, item.WorkOrderNo)) },
         };
         await DialogService.ShowAsync<PendingMaterialOrdersDialog>(title, parameters,
             new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true, CloseButton = true });
@@ -1211,7 +1250,107 @@ public partial class ReportOverview
         _monthlyLabels = Enumerable.Range(1, 12)
             .Select(m => new DateTime(DateTime.Today.Year, m, 1).ToString("yyyy-MM"))
             .ToList();
+        ResetProdSummaryFilterIfNoMatch();
         await LoadOutsourceTradeAsync();
+    }
+
+    // ========== Tab5 生产执行：近日/月度生产数据点击筛选（与生产记录页同交互，两卡联动） ==========
+
+    /// <summary>生产执行卡当前筛选的工段（近日/月度两卡共用；null=全部工段）</summary>
+    private string? _selectedProdSection;
+
+    /// <summary>生产执行卡当前筛选的生产模式（近日/月度两卡共用；null=全部生产模式）</summary>
+    private string? _selectedProdProcess;
+
+    /// <summary>当前筛选下的「近日生产量」可见行（两卡共用；排除后端合计行）</summary>
+    private List<BatchPlanSummaryRowDto> GetVisibleProdRecentRows()
+        => _summaryRows.Where(r => MatchProdSummaryFilter(r.SectionName, r.ProcessName)).ToList();
+
+    /// <summary>当前筛选下的「月度生产量」可见行（两卡共用；排除后端合计行）</summary>
+    private List<BatchPlanMonthlySummaryRowDto> GetVisibleProdMonthlyRows()
+        => _monthlyProductionRows.Where(r => MatchProdSummaryFilter(r.SectionName, r.ProcessName)).ToList();
+
+    /// <summary>行是否命中「工段 + 生产模式」筛选（排除后端「合计」行）</summary>
+    private bool MatchProdSummaryFilter(string? sectionName, string? processName)
+    {
+        if (string.Equals(sectionName, "合计", StringComparison.OrdinalIgnoreCase)) return false;
+        if (_selectedProdSection != null
+            && !string.Equals(sectionName ?? string.Empty, _selectedProdSection, StringComparison.OrdinalIgnoreCase)) return false;
+        if (_selectedProdProcess != null
+            && !string.Equals(processName ?? string.Empty, _selectedProdProcess, StringComparison.OrdinalIgnoreCase)) return false;
+        return true;
+    }
+
+    /// <summary>点击工段：筛选该工段的全部生产模式（并清掉生产模式筛选），再点取消</summary>
+    private void ToggleProdSectionFilter(string? sectionName)
+    {
+        var target = sectionName ?? string.Empty;
+        var same = _selectedProdSection != null
+            && string.Equals(_selectedProdSection, target, StringComparison.OrdinalIgnoreCase);
+        _selectedProdSection = same ? null : target;
+        _selectedProdProcess = null;
+    }
+
+    /// <summary>清除工段与生产模式筛选（返回全部组合行）</summary>
+    private void ClearProdSectionFilter()
+    {
+        _selectedProdSection = null;
+        _selectedProdProcess = null;
+    }
+
+    /// <summary>点击生产模式：同一模式再次点击=取消，否则筛选该模式（工段筛选保留，可继续下钻）</summary>
+    private void ToggleProdProcessFilter(string? processName)
+    {
+        var target = processName ?? string.Empty;
+        _selectedProdProcess = _selectedProdProcess != null
+            && string.Equals(_selectedProdProcess, target, StringComparison.OrdinalIgnoreCase)
+            ? null
+            : target;
+    }
+
+    /// <summary>清除生产模式筛选（保留工段筛选）</summary>
+    private void ClearProdProcessFilter() => _selectedProdProcess = null;
+
+    /// <summary>数据重载后筛选值已不存在则自动清除，避免卡片恒空</summary>
+    private void ResetProdSummaryFilterIfNoMatch()
+    {
+        if (_selectedProdSection != null)
+        {
+            var anySection = _summaryRows.Any(r => !string.Equals(r.SectionName, "合计", StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(r.SectionName ?? string.Empty, _selectedProdSection, StringComparison.OrdinalIgnoreCase))
+                || _monthlyProductionRows.Any(r => !string.Equals(r.SectionName, "合计", StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(r.SectionName ?? string.Empty, _selectedProdSection, StringComparison.OrdinalIgnoreCase));
+            if (!anySection) _selectedProdSection = null;
+        }
+
+        if (_selectedProdProcess != null)
+        {
+            var anyProcess = _summaryRows.Any(r => !string.Equals(r.SectionName, "合计", StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(r.ProcessName ?? string.Empty, _selectedProdProcess, StringComparison.OrdinalIgnoreCase))
+                || _monthlyProductionRows.Any(r => !string.Equals(r.SectionName, "合计", StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(r.ProcessName ?? string.Empty, _selectedProdProcess, StringComparison.OrdinalIgnoreCase));
+            if (!anyProcess) _selectedProdProcess = null;
+        }
+    }
+
+    /// <summary>工段单元格样式（点击筛选）</summary>
+    private string GetProdSummarySectionCellStyle(string? sectionName)
+    {
+        var isSelected = _selectedProdSection != null
+            && string.Equals(_selectedProdSection, sectionName ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+        return isSelected
+            ? "cursor:pointer;color:#212121;font-weight:700;text-decoration:underline;"
+            : "cursor:pointer;color:#212121;font-weight:600;";
+    }
+
+    /// <summary>生产模式单元格样式（常态加粗；被筛选的模式加下划线）</summary>
+    private string GetProdSummaryModeCellStyle(string? processName)
+    {
+        var isSelected = _selectedProdProcess != null
+            && string.Equals(_selectedProdProcess, processName ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+        return isSelected
+            ? "cursor:pointer;color:#212121;font-weight:700;text-decoration:underline;"
+            : "cursor:pointer;color:#212121;font-weight:700;";
     }
 
     // ========== Tab5 生产执行·委外单位往来数据（同源委外单位档案：排除本厂 IsWorkshop，整表加载 + 身份列排序 + 搜索） ==========
@@ -1434,6 +1573,104 @@ public partial class ReportOverview
     private static string FormatSummaryProcessDisplay(string? processName)
         => string.IsNullOrWhiteSpace(processName) ? "-" : ProcessDisplayHelper.GetProcessNameText(processName);
 
+    // ========== Tab6 质量管理：近日/月度检验数据点击筛选（与检验记录页同交互，两卡联动） ==========
+
+    /// <summary>质量管理卡当前筛选的检验项目（近日/月度两卡共用；null=全部）</summary>
+    private string? _selectedInspectItem;
+
+    /// <summary>质量管理卡当前筛选的生产模式（近日/月度两卡共用；null=全部）</summary>
+    private string? _selectedInspectProcess;
+
+    /// <summary>当前筛选下的「近日检验数据」可见行（两卡共用）</summary>
+    private List<QualityInspectionRecentSummaryRowDto> GetVisibleInspectRecentRows()
+        => _recentInspectionRows.Where(r => MatchInspectSummaryFilter(r.InspectionItem, r.ProcessName)).ToList();
+
+    /// <summary>当前筛选下的「月度检验数据」可见行（两卡共用）</summary>
+    private List<QualityInspectionMonthlySummaryRowDto> GetVisibleInspectMonthlyRows()
+        => _monthlyInspectionRows.Where(r => MatchInspectSummaryFilter(r.InspectionItem, r.ProcessName)).ToList();
+
+    /// <summary>行是否命中「检验项目 + 生产模式」筛选</summary>
+    private bool MatchInspectSummaryFilter(string? inspectionItem, string? processName)
+    {
+        if (_selectedInspectItem != null
+            && !string.Equals(inspectionItem ?? string.Empty, _selectedInspectItem, StringComparison.OrdinalIgnoreCase)) return false;
+        if (_selectedInspectProcess != null
+            && !string.Equals(processName ?? string.Empty, _selectedInspectProcess, StringComparison.OrdinalIgnoreCase)) return false;
+        return true;
+    }
+
+    /// <summary>点击检验项目：筛选该项目的全部生产模式（并清掉生产模式筛选），再点取消</summary>
+    private void ToggleInspectItemFilter(string? inspectionItem)
+    {
+        var target = inspectionItem ?? string.Empty;
+        var same = _selectedInspectItem != null
+            && string.Equals(_selectedInspectItem, target, StringComparison.OrdinalIgnoreCase);
+        _selectedInspectItem = same ? null : target;
+        _selectedInspectProcess = null;
+    }
+
+    /// <summary>清除检验项目与生产模式筛选（返回全部组合行）</summary>
+    private void ClearInspectItemFilter()
+    {
+        _selectedInspectItem = null;
+        _selectedInspectProcess = null;
+    }
+
+    /// <summary>点击生产模式：同一模式再次点击=取消，否则筛选该模式（检验项目筛选保留，可继续下钻）</summary>
+    private void ToggleInspectProcessFilter(string? processName)
+    {
+        var target = processName ?? string.Empty;
+        _selectedInspectProcess = _selectedInspectProcess != null
+            && string.Equals(_selectedInspectProcess, target, StringComparison.OrdinalIgnoreCase)
+            ? null
+            : target;
+    }
+
+    /// <summary>清除生产模式筛选（保留检验项目筛选）</summary>
+    private void ClearInspectProcessFilter() => _selectedInspectProcess = null;
+
+    /// <summary>数据重载后筛选值已不存在则自动清除，避免卡片恒空</summary>
+    private void ResetInspectSummaryFilterIfNoMatch()
+    {
+        if (_selectedInspectItem != null)
+        {
+            var anyItem = _recentInspectionRows.Any(r =>
+                    string.Equals(r.InspectionItem ?? string.Empty, _selectedInspectItem, StringComparison.OrdinalIgnoreCase))
+                || _monthlyInspectionRows.Any(r =>
+                    string.Equals(r.InspectionItem ?? string.Empty, _selectedInspectItem, StringComparison.OrdinalIgnoreCase));
+            if (!anyItem) _selectedInspectItem = null;
+        }
+
+        if (_selectedInspectProcess != null)
+        {
+            var anyProcess = _recentInspectionRows.Any(r =>
+                    string.Equals(r.ProcessName ?? string.Empty, _selectedInspectProcess, StringComparison.OrdinalIgnoreCase))
+                || _monthlyInspectionRows.Any(r =>
+                    string.Equals(r.ProcessName ?? string.Empty, _selectedInspectProcess, StringComparison.OrdinalIgnoreCase));
+            if (!anyProcess) _selectedInspectProcess = null;
+        }
+    }
+
+    /// <summary>检验项目单元格样式（点击筛选）</summary>
+    private string GetInspectSummaryItemCellStyle(string? inspectionItem)
+    {
+        var isSelected = _selectedInspectItem != null
+            && string.Equals(_selectedInspectItem, inspectionItem ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+        return isSelected
+            ? "cursor:pointer;color:#212121;font-weight:700;text-decoration:underline;"
+            : "cursor:pointer;color:#212121;font-weight:600;";
+    }
+
+    /// <summary>生产模式单元格样式（常态加粗；被筛选的模式加下划线）</summary>
+    private string GetInspectSummaryModeCellStyle(string? processName)
+    {
+        var isSelected = _selectedInspectProcess != null
+            && string.Equals(_selectedInspectProcess, processName ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+        return isSelected
+            ? "cursor:pointer;color:#212121;font-weight:700;text-decoration:underline;"
+            : "cursor:pointer;color:#212121;font-weight:700;";
+    }
+
     // ========== NCR：不合格品实时待处理 + 不合格品月度汇总 ==========
     private List<NcrPendingCheckDto> _ncrPendingItems = new();
 
@@ -1458,6 +1695,7 @@ public partial class ReportOverview
         _monthlyInspectionLabels = Enumerable.Range(1, 12)
             .Select(m => new DateTime(DateTime.Today.Year, m, 1).ToString("yyyy-MM"))
             .ToList();
+        ResetInspectSummaryFilterIfNoMatch();
 
         // NCR 两表（不合格品实时待处理 / 月度汇总）：加载失败不阻断质量管理 Tab
         var r4 = await t4;
@@ -1635,11 +1873,15 @@ public partial class ReportOverview
     // ========== 格式化 ==========
 
     /// <summary>
-    /// Tab1 流量行「汇总/当前」列：重量(kg)/金额(元)按 12 个月求和，单数由调用方给定后按 z单/x吨/y万 渲染。
-    /// ⚠️ 单数不在此求和：接单量年度值=各月之和，出库量年度值=本年去重订单数（同单跨月出库相加会重复计）。
+    /// Tab1 流量行「汇总/当前」列（订单级）：重量(kg)/金额(元)按 12 个月求和，单数由调用方给定后按 z单/x吨/y万 渲染。
+    /// ⚠️ 单数不在此求和：接单量年度值=各月之和，出库量年度值=本年去重工单数（同工单跨月出库相加会重复计）。
     /// </summary>
     private MarkupString RenderYearTotalCell(int count, decimal[] weightKgByMonth, decimal[] amountYuanByMonth)
         => OrderOverviewFormatter.RenderInOutCell(count, weightKgByMonth.Sum(), amountYuanByMonth.Sum(), _showAmountInOut);
+
+    /// <summary>Tab1 出库量「汇总」列（工单级）：按 （x工单）/y吨[/y万] 渲染。</summary>
+    private MarkupString RenderYearTotalWorkOrderCell(int count, decimal[] weightKgByMonth, decimal[] amountYuanByMonth)
+        => OrderOverviewFormatter.RenderInOutWorkOrderCell(count, weightKgByMonth.Sum(), amountYuanByMonth.Sum(), _showAmountInOut);
 
     // Tab4 采购待购（kg 取整，0 空）
     private static string FormatPendingWeight(decimal kg) => kg > 0 ? ((int)kg).ToString() : string.Empty;

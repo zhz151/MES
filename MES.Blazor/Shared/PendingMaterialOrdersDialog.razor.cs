@@ -42,6 +42,12 @@ public partial class PendingMaterialOrdersDialog
     /// </summary>
     [Parameter] public EventCallback<string> OnViewInTransit { get; set; }
 
+    /// <summary>
+    /// 「工单号」数值点击回调（参数 = 该行工单）：宿主弹「工单进度树」（原弹窗保留、进度树叠在上层）。
+    /// ⚠️ 同 <see cref="OnViewInTransit"/> 范式：本组件不注入对话框服务，由宿主承接。
+    /// </summary>
+    [Parameter] public EventCallback<PendingMaterialOrderDto> OnViewProgressTree { get; set; }
+
     /// <summary>业务员分组（组标题行 + 组内工单），OnParametersSet 重建</summary>
     private List<SalesmanGroup> _groups = new();
 
@@ -71,7 +77,8 @@ public partial class PendingMaterialOrdersDialog
     private bool ShowMaterialPlanColumn => Kind != PendingMaterialDialogKind.QualityReplenish;
 
     /// <summary>
-    /// 关键量列（一 ~ 二列）：完善用料 = 理论缺少量 + 理论补料量；执行/成购 = 单列。
+    /// 关键量列（单列）：完善用料 = 理论补料量（原「理论缺少量」列已于 2026-12-19 删除，与工单用料页待投料矩阵同口径）；
+    /// 执行/成购 = 各阶段量列。
     /// ⚠️「未购量」列取 DTO 的**原料侧**未购量（2026-09-17 修正，剔除了成品档）——与待投料矩阵格同口径；
     ///    成购四阶段另由「成品未购量 / 已购未至 / 已至在库 / 已出库未开卡」单列各自表达，互不重复。
     /// </summary>
@@ -79,7 +86,6 @@ public partial class PendingMaterialOrdersDialog
     {
         PendingMaterialDialogKind.Improve =>
         [
-            new("理论缺少量(kg)", r => r.TheoryMissingWeight, Clickable: false),
             new("理论补料量(kg)", r => r.TheoryReplenishWeight, Clickable: false),
         ],
         PendingMaterialDialogKind.ExecutePlanUnpurchased =>
@@ -177,6 +183,14 @@ public partial class PendingMaterialOrdersDialog
     /// <summary>「在途量」数值点击 → 交宿主弹「在途明细」（本组件不自持对话框服务）</summary>
     private Task OnInTransitClickAsync(string workOrderNo)
         => OnViewInTransit.HasDelegate ? OnViewInTransit.InvokeAsync(workOrderNo) : Task.CompletedTask;
+
+    /// <summary>工单号是否可点（宿主接了回调且该行有源订单号）</summary>
+    private bool CanViewProgressTree(PendingMaterialOrderDto r)
+        => OnViewProgressTree.HasDelegate && !string.IsNullOrWhiteSpace(r.SalesOrderNo);
+
+    /// <summary>「工单号」数值点击 → 交宿主弹「工单进度树」（本组件不自持对话框服务）</summary>
+    private Task OnProgressTreeClickAsync(PendingMaterialOrderDto r)
+        => CanViewProgressTree(r) ? OnViewProgressTree.InvokeAsync(r) : Task.CompletedTask;
 
     private async Task PrintAsync()
     {

@@ -173,7 +173,7 @@ public class WorkOrder : BaseEntity
     public int TotalItemCount { get; set; }
 
     /// <summary>
-    /// 明细（格式：项次号,长度mm,支数;）
+    /// 明细（项次数 > 1 才生成；定尺族格式：#{项次}-{长度}mm,{支数}支；非定尺格式：#{项次},{合同重量}Kg；）
     /// </summary>
     public string? ItemDetails { get; set; }
 

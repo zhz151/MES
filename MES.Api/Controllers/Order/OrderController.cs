@@ -91,12 +91,32 @@ public class OrderController : ControllerBase
         if (string.IsNullOrWhiteSpace(metric))
             return BadRequest(ApiResponse<List<OrderCellOrderDto>>.Fail("缺少单元格口径参数"));
         var metricKey = metric.Trim().ToLowerInvariant();
-        // ⚠️ 只有「接单量 / 出库量」依赖年份（按月或全年取数）；库存 / 负荷 / 交期桶三档与年份无关，
-        //    前端这三档传 year=0 —— 原「非 estimate 一律校验年份」会把它们打成 400（2026-09-16 修复：三个格子弹窗无数据的根因）
-        if (metricKey is OrderCellMetrics.Sign or OrderCellMetrics.Outbound && (year < 2000 || year > 2100))
+        // ⚠️ 只有「接单量」依赖年份（按月或全年取数）；负荷 / 交期桶两档与年份无关，前端传 year=0
+        //    （出库量已迁至工单级端点 work-orders，此处传 outbound 由服务层抛 BusinessException）
+        if (metricKey == OrderCellMetrics.Sign && (year < 2000 || year > 2100))
             return BadRequest(ApiResponse<List<OrderCellOrderDto>>.Fail("年份参数无效"));
         var result = await _orderService.GetInOutCellOrdersAsync(metricKey, year, month, table, dateFrom, dateTo);
         return Ok(ApiResponse<List<OrderCellOrderDto>>.Ok(result, "查询成功"));
+    }
+
+    /// <summary>
+    /// 业务总况单元格下钻（工单级口径）：出库量 / 成品库存(工单完工) / 成品库存(工单未完工) 对应的工单清单
+    /// </summary>
+    [HttpGet("in-out-summary/work-orders")]
+    [Authorize(Roles = Roles.Policies.OrderView)]
+    public async Task<ActionResult<ApiResponse<List<OrderCellWorkOrderDto>>>> GetInOutCellWorkOrders(
+        [FromQuery] string metric,
+        [FromQuery] int year = 0,
+        [FromQuery] int month = 0)
+    {
+        if (string.IsNullOrWhiteSpace(metric))
+            return BadRequest(ApiResponse<List<OrderCellWorkOrderDto>>.Fail("缺少单元格口径参数"));
+        var metricKey = metric.Trim().ToLowerInvariant();
+        // ⚠️ 只有「出库量」依赖年份；库存两档为当前存量、与年份无关（前端传 year=0）
+        if (metricKey == OrderCellMetrics.Outbound && (year < 2000 || year > 2100))
+            return BadRequest(ApiResponse<List<OrderCellWorkOrderDto>>.Fail("年份参数无效"));
+        var result = await _orderService.GetInOutCellWorkOrdersAsync(metricKey, year, month);
+        return Ok(ApiResponse<List<OrderCellWorkOrderDto>>.Ok(result, "查询成功"));
     }
 
     /// <summary>

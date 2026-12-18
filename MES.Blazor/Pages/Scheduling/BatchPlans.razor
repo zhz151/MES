@@ -134,12 +134,29 @@
                     </div>
                 }
                 <div class="d-flex justify-space-between align-center mb-2">
-                    <MudText Typo="Typo.subtitle2"><b>近日生产数据</b></MudText>
+                    <div class="d-flex align-center" style="gap:8px;">
+                        <MudText Typo="Typo.subtitle2"><b>近日生产数据</b></MudText>
+                        @if (_selectedSummarySection != null)
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="Color.Secondary" OnClose="@(() => ClearSummarySectionFilter())">
+                                工段：@SectionDisplayHelper.GetSummarySectionText(_selectedSummarySection)
+                            </MudChip>
+                        }
+                        @if (_selectedSummaryProcess != null)
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="Color.Primary" OnClose="@(() => ClearSummaryProcessFilter())">
+                                生产模式：@FormatSummaryProcess(_selectedSummaryProcess)
+                            </MudChip>
+                        }
+                    </div>
                     <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
                                StartIcon="@Icons.Material.Filled.Print" OnClick="PrintSummaryTable">
                         打印
                     </MudButton>
                 </div>
+                @{
+                    var summaryRows = GetVisibleSummaryRows();
+                }
                 <div id="batch-plan-summary-table" style="overflow-x:auto;">
                     <table style="border-collapse: collapse; width: 100%; font-size: 0.8125rem;">
                         <thead>
@@ -152,22 +169,41 @@
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach (var r in _summaryRows)
+                            @foreach (var r in summaryRows)
                             {
-                                var isTotal = r.SectionName == "合计";
                                 <tr>
-                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "")">@SectionDisplayHelper.GetSummarySectionText(r.SectionName)</td>
-                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; @(isTotal ? "background:#eef3fa;" : "")">@(isTotal ? "-" : FormatSummaryProcess(r.ProcessName))</td>
-                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "")">@DisplayHelper.FormatTonWithOutsource(r.Last7DaysWeight, r.Last7DaysOutsourceWeight)</td>
-                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "")">@DisplayHelper.FormatTonWithOutsource(r.Last3DaysWeight, r.Last3DaysOutsourceWeight)</td>
-                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "background:#fff8e1;")">@DisplayHelper.FormatTonWithOutsource(r.TodayWeight, r.TodayOutsourceWeight)</td>
+                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; @GetSummarySectionCellStyle(r.SectionName)"
+                                        title="点击筛选该工段（含全部生产模式）"
+                                        @onclick="() => ToggleSummarySectionFilter(r.SectionName)">@SectionDisplayHelper.GetSummarySectionText(r.SectionName)</td>
+                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; @GetSummaryModeCellStyle(r.ProcessName)"
+                                        title="点击筛选该生产模式"
+                                        @onclick="() => ToggleSummaryProcessFilter(r.ProcessName)">@FormatSummaryProcess(r.ProcessName)</td>
+                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@DisplayHelper.FormatTonWithOutsource(r.Last7DaysWeight, r.Last7DaysOutsourceWeight)</td>
+                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@DisplayHelper.FormatTonWithOutsource(r.Last3DaysWeight, r.Last3DaysOutsourceWeight)</td>
+                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; background:#fff8e1;">@DisplayHelper.FormatTonWithOutsource(r.TodayWeight, r.TodayOutsourceWeight)</td>
+                                </tr>
+                            }
+                            @if (summaryRows.Count > 0)
+                            {
+                                <tr>
+                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:700; background:#eef3fa;">合计</td>
+                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; background:#eef3fa;"></td>
+                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; background:#eef3fa;">@DisplayHelper.FormatTonWithOutsource(summaryRows.Sum(r => r.Last7DaysWeight), summaryRows.Sum(r => r.Last7DaysOutsourceWeight))</td>
+                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; background:#eef3fa;">@DisplayHelper.FormatTonWithOutsource(summaryRows.Sum(r => r.Last3DaysWeight), summaryRows.Sum(r => r.Last3DaysOutsourceWeight))</td>
+                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; background:#eef3fa;">@DisplayHelper.FormatTonWithOutsource(summaryRows.Sum(r => r.TodayWeight), summaryRows.Sum(r => r.TodayOutsourceWeight))</td>
+                                </tr>
+                            }
+                            else
+                            {
+                                <tr>
+                                    <td colspan="5" style="padding:10px; border:1px solid #e0e0e0; text-align:center; color:#9e9e9e;">暂无数据</td>
                                 </tr>
                             }
                         </tbody>
                     </table>
                 </div>
                 <MudText Typo="Typo.body2" Class="text-hint" Style="margin-top:4px; font-size:0.75rem;">
-                    注：按「工段+生产模式」组合统计；前6日/前3日均不含今日，今日列为实时数据（浅黄底色）；一般工段=生产记录+委外回收量，去油/酸洗=完工记录+委外回收量；合计行=当前展示行之和；括号内=其中委外回收量(t)。
+                    注：按「工段+生产模式」组合统计；前6日/前3日均不含今日，今日列为实时数据（浅黄底色）；一般工段=生产记录+委外回收量，去油/酸洗=完工记录+委外回收量；点击工段可筛选该工段全部生产模式、点击生产模式可筛选该模式；合计行=当前展示行之和；0 值留空；括号内=其中委外回收量(t)。口径与生产记录页「近日生产数据」一致。
                 </MudText>
             </MudCardContent>
         </MudCard>

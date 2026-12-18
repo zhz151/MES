@@ -330,7 +330,7 @@ public class SubcontractFinishedOrderServiceTests : TestBase
     // ========== 更新/删除拒绝条件 ==========
 
     [Fact]
-    public async Task UpdateAsync_已完成单_抛业务异常()
+    public async Task UpdateAsync_已完成单_允许修改()
     {
         using var ctx = CreateDbContext();
         var supplier = await SeedSupplierAsync(ctx);
@@ -339,7 +339,7 @@ public class SubcontractFinishedOrderServiceTests : TestBase
         await ctx.SaveChangesAsync();
 
         var service = CreateService(ctx);
-        var act = () => service.UpdateAsync(entity.Id, new UpdateSubcontractFinishedOrderRequest
+        var dto = await service.UpdateAsync(entity.Id, new UpdateSubcontractFinishedOrderRequest
         {
             SupplierId = supplier.Id,
             OutMaterialForm = MaterialForm.SemiFinished,
@@ -347,18 +347,18 @@ public class SubcontractFinishedOrderServiceTests : TestBase
             OutSpecification = "Φ108×6",
             OutQuantity = 100,
             OutWeight = 1000m,
-            TargetSpecification = "Φ89×5",
+            TargetSpecification = "Φ76×4",
             TargetQuantity = 100,
             TargetWeight = 1000m,
             RequiredRecoveryRate = 96.5m,
             RequireRecoveryDate = DateTime.Today.AddDays(7),
         });
 
-        await act.Should().ThrowAsync<BusinessException>();
+        dto.TargetSpecification.Should().Be("Φ76×4");
     }
 
     [Fact]
-    public async Task DeleteAsync_已完成单_抛业务异常()
+    public async Task DeleteAsync_已完成单_无引用_删除成功()
     {
         using var ctx = CreateDbContext();
         var supplier = await SeedSupplierAsync(ctx);
@@ -367,9 +367,9 @@ public class SubcontractFinishedOrderServiceTests : TestBase
         await ctx.SaveChangesAsync();
 
         var service = CreateService(ctx);
-        var act = () => service.DeleteAsync(entity.Id);
+        await service.DeleteAsync(entity.Id);
 
-        await act.Should().ThrowAsync<BusinessException>();
+        (await ctx.SubcontractFinishedOrders.AsNoTracking().CountAsync()).Should().Be(0);
     }
 
     [Fact]

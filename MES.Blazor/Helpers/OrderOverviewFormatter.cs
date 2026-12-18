@@ -2,6 +2,8 @@
 using System.Collections;
 using System.Reflection;
 using Microsoft.AspNetCore.Components;
+using MES.Core.DTOs.Order;
+using MES.Core.Helpers;
 
 namespace MES.Blazor.Helpers;
 
@@ -33,6 +35,23 @@ public static class OrderOverviewFormatter
         return showAmount
             ? Build(CountToken(count), WeightToken(weightKg / 1000m), AmountToken(amountYuan))
             : Build(CountToken(count), WeightToken(weightKg / 1000m));
+    }
+
+    /// <summary>
+    /// 工单级单元格：（x工单）/y吨[/z万]（全角圆括号，便于与订单级 z单/x吨 区分；重量 kg → 吨取整，金额元 → 万元取整）。
+    /// 2026-12-19：卡A「出库量」「成品库存(工单完工)」「成品库存(工单未完工)」改工单级口径后使用；全零仍显示「-」。
+    /// </summary>
+    /// <param name="count">工单数</param>
+    /// <param name="weightKg">重量（kg）</param>
+    /// <param name="amountYuan">金额（元）</param>
+    /// <param name="showAmount">是否显示金额成分</param>
+    public static MarkupString RenderInOutWorkOrderCell(int count, decimal weightKg, decimal amountYuan, bool showAmount = true)
+    {
+        if (count <= 0 && weightKg == 0m && amountYuan == 0m)
+            return new MarkupString("-");
+        return showAmount
+            ? Build(WorkOrderCountToken(count), WeightToken(weightKg / 1000m), AmountToken(amountYuan))
+            : Build(WorkOrderCountToken(count), WeightToken(weightKg / 1000m));
     }
 
     /// <summary>交期预估两小表格：z单/x吨[/y万]（Weight 已是吨、Amount 为元）。</summary>
@@ -134,6 +153,23 @@ public static class OrderOverviewFormatter
         return parts.Count > 0 ? string.Join("/", parts) : "—";
     }
 
+    /// <summary>
+    /// 报表「客户往来数据」卡关键字匹配：按空白（含全角空格/制表符）拆多关键词 AND，
+    /// 每个关键词须命中 业务员 / 业务类型显示名（销售/加工）/ 客户简称 任一字段（忽略大小写）。
+    /// 关键字为空/全空白时恒 true（不过滤）。
+    /// </summary>
+    public static bool MatchesCustomerTradeKeyword(CustomerProfileDto row, string? keyword)
+    {
+        if (string.IsNullOrWhiteSpace(keyword)) return true;
+        var kws = keyword.Split([' ', '\u3000', '\t'], StringSplitOptions.RemoveEmptyEntries);
+        if (kws.Length == 0) return true;
+        var businessTypeText = EnumHelper.GetDisplayName(row.BusinessType);
+        return kws.All(kw =>
+            row.Salesman.Contains(kw, StringComparison.OrdinalIgnoreCase)
+            || businessTypeText.Contains(kw, StringComparison.OrdinalIgnoreCase)
+            || row.CustomerShortName.Contains(kw, StringComparison.OrdinalIgnoreCase));
+    }
+
     private static MarkupString Build(params string[] tokens)
     {
         var html = string.Join("<span style=\"color:#9e9e9e;\">/</span>", tokens.Where(t => !string.IsNullOrEmpty(t)));
@@ -142,6 +178,9 @@ public static class OrderOverviewFormatter
 
     private static string CountToken(int count)
         => Span($"{count}单", CountColor);
+
+    private static string WorkOrderCountToken(int count)
+        => Span($"（{count}工单）", CountColor);
 
     private static string WeightToken(decimal tons)
         => Span($"{Whole(tons)}吨", WeightColor);

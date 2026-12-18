@@ -404,16 +404,7 @@ public partial class SubcontractFinishedOrders
         switch (col.Key)
         {
             case "OrderNo":
-                builder.OpenComponent<MudLink>(0);
-                builder.AddAttribute(1, "Typo", Typo.body2);
-                builder.AddAttribute(2, "OnClick", EventCallback.Factory.Create<Microsoft.AspNetCore.Components.Web.MouseEventArgs?>(this, () => NavigateToEdit(item.Id)));
-                builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 =>
-                {
-                    b2.OpenElement(4, "strong");
-                    b2.AddContent(5, item.OrderNo);
-                    b2.CloseElement();
-                }));
-                builder.CloseComponent();
+                builder.AddContent(0, item.OrderNo);
                 break;
             case "OrderDate":
                 builder.OpenComponent<MudChip>(0);

@@ -944,7 +944,7 @@ public class DataFixServiceTests : TestBase
         var fixedWo = await ctx.WorkOrders.FirstAsync(w => w.Id == wo.Id);
         fixedWo.WallThicknessType.Should().Be(WallThicknessType.Positive);
         fixedWo.TotalItemCount.Should().Be(2);
-        fixedWo.ItemDetails.Should().Be("1项,6000mm,10支;2项,5000mm,20支;");
+        fixedWo.ItemDetails.Should().Be("#1-6000mm,10支；#2-5000mm,20支；");
 
         var second = await svc.FixAllAsync();
         second.WorkOrderDerivedFixed.Should().Be(0);

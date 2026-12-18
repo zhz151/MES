@@ -109,15 +109,24 @@ public interface IOrderService
     Task<OrderDeliveryEstimateDto> GetDeliveryEstimateAsync();
 
     /// <summary>
-    /// 业务总况单元格下钻：按单元格口径反查该格对应的订单清单（与汇总统计同源同口径）。
+    /// 业务总况单元格下钻（订单级口径）：按单元格口径反查该格对应的订单清单（与汇总统计同源同口径）。
+    /// 仅接单量 / 订单负荷量(实时) / 交期预估桶；出库量与成品库存两档为工单级口径，见 <see cref="GetInOutCellWorkOrdersAsync"/>。
     /// </summary>
     /// <param name="metric">口径标识，见 <see cref="MES.Core.Constants.OrderCellMetrics"/></param>
-    /// <param name="year">年份（sign/outbound 用）</param>
-    /// <param name="month">月份 1-12；0 = 年度合计（sign/outbound 用）</param>
+    /// <param name="year">年份（sign 用）</param>
+    /// <param name="month">月份 1-12；0 = 年度合计（sign 用）</param>
     /// <param name="table">交期预估表标识 complete/delay（estimate 用）</param>
     /// <param name="dateFrom">桶日期起始（含；estimate 用）</param>
     /// <param name="dateTo">桶日期结束（含；estimate 用）</param>
     Task<List<OrderCellOrderDto>> GetInOutCellOrdersAsync(string metric, int year, int month = 0, string? table = null, DateTime? dateFrom = null, DateTime? dateTo = null);
+
+    /// <summary>
+    /// 业务总况单元格下钻（工单级口径）：出库量 / 成品库存(工单完工) / 成品库存(工单未完工)，与汇总工单级口径同源。
+    /// </summary>
+    /// <param name="metric">口径标识，见 <see cref="MES.Core.Constants.OrderCellMetrics"/></param>
+    /// <param name="year">年份（outbound 用）</param>
+    /// <param name="month">月份 1-12；0 = 年度合计（outbound 用）</param>
+    Task<List<OrderCellWorkOrderDto>> GetInOutCellWorkOrdersAsync(string metric, int year, int month = 0);
 
     /// <summary>
     /// 刷新全部订单读模型（从源表重新聚合 OrderListSummary）

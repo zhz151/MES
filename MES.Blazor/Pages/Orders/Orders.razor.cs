@@ -593,11 +593,7 @@ public partial class Orders
         switch (col.Key)
         {
             case "ordernumber":
-                builder.OpenComponent<MudLink>(0);
-                builder.AddAttribute(1, "Typo", Typo.body2);
-                builder.AddAttribute(2, "OnClick", EventCallback.Factory.Create<MouseEventArgs?>(this, () => ViewOrder(order.Id)));
-                builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, order.OrderNumber)));
-                builder.CloseComponent();
+                builder.AddContent(0, order.OrderNumber);
                 break;
             case "signdate":
                 builder.AddContent(0, order.SignDate.ToString("yyyy-MM-dd"));
@@ -765,7 +761,6 @@ public partial class Orders
     // ========== 业务操作 ==========
 
     private void NavigateToCreate() => Navigation.NavigateTo("/orders/create");
-    private void ViewOrder(int id) => Navigation.NavigateTo($"/orders/{id}");
     private void EditOrder(int id) => Navigation.NavigateTo($"/orders/{id}");
     private void ViewTechnicalRequirement(int orderId) => Navigation.NavigateTo($"/orders/{orderId}/requirements");
     private void NavigateToProgress(string orderNo) => Navigation.NavigateTo($"/orders/progress?salesOrderNo={System.Uri.EscapeDataString(orderNo)}");

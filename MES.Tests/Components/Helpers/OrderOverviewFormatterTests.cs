@@ -1,5 +1,7 @@
 using FluentAssertions;
 using MES.Blazor.Helpers;
+using MES.Core.DTOs.Order;
+using MES.Core.Enums;
 
 namespace MES.Tests.Components;
 
@@ -124,6 +126,48 @@ public class OrderOverviewFormatterTests
         m.Should().NotContain("#E65100");
     }
 
+    // ========== 业务总况主表格工单级口径（RenderInOutWorkOrderCell：（x工单）/y吨[/z万]） ==========
+
+    [Fact]
+    public void RenderInOutWorkOrderCell_三成分_工单为全角括号_吨万取整()
+    {
+        // count=3、weightKg=1500(1.5吨→2)、amountYuan=25000(2.5万→3)
+        var m = OrderOverviewFormatter.RenderInOutWorkOrderCell(3, 1500m, 25000m).Value;
+        m.Should().Contain("（3工单）").And.Contain("2吨").And.Contain("3万");
+        m.Should().Contain("#1565C0").And.Contain("#2E7D32").And.Contain("#E65100");
+        m.Should().Contain("<span style=\"color:#9e9e9e;\">/</span>");
+    }
+
+    [Fact]
+    public void RenderInOutWorkOrderCell_三成分全零_显示破折号()
+    {
+        OrderOverviewFormatter.RenderInOutWorkOrderCell(0, 0m, 0m).Value.Should().Be("-");
+    }
+
+    [Fact]
+    public void RenderInOutWorkOrderCell_有重量无工单_仍出三成分()
+    {
+        // 工单数为 0 但重量有值：保留（0工单）/x吨/y万
+        var m = OrderOverviewFormatter.RenderInOutWorkOrderCell(0, 5000m, 0m).Value;
+        m.Should().Contain("（0工单）").And.Contain("5吨").And.Contain("0万");
+    }
+
+    [Fact]
+    public void RenderInOutWorkOrderCell_隐藏金额_只出工单吨_无金额色与万()
+    {
+        // 业务总况两卡「显示金额」开关关闭（默认态）→ 单元格收敛为（x工单）/y吨
+        var m = OrderOverviewFormatter.RenderInOutWorkOrderCell(115, 606000m, 16450000m, false).Value;
+        m.Should().Contain("（115工单）").And.Contain("606吨");
+        m.Should().NotContain("万");
+        m.Should().NotContain("#E65100");
+    }
+
+    [Fact]
+    public void RenderInOutWorkOrderCell_隐藏金额且全零_仍显示破折号()
+    {
+        OrderOverviewFormatter.RenderInOutWorkOrderCell(0, 0m, 0m, false).Value.Should().Be("-");
+    }
+
     // ========== 富文本（RenderTradeMarkup：三色内联，供屏幕 + DOM 打印） ==========
 
     [Fact]
@@ -181,5 +225,63 @@ public class OrderOverviewFormatterTests
         // 不传 showAmount（源列表页 客户管理/供应商管理/委外单位档案 三处调用）→ 恒出金额成分
         var m = OrderOverviewFormatter.RenderTradeMarkup(1, 1000m, 10000m).Value;
         m.Should().Contain("1单").And.Contain("1吨").And.Contain("1万");
+    }
+
+    // ========== 客户往来数据卡关键字匹配（业务员 / 业务类型显示名 / 客户简称，空格拆多关键词 AND） ==========
+
+    private static CustomerProfileDto MakeTradeRow(string salesman, CustomerBusinessType type, string shortName)
+        => new() { Salesman = salesman, BusinessType = type, CustomerShortName = shortName };
+
+    [Fact]
+    public void MatchesCustomerTradeKeyword_空关键字_恒匹配()
+    {
+        var r = MakeTradeRow("张三", CustomerBusinessType.Sales, "A客户");
+        OrderOverviewFormatter.MatchesCustomerTradeKeyword(r, "").Should().BeTrue();
+        OrderOverviewFormatter.MatchesCustomerTradeKeyword(r, "   ").Should().BeTrue();
+        OrderOverviewFormatter.MatchesCustomerTradeKeyword(r, null).Should().BeTrue();
+    }
+
+    [Fact]
+    public void MatchesCustomerTradeKeyword_命中业务员_忽略大小写()
+    {
+        var r = MakeTradeRow("ZhangSan", CustomerBusinessType.Sales, "A客户");
+        OrderOverviewFormatter.MatchesCustomerTradeKeyword(r, "zhang").Should().BeTrue();
+        OrderOverviewFormatter.MatchesCustomerTradeKeyword(r, "san").Should().BeTrue();
+    }
+
+    [Fact]
+    public void MatchesCustomerTradeKeyword_命中客户简称()
+    {
+        var r = MakeTradeRow("张三", CustomerBusinessType.Sales, "无锡宏达");
+        OrderOverviewFormatter.MatchesCustomerTradeKeyword(r, "宏达").Should().BeTrue();
+        OrderOverviewFormatter.MatchesCustomerTradeKeyword(r, "苏州").Should().BeFalse();
+    }
+
+    [Fact]
+    public void MatchesCustomerTradeKeyword_命中业务类型中文显示名()
+    {
+        var sales = MakeTradeRow("张三", CustomerBusinessType.Sales, "A客户");
+        var processing = MakeTradeRow("李四", CustomerBusinessType.Processing, "B单位");
+        OrderOverviewFormatter.MatchesCustomerTradeKeyword(sales, "销售").Should().BeTrue();
+        OrderOverviewFormatter.MatchesCustomerTradeKeyword(processing, "加工").Should().BeTrue();
+        OrderOverviewFormatter.MatchesCustomerTradeKeyword(sales, "加工").Should().BeFalse();
+    }
+
+    [Fact]
+    public void MatchesCustomerTradeKeyword_多关键词空格AND_须全部命中()
+    {
+        var r = MakeTradeRow("张三", CustomerBusinessType.Sales, "无锡宏达");
+        OrderOverviewFormatter.MatchesCustomerTradeKeyword(r, "张 宏达").Should().BeTrue();
+        OrderOverviewFormatter.MatchesCustomerTradeKeyword(r, "张　宏达").Should().BeTrue();   // 全角空格
+        OrderOverviewFormatter.MatchesCustomerTradeKeyword(r, "张 苏州").Should().BeFalse();
+        OrderOverviewFormatter.MatchesCustomerTradeKeyword(r, "销售 宏达").Should().BeTrue();
+    }
+
+    [Fact]
+    public void MatchesCustomerTradeKeyword_不再匹配最终用户()
+    {
+        var r = MakeTradeRow("张三", CustomerBusinessType.Sales, "A客户");
+        r.EndCustomer = "某个最终用户";
+        OrderOverviewFormatter.MatchesCustomerTradeKeyword(r, "最终用户").Should().BeFalse();
     }
 }
