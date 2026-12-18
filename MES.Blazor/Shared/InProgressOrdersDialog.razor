@@ -30,7 +30,7 @@
         }
         else
         {
-            <div style="overflow:auto; max-height:62vh;">
+            <div class="report-table-scroll" style="overflow:auto; max-height:62vh;">
                 <table id="in-progress-orders-table" style="border-collapse:collapse; width:100%; font-size:0.8125rem; white-space:nowrap;">
                     <thead>
                         <tr>
@@ -50,7 +50,17 @@
                         @foreach (var r in _rows)
                         {
                             <tr>
-                                <td style="padding:4px 8px; border:1px solid #e0e0e0;">@r.WorkOrderNo</td>
+                                <td style="padding:4px 8px; border:1px solid #e0e0e0;">
+                                    @if (!string.IsNullOrWhiteSpace(r.SalesOrderNo) && OnViewProgressTree.HasDelegate)
+                                    {
+                                        <span style="cursor:pointer; color:#1565c0; text-decoration:underline;" title="查看订单进度树"
+                                              @onclick="() => OnViewProgressTree.InvokeAsync(r)">@r.WorkOrderNo</span>
+                                    }
+                                    else
+                                    {
+                                        @r.WorkOrderNo
+                                    }
+                                </td>
                                 <td style="padding:4px 8px; border:1px solid #e0e0e0;">@(string.IsNullOrWhiteSpace(r.Salesman) ? "-" : r.Salesman)</td>
                                 <td style="padding:4px 8px; border:1px solid #e0e0e0;">@(string.IsNullOrWhiteSpace(r.CustomerShortName) ? "-" : r.CustomerShortName)</td>
                                 <td style="padding:4px 8px; border:1px solid #e0e0e0;">@IntStatusDisplayHelper.GetScheduleStageText(r.ExecutionScheduleStage, "-")</td>

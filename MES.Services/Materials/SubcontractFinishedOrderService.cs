@@ -670,6 +670,108 @@ public class SubcontractFinishedOrderService : ISubcontractFinishedOrderService
     }
 
     /// <summary>
+    /// 委外制成品未完成二维表单元格下钻：一行 = 一张委外制成品单（WZ 单号）。
+    /// 与 <see cref="GetInProgressAsync"/> 同源同口径（未完成 + 在外未回 &gt; 0 + 委外单位归行 + 工单紧急性分档），
+    /// 故弹窗合计 ≡ 所点单元格数值。
+    /// supplierName = null 不限委外单位；urgencyKey = null 不限，空串 = 仅未分级。
+    /// </summary>
+    public async Task<List<SubcontractFinishedInProgressOrderDto>> GetInProgressOrdersAsync(string? supplierName, string? urgencyKey = null)
+    {
+        var filterSupplier = string.IsNullOrWhiteSpace(supplierName) ? null : supplierName.Trim();
+
+        var entities = await _context.SubcontractFinishedOrders.AsNoTracking().ToListAsync();
+        var items = entities.Select(ToDto).ToList();
+        await FillDerivedFieldsAsync(items);
+
+        var matched = items
+            .Where(IsUnfinished)
+            .Select(d => new
+            {
+                Dto = d,
+                Supplier = SupplierOf(d),
+                Pending = PendingWeightOf(d),
+                UrgencyKey = string.IsNullOrWhiteSpace(d.WorkOrderNo)
+                    ? ""
+                    : (UrgencyLevelKeys.ToKey(d.UrgencyLevel) ?? "")
+            })
+            .Where(x => x.Pending > 0)
+            .Where(x => filterSupplier == null || string.Equals(x.Supplier, filterSupplier, StringComparison.OrdinalIgnoreCase))
+            .Where(x => urgencyKey == null || string.Equals(x.UrgencyKey, urgencyKey, StringComparison.Ordinal))
+            .ToList();
+
+        if (matched.Count == 0) return new List<SubcontractFinishedInProgressOrderDto>();
+
+        // 关联工单号（排除空与「非工单」）→ 反查工单（业务员/客户简称/订单号）与工单执行读模型
+        var workOrderNos = matched
+            .Select(x => NormalizeWorkOrderNo(x.Dto.WorkOrderNo))
+            .Where(no => no != null && !string.Equals(no, WorkOrderNoSentinel.NotWorkOrder, StringComparison.Ordinal))
+            .Select(no => no!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var woMap = new Dictionary<string, (string Salesman, string? CustomerShortName, string? SalesOrderNo)>(StringComparer.OrdinalIgnoreCase);
+        var execMap = new Dictionary<string, (int ScheduleStage, string? RawMaterialLockRemark, string? UrgencyLevel)>(StringComparer.OrdinalIgnoreCase);
+        if (workOrderNos.Count > 0)
+        {
+            var woRows = await _context.WorkOrders.AsNoTracking()
+                .Where(w => workOrderNos.Contains(w.WorkOrderNo))
+                .Select(w => new { w.WorkOrderNo, w.Salesman, w.CustomerShortName, w.SalesOrderNo })
+                .ToListAsync();
+            foreach (var w in woRows)
+                woMap[w.WorkOrderNo] = (w.Salesman ?? "", w.CustomerShortName, w.SalesOrderNo);
+
+            var execRows = await _context.WorkOrderExecutionSummaries.AsNoTracking()
+                .Where(e => workOrderNos.Contains(e.WorkOrderNo))
+                .Select(e => new { e.WorkOrderNo, e.ScheduleStage, e.RawMaterialLockRemark, e.UrgencyLevel })
+                .ToListAsync();
+            foreach (var e in execRows)
+                execMap[e.WorkOrderNo] = (e.ScheduleStage, e.RawMaterialLockRemark, e.UrgencyLevel);
+        }
+
+        return matched
+            .OrderBy(x => x.Dto.OrderNo, StringComparer.OrdinalIgnoreCase)
+            .Select(x =>
+            {
+                var woNo = NormalizeWorkOrderNo(x.Dto.WorkOrderNo);
+                var hasWorkOrder = woNo != null && !string.Equals(woNo, WorkOrderNoSentinel.NotWorkOrder, StringComparison.Ordinal);
+                (string Salesman, string? CustomerShortName, string? SalesOrderNo) wo = default;
+                var hasWo = hasWorkOrder && woMap.TryGetValue(woNo!, out wo);
+                int? execStage = null;
+                string? execUrgency = null;
+                string? execLock = null;
+                if (hasWorkOrder && execMap.TryGetValue(woNo!, out var exec))
+                {
+                    execStage = exec.ScheduleStage;
+                    execUrgency = exec.UrgencyLevel;
+                    execLock = exec.RawMaterialLockRemark;
+                }
+
+                return new SubcontractFinishedInProgressOrderDto
+                {
+                    OrderNo = x.Dto.OrderNo,
+                    WorkOrderNo = woNo ?? "-",
+                    SalesOrderNo = hasWo ? wo.SalesOrderNo : null,
+                    SupplierName = x.Supplier,
+                    Salesman = hasWo ? (wo.Salesman ?? "") : "",
+                    CustomerShortName = hasWo ? wo.CustomerShortName : null,
+                    ExecutionScheduleStage = execStage,
+                    ExecutionRawMaterialLockRemark = execLock,
+                    ExecutionUrgencyLevel = execUrgency,
+                    OutMaterialForm = x.Dto.OutMaterialForm,
+                    OutPlantGrade = x.Dto.OutPlantGrade,
+                    OutSpecification = x.Dto.OutSpecification,
+                    OutWeight = x.Dto.OutWeight,
+                    ActualOutWeight = x.Dto.ActualOutWeight ?? 0m,
+                    InWeight = x.Dto.InWeight ?? 0m,
+                    PendingWeight = x.Pending,
+                    OrderDate = x.Dto.OrderDate,
+                    RequireRecoveryDate = x.Dto.RequireRecoveryDate
+                };
+            })
+            .ToList();
+    }
+
+    /// <summary>
     /// 委外制成品月度（二维：委外单位×1~12月）：发 = 该月真实出库重量（出库日期），回 = 该月真实入库重量（入库日期）；
     /// 在外未回 = 未完成单据的 Max(0, 实发 - 已回收)（不分月份）；含合计行。发/回仅统计本年度。
     /// </summary>

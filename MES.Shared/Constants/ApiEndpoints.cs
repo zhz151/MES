@@ -20,8 +20,6 @@ public static class ApiEndpoints
     public const string Pickling = "api/pickling";
     // 生产量汇总（近日/月度）：数据源仅核心表，批次页与报表总览消费，不再经由计划排程端点
     public const string ProductionSummary = "api/production-summary";
-    // 成检看板只读查询（看板行 + 待检批支重汇总）：数据源仅核心表，报表总览消费，不再经由计划排程端点
-    public const string InspectionBoard = "api/inspection-board";
 
     // ===== Order 订单 =====
     public const string Order = "api/order";

@@ -1789,6 +1789,7 @@ public class SubcontractOrderServiceTests : TestBase
 
         result.Should().HaveCount(2);
         var a = result.Single(x => x.WorkOrderNo == "WO-PIERCING-A");
+        a.SalesOrderNo.Should().Be(woA.SalesOrderNo); // 供工单号点击跳订单进度树
         a.PlantGrade.Should().Be("20#,45#");          // 多值合并
         a.PiercingSpec.Should().Be("230*7,219*8");     // 多值合并
         a.MissingWeight.Should().Be(3000m);            // 5000 - 2000
@@ -2022,6 +2023,13 @@ public class SubcontractOrderServiceTests : TestBase
         // 合计行（不限维度）≡ 表内合计
         var all = await svc.GetPiercingInProgressOrdersAsync(null, null);
         all.Sum(r => r.InTransitWeight).Should().Be(grid.Rows.Single(x => x.SupplierName == "合计").Total.TotalWeight);
+
+        // 工单紧急性过滤：按 Key 命中（≡ 紧性格值）、空串仅未分级、未命中为空
+        var urgentCell = grid.Rows.Single(x => x.SupplierName == "合计").UrgencyCells["AUrgent"];
+        var urgentRows = await svc.GetPiercingInProgressOrdersAsync(null, null, "AUrgent");
+        urgentRows.Sum(r => r.InTransitWeight).Should().Be(urgentCell);
+        (await svc.GetPiercingInProgressOrdersAsync(null, null, "")).Should().BeEmpty();
+        (await svc.GetPiercingInProgressOrdersAsync(null, null, "APlusUrgent")).Should().BeEmpty();
     }
 
     [Fact]

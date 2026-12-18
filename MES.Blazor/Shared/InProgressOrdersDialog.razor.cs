@@ -34,6 +34,9 @@ public partial class InProgressOrdersDialog
     /// <summary>该单元格对应的行清单（调用方预取，与服务端格值同源同口径）</summary>
     [Parameter] public List<InProgressOrderDto> Items { get; set; } = new();
 
+    /// <summary>工单号点击 → 宿主弹「订单进度树」（弹窗自身不注入 IDialogService，遵循项目弹窗范式）</summary>
+    [Parameter] public EventCallback<InProgressOrderDto> OnViewProgressTree { get; set; }
+
     /// <summary>平铺清单（按工单号 + 物料分类升序，与服务端投影排序一致）</summary>
     private List<InProgressOrderDto> _rows = new();
 

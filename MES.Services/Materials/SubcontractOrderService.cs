@@ -1319,7 +1319,7 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
         var woIds = planRows.Select(p => p.WorkOrderId).Distinct().ToList();
         var workOrders = await _context.WorkOrders.AsNoTracking()
             .Where(w => woIds.Contains(w.Id))
-            .Select(w => new { w.Id, w.WorkOrderNo, w.Salesman, w.CustomerShortName })
+            .Select(w => new { w.Id, w.WorkOrderNo, w.Salesman, w.CustomerShortName, w.SalesOrderNo })
             .ToListAsync();
         var woById = workOrders.ToDictionary(w => w.Id);
         var allWorkOrderNos = workOrders.Select(w => w.WorkOrderNo).ToList();
@@ -1354,6 +1354,7 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
                     WorkOrderNo = workOrderNo,
                     Salesman = wo?.Salesman ?? "",
                     CustomerShortName = wo?.CustomerShortName,
+                    SalesOrderNo = wo?.SalesOrderNo,
                     PlantGrade = string.Join(",", g.Select(x => x.PlantGrade).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase)),
                     PiercingSpec = string.Join(",", g.Select(x => x.PiercingSpec).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase)),
                     MissingWeight = Math.Max(0, g.Sum(x => x.RequiredWeight) - dispatched),
@@ -1486,9 +1487,9 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
     /// <summary>
     /// 在穿孔二维表单元格下钻（委外单位×加工规格）：一行 = 一个（工单号 × 物料分类），
     /// 在途量 = Σ Max(0, 需求重量 − 净回收重量)（仅未完成子项、&gt;0 才计，与单元格口径同源，故弹窗合计 ≡ 格值）；
-    /// supplierName/processSpec 任一为空 = 该维度不限；空委外单位以「未填写单位」表达。2026-09-17 新增
+    /// supplierName/processSpec 任一为空 = 该维度不限；urgencyKey 为空 = 不限（空串 = 仅未分级）；空委外单位以「未填写单位」表达。
     /// </summary>
-    public async Task<List<InProgressOrderDto>> GetPiercingInProgressOrdersAsync(string? supplierName, string? processSpec)
+    public async Task<List<InProgressOrderDto>> GetPiercingInProgressOrdersAsync(string? supplierName, string? processSpec, string? urgencyKey = null)
     {
         var items = await LoadPiercingSummaryItemsAsync();
         if (items.Count == 0)
@@ -1515,6 +1516,15 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
             if (filterSpec != null && !string.Equals(spec, filterSpec, StringComparison.OrdinalIgnoreCase))
                 continue;
 
+            if (urgencyKey != null)
+            {
+                var itemUrgency = "";
+                if (!string.IsNullOrWhiteSpace(i.SourceWorkOrderNo))
+                    itemUrgency = UrgencyLevelKeys.ToKey(i.ExecutionUrgencyLevel) ?? "";
+                if (!string.Equals(itemUrgency, urgencyKey, StringComparison.Ordinal))
+                    continue;
+            }
+
             rows.Add((i.Id, i.SourceWorkOrderNo ?? "", spec, i.PlantGrade ?? "", pending,
                 i.ExecutionScheduleStage, i.ExecutionUrgencyLevel, i.ExecutionRawMaterialLockRemark));
         }
@@ -1536,15 +1546,15 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
         // 工单冗余（业务员/最终客户）
         var workOrderNos = rows.Select(r => r.WorkOrderNo).Where(n => !string.IsNullOrEmpty(n))
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        var woMap = new Dictionary<string, (string Salesman, string? CustomerShortName)>(StringComparer.OrdinalIgnoreCase);
+        var woMap = new Dictionary<string, (string Salesman, string? CustomerShortName, string? SalesOrderNo)>(StringComparer.OrdinalIgnoreCase);
         if (workOrderNos.Count > 0)
         {
             var wos = await _context.WorkOrders.AsNoTracking()
                 .Where(w => workOrderNos.Contains(w.WorkOrderNo))
-                .Select(w => new { w.WorkOrderNo, w.Salesman, w.CustomerShortName })
+                .Select(w => new { w.WorkOrderNo, w.Salesman, w.CustomerShortName, w.SalesOrderNo })
                 .ToListAsync();
             foreach (var w in wos)
-                woMap[w.WorkOrderNo] = (w.Salesman, w.CustomerShortName);
+                woMap[w.WorkOrderNo] = (w.Salesman, w.CustomerShortName, w.SalesOrderNo);
         }
 
         return rows
@@ -1558,6 +1568,7 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
                     WorkOrderNo = string.IsNullOrEmpty(g.Key.WorkOrderNo) ? "-" : g.Key.WorkOrderNo,
                     Salesman = wo.Salesman ?? "",
                     CustomerShortName = wo.CustomerShortName,
+                    SalesOrderNo = wo.SalesOrderNo,
                     MaterialCategory = g.Key.CategoryName,
                     PlantGrade = string.Join(",", g.Select(x => x.PlantGrade).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase)),
                     Specification = string.Join(",", g.Select(x => x.Spec).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase)),

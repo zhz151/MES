@@ -1491,6 +1491,57 @@ td.col-edit-actions { background: #E8EAF6 !important; }
 }
 
 /* ============================================================
+   报表总览（ReportOverview）全 Tab + 下钻弹窗：表格表头吸顶（2026-12-19）
+   —— 表头 position:sticky 粘在最近滚动容器顶部。
+      sticky 需要有「有界高度 + 纵向可滚」的容器，否则页面滚动会把表头带走
+      （与 §6.29 手机壳同款做法）。
+   —— 本页打印走 getTableHtml/getElementHtml + printRawHtml，打印窗口不加载
+      app.css → 这些类规则不影响打印输出。
+   ============================================================ */
+/* 滚动容器：纵向限高（表格内部滚动），横向沿用原 inline overflow-x:auto */
+.report-table-scroll {
+    overflow-y: auto;
+    max-height: 60vh;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+}
+/* 表头吸顶：
+   · .report-page   = 报表总览页面根（MudContainer 上的类，含无滚动容器的接单量卡，
+                      其表头直接粘到页面视口；其余表格各自粘到有界滚动容器）；
+   · .report-table-scroll = 各下钻弹窗的滚动容器。 */
+.report-page thead th,
+.report-table-scroll thead th {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+}
+/* 接单量卡表格（#report-inout-summary-table）无滚动容器 → 表头粘在页面视口；
+   MudAppBar 默认 Fixed 覆盖顶部，须让出顶栏高度（默认 64px） */
+#report-inout-summary-table thead th {
+    top: var(--mud-appbar-height, 64px);
+}
+/* 报表总览内三张 MudTable（荒管待购 / 成品待购 / 圆钢待穿孔）：
+   MudBlazor 的 .mud-table-container 自带 overflow-x:auto（计算后的 overflow-y
+   也为 auto）→ 它是比外层 div 更近的滚动容器，表头粘不到外层。
+   故把纵向滚动移交给 .mud-table-container 本身，表头在其内吸顶。 */
+#report-semi-pending .mud-table-container,
+#report-finished-pending .mud-table-container,
+#report-piercing-pending .mud-table-container {
+    max-height: 30vh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+}
+#report-semi-pending .mud-table-head tr:last-child th,
+#report-finished-pending .mud-table-head tr:last-child th,
+#report-piercing-pending .mud-table-head tr:last-child th {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background-color: var(--mud-palette-surface, #fff);
+}
+
+/* ============================================================
    首页看板（Index.razor 桌面/手机两分支共用）
    常用入口磁贴 + 订单负荷阶段药丸
    ============================================================ */

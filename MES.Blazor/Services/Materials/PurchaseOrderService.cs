@@ -157,14 +157,18 @@ public class PurchaseOrderService
         catch (Exception ex) { return ApiResponse<PurchaseMonthlyResultDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
-    /// <summary>在购二维表单元格下钻（供应商/厂内钢种传 null 或空串 = 不限该维度）。2026-09-17 新增</summary>
-    public async Task<ApiResponse<List<InProgressOrderDto>>> GetInProgressOrdersAsync(bool isFinished, string? supplierName, string? plantGrade)
+    /// <summary>在购二维表单元格下钻（供应商/厂内钢种传 null 或空串 = 不限该维度；urgencyKey null=不限、""=未分级）。</summary>
+    public async Task<ApiResponse<List<InProgressOrderDto>>> GetInProgressOrdersAsync(bool isFinished, string? supplierName, string? plantGrade, string? urgencyKey = null)
     {
         try
         {
             var url = $"{BaseUrl}/summary/in-progress-orders?isFinished={isFinished}"
                     + $"&supplierName={Uri.EscapeDataString(supplierName ?? "")}"
                     + $"&plantGrade={Uri.EscapeDataString(plantGrade ?? "")}";
+            if (urgencyKey == "")
+                url += "&unclassified=true";
+            else if (!string.IsNullOrEmpty(urgencyKey))
+                url += $"&urgencyKey={Uri.EscapeDataString(urgencyKey)}";
             return await _http.GetFromJsonAsync<ApiResponse<List<InProgressOrderDto>>>(url)
                    ?? ApiResponse<List<InProgressOrderDto>>.Fail("获取数据失败");
         }

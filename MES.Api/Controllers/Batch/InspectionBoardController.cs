@@ -31,13 +31,4 @@ public class InspectionBoardController : ControllerBase
         var result = await _service.GetKanbanAsync();
         return Ok(ApiResponse<List<FinalInspectionPlanDto>>.Ok(result));
     }
-
-    /// <summary>待检批支重汇总（行=成品检验项，列=待检验/检验中/汇总）</summary>
-    [HttpGet("summary")]
-    [Authorize(Roles = Roles.Policies.BatchView)]
-    public async Task<ActionResult<ApiResponse<List<FinalInspectionPlanSummaryRowDto>>>> GetSummary()
-    {
-        var result = await _service.GetSummaryAsync();
-        return Ok(ApiResponse<List<FinalInspectionPlanSummaryRowDto>>.Ok(result));
-    }
 }

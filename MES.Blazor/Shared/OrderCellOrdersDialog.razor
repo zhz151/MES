@@ -28,7 +28,7 @@
         }
         else
         {
-            <div style="overflow:auto; max-height:62vh;">
+            <div class="report-table-scroll" style="overflow:auto; max-height:62vh;">
                 <table id="order-cell-orders-table" style="border-collapse:collapse; width:100%; font-size:0.8125rem;">
                     <thead>
                         <tr>
@@ -67,7 +67,7 @@
                                     <td style="padding:4px 8px; border:1px solid #e0e0e0;">@(string.IsNullOrWhiteSpace(r.CustomerShortName) ? "-" : r.CustomerShortName)</td>
                                     <td style="padding:4px 8px; border:1px solid #e0e0e0;">@FormatDate(r.DeliveryEnd)</td>
                                     <td style="padding:4px 8px; border:1px solid #e0e0e0; text-align:right;">@MES.Blazor.Helpers.DisplayHelper.FormatWeight1(r.TotalContractWeight)</td>
-                                    <td style="padding:4px 8px; border:1px solid #e0e0e0;">@r.ScheduleStageText</td>
+                                    <td style="padding:4px 8px; border:1px solid #e0e0e0; background:@StageBgColor(r.ScheduleStage);">@r.ScheduleStageText</td>
                                     <td style="padding:4px 8px; border:1px solid #e0e0e0;">@FormatUrgency(r.UrgencyLevel)</td>
                                     <td style="padding:4px 8px; border:1px solid #e0e0e0;">@FormatDate(r.EstimatedCompletionDate)</td>
                                 </tr>

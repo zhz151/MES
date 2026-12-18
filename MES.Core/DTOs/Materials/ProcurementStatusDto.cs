@@ -10,6 +10,9 @@ public class ProcurementStatusDto
     /// <summary>工单号</summary>
     public string WorkOrderNo { get; set; } = null!;
 
+    /// <summary>关联订单号（工单冗余，供工单号链接工单进度树；可空）</summary>
+    public string? SalesOrderNo { get; set; }
+
     /// <summary>物料名称</summary>
     public string MaterialName { get; set; } = null!;
 

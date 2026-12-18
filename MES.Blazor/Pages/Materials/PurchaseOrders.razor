@@ -489,9 +489,10 @@
                                     <MudTh Style="width: 90px;">原锁执行</MudTh>
                                     <MudTh Style="width: 90px;">工单紧急性</MudTh>
                                     <MudTh Style="width: 90px;">状态</MudTh>
+                                    <MudTh Style="width: 50px;">操作</MudTh>
                                 </HeaderContent>
                                 <RowTemplate>
-                                    <MudTd>@context.WorkOrderNo</MudTd>
+                                    <MudTd><ProgressLink Kind="ProgressLinkKind.WorkOrder" Text="@context.WorkOrderNo" SalesOrderNo="@context.SalesOrderNo" /></MudTd>
                                     <MudTd>@DisplayHelper.GetMaterialFormText(context.MaterialCategory)</MudTd>
                                     <MudTd>@context.PlantGrade</MudTd>
                                     <MudTd Class="text-center">@(((int)context.PlanWeight).ToString())</MudTd>
@@ -504,6 +505,12 @@
                                         <MudChip Size="Size.Small" Color="@(context.StatusText == "未采购" ? Color.Error : context.StatusText == "超额采购" ? Color.Info : Color.Warning)">
                                             @context.StatusText
                                         </MudChip>
+                                    </MudTd>
+                                    <MudTd>
+                                        <MudIconButton Icon="@Icons.Material.Filled.AddCircle"
+                                                       Color="Color.Primary" Size="Size.Small"
+                                                       Title="新建采购订单"
+                                                       OnClick="NavigateToCreate" />
                                     </MudTd>
                                 </RowTemplate>
                             </MudTable>

@@ -23,6 +23,9 @@ public class NcrPendingCheckDto
     /// <summary>工单号</summary>
     public string? WorkOrderNo { get; set; }
 
+    /// <summary>关联工单所属订单号（服务端按生产批次快照回填，供工单号点击弹「工单进度树」；无匹配为空）</summary>
+    public string? SalesOrderNo { get; set; }
+
     /// <summary>牌号</summary>
     public string? PlantGrade { get; set; }
 

@@ -1278,6 +1278,7 @@ public class PurchaseOrderServiceTests : TestBase
 
         var row = result.Should().ContainSingle().Subject;
         row.WorkOrderNo.Should().Be(wo.WorkOrderNo);
+        row.SalesOrderNo.Should().Be(wo.SalesOrderNo); // 供工单号点击跳订单进度树
         row.MaterialCategory.Should().Be(MaterialForm.RoughTube);
         row.PlantGrade.Should().Be("20#");
         row.Specification.Should().Be("219*8,273*10");
@@ -1528,6 +1529,16 @@ public class PurchaseOrderServiceTests : TestBase
         var all = await svc.GetInProgressOrdersAsync(false, null, null);
         all.Sum(r => r.InTransitWeight).Should().Be(grid.Rows.Single(r => r.SupplierName == "合计").Total.TotalWeight);
         all.Should().Contain(r => r.WorkOrderNo == "-" && r.Salesman == "");
+
+        // 工单紧急性过滤：按 Key 命中（≡ 紧急性格值）、空串仅未分级、未命中为空
+        var urgentGrid = grid.Rows.Single(r => r.SupplierName == "合计").UrgencyCells["APlusUrgent"];
+        var urgentRows = await svc.GetInProgressOrdersAsync(false, null, null, "APlusUrgent");
+        urgentRows.Sum(r => r.InTransitWeight).Should().Be(urgentGrid);
+        urgentRows.Should().NotContain(r => r.WorkOrderNo == "-");
+        var unclassifiedRows = await svc.GetInProgressOrdersAsync(false, null, null, "");
+        unclassifiedRows.Should().ContainSingle();
+        unclassifiedRows[0].WorkOrderNo.Should().Be("-");
+        (await svc.GetInProgressOrdersAsync(false, null, null, "AUrgent")).Should().BeEmpty();
     }
 
     [Fact]

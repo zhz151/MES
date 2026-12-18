@@ -29,7 +29,7 @@
         else
         {
             var totals = TotalSegments();
-            <div id="throughput-orders-print" style="overflow:auto; max-height:64vh;">
+            <div id="throughput-orders-print" class="report-table-scroll" style="overflow:auto; max-height:64vh;">
                 @foreach (var o in Items)
                 {
                     var orderSegs = OrderSegments(o);
@@ -91,7 +91,7 @@
                             </div>
                             @if (IsExpanded(o.OrderNumber))
                             {
-                                <div style="overflow-x:auto; margin-top:4px;">
+                                <div style="margin-top:4px;">
                                     <table style="border-collapse:collapse; width:100%; font-size:0.8125rem;">
                                         <thead>
                                             <tr>

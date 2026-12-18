@@ -30,6 +30,9 @@ public class PurchasePendingDto
     /// <summary>最终客户（工单冗余，可为空）</summary>
     public string? CustomerShortName { get; set; }
 
+    /// <summary>关联工单所属订单号（工单冗余，供工单号点击跳订单进度树；无则 null）</summary>
+    public string? SalesOrderNo { get; set; }
+
     // ========== 工单实时关注（按工单号关联工单执行状况读模型，无记录 null） ==========
 
     /// <summary>工单关注（ScheduleStage：0工单暂停/1工单完成/2原料锁定/3生产执行/4成品检验）</summary>
@@ -136,6 +139,9 @@ public class InProgressOrderDto
 
     /// <summary>工单计划性（UrgencyLevel Key）</summary>
     public string? ExecutionUrgencyLevel { get; set; }
+
+    /// <summary>关联工单所属订单号（按工单号反查 WorkOrder.SalesOrderNo，供进度树取数；无则 null）</summary>
+    public string? SalesOrderNo { get; set; }
 }
 
 /// <summary>

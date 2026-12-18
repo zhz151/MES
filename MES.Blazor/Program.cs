@@ -83,8 +83,6 @@ builder.Services.AddScoped<BatchWeighingService>();
 builder.Services.AddScoped<PicklingService>();
 // 生产量汇总（近日/月度）：数据源仅核心表，批次页与报表总览消费
 builder.Services.AddScoped<ProductionSummaryService>();
-// 成检看板只读查询（看板行 + 待检批支重汇总）：数据源仅核心表，报表总览消费
-builder.Services.AddScoped<InspectionBoardService>();
 
 // ========== 质量上下文 ==========
 builder.Services.AddScoped<FurnaceRegistrationService>();

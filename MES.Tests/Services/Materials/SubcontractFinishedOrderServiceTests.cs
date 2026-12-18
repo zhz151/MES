@@ -967,4 +967,74 @@ public class SubcontractFinishedOrderServiceTests : TestBase
         totalRow.Total.SendWeight.Should().Be(1000m);
         totalRow.NowInProgress.Should().Be(600m);
     }
+
+    // ========== 未完成二维表单元格下钻 ==========
+
+    [Fact]
+    public async Task GetInProgressOrdersAsync_过滤与格值同源_弹窗合计等于格值并回填工单信息()
+    {
+        using var ctx = CreateDbContext();
+        var wh = await SeedWarehouseAsync(ctx);
+        var supplier = await SeedSupplierAsync(ctx, "委外单位甲");
+        await SeedWorkOrderAsync(ctx, "WO-A:1", "Φ108×6");
+        await SeedWorkOrderAsync(ctx, "WO-B:1", "Φ108×6");
+
+        var o1 = NewOrder(supplier.Id, "WZ260101201");
+        o1.WorkOrderNo = "WO-A:1";
+        var o2 = NewOrder(supplier.Id, "WZ260101202");
+        o2.WorkOrderNo = "WO-B:1";
+        var o3 = NewOrder(supplier.Id, "WZ260101203");   // 无工单 → 未分级
+        var forced = NewOrder(supplier.Id, "WZ260101204", outWeight: 500m);
+        forced.IsForceCompleted = true;                    // 强制完成 → 应排除
+        ctx.SubcontractFinishedOrders.AddRange(o1, o2, o3, forced);
+        await ctx.SaveChangesAsync();
+
+        await SeedExecutionSummaryAsync(ctx, "WO-A:1", UrgencyLevelKeys.APlusUrgent);
+        await SeedExecutionSummaryAsync(ctx, "WO-B:1", UrgencyLevelKeys.AUrgent);
+
+        await SeedOutboundAsync(ctx, "WZ260101201", 100, 1000m);
+        await SeedInboundBatchAsync(ctx, wh.Id, "WZ260101201", 40, 400m);   // 在外 600
+        await SeedOutboundAsync(ctx, "WZ260101202", 80, 800m);             // 在外 800
+        await SeedOutboundAsync(ctx, "WZ260101203", 30, 300m);             // 在外 300（未分级）
+        await SeedOutboundAsync(ctx, "WZ260101204", 50, 500m);             // 强制完成，应排除
+
+        var service = CreateService(ctx);
+        var grid = await service.GetInProgressAsync();
+
+        // 单元格（委外单位甲 × A+急）→ 弹窗合计 ≡ 格值
+        var cell = await service.GetInProgressOrdersAsync("委外单位甲", UrgencyLevelKeys.APlusUrgent);
+        cell.Should().ContainSingle();
+        var item = cell.Single();
+        item.OrderNo.Should().Be("WZ260101201");
+        item.WorkOrderNo.Should().Be("WO-A:1");
+        item.SalesOrderNo.Should().Be("SO-WO-A:1");
+        item.Salesman.Should().Be("测试");
+        item.ActualOutWeight.Should().Be(1000m);
+        item.InWeight.Should().Be(400m);
+        item.PendingWeight.Should().Be(600m);
+        item.ExecutionScheduleStage.Should().Be(0);
+        item.ExecutionUrgencyLevel.Should().Be(UrgencyLevelKeys.APlusUrgent);
+        item.PendingWeight.Should().Be(
+            grid.Rows.Single(r => r.SupplierName == "委外单位甲").UrgencyCells[UrgencyLevelKeys.APlusUrgent]);
+
+        // 合计行（不限委外单位）× 合计列（不限紧急性）→ 三单合计 1700（强制完成单排除）
+        var all = await service.GetInProgressOrdersAsync(null, null);
+        all.Should().HaveCount(3);
+        all.Should().NotContain(x => x.OrderNo == "WZ260101204");
+        all.Sum(x => x.PendingWeight).Should().Be(
+            grid.Rows.Single(r => r.SupplierName == "合计").TotalWeight);
+        all.Sum(x => x.PendingWeight).Should().Be(1700m);
+
+        // 仅未分级（urgencyKey 空串）
+        var unclassified = await service.GetInProgressOrdersAsync("委外单位甲", "");
+        unclassified.Should().ContainSingle();
+        var u = unclassified.Single();
+        u.OrderNo.Should().Be("WZ260101203");
+        u.WorkOrderNo.Should().Be("-");
+        u.SalesOrderNo.Should().BeNull();
+        u.PendingWeight.Should().Be(300m);
+
+        // 未命中供应商 → 空
+        (await service.GetInProgressOrdersAsync("不存在单位", null)).Should().BeEmpty();
+    }
 }

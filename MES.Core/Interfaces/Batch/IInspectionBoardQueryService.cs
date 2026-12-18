@@ -16,11 +16,4 @@ public interface IInspectionBoardQueryService
     /// 行粒度 = 生产批号 + 成检类型；已入库批次脱离看板。
     /// </summary>
     Task<List<FinalInspectionPlanDto>> GetKanbanAsync();
-
-    /// <summary>
-    /// 获取「待检批支重汇总」：行=8 个成品检验项，列=待检验/检验中/汇总数据。
-    /// 2026-11-04 由计划排程成检服务上收（数据源 100% 看板核心表，不读计划薄表），
-    /// 报表总览消费。
-    /// </summary>
-    Task<List<FinalInspectionPlanSummaryRowDto>> GetSummaryAsync();
 }

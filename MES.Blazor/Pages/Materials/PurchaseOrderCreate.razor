@@ -60,12 +60,11 @@
                                     <MudTh Style="min-width: 90px;">原锁执行</MudTh>
                                     <MudTh Style="min-width: 90px;">工单紧急性</MudTh>
                                     <MudTh Style="min-width: 90px;">状态</MudTh>
+                                    <MudTh Style="min-width: 50px;">操作</MudTh>
                                 </HeaderContent>
                                 <RowTemplate>
                                     <MudTd>
-                                        <MudText Class="text-link" @onclick="@(() => AddRowFromProcurement(context))">
-                                            @context.WorkOrderNo
-                                        </MudText>
+                                        <ProgressLink Kind="ProgressLinkKind.WorkOrder" Text="@context.WorkOrderNo" SalesOrderNo="@context.SalesOrderNo" />
                                     </MudTd>
                                     <MudTd>@DisplayHelper.GetMaterialFormText(context.MaterialCategory)</MudTd>
                                     <MudTd>@context.PlantGrade</MudTd>
@@ -79,6 +78,12 @@
                                         <MudChip Size="Size.Small" Color="@(context.StatusText == "未采购" ? Color.Error : Color.Warning)">
                                             @context.StatusText
                                         </MudChip>
+                                    </MudTd>
+                                    <MudTd>
+                                        <MudIconButton Icon="@Icons.Material.Filled.AddCircle"
+                                                       Color="Color.Primary" Size="Size.Small"
+                                                       Title="添加到采购订单"
+                                                       OnClick="@(() => AddRowFromProcurement(context))" />
                                     </MudTd>
                                 </RowTemplate>
                             </MudTable>

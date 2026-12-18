@@ -1,5 +1,6 @@
 @page "/quality/ncr"
 @using MES.Blazor.Services
+@using MES.Blazor.Helpers
 @using MES.Core.Models
 @using MES.Core.Enums
 @using MES.Core.DTOs.Quality
@@ -140,6 +141,7 @@
                                     <MudTh>工段</MudTh>
                                     <MudTh>问题描述</MudTh>
                                     <MudTh>现场处理</MudTh>
+                                    <MudTh>操作</MudTh>
                                 </HeaderContent>
                                 <RowTemplate Context="item">
                                     <MudTd>
@@ -150,15 +152,18 @@
                                     </MudTd>
                                     <MudTd>@item.CreatedTime.ToString("yyyy-MM-dd HH:mm")</MudTd>
                                     <MudTd>
-                                        <MudLink @onclick='() => CreateFromPending(item)'
-                                                 Style="cursor: pointer;">
-                                            @item.ProductionBatchNo
-                                        </MudLink>
+                                        <ProgressLink Kind="ProgressLinkKind.Batch" Text="@item.ProductionBatchNo" BatchId="@item.ProductionBatchId" />
                                     </MudTd>
-                                    <MudTd>@item.WorkOrderNo</MudTd>
+                                    <MudTd><ProgressLink Kind="ProgressLinkKind.WorkOrder" Text="@item.WorkOrderNo" SalesOrderNo="@item.SalesOrderNo" /></MudTd>
                                     <MudTd>@GetPendingSectionText(item)</MudTd>
                                     <MudTd>@(item.DefectDescription ?? "")</MudTd>
                                     <MudTd>@(string.IsNullOrWhiteSpace(item.OnSiteAction) ? "-" : item.OnSiteAction)</MudTd>
+                                    <MudTd>
+                                        <MudIconButton Icon="@Icons.Material.Filled.AddCircle"
+                                                       Color="Color.Primary" Size="Size.Small"
+                                                       Title="新建不合格报告"
+                                                       OnClick="() => CreateFromPending(item)" />
+                                    </MudTd>
                                 </RowTemplate>
                             </MudTable>
                         </div>
@@ -188,6 +193,7 @@
                                     <MudTh>工段</MudTh>
                                     <MudTh>次品情况描述</MudTh>
                                     <MudTh>次品/总检</MudTh>
+                                    <MudTh>操作</MudTh>
                                 </HeaderContent>
                                 <RowTemplate Context="item">
                                     <MudTd>
@@ -198,15 +204,18 @@
                                     </MudTd>
                                     <MudTd>@item.CreatedTime.ToString("yyyy-MM-dd HH:mm")</MudTd>
                                     <MudTd>
-                                        <MudLink @onclick='() => CreateFromPending(item)'
-                                                 Style="cursor: pointer;">
-                                            @item.ProductionBatchNo
-                                        </MudLink>
+                                        <ProgressLink Kind="ProgressLinkKind.Batch" Text="@item.ProductionBatchNo" BatchId="@item.ProductionBatchId" />
                                     </MudTd>
-                                    <MudTd>@item.WorkOrderNo</MudTd>
+                                    <MudTd><ProgressLink Kind="ProgressLinkKind.WorkOrder" Text="@item.WorkOrderNo" SalesOrderNo="@item.SalesOrderNo" /></MudTd>
                                     <MudTd>@GetPendingSectionText(item)</MudTd>
                                     <MudTd>@(item.DefectDescription ?? "")</MudTd>
                                     <MudTd>@item.DefectQuantity / @item.TotalQuantity</MudTd>
+                                    <MudTd>
+                                        <MudIconButton Icon="@Icons.Material.Filled.AddCircle"
+                                                       Color="Color.Primary" Size="Size.Small"
+                                                       Title="新建不合格报告"
+                                                       OnClick="() => CreateFromPending(item)" />
+                                    </MudTd>
                                 </RowTemplate>
                             </MudTable>
                         </div>

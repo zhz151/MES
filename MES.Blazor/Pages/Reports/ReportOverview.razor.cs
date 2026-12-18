@@ -28,13 +28,13 @@ public partial class ReportOverview
     [Inject] private OrderProgressService OrderProgressSvc { get; set; } = null!;
     [Inject] private PurchaseOrderService PurchaseService { get; set; } = null!;
     [Inject] private SubcontractOrderService SubcontractService { get; set; } = null!;
+    /// <summary>委外制成品页（未完成实时 + 月度）同源服务</summary>
+    [Inject] private SubcontractFinishedOrderService SubcontractFinishedSvc { get; set; } = null!;
     [Inject] private RawMaterialLockPlanAndExecutionService RawMaterialLockPlanService { get; set; } = null!;
     /// <summary>Tab3 原料需求下钻弹窗内点「在途量」→ 在途明细卡片（与工单用料页同端点）</summary>
     [Inject] private WorkOrderService WorkOrderService { get; set; } = null!;
     /// <summary>生产量汇总（近日/月度）：核心域，不走计划排程端点</summary>
     [Inject] private ProductionSummaryService ProductionSummarySvc { get; set; } = null!;
-    /// <summary>成检看板只读查询（待检批支重汇总）：核心域，不走计划排程端点</summary>
-    [Inject] private InspectionBoardService InspectionBoardSvc { get; set; } = null!;
     [Inject] private SectionOutsourceService SectionOutsourceSvc { get; set; } = null!;
     [Inject] private QualityInspectionRecordService FinalInspectionSvc { get; set; } = null!;
     [Inject] private NcrService NcrSvc { get; set; } = null!;
@@ -86,10 +86,11 @@ public partial class ReportOverview
         "report:customer-trade",
         "report:supplier-trade",
         "report:outsource-trade",
-        // 物料执行（方案B：3 张月度历史卡默认折叠）
+        // 物料执行（方案B：月度历史卡默认折叠；委外制成品未完成实时卡默认展开）
         "material:semi-monthly",
         "material:finished-monthly",
         "material:piercing-monthly",
+        "material:finished-order-monthly",
         // 生产执行（方案B：2 张月度历史卡默认折叠）
         "production:monthly-production",
         "production:monthly-outsource",
@@ -819,23 +820,23 @@ public partial class ReportOverview
 
     /// <summary>
     /// 荒管/成品「在购」二维表单元格点击（含合计行/合计列）——
-    /// supplierName = 「合计」表示不限供应商维度；plantGrade = null 表示不限厂内钢种（该行合计列）。
+    /// supplierName = 「合计」表示不限供应商维度；urgencyKey = null 表示不限工单紧急性（该行合计列），空串 = 仅未分级。
     /// 数值为 0 的格无数据 → 不响应（无弹窗）。
     /// </summary>
-    private Task OnPurchaseInProgressCellClickAsync(bool isFinished, string supplierName, string? plantGrade, decimal weightKg)
+    private Task OnPurchaseInProgressCellClickAsync(bool isFinished, string supplierName, string? urgencyKey, decimal weightKg)
         => weightKg > 0
-            ? ShowPurchaseInProgressOrdersAsync(isFinished, supplierName == TotalRowName ? null : supplierName, plantGrade)
+            ? ShowPurchaseInProgressOrdersAsync(isFinished, supplierName == TotalRowName ? null : supplierName, urgencyKey)
             : Task.CompletedTask;
 
-    /// <summary>圆钢「在穿孔」二维表单元格点击（含合计行/合计列）；processSpec = null 表示不限加工规格</summary>
-    private Task OnPiercingInProgressCellClickAsync(string supplierName, string? processSpec, decimal weightKg)
+    /// <summary>圆钢「在穿孔」二维表单元格点击（含合计行/合计列）；urgencyKey = null 表示不限工单紧急性，空串 = 仅未分级</summary>
+    private Task OnPiercingInProgressCellClickAsync(string supplierName, string? urgencyKey, decimal weightKg)
         => weightKg > 0
-            ? ShowPiercingInProgressOrdersAsync(supplierName == TotalRowName ? null : supplierName, processSpec)
+            ? ShowPiercingInProgressOrdersAsync(supplierName == TotalRowName ? null : supplierName, urgencyKey)
             : Task.CompletedTask;
 
-    private async Task ShowPurchaseInProgressOrdersAsync(bool isFinished, string? supplierName, string? plantGrade)
+    private async Task ShowPurchaseInProgressOrdersAsync(bool isFinished, string? supplierName, string? urgencyKey)
     {
-        var resp = await PurchaseService.GetInProgressOrdersAsync(isFinished, supplierName, plantGrade);
+        var resp = await PurchaseService.GetInProgressOrdersAsync(isFinished, supplierName, null, urgencyKey);
         if (!resp.Success)
         {
             Snackbar.Add(string.IsNullOrWhiteSpace(resp.Message) ? "获取在途清单失败" : resp.Message, Severity.Error);
@@ -843,21 +844,29 @@ public partial class ReportOverview
         }
         var tableName = isFinished ? "成品在购实时数据" : "荒管在购实时数据";
         await ShowInProgressOrdersDialogAsync(tableName,
-            $"供应商：{supplierName ?? "全部"} · 工厂牌号：{plantGrade ?? "全部"}",
+            $"供应商：{supplierName ?? "全部"} · 工单紧急性：{(urgencyKey == null ? "全部" : GetUrgencyLabel(urgencyKey))}",
             resp.Data ?? new List<InProgressOrderDto>());
     }
 
-    private async Task ShowPiercingInProgressOrdersAsync(string? supplierName, string? processSpec)
+    private async Task ShowPiercingInProgressOrdersAsync(string? supplierName, string? urgencyKey)
     {
-        var resp = await SubcontractService.GetPiercingInProgressOrdersAsync(supplierName, processSpec);
+        var resp = await SubcontractService.GetPiercingInProgressOrdersAsync(supplierName, null, urgencyKey);
         if (!resp.Success)
         {
             Snackbar.Add(string.IsNullOrWhiteSpace(resp.Message) ? "获取在途清单失败" : resp.Message, Severity.Error);
             return;
         }
         await ShowInProgressOrdersDialogAsync("圆钢在穿孔实时数据",
-            $"委外单位：{supplierName ?? "全部"} · 加工规格：{processSpec ?? "全部"}",
+            $"委外单位：{supplierName ?? "全部"} · 工单紧急性：{(urgencyKey == null ? "全部" : GetUrgencyLabel(urgencyKey))}",
             resp.Data ?? new List<InProgressOrderDto>());
+    }
+
+    /// <summary>紧急性列标题：空键 = 未分级，其余走字典中文（缺省回落固定映射）</summary>
+    private static string GetUrgencyLabel(string key)
+    {
+        if (string.IsNullOrEmpty(key)) return "未分级";
+        return DictValueDisplayHelper.GetText(DictValueDefaults.UrgencyLevelKey, key)
+               ?? (UrgencyLevelKeys.KeyToChinese.TryGetValue(key, out var cn) ? cn : key);
     }
 
     /// <summary>取数后开弹窗（与「原料需求」下钻同范式：先取数再 ShowAsync，弹窗组件零加载态）</summary>
@@ -868,8 +877,46 @@ public partial class ReportOverview
             { nameof(InProgressOrdersDialog.Title), title },
             { nameof(InProgressOrdersDialog.ScopeText), scopeText },
             { nameof(InProgressOrdersDialog.Items), items },
+            { nameof(InProgressOrdersDialog.OnViewProgressTree),
+                EventCallback.Factory.Create<InProgressOrderDto>(this, item =>
+                    OrderProgressDialogHelper.ShowAsync(DialogService, OrderProgressSvc, Snackbar, item.SalesOrderNo, item.WorkOrderNo)) },
         };
         await DialogService.ShowAsync<InProgressOrdersDialog>(title, parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true, CloseButton = true });
+    }
+
+    // ========== Tab4「物料执行」：委外制成品未完成二维表单元格下钻 ==========
+
+    /// <summary>
+    /// 委外制成品未完成二维表单元格点击（含合计行/合计列）——
+    /// supplierName = 「合计」表示不限委外单位；urgencyKey = null 表示不限工单紧急性（该行合计列），空串 = 仅未分级。
+    /// 数值为 0 的格无数据 → 不响应（无弹窗）。
+    /// </summary>
+    private Task OnFinishedOrderInProgressCellClickAsync(string supplierName, string? urgencyKey, decimal weightKg)
+        => weightKg > 0
+            ? ShowFinishedOrderInProgressOrdersAsync(supplierName == TotalRowName ? null : supplierName, urgencyKey)
+            : Task.CompletedTask;
+
+    private async Task ShowFinishedOrderInProgressOrdersAsync(string? supplierName, string? urgencyKey)
+    {
+        var resp = await SubcontractFinishedSvc.GetInProgressOrdersAsync(supplierName, urgencyKey);
+        if (!resp.Success)
+        {
+            Snackbar.Add(string.IsNullOrWhiteSpace(resp.Message) ? "获取委外制成品清单失败" : resp.Message, Severity.Error);
+            return;
+        }
+        var title = "委外制成品未完成实时数据";
+        var scopeText = $"委外单位：{supplierName ?? "全部"} · 工单紧急性：{(urgencyKey == null ? "全部" : GetUrgencyLabel(urgencyKey))}";
+        var parameters = new DialogParameters
+        {
+            { nameof(SubcontractFinishedInProgressDialog.Title), title },
+            { nameof(SubcontractFinishedInProgressDialog.ScopeText), scopeText },
+            { nameof(SubcontractFinishedInProgressDialog.Items), resp.Data ?? new List<SubcontractFinishedInProgressOrderDto>() },
+            { nameof(SubcontractFinishedInProgressDialog.OnViewProgressTree),
+                EventCallback.Factory.Create<SubcontractFinishedInProgressOrderDto>(this, item =>
+                    OrderProgressDialogHelper.ShowAsync(DialogService, OrderProgressSvc, Snackbar, item.SalesOrderNo, item.WorkOrderNo)) },
+        };
+        await DialogService.ShowAsync<SubcontractFinishedInProgressDialog>(title, parameters,
             new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true, CloseButton = true });
     }
 
@@ -896,7 +943,7 @@ public partial class ReportOverview
             new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true, CloseButton = true });
     }
 
-    // ========== Tab4 物料执行：采购 6 卡 + 穿孔 3 卡 ==========
+    // ========== Tab4 物料执行：采购 6 卡 + 穿孔 3 卡 + 委外制成品 2 卡 + 供应商往来 1 卡 ==========
 
     private List<PurchasePendingDto> _semiPendingItems = new();
     private PurchaseInProgressResultDto? _semiInProgressData;
@@ -907,6 +954,8 @@ public partial class ReportOverview
     private List<SubcontractPiercingPendingDto> _piercingPendingItems = new();
     private SubcontractPiercingInProgressResultDto? _piercingInProgressData;
     private SubcontractPiercingMonthlyResultDto? _piercingMonthlyData;
+    private SubcontractFinishedInProgressResultDto? _finishedOrderInProgressData;
+    private SubcontractFinishedMonthlyResultDto? _finishedOrderMonthlyData;
 
     private async Task LoadTab4Async()
     {
@@ -919,7 +968,9 @@ public partial class ReportOverview
         var t7 = SubcontractService.GetPiercingPendingAsync();
         var t8 = SubcontractService.GetPiercingInProgressAsync();
         var t9 = SubcontractService.GetPiercingMonthlyAsync();
-        await Task.WhenAll(t1, t2, t3, t4, t5, t6, t7, t8, t9);
+        var t10 = SubcontractFinishedSvc.GetInProgressAsync();
+        var t11 = SubcontractFinishedSvc.GetMonthlyAsync();
+        await Task.WhenAll(t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11);
 
         _semiPendingItems = OkData(await t1) ?? new();
         _semiInProgressData = OkData(await t2);
@@ -930,6 +981,8 @@ public partial class ReportOverview
         _piercingPendingItems = OkData(await t7) ?? new();
         _piercingInProgressData = OkData(await t8);
         _piercingMonthlyData = OkData(await t9);
+        _finishedOrderInProgressData = OkData(await t10);
+        _finishedOrderMonthlyData = OkData(await t11);
         await LoadSupplierTradeAsync();
     }
 
@@ -1039,7 +1092,7 @@ public partial class ReportOverview
 
     private static string SupplierMaterialText(SupplierProfileDto r) => DisplayHelper.GetMaterialFormText(r.MaterialCategory);
 
-    /// <summary>供应商往来可见行：区间生效时先剔除「激活列全为 0」的行，再关键字过滤 + 名称/分类 点击排序</summary>
+    /// <summary>供应商往来可见行：区间生效时先剔除「激活列全为 0」的行，再关键字过滤 + 名称/分类 点击排序（合作类型仅「是」命中）</summary>
     private List<SupplierProfileDto> SupplierTradeVisible()
     {
         IEnumerable<SupplierProfileDto> q = _supplierTradeRows;
@@ -1058,9 +1111,10 @@ public partial class ReportOverview
         {
             var kw = _supplierTradeKeyword.Trim();
             q = q.Where(r => r.MatchName.Contains(kw, StringComparison.OrdinalIgnoreCase)
-                          || (r.SupplierName?.Contains(kw, StringComparison.OrdinalIgnoreCase) ?? false)
+                          || (r.SupplierFullName?.Contains(kw, StringComparison.OrdinalIgnoreCase) ?? false)
                           || SupplierMaterialText(r).Contains(kw, StringComparison.OrdinalIgnoreCase)
-                          || (r.Remark?.Contains(kw, StringComparison.OrdinalIgnoreCase) ?? false));
+                          || (r.IsOutsourcePiercing && "圆棒穿孔".Contains(kw, StringComparison.OrdinalIgnoreCase))
+                          || (r.IsOutsourceFinished && "委外制成品".Contains(kw, StringComparison.OrdinalIgnoreCase)));
         }
         if (_supplierTradeSortBy != null)
         {
@@ -1370,9 +1424,8 @@ public partial class ReportOverview
         }
     }
 
-    // ========== Tab6 质量管理：待检批支重汇总 + 近日检验数据 + 月度检验数据 ==========
+    // ========== Tab6 质量管理：近日检验数据 + 月度检验数据 ==========
 
-    private List<FinalInspectionPlanSummaryRowDto> _inspectionPlanSummaryRows = new();
     private List<QualityInspectionRecentSummaryRowDto> _recentInspectionRows = new();
     private List<QualityInspectionMonthlySummaryRowDto> _monthlyInspectionRows = new();
     private List<string> _monthlyInspectionLabels = new();
@@ -1384,12 +1437,6 @@ public partial class ReportOverview
     // ========== NCR：不合格品实时待处理 + 不合格品月度汇总 ==========
     private List<NcrPendingCheckDto> _ncrPendingItems = new();
 
-    /// <summary>点「生产批号」跳生产批次详情页（本页策略 ReportView ⊆ BatchView，跳转不会被拦）</summary>
-    private void OpenBatchDetail(int productionBatchId)
-    {
-        if (productionBatchId <= 0) return;
-        Navigation.NavigateTo($"/batches/{productionBatchId}");
-    }
     private NcrMonthlySummaryDto? _ncrMonthlySummary;
     private List<NcrMonthlyRowDto> _ncrMonthlyRows = new();
     private List<int> _ncrSourceRowspans = new();
@@ -1398,14 +1445,12 @@ public partial class ReportOverview
 
     private async Task LoadTab6Async()
     {
-        var t1 = InspectionBoardSvc.GetSummaryAsync();
         var t2 = FinalInspectionSvc.GetRecentSummaryAsync();
         var t3 = FinalInspectionSvc.GetMonthlySummaryAsync();
         var t4 = NcrSvc.GetPendingChecksAsync();
         var t5 = NcrSvc.GetMonthlySummaryAsync();
-        await Task.WhenAll(t1, t2, t3, t4, t5);
+        await Task.WhenAll(t2, t3, t4, t5);
 
-        _inspectionPlanSummaryRows = await t1;
         var r2 = await t2;
         _recentInspectionRows = OkData(r2) ?? new();
         var r3 = await t3;
@@ -1473,39 +1518,17 @@ public partial class ReportOverview
 
     // ========== NCR 显示 ==========
 
-    /// <summary>反馈部门 = 来源 + 检验项目（中文化，与 NcrForm 自动填充口径一致）</summary>
-    private static string GetNcrPendingReportDepartment(NcrPendingCheckDto item)
-    {
-        var sourceText = EnumHelper.GetDisplayName<NcrPendingSourceType>(item.SourceType);
-        var itemText = GetNcrInspectionItemDisplay(item.InspectionItem);
-        return string.IsNullOrEmpty(itemText) ? sourceText : $"{sourceText}-{itemText}";
-    }
+    /// <summary>来源显示（枚举中文名）</summary>
+    private static string GetNcrPendingSourceText(NcrPendingCheckDto item)
+        => string.IsNullOrEmpty(item.SourceType) ? "-" : EnumHelper.GetDisplayName<NcrPendingSourceType>(item.SourceType);
 
-    /// <summary>检验项目中文化（识别枚举转 Display，否则原样）</summary>
-    private static string GetNcrInspectionItemDisplay(string? item)
-        => string.IsNullOrEmpty(item) ? "" : DisplayHelper.GetInspectionItemText(item);
+    /// <summary>工段显示（英文 Key → 中文显示名，空值显示「-」）</summary>
+    private static string GetNcrPendingSectionText(NcrPendingCheckDto item)
+        => string.IsNullOrWhiteSpace(item.SectionName) ? "-" : SectionDisplayHelper.GetSectionNameText(item.SectionName);
 
-    /// <summary>物料类型（过程检验按生产模式名判荒管/在制；成品检验按物料名解析，与 NcrForm 口径一致）</summary>
-    private static string GetNcrPendingPipeCategoryText(NcrPendingCheckDto item)
-    {
-        if (item.SourceType == nameof(NcrPendingSourceType.ProcessInspection)
-            || item.SourceType == nameof(NcrPendingSourceType.NonconformingFeedback))
-        {
-            // 自检反馈按过程检验口径：圆棒穿孔→荒管，否则在制
-            var category = string.Equals(item.ProcessName, ProcessKeys.RoughTubeProcessing, StringComparison.OrdinalIgnoreCase)
-                ? MaterialForm.RoughTube
-                : MaterialForm.SemiFinished;
-            return DisplayHelper.GetMaterialFormText(category);
-        }
-        if (item.SourceType == nameof(NcrPendingSourceType.FinalInspection))
-        {
-            var category = string.IsNullOrEmpty(item.MaterialName)
-                ? MaterialForm.SemiFinished
-                : (Enum.TryParse<MaterialForm>(item.MaterialName, true, out var mt) ? mt : MaterialForm.SemiFinished);
-            return DisplayHelper.GetMaterialFormText(category);
-        }
-        return "";
-    }
+    /// <summary>不合格占比显示（自检反馈/巡检不登记支数，总检支数为 0 时显示「-」）</summary>
+    private static string FormatNcrPendingPercentage(NcrPendingCheckDto item)
+        => item.TotalQuantity > 0 ? $"{item.Percentage:0.0}%" : "-";
 
     /// <summary>次品支数/重量单元格格式化：80支/565Kg，为 0 的部分省略，全 0 返回空串</summary>
     private static string FormatNcrCell(int quantity, int? weight)
@@ -1621,19 +1644,6 @@ public partial class ReportOverview
     // Tab4 采购待购（kg 取整，0 空）
     private static string FormatPendingWeight(decimal kg) => kg > 0 ? ((int)kg).ToString() : string.Empty;
 
-    // Tab4 采购在购单元格「总量[*急量]」（t）
-    private static string FormatInProgressCell(PurchaseInProgressCellDto cell)
-    {
-        var total = cell.TotalWeight / 1000m;
-        if (total <= 0) return string.Empty;
-        var s = total.ToString("F1");
-        var urgent = cell.UrgentWeight / 1000m;
-        return urgent > 0
-            ? $"{s}[<span style=\"color:#d32f2f;font-weight:700;\">*</span>{urgent.ToString("F1")}]"
-            : s;
-    }
-    private static MarkupString RenderInProgressCell(PurchaseInProgressCellDto cell) => new(FormatInProgressCell(cell));
-
     // Tab4 采购月度「购X/回Y」（t）
     private static string FormatPurchaseMonthlyCell(decimal buy, decimal ret)
     {
@@ -1659,12 +1669,6 @@ public partial class ReportOverview
 
     // Tab5 近日/月度生产量（t）
     private static string FormatT(decimal kg) => kg > 0 ? (kg / 1000m).ToString("F1") : string.Empty;
-
-    // Tab7 待检批支重汇总单元格「X批/Y支/Zkg」，全 0 显 "-"（与成检看板口径一致）
-    private static string RenderSummaryCell(int count, int quantity, decimal weight)
-        => count == 0 && quantity == 0 && weight == 0
-            ? "-"
-            : $"{count}批/{quantity}支/{DisplayHelper.FormatWeight1(weight)}kg";
 
     // Tab5 月度委外「发X/回Y[退Z]」（t）
     private static string FormatSendRecoverText3(decimal send, decimal recover, decimal unprocessed)

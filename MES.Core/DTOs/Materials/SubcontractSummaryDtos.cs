@@ -18,6 +18,9 @@ public class SubcontractPiercingPendingDto
     /// <summary>最终客户（工单冗余，可为空）</summary>
     public string? CustomerShortName { get; set; }
 
+    /// <summary>关联工单所属订单号（工单冗余，供工单号点击跳订单进度树；无则 null）</summary>
+    public string? SalesOrderNo { get; set; }
+
     /// <summary>钢种（工厂牌号，该工单计划多值合并）</summary>
     public string PlantGrade { get; set; } = "";
 

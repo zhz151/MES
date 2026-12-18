@@ -101,6 +101,21 @@ public partial class OrderCellOrdersDialog
     private static string FormatUrgency(string? urgencyKey)
         => DictValueDisplayHelper.GetText(DictValueDefaults.UrgencyLevelKey, urgencyKey) ?? "-";
 
+    /// <summary>
+    /// 「执行阶段」列底色（2026-12-19）：沿用全站 5 档状态配色语义
+    /// （与 DisplayHelper.GetScheduleStageColor 的 Error/Success/Warning/Info/Primary 对应），
+    /// 取浅色底以便与表中文字同屏可读；未排产（null）用灰底。
+    /// </summary>
+    private static string StageBgColor(int? stage) => stage switch
+    {
+        0 => "#ffebee", // 工单暂停（红）
+        1 => "#e8f5e9", // 工单完成（绿）
+        2 => "#fff3e0", // 原料锁定（橙）
+        3 => "#e3f2fd", // 生产执行（蓝）
+        4 => "#f3e5f5", // 成品检验（紫）
+        _ => "#f5f5f5"  // 未排产（灰）
+    };
+
     /// <summary>kg → 吨（四舍五入取整，与业务总况卡片口径一致）</summary>
     private static string FormatTons(decimal weightKg)
         => $"{Math.Round(weightKg / 1000m, 0, MidpointRounding.AwayFromZero)}吨";

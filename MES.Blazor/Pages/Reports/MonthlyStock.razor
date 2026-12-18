@@ -183,6 +183,11 @@
 <style>
     .monthly-stock-table-wrap {
         overflow-x: auto;
+        /* 2026-12-19：表头吸顶需要「有界高度 + 纵向可滚」的容器，否则下方 sticky th
+           永远不生效（容器无纵向滚动量） */
+        overflow-y: auto;
+        max-height: 60vh;
+        overscroll-behavior: contain;
     }
     .monthly-stock-table {
         font-size: 0.8rem;

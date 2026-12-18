@@ -1,17 +1,14 @@
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 using MES.Core.Constants;
-using MES.Core.DTOs.WorkOrder;
 using MES.Core.Enums;
 using MES.Core.Helpers;
 using MES.Core.Models;
 using MES.Data;
 using MES.Data.Entities.Batch;
 using MES.Data.Entities.Equipment;
-using MES.Data.Entities.Materials;
 using MES.Data.Entities.Order;
 using MES.Data.Entities.StandardRegister;
-using MES.Data.Entities.Warehouse;
 using MES.Data.Entities.WorkOrder;
 using MES.Services.Extensions;
 using MES.Services.Materials;

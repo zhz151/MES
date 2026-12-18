@@ -59,6 +59,9 @@ public partial class NcrForm
     /// <summary>当前「生产批号」对应批次主键（0=未匹配到批次，此时不显示「批次执行进度」入口）</summary>
     private int _batchId;
 
+    /// <summary>当前工单号所属订单号（供「工单号」文字链接弹「工单进度树」；无匹配为空 → 降级纯文本）</summary>
+    private string? _salesOrderNo;
+
     /// <summary>是否有权查看批次执行进度（Policies.BatchView 为逗号分隔多角色串，须逐个 IsInRole）</summary>
     private bool _canViewBatchProgress;
 
@@ -148,11 +151,13 @@ public partial class NcrForm
     {
         try
         {
+            _salesOrderNo = null;
             // 先调取批次基本信息
             var lookup = await NcrService.LookupBatchAsync(batchNo);
             if (lookup.Success && lookup.Data != null)
             {
                 _batchId = lookup.Data.ProductionBatchId;
+                _salesOrderNo = lookup.Data.SalesOrderNo;
                 _formData.WorkOrderNo = lookup.Data.WorkOrderNo;
                 _formData.PlantGrade = lookup.Data.PlantGrade;
                 _formData.Specification = lookup.Data.Specification;
@@ -209,10 +214,13 @@ public partial class NcrForm
             if (lookup.Success && lookup.Data != null)
             {
                 _batchId = lookup.Data.ProductionBatchId;
+                _salesOrderNo = lookup.Data.SalesOrderNo;
                 _formData.WorkOrderNo = lookup.Data.WorkOrderNo;
                 _formData.PlantGrade = lookup.Data.PlantGrade;
                 _formData.Specification = lookup.Data.Specification;
             }
+            if (string.IsNullOrWhiteSpace(_salesOrderNo))
+                _salesOrderNo = item.SalesOrderNo;
 
             _formData.ProductionBatchNo = item.ProductionBatchNo;
             // 次品支数允许为空：卡片未给出（0）时留空，避免一直显示 0
@@ -281,6 +289,7 @@ public partial class NcrForm
         _formData.Reporter = DisplayHelper.FormatPersonName(dto.Reporter);
         _formData.ProductionBatchNo = dto.ProductionBatchNo;
         _batchId = dto.ProductionBatchId;
+        _salesOrderNo = dto.SalesOrderNo;
         _formData.WorkOrderNo = dto.WorkOrderNo;
         _formData.PlantGrade = dto.PlantGrade;
         _formData.Specification = dto.Specification;
@@ -365,6 +374,7 @@ public partial class NcrForm
         if (string.IsNullOrWhiteSpace(value))
         {
             _batchId = 0;
+            _salesOrderNo = null;
             return;
         }
 
@@ -372,6 +382,7 @@ public partial class NcrForm
         if (response.Success && response.Data != null)
         {
             _batchId = response.Data.ProductionBatchId;
+            _salesOrderNo = response.Data.SalesOrderNo;
             _formData.WorkOrderNo = response.Data.WorkOrderNo;
             _formData.PlantGrade = response.Data.PlantGrade;
             _formData.Specification = response.Data.Specification;
@@ -382,6 +393,7 @@ public partial class NcrForm
         else
         {
             _batchId = 0;
+            _salesOrderNo = null;
         }
         // 不清空已有字段（允许手动修改）
     }

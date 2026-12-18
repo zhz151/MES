@@ -181,13 +181,15 @@ public class SubcontractOrderController : ControllerBase
         return Ok(ApiResponse<SubcontractPiercingInProgressResultDto>.Ok(result, "查询成功"));
     }
 
-    /// <summary>在穿孔二维表单元格下钻（委外单位/加工规格任一为空的空串 = 不限该维度）。2026-09-17 新增</summary>
+    /// <summary>在穿孔二维表单元格下钻（委外单位/加工规格任一为空 = 不限该维度；unclassified=true 表示仅未分级）。</summary>
     [HttpGet("piercing-in-progress-orders")]
     [Authorize(Roles = Roles.Policies.MaterialView)]
     public async Task<ActionResult<ApiResponse<List<InProgressOrderDto>>>> GetPiercingInProgressOrders(
-        [FromQuery] string? supplierName = null, [FromQuery] string? processSpec = null)
+        [FromQuery] string? supplierName = null, [FromQuery] string? processSpec = null,
+        [FromQuery] string? urgencyKey = null, [FromQuery] bool unclassified = false)
     {
-        var result = await _service.GetPiercingInProgressOrdersAsync(supplierName, processSpec);
+        var effectiveUrgency = unclassified ? "" : urgencyKey;
+        var result = await _service.GetPiercingInProgressOrdersAsync(supplierName, processSpec, effectiveUrgency);
         return Ok(ApiResponse<List<InProgressOrderDto>>.Ok(result, "查询成功"));
     }
 

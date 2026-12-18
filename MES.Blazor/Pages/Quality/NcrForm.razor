@@ -74,11 +74,9 @@
                                         </HeaderContent>
                                         <RowTemplate Context="item">
                                             <MudTd>
-                                                <MudLink @onclick='() => FillFromCard(item)' Style="cursor: pointer;">
-                                                    @item.ProductionBatchNo
-                                                </MudLink>
+                                                <ProgressLink Kind="ProgressLinkKind.Batch" Text="@item.ProductionBatchNo" BatchId="@item.ProductionBatchId" />
                                             </MudTd>
-                                            <MudTd>@item.WorkOrderNo</MudTd>
+                                            <MudTd><ProgressLink Kind="ProgressLinkKind.WorkOrder" Text="@item.WorkOrderNo" SalesOrderNo="@item.SalesOrderNo" /></MudTd>
                                             <MudTd>
                                                 <MudChip Size="Size.Small"
                                                          Color="@GetSourceTypeColor(item.SourceType)">
@@ -186,7 +184,9 @@
                         </div>
                     </MudItem>
                     <MudItem xs="12" sm="6" md="2">
-                        <MudTextField T="string" Label="工单号" Variant="Variant.Outlined" @bind-Value="_formData.WorkOrderNo" ReadOnly="true" />
+                        <MudField Label="工单号" Variant="Variant.Outlined">
+                            <ProgressLink Kind="ProgressLinkKind.WorkOrder" Text="@_formData.WorkOrderNo" SalesOrderNo="@_salesOrderNo" />
+                        </MudField>
                     </MudItem>
                     <MudItem xs="12" sm="6" md="2">
                         <MudTextField T="string" Label="工厂牌号" Variant="Variant.Outlined" @bind-Value="_formData.PlantGrade" ReadOnly="true" />

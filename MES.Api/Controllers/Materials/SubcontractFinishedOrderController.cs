@@ -71,6 +71,22 @@ public class SubcontractFinishedOrderController : ControllerBase
         return Ok(ApiResponse<SubcontractFinishedInProgressResultDto>.Ok(result, "查询成功"));
     }
 
+    /// <summary>
+    /// 委外制成品未完成二维表单元格下钻（一行 = 一张 WZ 单；与 in-progress 格值同源同口径）。
+    /// supplierName 省略 = 不限；urgencyKey 省略 = 不限，unclassified=true 或 urgencyKey="" = 仅未分级。
+    /// </summary>
+    [HttpGet("in-progress-orders")]
+    [Authorize(Roles = Roles.Policies.MaterialView)]
+    public async Task<ActionResult<ApiResponse<List<SubcontractFinishedInProgressOrderDto>>>> GetInProgressOrders(
+        [FromQuery] string? supplierName = null,
+        [FromQuery] string? urgencyKey = null,
+        [FromQuery] bool unclassified = false)
+    {
+        var effectiveUrgency = unclassified ? "" : urgencyKey;
+        var result = await _service.GetInProgressOrdersAsync(supplierName, effectiveUrgency);
+        return Ok(ApiResponse<List<SubcontractFinishedInProgressOrderDto>>.Ok(result, "查询成功"));
+    }
+
     [HttpGet("monthly")]
     [Authorize(Roles = Roles.Policies.MaterialView)]
     public async Task<ActionResult<ApiResponse<SubcontractFinishedMonthlyResultDto>>> GetMonthly()

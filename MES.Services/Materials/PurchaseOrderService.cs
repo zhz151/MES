@@ -756,11 +756,14 @@ public class PurchaseOrderService : IPurchaseOrderService
         if (workOrderIds.Count == 0)
             return new List<ProcurementStatusDto>();
 
-        // 2. 获取工单号映射
-        var workOrders = await _context.WorkOrders
+        // 2. 获取工单号映射（含源订单号，供工单进度树链接）
+        var workOrderRows = await _context.WorkOrders
             .AsNoTracking()
             .Where(w => workOrderIds.Contains(w.Id))
-            .ToDictionaryAsync(w => w.Id, w => w.WorkOrderNo);
+            .Select(w => new { w.Id, w.WorkOrderNo, w.SalesOrderNo })
+            .ToListAsync();
+        var workOrders = workOrderRows.ToDictionary(w => w.Id, w => w.WorkOrderNo);
+        var workOrderSalesOrderNos = workOrderRows.ToDictionary(w => w.Id, w => w.SalesOrderNo);
 
         var allWorkOrderNos = workOrders.Values.ToList();
 
@@ -819,6 +822,7 @@ public class PurchaseOrderService : IPurchaseOrderService
                 return new ProcurementStatusDto
                 {
                     WorkOrderNo = workOrderNo,
+                    SalesOrderNo = workOrderSalesOrderNos.GetValueOrDefault(x.WorkOrderId),
                     MaterialName = workOrderNo,
                     MaterialCategory = x.CategoryName,
                     PlantGrade = x.PlantGrades.Count > 0 ? string.Join("、", x.PlantGrades) : null,
@@ -859,11 +863,14 @@ public class PurchaseOrderService : IPurchaseOrderService
         if (piercingWorkOrderIds.Count == 0)
             return new List<ProcurementStatusDto>();
 
-        // 2. 获取工单号映射
-        var workOrders = await _context.WorkOrders
+        // 2. 获取工单号映射（含源订单号，供工单进度树链接）
+        var workOrderRows = await _context.WorkOrders
             .AsNoTracking()
             .Where(w => piercingWorkOrderIds.Contains(w.Id))
-            .ToDictionaryAsync(w => w.Id, w => w.WorkOrderNo);
+            .Select(w => new { w.Id, w.WorkOrderNo, w.SalesOrderNo })
+            .ToListAsync();
+        var workOrders = workOrderRows.ToDictionary(w => w.Id, w => w.WorkOrderNo);
+        var workOrderSalesOrderNos = workOrderRows.ToDictionary(w => w.Id, w => w.SalesOrderNo);
 
         var allWorkOrderNos = workOrders.Values.ToList();
 
@@ -906,6 +913,7 @@ public class PurchaseOrderService : IPurchaseOrderService
                 return new ProcurementStatusDto
                 {
                     WorkOrderNo = workOrderNo,
+                    SalesOrderNo = workOrderSalesOrderNos.GetValueOrDefault(x.WorkOrderId),
                     MaterialName = workOrderNo,
                     MaterialCategory = MaterialForm.RoundBar,
                     PlantGrade = x.PlantGrades.Count > 0 ? string.Join("、", x.PlantGrades) : null,
@@ -1000,7 +1008,7 @@ public class PurchaseOrderService : IPurchaseOrderService
         var woIds = planRows.Select(p => p.WorkOrderId).Distinct().ToList();
         var workOrders = await _context.WorkOrders.AsNoTracking()
             .Where(w => woIds.Contains(w.Id))
-            .Select(w => new { w.Id, w.WorkOrderNo, w.Salesman, w.CustomerShortName })
+            .Select(w => new { w.Id, w.WorkOrderNo, w.Salesman, w.CustomerShortName, w.SalesOrderNo })
             .ToListAsync();
         var woById = workOrders.ToDictionary(w => w.Id);
         var allWorkOrderNos = workOrders.Select(w => w.WorkOrderNo).ToList();
@@ -1040,6 +1048,7 @@ public class PurchaseOrderService : IPurchaseOrderService
                     PendingWeight = Math.Max(0, g.Sum(x => x.PlanWeight) - purchaseW),
                     Salesman = wo?.Salesman ?? "",
                     CustomerShortName = wo?.CustomerShortName,
+                    SalesOrderNo = wo?.SalesOrderNo,
                     ExecutionScheduleStage = execStage,
                     ExecutionUrgencyLevel = execUrgency,
                     ExecutionRawMaterialLockRemark = execLock
@@ -1239,9 +1248,9 @@ public class PurchaseOrderService : IPurchaseOrderService
     /// <summary>
     /// 在购二维表单元格下钻（荒管/成品）：一行 = 一个（工单号 × 物料分类），
     /// 在途量 = Σ 逐单 Math.Max(0, 采购重量 + 退货量 − 已到货量)（与单元格口径同源，故弹窗合计 ≡ 格值）；
-    /// supplierName/plantGrade 任一为空 = 该维度不限；空供应商以「未填写供应商」表达。2026-09-17 新增
+    /// supplierName/plantGrade 任一为空 = 该维度不限；urgencyKey 为空 = 不限（空串 = 仅未分级）；空供应商以「未填写供应商」表达。
     /// </summary>
-    public async Task<List<InProgressOrderDto>> GetInProgressOrdersAsync(bool isFinished, string? supplierName, string? plantGrade)
+    public async Task<List<InProgressOrderDto>> GetInProgressOrdersAsync(bool isFinished, string? supplierName, string? plantGrade, string? urgencyKey = null)
     {
         var categorySet = GetCategorySet(isFinished);
         var statuses = new[] { PurchaseOrderStatus.Open, PurchaseOrderStatus.Partial };
@@ -1282,17 +1291,35 @@ public class PurchaseOrderService : IPurchaseOrderService
         // 工单冗余（业务员/最终客户）+ 执行读模型（工单关注/原锁执行/工单计划性）
         var workOrderNos = rows.Select(r => r.WorkOrderNo).Where(n => !string.IsNullOrEmpty(n))
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        var woMap = new Dictionary<string, (string Salesman, string? CustomerShortName)>(StringComparer.OrdinalIgnoreCase);
+        var woMap = new Dictionary<string, (string Salesman, string? CustomerShortName, string? SalesOrderNo)>(StringComparer.OrdinalIgnoreCase);
         if (workOrderNos.Count > 0)
         {
             var wos = await _context.WorkOrders.AsNoTracking()
                 .Where(w => workOrderNos.Contains(w.WorkOrderNo))
-                .Select(w => new { w.WorkOrderNo, w.Salesman, w.CustomerShortName })
+                .Select(w => new { w.WorkOrderNo, w.Salesman, w.CustomerShortName, w.SalesOrderNo })
                 .ToListAsync();
             foreach (var w in wos)
-                woMap[w.WorkOrderNo] = (w.Salesman, w.CustomerShortName);
+                woMap[w.WorkOrderNo] = (w.Salesman, w.CustomerShortName, w.SalesOrderNo);
         }
         var execMap = await BuildExecutionMapAsync(workOrderNos);
+
+        // 工单紧急性过滤（null = 不限；"" = 仅未分级；其余按 Key 精确匹配）
+        if (urgencyKey != null)
+        {
+            var effectiveKey = urgencyKey;
+            rows = rows.Where(r =>
+            {
+                var key = "";
+                if (!string.IsNullOrEmpty(r.WorkOrderNo))
+                {
+                    var (_, urg, _) = execMap.GetValueOrDefault(r.WorkOrderNo);
+                    key = UrgencyLevelKeys.ToKey(urg) ?? "";
+                }
+                return string.Equals(key, effectiveKey, StringComparison.Ordinal);
+            }).ToList();
+            if (rows.Count == 0)
+                return new List<InProgressOrderDto>();
+        }
 
         return rows
             .GroupBy(r => new { r.WorkOrderNo, r.Category })
@@ -1305,6 +1332,7 @@ public class PurchaseOrderService : IPurchaseOrderService
                     WorkOrderNo = string.IsNullOrEmpty(g.Key.WorkOrderNo) ? "-" : g.Key.WorkOrderNo,
                     Salesman = wo.Salesman ?? "",
                     CustomerShortName = wo.CustomerShortName,
+                    SalesOrderNo = wo.SalesOrderNo,
                     MaterialCategory = g.Key.Category,
                     PlantGrade = string.Join(",", g.Select(x => x.PlantGrade).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase)),
                     Specification = string.Join(",", g.Select(x => x.Spec).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase)),

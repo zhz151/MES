@@ -936,6 +936,41 @@ public class NcrServiceTests : TestBase
     }
 
     [Fact]
+    public async Task GetPendingChecksAsync_回填订单号_供工单进度树链接()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);  // SalesOrderNo = "SO-001"
+        ctx.QualityInspectionRecords.Add(NewProcessInspectionRecord(batch.Id, quantity: 90, defectTotal:10));
+        ctx.NonconformingFeedbacks.Add(new NonconformingFeedback
+        {
+            ReportDate = DateTime.Today,
+            Reporter = "李四",
+            DataSource = "MANUAL",
+            ProductionBatchId = batch.Id,
+            ProductionBatchNo = "BATCH001",
+            WorkOrderNo = "WO-001",
+            ProcessGroupId = 1,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "168*6",
+            SectionName = SectionKeys.Straighten,
+            SequenceNumber = 1,
+            PlantGrade = "304",
+            ProblemDescription = "表面划伤"
+        });
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var result = await svc.GetPendingChecksAsync();
+
+        // 过程检验来源：按批次 Id 查 BatchInfo 带出订单号
+        result.Should().Contain(r => r.SourceType == nameof(NcrPendingSourceType.ProcessInspection)
+            && r.SalesOrderNo == "SO-001");
+        // 自检反馈来源：实体无订单号，按生产批号快照回填
+        result.Should().Contain(r => r.SourceType == nameof(NcrPendingSourceType.NonconformingFeedback)
+            && r.SalesOrderNo == "SO-001");
+    }
+
+    [Fact]
     public async Task GetPendingChecksAsync_自检反馈_带出录入时间与现场处理()
     {
         var ctx = CreateDbContext();

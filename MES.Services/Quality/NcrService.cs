@@ -94,11 +94,6 @@ public class NcrService : INcrService
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
     }
 
-    /// <summary>按生产批号批量构造「批号 → 生产批次 Id」映射（供待处理批次卡片回填）</summary>
-    private async Task<Dictionary<string, int>> GetBatchIdMapAsync(IEnumerable<string?> batchNos)
-        => (await GetBatchSnapshotMapAsync(batchNos))
-            .ToDictionary(kv => kv.Key, kv => kv.Value.Id, StringComparer.OrdinalIgnoreCase);
-
     /// <summary>
     /// 回填 NCR 的批次 Id；工单号/牌号/规格<b>仅在快照为空时</b>按批号实时回退
     /// （历史/导入数据无快照），已有快照保持存档值、不随后续批次修改而变。
@@ -120,14 +115,19 @@ public class NcrService : INcrService
         }
     }
 
-    /// <summary>回填 NCR 待处理批次卡片的生产批次 Id（未命中保持 0）</summary>
+    /// <summary>
+    /// 回填 NCR 待处理批次卡片的生产批次 Id 与订单号（未命中保持 0/空）。
+    /// 自检反馈/巡检来源实体无订单号，据此按生产批号快照补带出。
+    /// </summary>
     private async Task FillProductionBatchIdsAsync(List<NcrPendingCheckDto> items)
     {
-        var map = await GetBatchIdMapAsync(items.Select(i => i.ProductionBatchNo));
+        var map = await GetBatchSnapshotMapAsync(items.Select(i => i.ProductionBatchNo));
         foreach (var item in items)
         {
-            if (!string.IsNullOrWhiteSpace(item.ProductionBatchNo) && map.TryGetValue(item.ProductionBatchNo, out var batchId))
-                item.ProductionBatchId = batchId;
+            if (string.IsNullOrWhiteSpace(item.ProductionBatchNo)) continue;
+            if (!map.TryGetValue(item.ProductionBatchNo, out var snap)) continue;
+            item.ProductionBatchId = snap.Id;
+            if (string.IsNullOrWhiteSpace(item.SalesOrderNo)) item.SalesOrderNo = snap.SalesOrderNo;
         }
     }
 
@@ -734,6 +734,7 @@ public class NcrService : INcrService
                 ProductionBatchNo = a.ProductionBatchNo ?? batch?.ProductionBatchNo ?? "",
                 ProductionBatchId = a.ProductionBatchId,
                 WorkOrderNo = batch?.WorkOrderNo,
+                SalesOrderNo = batch?.SalesOrderNo,
                 PlantGrade = batch?.PlantGrade,
                 Specification = a.ManufacturingSpec,
                 ReportDate = a.InspectionDate,
@@ -777,6 +778,7 @@ public class NcrService : INcrService
                 fi.Inspector,
                 Specification = fi.ProductionBatch.Specification,
                 WorkOrderNo = fi.ProductionBatch.WorkOrderNo,
+                SalesOrderNo = fi.ProductionBatch.SalesOrderNo,
                 PlantGrade = fi.ProductionBatch.PlantGrade,
                 // 2026-11-02：不合格口径收敛为单值「严重次品支」
                 DefectTotal = fi.DefectTotalQuantity ?? 0,
@@ -800,6 +802,7 @@ public class NcrService : INcrService
                 ProductionBatchNo = a.ProductionBatchNo ?? "",
                 ProductionBatchId = a.ProductionBatchId,
                 WorkOrderNo = a.WorkOrderNo,
+                SalesOrderNo = a.SalesOrderNo,
                 PlantGrade = a.PlantGrade,
                 Specification = a.Specification,
                 ReportDate = a.InspectionDate,

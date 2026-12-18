@@ -17,6 +17,13 @@ public interface ISubcontractFinishedOrderService
     /// <summary>委外制成品未完成（委外单位×工单紧急性，在外未回 = Max(0, 实发-已回收)）</summary>
     Task<SubcontractFinishedInProgressResultDto> GetInProgressAsync();
 
+    /// <summary>
+    /// 委外制成品未完成二维表单元格下钻：一行 = 一张委外制成品单（WZ 单号），
+    /// 在外未回量 = Max(0, 实发 − 已回收)（与格值同源同口径，故弹窗合计 ≡ 格值）；
+    /// supplierName = null 不限委外单位；urgencyKey = null 不限，空串 = 仅未分级。
+    /// </summary>
+    Task<List<SubcontractFinishedInProgressOrderDto>> GetInProgressOrdersAsync(string? supplierName, string? urgencyKey = null);
+
     /// <summary>委外制成品月度（委外单位×1~12月，发/回按真实出库/入库日期）</summary>
     Task<SubcontractFinishedMonthlyResultDto> GetMonthlyAsync();
     Task<SubcontractFinishedOrderDto> CreateAsync(CreateSubcontractFinishedOrderRequest request);

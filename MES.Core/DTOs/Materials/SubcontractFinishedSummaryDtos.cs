@@ -1,4 +1,67 @@
+using MES.Core.Enums;
+
 namespace MES.Core.DTOs.Materials;
+
+/// <summary>
+/// 委外制成品未完成二维表单元格下钻行（报表总览「物料执行」Tab）—— 一行 = 一张委外制成品单（WZ 单号）。
+/// 在外未回量 = Max(0, 实发重量 − 已回收重量)，仅未完成且 &gt; 0 的单据（与格值同源同口径 → 弹窗合计 ≡ 所点格值）。
+/// </summary>
+public class SubcontractFinishedInProgressOrderDto
+{
+    /// <summary>委外制成品单号（WZ+yyMMdd+3位流水）</summary>
+    public string OrderNo { get; set; } = null!;
+
+    /// <summary>关联工单号（空 → "-"；"非工单" 保留原值）</summary>
+    public string WorkOrderNo { get; set; } = "-";
+
+    /// <summary>关联工单所属订单号（按工单号反查 WorkOrder.SalesOrderNo，供进度树取数；无则 null）</summary>
+    public string? SalesOrderNo { get; set; }
+
+    /// <summary>委外单位（简称快照，空归一为「未填写单位」）</summary>
+    public string SupplierName { get; set; } = "";
+
+    /// <summary>业务员（工单冗余）</summary>
+    public string Salesman { get; set; } = "";
+
+    /// <summary>客户简称（工单冗余，可为空）</summary>
+    public string? CustomerShortName { get; set; }
+
+    /// <summary>工单执行阶段（工单执行状况读模型 ScheduleStage，无记录 null）</summary>
+    public int? ExecutionScheduleStage { get; set; }
+
+    /// <summary>原锁执行备注（工单执行状况读模型 RawMaterialLockRemark Key，无记录 null）</summary>
+    public string? ExecutionRawMaterialLockRemark { get; set; }
+
+    /// <summary>工单紧急性 Key（工单执行状况读模型 UrgencyLevel，无记录 null）</summary>
+    public string? ExecutionUrgencyLevel { get; set; }
+
+    /// <summary>发出形态（MaterialForm 枚举名）</summary>
+    public MaterialForm OutMaterialForm { get; set; }
+
+    /// <summary>发出钢种（工厂牌号）</summary>
+    public string? OutPlantGrade { get; set; }
+
+    /// <summary>发出规格</summary>
+    public string OutSpecification { get; set; } = "";
+
+    /// <summary>计划发出重量(kg)</summary>
+    public decimal OutWeight { get; set; }
+
+    /// <summary>实发重量(kg)（出库记录汇总）</summary>
+    public decimal ActualOutWeight { get; set; }
+
+    /// <summary>已回收重量(kg)（入库批汇总）</summary>
+    public decimal InWeight { get; set; }
+
+    /// <summary>在外未回量(kg) = Max(0, 实发重量 − 已回收重量)</summary>
+    public decimal PendingWeight { get; set; }
+
+    /// <summary>下单日期</summary>
+    public DateTime OrderDate { get; set; }
+
+    /// <summary>要求回收日期</summary>
+    public DateTime? RequireRecoveryDate { get; set; }
+}
 
 /// <summary>
 /// 委外制成品未完成 行（委外单位）。

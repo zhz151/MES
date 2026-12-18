@@ -44,6 +44,33 @@ public class SubcontractFinishedOrderService
         catch (Exception ex) { return ApiResponse<SubcontractFinishedInProgressResultDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
+    /// <summary>
+    /// 委外制成品未完成二维表单元格下钻（与 in-progress 格值同源同口径）。
+    /// supplierName = null 不限；urgencyKey = null 不限，空串 = 仅未分级（走后端 unclassified=true）。
+    /// </summary>
+    public async Task<ApiResponse<List<SubcontractFinishedInProgressOrderDto>>> GetInProgressOrdersAsync(
+        string? supplierName, string? urgencyKey = null)
+    {
+        try
+        {
+            var url = $"{BaseUrl}/in-progress-orders?";
+            var parts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(supplierName))
+                parts.Add($"supplierName={Uri.EscapeDataString(supplierName)}");
+            if (urgencyKey != null)
+            {
+                if (urgencyKey.Length == 0)
+                    parts.Add("unclassified=true");
+                else
+                    parts.Add($"urgencyKey={Uri.EscapeDataString(urgencyKey)}");
+            }
+            url += string.Join("&", parts);
+            return await _http.GetFromJsonAsync<ApiResponse<List<SubcontractFinishedInProgressOrderDto>>>(url)
+                   ?? ApiResponse<List<SubcontractFinishedInProgressOrderDto>>.Fail("获取数据失败");
+        }
+        catch (Exception ex) { return ApiResponse<List<SubcontractFinishedInProgressOrderDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
     public async Task<ApiResponse<SubcontractFinishedMonthlyResultDto>> GetMonthlyAsync()
     {
         try
