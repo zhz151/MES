@@ -174,6 +174,39 @@ public class AuthHttpClient
         => SendAndDeserializeAsync<TResponse>(() => _http.PostAsJsonAsync(url, data));
 
     /// <summary>
+    /// POST 请求并反序列化响应（长耗时操作专用：独立 HttpClient，超时 300 秒，不受全局 60 秒限制）
+    /// </summary>
+    public async Task<TResponse?> PostAsJsonWithLongTimeoutAsync<TRequest, TResponse>(
+        string url, TRequest data, int timeoutSeconds = 300)
+    {
+        await AddAuthHeaderAsync();
+        using var longHttp = new HttpClient
+        {
+            BaseAddress = _http.BaseAddress,
+            Timeout = TimeSpan.FromSeconds(timeoutSeconds)
+        };
+        if (_http.DefaultRequestHeaders.Authorization != null)
+            longHttp.DefaultRequestHeaders.Authorization = _http.DefaultRequestHeaders.Authorization;
+
+        var response = await longHttp.PostAsJsonAsync(url, data);
+        if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+        {
+            var refreshed = await TryRefreshTokenAsync();
+            if (refreshed)
+            {
+                longHttp.DefaultRequestHeaders.Authorization = _http.DefaultRequestHeaders.Authorization;
+                response = await longHttp.PostAsJsonAsync(url, data);
+            }
+            else
+            {
+                await ClearAuthAndRedirectAsync();
+            }
+        }
+
+        return await DeserializeResponseAsync<TResponse>(response);
+    }
+
+    /// <summary>
     /// PUT 请求
     /// </summary>
     public Task<HttpResponseMessage> PutAsJsonAsync<T>(string url, T data)

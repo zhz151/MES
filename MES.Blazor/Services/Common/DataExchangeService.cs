@@ -80,7 +80,7 @@ public class DataExchangeService
     {
         try
         {
-            var response = await _http.PostAsJsonAsync<object?, ApiResponse<DataFixReport>>($"{BaseUrl}/fix-all-system-fields", null);
+            var response = await _http.PostAsJsonWithLongTimeoutAsync<object?, ApiResponse<DataFixReport>>($"{BaseUrl}/fix-all-system-fields", null);
             return response ?? ApiResponse<DataFixReport>.Fail("请求失败");
         }
         catch (Exception ex)
