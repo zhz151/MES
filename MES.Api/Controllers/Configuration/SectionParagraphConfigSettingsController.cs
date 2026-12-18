@@ -21,7 +21,7 @@ public class SectionParagraphConfigSettingsController : ControllerBase
 
     /// <summary>获取所有设置（段落由 3 类配置自动生成，仅参数可编辑）</summary>
     [HttpGet]
-    [Authorize(Roles = Roles.Policies.ConfigurationView)]
+    [Authorize(Roles = Roles.Policies.ProductionParamView)]
     public async Task<ActionResult<ApiResponse<List<SectionParagraphConfigDto>>>> GetSettings()
     {
         var result = await _service.GetSettingsAsync();
@@ -30,7 +30,7 @@ public class SectionParagraphConfigSettingsController : ControllerBase
 
     /// <summary>更新段落参数（日流转设定/偏少天数/过多天数/备注）</summary>
     [HttpPut]
-    [Authorize(Roles = Roles.Policies.ConfigurationEdit)]
+    [Authorize(Roles = Roles.Policies.ProductionParamEdit)]
     public async Task<ActionResult<ApiResponse>> SaveSetting([FromBody] SectionParagraphConfigDto dto)
     {
         var success = await _service.SaveSettingAsync(dto);

@@ -3372,7 +3372,7 @@ public class ProductionRecordServiceTests : TestBase
         refreshed.RealtimeTheoreticalDefectQty.Should().Be(6);
         // 次成重 = 6 ÷ 100 × 10000 = 600
         refreshed.RealtimeTheoreticalDefectWeight.Should().Be(600);
-        // (6 + 90) ÷ 100 = 0.96，落在 0.92~1.08 内 → 正常
+        // (6 + 90) ÷ 100 = 0.96，落在 0.94~1.06 内 → 正常
         refreshed.QuantityBalance.Should().Be(BatchQuantityBalanceStatus.Normal);
     }
 
@@ -3571,12 +3571,12 @@ public class ProductionRecordServiceTests : TestBase
     }
 
     [Fact]
-    public async Task RefreshBatchTracking_定尺族_外购批次成检取低系数()
+    public async Task RefreshBatchTracking_定尺族_外购批次成检不扣预损()
     {
         var ctx = CreateDbContext();
         var batch = await SeedRealtimeBatchAsync(ctx, "BATCH-PRELOSS-PURCHASE");
         batch.LengthStatus = nameof(LengthStatus.Fixed);
-        batch.ProductionType = ProductionTypeKeys.OutsourcedPurchased; // 外购 → 成检取 0.1%
+        batch.ProductionType = ProductionTypeKeys.OutsourcedPurchased; // 外购 → 成检系数默认 0（不扣预损）
         batch.CurrentValidQty = 1000;
         ctx.ProcessGroups.Add(new ProcessGroup
         {
@@ -3592,8 +3592,8 @@ public class ProductionRecordServiceTests : TestBase
         await svc.RefreshBatchTrackingFieldsAsync(batch.Id);
 
         var refreshed = await ctx.ProductionBatches.AsNoTracking().FirstAsync(b => b.Id == batch.Id);
-        // 成检(外购) 0.1% → floor(1000 × 0.001) = 1
-        refreshed.PreLossOutputQty.Should().Be(1);
+        // 成检(外购) 默认 0% → floor(1000 × 0) = 0
+        refreshed.PreLossOutputQty.Should().Be(0);
     }
 
     // ========== 实时预损成支（2026-11-13，只累计尚未报工的道次） ==========

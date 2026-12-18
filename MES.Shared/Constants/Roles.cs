@@ -177,12 +177,12 @@ public static class Roles
         public const string UserDelete = "UserFull,Admin";
 
         // ========== 跨域组合 ==========
-        /// <summary>冷轧机台数配置（参数表 Configuration 域 + 计划排程 Scheduling 域 并集：冷轧排程页内嵌维护，排程人员可随时改机台数/估算日产）</summary>
-        public const string ColdRollMachineConfigView = "ConfigurationViewer,ConfigurationEditor,ConfigurationFull,SchedulingViewer,SchedulingEditor,SchedulingFull,ReportViewer,ReportEditor,ReportFull,Admin";
-        /// <summary>冷轧机台数配置新增/更新（ConfigurationEditor/Full + SchedulingEditor/Full）</summary>
-        public const string ColdRollMachineConfigEdit = "ConfigurationEditor,ConfigurationFull,SchedulingEditor,SchedulingFull,Admin";
-        /// <summary>冷轧机台数配置删除（ConfigurationFull + SchedulingFull）</summary>
-        public const string ColdRollMachineConfigDelete = "ConfigurationFull,SchedulingFull,Admin";
+        /// <summary>冷轧机台数配置（参数表 Configuration 域 + 计划排程 Scheduling 域 + 生产参数 ProductionParam 域 并集：冷轧排程页内嵌维护，排程人员可随时改机台数/估算日产；2026-12-17 菜单归入「生产参数」）</summary>
+        public const string ColdRollMachineConfigView = "ConfigurationViewer,ConfigurationEditor,ConfigurationFull,ProductionParamViewer,ProductionParamEditor,ProductionParamFull,SchedulingViewer,SchedulingEditor,SchedulingFull,ReportViewer,ReportEditor,ReportFull,Admin";
+        /// <summary>冷轧机台数配置新增/更新（ConfigurationEditor/Full + ProductionParamEditor/Full + SchedulingEditor/Full）</summary>
+        public const string ColdRollMachineConfigEdit = "ConfigurationEditor,ConfigurationFull,ProductionParamEditor,ProductionParamFull,SchedulingEditor,SchedulingFull,Admin";
+        /// <summary>冷轧机台数配置删除（ConfigurationFull + ProductionParamFull + SchedulingFull）</summary>
+        public const string ColdRollMachineConfigDelete = "ConfigurationFull,ProductionParamFull,SchedulingFull,Admin";
         /// <summary>批次计划汇总/月度/委外在产（批次域生产记录+工段委外页 + 排程批次计划页 + 报表总览）</summary>
         public const string BatchPlanSummaryView = "BatchViewer,BatchEditor,BatchFull,SchedulingViewer,SchedulingEditor,SchedulingFull,ReportViewer,ReportEditor,ReportFull,Admin";
         /// <summary>检验项目汇总（质量域 + 计划排程域 + 报表域并集：批次计划页「近日检验数据」卡与报表总览同源调用）</summary>

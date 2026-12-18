@@ -591,7 +591,7 @@ public class InventorySyncService : IInventorySyncService
         if (purchaseOrders.Count > 0)
         {
             // 状态口径与 PurchaseOrderService（编辑 / 强制完成切换 / 数据修复）统一：净到货重量
-            var purchaseCompleteRatio = await GetConfigAsync("PurchaseThreshold", "PurchaseCompleteRatio", 0.965m);
+            var purchaseCompleteRatio = await GetConfigAsync("PurchaseThreshold", "PurchaseCompleteRatio", 0.97m);
             var purchaseCompleteDeviation = await GetConfigAsync("PurchaseThreshold", "PurchaseCompleteDeviation", 200m);
             var purchaseOverRatio = await GetConfigAsync("PurchaseThreshold", "PurchaseOverRatio", 1.05m);
             var purchaseOverDeviation = await GetConfigAsync("PurchaseThreshold", "PurchaseOverDeviation", 100m);

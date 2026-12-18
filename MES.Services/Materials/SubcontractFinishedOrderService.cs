@@ -424,7 +424,7 @@ public class SubcontractFinishedOrderService : ISubcontractFinishedOrderService
     }
 
     /// <summary>完成判定：强制完成优先；否则净回收重量 ≥ 实发重量 × 要求回收率。</summary>
-    private static SubcontractOrderStatus ComputeStatus(SubcontractFinishedOrder entity, decimal actualOutWeight, decimal inWeight)
+    internal static SubcontractOrderStatus ComputeStatus(SubcontractFinishedOrder entity, decimal actualOutWeight, decimal inWeight)
     {
         if (entity.IsForceCompleted) return SubcontractOrderStatus.Completed;
 

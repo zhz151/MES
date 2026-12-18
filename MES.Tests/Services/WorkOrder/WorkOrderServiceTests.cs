@@ -415,6 +415,34 @@ public class WorkOrderServiceTests : TestBase
     // ========== 工单状态变更 ==========
 
     [Fact]
+    public async Task GenerateWorkOrdersAsync_更新修改_同步壁厚类型()
+    {
+        var ctx = CreateDbContext();
+        var (orderId, orderNo, workOrderIds) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
+
+        // 订单项次壁厚偏差改为「仅正公差」→ 推导弹出的壁厚类型变化
+        var item = await ctx.OrderItems.FirstAsync(oi => oi.SalesOrderId == orderId);
+        item.WallThicknessNegative = 0m;
+        item.WallThicknessPositive = 0.5m;
+        item.WallThicknessType = WallThicknessTypeHelper.Compute(0m, 0.5m);
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.GenerateWorkOrdersAsync(new CreateWorkOrderRequest
+        {
+            SalesOrderNo = orderNo,
+            GenerateMode = WorkOrderGenerateMode.Update,
+            WorkOrders = new List<WorkOrderItemGroup>
+            {
+                new() { OrderItemIds = new List<int> { item.Sequence } }
+            }
+        });
+
+        var wo = await ctx.WorkOrders.AsNoTracking().FirstAsync(w => w.Id == workOrderIds[0]);
+        wo.WallThicknessType.Should().Be(WallThicknessType.Positive);
+    }
+
+    [Fact]
     public async Task UpdateStatusAsync_合法流转_成功()
     {
         var ctx = CreateDbContext();

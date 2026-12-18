@@ -149,7 +149,7 @@ public class InventorySyncServiceTests : TestBase
     [Fact]
     public async Task SyncSourceOrdersAsync_有退货出库_按净到货重量判状态()
     {
-        // 到货 1000kg（满量）后退货出库 200kg → 净到货 800kg < 1000×0.965 → Partial
+        // 到货 1000kg（满量）后退货出库 200kg → 净到货 800kg < 1000×0.97 → Partial
         // ReceivedWeight 仍存总到货（退货另列显示），只有状态按净到货判定
         var ctx = CreateDbContext();
         var order = await SeedPurchaseOrderAsync(ctx, "CG_RETSYNC001", PurchaseOrderStatus.Open, quantity: 100);

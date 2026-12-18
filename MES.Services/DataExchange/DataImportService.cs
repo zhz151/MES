@@ -43,6 +43,22 @@ public class DataImportService : IDataImportService
     /// <summary>牌号对照表缓存（标准牌号 → 工厂牌号/密度），供订单项次系统自动计算字段一次性加载；每次导入前重置</summary>
     private Dictionary<string, StandardGradeMapping>? _gradeMap;
 
+    /// <summary>档案编码流水号位数（NumberingRule/ArchiveSeqDigits）导入期缓存；每次导入前重置</summary>
+    private int? _archiveSeqDigits;
+
+    /// <summary>档案编码流水号位数：读 ConfigParameter NumberingRule/ArchiveSeqDigits，缺省 4（与 CustomerService/SupplierService 同口径）</summary>
+    private async Task<int> GetArchiveSeqDigitsAsync()
+    {
+        if (_archiveSeqDigits.HasValue) return _archiveSeqDigits.Value;
+        var configured = await _context.ConfigParameters
+            .AsNoTracking()
+            .Where(c => c.Category == NumberingRuleKeys.Category && c.ParamKey == NumberingRuleKeys.ArchiveSeqDigitsKey)
+            .Select(c => (decimal?)c.ParamValue)
+            .FirstOrDefaultAsync();
+        _archiveSeqDigits = DocumentNumberHelper.ResolveDigits(configured, NumberingRuleKeys.ArchiveSeqDigitsDefault);
+        return _archiveSeqDigits.Value;
+    }
+
     /// <summary>字典配置表反向映射（懒加载，配置表优先；与导出 GetText 配置表优先语义对称）</summary>
     private Dictionary<string, Dictionary<string, string>> GetDictReverseMaps()
     {
@@ -263,6 +279,7 @@ public class DataImportService : IDataImportService
 
         // 每次导入重置派生字段基础资料缓存（同一 scope 内可能连续导入多个实体）
         _gradeMap = null;
+        _archiveSeqDigits = null;
 
         // 构建FK查询缓存
         var fkCache = await BuildFkCacheAsync(def);
@@ -1638,6 +1655,7 @@ public class DataImportService : IDataImportService
                 entity = Activator.CreateInstance(entityType)!;
 
                 // 自动生成系统编码（如 SupplierCode → SU0001）
+                var archiveSeqDigits = await GetArchiveSeqDigitsAsync();
                 foreach (var sysCol in def.Columns.Where(c => c.IsSystem && c.Property != null && DataExchangeRegistry.CodePrefixMap.ContainsKey(c.Property)))
                 {
                     if (sysCol.Property != null && propertyCache.TryGetValue(sysCol.Property, out var codeProp) && codeProp.CanWrite)
@@ -1652,14 +1670,9 @@ public class DataImportService : IDataImportService
                         // 合并批次内已分配的编码
                         var allCodes = dbCodes.Concat(pendingCodes[sysCol.Property]).ToList();
 
-                        // 计算下一个可用编码
-                        var matchingCodes = allCodes.Where(c => c.StartsWith(prefix) && c.Length == 6)
-                            .OrderByDescending(c => c)
-                            .ToList();
-                        var maxCode = matchingCodes.FirstOrDefault();
-                        var newCode = maxCode == null
-                            ? $"{prefix}0001"
-                            : $"{prefix}{int.Parse(maxCode[2..]) + 1:D4}";
+                        // 计算下一个可用编码（与前端 CodeGenerator 同口径：仅匹配「前缀 + digits 位纯数字」，非数字/异位编码安全跳过）
+                        var max = DocumentNumberHelper.ComputeMaxSequence(allCodes, prefix, archiveSeqDigits);
+                        var newCode = DocumentNumberHelper.FormatSequence(prefix, max + 1, archiveSeqDigits);
 
                         pendingCodes[sysCol.Property].Add(newCode);
                         codeProp.SetValue(entity, newCode);

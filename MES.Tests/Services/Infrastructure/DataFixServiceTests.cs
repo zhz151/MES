@@ -3,13 +3,17 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using MES.Core.Constants;
 using MES.Core.Enums;
+using MES.Core.Helpers;
 using MES.Data;
 using MES.Services.DataFix;
 using MES.Tests.Tests;
 using MES.Data.Entities.Batch;
 using MES.Data.Entities.Order;
 using MES.Data.Entities.Equipment;
+using MES.Data.Entities.Materials;
 using MES.Data.Entities.Quality;
+using MES.Data.Entities.Warehouse;
+using MES.Data.Entities.WorkOrder;
 using MES.Core.Interfaces.Batch;
 using MES.Core.Interfaces.Configuration;
 using MES.Core.Interfaces.Materials;
@@ -650,6 +654,135 @@ public class DataFixServiceTests : TestBase
     }
 
     [Fact]
+    public async Task FixEquipmentTrackingAsync_按未完工维修单重算运行状态()
+    {
+        var ctx = CreateDbContext();
+
+        var eqNormal = new Equipment
+        {
+            EquipmentCode = "EQ-N", EquipmentName = "无维修设备", Location = "车间A",
+            LifecycleStatus = nameof(Core.Enums.LifecycleStatus.Active), UsageType = nameof(Core.Enums.UsageType.Primary),
+            InspectionCycleDays = 7, MaintCycleDays = 30,
+            RunningStatus = nameof(RunningStatus.InProgress), CreatedBy = "tester",
+        };
+        var eqInProgress = new Equipment
+        {
+            EquipmentCode = "EQ-I", EquipmentName = "维修中设备", Location = "车间A",
+            LifecycleStatus = nameof(Core.Enums.LifecycleStatus.Active), UsageType = nameof(Core.Enums.UsageType.Primary),
+            InspectionCycleDays = 7, MaintCycleDays = 30, CreatedBy = "tester",
+        };
+        var eqPending = new Equipment
+        {
+            EquipmentCode = "EQ-P", EquipmentName = "待维修设备", Location = "车间A",
+            LifecycleStatus = nameof(Core.Enums.LifecycleStatus.Active), UsageType = nameof(Core.Enums.UsageType.Primary),
+            InspectionCycleDays = 7, MaintCycleDays = 30, CreatedBy = "tester",
+        };
+        ctx.Set<Equipment>().AddRange(eqNormal, eqInProgress, eqPending);
+        await ctx.SaveChangesAsync();
+
+        ctx.Set<RepairOrder>().Add(new RepairOrder
+        {
+            EquipmentId = eqInProgress.Id, RepairOrderNo = "WX001", FaultDescription = "故障",
+            ReportPerson = "张三", ReportTime = DateTime.Today, RepairStartTime = DateTime.Today,
+            RepairStatus = nameof(RepairOrderStatus.InProgress), CreatedBy = "tester",
+        });
+        ctx.Set<RepairOrder>().Add(new RepairOrder
+        {
+            EquipmentId = eqPending.Id, RepairOrderNo = "WX002", FaultDescription = "故障",
+            ReportPerson = "李四", ReportTime = DateTime.Today,
+            RepairStatus = nameof(RepairOrderStatus.Pending), CreatedBy = "tester",
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var report = await svc.FixAllAsync();
+
+        report.EquipmentFixed.Should().Be(3);
+        (await ctx.Set<Equipment>().FirstAsync(e => e.Id == eqNormal.Id)).RunningStatus
+            .Should().Be(nameof(RunningStatus.Normal));
+        (await ctx.Set<Equipment>().FirstAsync(e => e.Id == eqInProgress.Id)).RunningStatus
+            .Should().Be(nameof(RunningStatus.InProgress));
+        (await ctx.Set<Equipment>().FirstAsync(e => e.Id == eqPending.Id)).RunningStatus
+            .Should().Be(nameof(RunningStatus.Pending));
+    }
+
+    [Fact]
+    public async Task FixSequenceNumbersAsync_检验项存量枚举名归一后再匹配序号()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        // 连续化：批次唯一工段表检=3（首号非1）→ 压缩为 1
+        var pg = await SeedProcessGroupAsync(ctx, batch, "60冷轧", coldRollDraw: null, inspection: 3);
+
+        var inspection = new QualityInspectionRecord
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = pg.Id,
+            ProcessName = pg.ProcessName,
+            ManufacturingSpec = pg.ManufacturingSpec ?? "",
+            SectionName = "VisualInspection", // 存量旧枚举名，须先归一为 SectionKeys.Inspection
+            SequenceNumber = 0,
+            CreatedBy = "tester",
+        };
+        ctx.Set<QualityInspectionRecord>().Add(inspection);
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var report = await svc.FixAllAsync();
+
+        report.ProcessGroupSectionNumbersFixed.Should().Be(1);
+        report.SequenceNumbersFixed.Should().Be(1);
+        var fixedInsp = await ctx.Set<QualityInspectionRecord>().FirstAsync();
+        fixedInsp.SequenceNumber.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task FixSectionOutsourceStatusAsync_起止工段同义写法_按单工段口径判定()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        var pg = await SeedProcessGroupAsync(ctx, batch, "60冷轧", coldRollDraw: 1);
+
+        var os = new SectionOutsource
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = pg.Id,
+            EndProcessGroupId = pg.Id,
+            ProcessName = "60冷轧",
+            EndProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            SectionName = "冷轧拔",                     // 旧别名
+            EndSectionName = SectionKeys.ColdRolling,  // 规范 Key（同义）
+            SequenceNumber = 1,
+            EndSequenceNumber = 1,
+            OutsourceVendor = "测试委外厂",
+            SendOutDate = DateTime.Today,
+            SendWeight = 100m,
+            Status = SectionOutsourceStatus.Recovered,
+            CreatedBy = "tester",
+        };
+        ctx.Set<SectionOutsource>().Add(os);
+        await ctx.SaveChangesAsync();
+
+        // 回收 92%：≥ 多工段 90% 但 < 单工段 95% → 同义写法应判单工段 → 部分回收
+        ctx.Set<OutsourceRecovery>().Add(new OutsourceRecovery
+        {
+            SectionOutsourceId = os.Id,
+            RecoveryDate = DateTime.Today,
+            RecoveryWeight = 92m,
+            UnprocessedWeight = 0m,
+            CreatedBy = "tester",
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.FixAllAsync();
+
+        var fixedOs = await ctx.Set<SectionOutsource>().FirstAsync();
+        fixedOs.Status.Should().Be(SectionOutsourceStatus.PartialRecovery);
+    }
+
+    [Fact]
     public async Task FixSequenceNumbersAsync_孤儿记录_不抛异常并跳过()
     {
         var ctx = CreateDbContext();
@@ -675,5 +808,418 @@ public class DataFixServiceTests : TestBase
         report.SequenceNumbersFixed.Should().Be(0);
         var stillThere = await ctx.Set<ProductionRecord>().FirstAsync();
         stillThere.SequenceNumber.Should().Be(0);
+    }
+
+    // ========== 订单项次系统派生字段 ==========
+
+    [Fact]
+    public async Task FixAllAsync_订单项次派生字段_重算规格牌号密度理算重量并幂等()
+    {
+        var ctx = CreateDbContext();
+        await SeedGradeMappingAsync(ctx, standardGrade: "304", plantGrade: "SUS304", density: 7.93m);
+
+        var item = new OrderItem
+        {
+            SalesOrderId = 1,
+            Sequence = 1,
+            DeliveryDate = DateTime.Today.AddMonths(1),
+            SettlementMethod = SettlementMethod.Weighing,
+            PipeManufacturingType = PipeManufacturingType.SeamlessPipe,
+            DeliveryState = DeliveryState.SolutionAnnealedAndPickled,
+            StandardGrade = "304",
+            PlantGrade = "",                 // 应回填为牌号对照表的工厂牌号
+            Specification = "错误规格",       // 应重算
+            Density = 0m,
+            OuterDiameter = 219m,
+            WallThickness = 8m,
+            OuterDiameterNegative = 0.5m,
+            OuterDiameterPositive = 0.5m,
+            WallThicknessNegative = 0.5m,
+            WallThicknessPositive = 0.5m,
+            WallThicknessType = WallThicknessType.Positive,  // 应重算为「均」
+            LengthStatus = LengthStatus.Fixed,
+            MinLength = 6000m,
+            MaxLength = 6000m,
+            Quantity = 10,
+            Meters = 0m,
+            TheoreticalWeight = 0m,
+            ContractWeight = 1000m,
+            TotalPrice = 1000m,
+        };
+        ctx.OrderItems.Add(item);
+        await ctx.SaveChangesAsync();
+
+        var expectedSpec = OrderItemDerivationHelper.ComputeSpecification(
+            PipeManufacturingType.SeamlessPipe, 219m, 8m);
+        var expectedWeight = OrderItemDerivationHelper.ComputeTheoreticalWeight(
+            7.93m, 219m, 8m, 0.5m, 0.5m, 0.5m, 0.5m, 60m);
+
+        var svc = CreateService(ctx);
+        var report = await svc.FixAllAsync();
+
+        report.OrderItemDerivedFixed.Should().Be(1);
+        var fixedItem = await ctx.OrderItems.FirstAsync(i => i.Id == item.Id);
+        fixedItem.WallThicknessType.Should().Be(WallThicknessType.Bilateral);
+        fixedItem.Specification.Should().Be(expectedSpec);
+        fixedItem.PlantGrade.Should().Be("SUS304");
+        fixedItem.Density.Should().Be(7.93m);
+        // 米数为用户录入字段（非 isSystem），不覆写；但理算重量按推算米数 60 计算
+        fixedItem.Meters.Should().Be(0m);
+        fixedItem.TheoreticalWeight.Should().Be(expectedWeight);
+
+        // 幂等：再次执行无改动
+        var second = await svc.FixAllAsync();
+        second.OrderItemDerivedFixed.Should().Be(0);
+    }
+
+    // ========== 工单系统派生字段 ==========
+
+    [Fact]
+    public async Task FixAllAsync_工单派生字段_按项次序号汇总壁厚类型总项次与定尺明细()
+    {
+        var ctx = CreateDbContext();
+        var so = new SalesOrder
+        {
+            OrderNumber = "SO-FIX-WO",
+            SignDate = DateTime.Today,
+            Status = SalesOrderStatus.Confirmed,
+            Salesman = "测试业务员",
+            CustomerShortName = "测试客户",
+        };
+        ctx.SalesOrders.Add(so);
+        await ctx.SaveChangesAsync();
+
+        OrderItem NewItem(int seq, PipeManufacturingType type, decimal maxLen, int qty) => new()
+        {
+            SalesOrderId = so.Id,
+            Sequence = seq,
+            DeliveryDate = DateTime.Today.AddMonths(1),
+            SettlementMethod = SettlementMethod.Weighing,
+            PipeManufacturingType = type,
+            DeliveryState = DeliveryState.SolutionAnnealedAndPickled,
+            StandardGrade = "未登记牌号",   // 不命中牌号对照表，不影响工单汇总断言
+            PlantGrade = "未登记牌号",
+            Specification = "219*8",
+            OuterDiameter = 219m,
+            WallThickness = 8m,
+            WallThicknessNegative = seq == 1 ? 0m : 0.5m,
+            WallThicknessPositive = seq == 1 ? 0.5m : 0m,
+            LengthStatus = LengthStatus.Fixed,
+            MaxLength = maxLen,
+            Quantity = qty,
+            ContractWeight = 1000m,
+            TotalPrice = 1000m,
+        };
+
+        ctx.OrderItems.AddRange(
+            NewItem(1, PipeManufacturingType.SeamlessPipe, 6000m, 10),
+            NewItem(2, PipeManufacturingType.SeamlessPipe, 5000m, 20),
+            NewItem(3, PipeManufacturingType.RoundBar, 6000m, 5));  // 圆棒不参与工单汇总
+        await ctx.SaveChangesAsync();
+
+        var wo = new MES.Data.Entities.WorkOrder.WorkOrder
+        {
+            WorkOrderNo = "SO-FIX-WO:1-2",
+            SalesOrderNo = so.OrderNumber,
+            OrderItemIds = "1,2,3",
+            RowVersion = new byte[8],
+            SignDate = DateTime.Today,
+            Salesman = "测试业务员",
+            DeliveryDate = DateTime.Today.AddMonths(1),
+            StandardCode = "GB/T 8163",
+            PlantGrade = "304",
+            Specification = "219*8",
+            LengthStatus = LengthStatus.Fixed,
+            TotalItemCount = 99,
+            ItemDetails = "旧明细",
+            WallThicknessType = WallThicknessType.Bilateral,
+        };
+        ctx.WorkOrders.Add(wo);
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var report = await svc.FixAllAsync();
+
+        report.WorkOrderDerivedFixed.Should().Be(1);
+        var fixedWo = await ctx.WorkOrders.FirstAsync(w => w.Id == wo.Id);
+        fixedWo.WallThicknessType.Should().Be(WallThicknessType.Positive);
+        fixedWo.TotalItemCount.Should().Be(2);
+        fixedWo.ItemDetails.Should().Be("1项,6000mm,10支;2项,5000mm,20支;");
+
+        var second = await svc.FixAllAsync();
+        second.WorkOrderDerivedFixed.Should().Be(0);
+    }
+
+    // ========== 委外制成品单状态 ==========
+
+    [Fact]
+    public async Task FixAllAsync_委外制成品单状态_按入库与出库重量重算()
+    {
+        var ctx = CreateDbContext();
+        var wh = await SeedWarehouseAsync(ctx);
+
+        SubcontractFinishedOrder NewOrder(string orderNo, SubcontractOrderStatus status, bool force = false) => new()
+        {
+            OrderNo = orderNo,
+            SupplierId = 1,
+            SupplierName = "委外单位甲",
+            OrderDate = DateTime.Today,
+            OutMaterialForm = MaterialForm.SemiFinished,
+            OutSpecification = "Φ108×6",
+            OutQuantity = 100,
+            OutWeight = 1000m,
+            TargetQuantity = 100,
+            TargetWeight = 1000m,
+            RequiredRecoveryRate = 96.5m,
+            Status = status,
+            IsForceCompleted = force,
+        };
+
+        var partialOrder = NewOrder("WZ-FIX-1", SubcontractOrderStatus.Sent);     // 应改 PartialReturned
+        var completedOrder = NewOrder("WZ-FIX-2", SubcontractOrderStatus.Sent);   // 应改 Completed
+        var sentOrder = NewOrder("WZ-FIX-3", SubcontractOrderStatus.Completed);   // 无出库 → Sent
+        ctx.SubcontractFinishedOrders.AddRange(partialOrder, completedOrder, sentOrder);
+        await ctx.SaveChangesAsync();
+
+        // 出库（实发）各 1000；入库（回收）：WZ-FIX-1 = 800（<965 → 部分回收），WZ-FIX-2 = 970（≥965 → 已完成）
+        ctx.OutboundRecords.AddRange(
+            new OutboundRecord
+            {
+                InventoryBatchId = 0, InventoryBatchNo = "OUT-1",
+                OutboundType = OutboundType.SubcontractManufacturingOut,
+                SourceOrderNo = "WZ-FIX-1", OutboundQuantity = 100, OutboundWeight = 1000m,
+                OutboundDate = DateTime.Today,
+            },
+            new OutboundRecord
+            {
+                InventoryBatchId = 0, InventoryBatchNo = "OUT-2",
+                OutboundType = OutboundType.SubcontractManufacturingOut,
+                SourceOrderNo = "WZ-FIX-2", OutboundQuantity = 100, OutboundWeight = 1000m,
+                OutboundDate = DateTime.Today,
+            });
+
+        InventoryBatch NewInbound(string batchNo, string sourceOrderNo, decimal weight) => new()
+        {
+            InventoryBatchNo = batchNo,
+            WarehouseId = wh.Id,
+            PlantGrade = "304",
+            Specification = "Φ108×6",
+            InboundSource = "委外制成品入库",
+            SourceName = "委外单位甲",
+            SourceOrderNo = sourceOrderNo,
+            InboundDate = DateTime.Today,
+            InitialQuantity = 100,
+            InitialWeight = weight,
+            RemainingQuantity = 100,
+            RemainingWeight = weight,
+            MaterialForm = MaterialForm.Finished,
+            QualityStatus = QualityStatus.Qualified,
+        };
+        ctx.InventoryBatches.AddRange(
+            NewInbound("IN-1", "WZ-FIX-1", 800m),
+            NewInbound("IN-2", "WZ-FIX-2", 970m));
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var report = await svc.FixAllAsync();
+
+        report.SubcontractFinishedStatusFixed.Should().Be(3);
+        (await ctx.SubcontractFinishedOrders.FirstAsync(o => o.Id == partialOrder.Id)).Status
+            .Should().Be(SubcontractOrderStatus.PartialReturned);
+        (await ctx.SubcontractFinishedOrders.FirstAsync(o => o.Id == completedOrder.Id)).Status
+            .Should().Be(SubcontractOrderStatus.Completed);
+        (await ctx.SubcontractFinishedOrders.FirstAsync(o => o.Id == sentOrder.Id)).Status
+            .Should().Be(SubcontractOrderStatus.Sent);
+
+        var second = await svc.FixAllAsync();
+        second.SubcontractFinishedStatusFixed.Should().Be(0);
+    }
+
+    // ========== 库存批次定尺切割匹配标识 ==========
+
+    [Fact]
+    public async Task FixAllAsync_库存定尺匹配标识_按成品区定尺批次重算并清理不适用行()
+    {
+        var ctx = CreateDbContext();
+        var fgWh = await SeedWarehouseAsync(ctx, "订单成品区", WarehouseCodes.FinishedGoods);
+        var otherWh = await SeedWarehouseAsync(ctx, "半成品库", "WH-OTHER");
+
+        var wo = new MES.Data.Entities.WorkOrder.WorkOrder
+        {
+            WorkOrderNo = "WO-CL-1",
+            SalesOrderNo = "SO-CL",
+            OrderItemIds = "1",
+            RowVersion = new byte[8],
+            SignDate = DateTime.Today,
+            Salesman = "测试",
+            DeliveryDate = DateTime.Today.AddMonths(1),
+            StandardCode = "GB/T 8163",
+            PlantGrade = "304",
+            Specification = "219*8",
+        };
+        ctx.WorkOrders.Add(wo);
+        await ctx.SaveChangesAsync();
+
+        ctx.FixedLengthWorkOrders.Add(new FixedLengthWorkOrder
+        {
+            WorkOrderId = wo.Id,
+            WorkOrderNo = "WO-CL-1",
+            SalesOrderNo = "SO-CL",
+            Length = 6000m,
+            PlannedQuantity = 10,
+        });
+
+        InventoryBatch NewInventory(string batchNo, int warehouseId, string workOrderNo, string? matchType) => new()
+        {
+            InventoryBatchNo = batchNo,
+            WarehouseId = warehouseId,
+            PlantGrade = "304",
+            Specification = "219*8",
+            InboundSource = "生产入库",
+            SourceName = "测试",
+            InboundDate = DateTime.Today,
+            LengthStatus = nameof(LengthStatus.Fixed),
+            MinLength = 6000m,
+            CutLengthMatchType = matchType,
+            InitialQuantity = 10,
+            InitialWeight = 1000m,
+            RemainingQuantity = 10,
+            RemainingWeight = 1000m,
+            MaterialForm = MaterialForm.Finished,
+            QualityStatus = QualityStatus.Qualified,
+            WorkOrderNo = workOrderNo,
+        };
+
+        // 成品区 + 订单成品 + 定尺：长度命中 → FullMatch；非成品区残留标识 → 清空
+        var fgBatch = NewInventory("INV-FG-1", fgWh.Id, "WO-CL-1", null);
+        var otherBatch = NewInventory("INV-OT-1", otherWh.Id, "WO-CL-1", nameof(CutLengthMatchType.FullMatch));
+        ctx.InventoryBatches.AddRange(fgBatch, otherBatch);
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var report = await svc.FixAllAsync();
+
+        report.InventoryCutLengthMatchFixed.Should().Be(2);
+        (await ctx.InventoryBatches.FirstAsync(b => b.Id == fgBatch.Id)).CutLengthMatchType
+            .Should().Be(nameof(CutLengthMatchType.FullMatch));
+        (await ctx.InventoryBatches.FirstAsync(b => b.Id == otherBatch.Id)).CutLengthMatchType
+            .Should().BeNull();
+
+        var second = await svc.FixAllAsync();
+        second.InventoryCutLengthMatchFixed.Should().Be(0);
+    }
+
+    // ========== 批次有效投料同步 ==========
+
+    [Fact]
+    public async Task FixAllAsync_批次有效投料_与领料数量重量同步()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        batch.InputQuantity = 100;
+        batch.InputWeight = 1000.5m;
+        batch.CurrentValidQty = 1;
+        batch.CurrentValidWeight = 0;
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.FixAllAsync();
+
+        var fixedBatch = await ctx.Set<ProductionBatch>().FirstAsync(b => b.Id == batch.Id);
+        fixedBatch.CurrentValidQty.Should().Be(100);
+        fixedBatch.CurrentValidWeight.Should().Be(1000);
+    }
+
+    // ========== 用料计划系统派生字段 ==========
+
+    [Fact]
+    public async Task FixAllAsync_用料计划派生字段_两类计划重算密度单重并幂等()
+    {
+        var ctx = CreateDbContext();
+        await SeedGradeMappingAsync(ctx, standardGrade: "304", plantGrade: "SUS304", density: 7.93m);
+
+        var wo = new MES.Data.Entities.WorkOrder.WorkOrder
+        {
+            WorkOrderNo = "WO-MP-1",
+            SalesOrderNo = "SO-MP",
+            OrderItemIds = "1",
+            RowVersion = new byte[8],
+            SignDate = DateTime.Today,
+            Salesman = "测试",
+            DeliveryDate = DateTime.Today.AddMonths(1),
+            StandardCode = "GB/T 8163",
+            PlantGrade = "SUS304",
+            Specification = "219*8",
+            LengthStatus = LengthStatus.Fixed,
+            MaxLength = 6000m,
+        };
+        ctx.WorkOrders.Add(wo);
+        await ctx.SaveChangesAsync();
+
+        var semiPlan = new PurchaseSemiPlan
+        {
+            WorkOrderId = wo.Id,
+            PlanDate = DateTime.Today,
+            AdjustedWallThickness = 8m,
+            YieldRate = 90m,
+            InputMultiple = 1,
+            QualifiedRate = 95m,
+            Density = 0m,
+            UnitWeight = 0m,
+            RawUnitWeight = 0m,
+            PlantGrade = "SUS304",
+            RawMaterialType = MaterialForm.RoughTube,
+            RawMaterialSpec = "219*8",
+            RequiredWeight = 1000m,
+            RequiredDate = DateTime.Today.AddMonths(1),
+            StandardCycle = 3,
+        };
+        var piercingPlan = new RoundBarPiercingPlan
+        {
+            WorkOrderId = wo.Id,
+            PlanDate = DateTime.Today,
+            AdjustedWallThickness = 8m,
+            YieldRate = 90m,
+            InputMultiple = 1,
+            QualifiedRate = 95m,
+            Density = 0m,
+            UnitWeight = 0m,
+            RawUnitWeight = 0m,
+            PlantGrade = "SUS304",
+            RawMaterialType = MaterialForm.RoundBar,
+            RoundBarSpec = "250*8",
+            PiercingSpec = "230*7",
+            RequiredPieces = 10,
+            RequiredWeight = 3000m,
+            RequiredDate = DateTime.Today.AddMonths(1),
+            StandardCycle = 3,
+        };
+        ctx.PurchaseSemiPlans.Add(semiPlan);
+        ctx.RoundBarPiercingPlans.Add(piercingPlan);
+        await ctx.SaveChangesAsync();
+
+        // 与服务同口径的期望值：单米重量 6 位 → 成品单重 3 位 → 落库 1 位；原料单重基于 3 位成品单重推导后 1 位
+        var perMeter = Math.Round(MathConstants.Pi * 7.93m * 8m * (219m - 8m) / 1000m, 6);
+        var unitWeight3 = Math.Round(perMeter * 6m, 3);
+        var expectedUnit = WeightRoundingHelper.Round(unitWeight3);
+        var expectedRaw = WeightRoundingHelper.Round(unitWeight3 / 0.9m * 1);
+
+        var svc = CreateService(ctx);
+        var report = await svc.FixAllAsync();
+
+        report.MaterialPlanDerivedFixed.Should().Be(2);
+        var fixedSemi = await ctx.PurchaseSemiPlans.FirstAsync(p => p.Id == semiPlan.Id);
+        fixedSemi.Density.Should().Be(7.93m);
+        fixedSemi.UnitWeight.Should().Be(expectedUnit);
+        fixedSemi.RawUnitWeight.Should().Be(expectedRaw);
+
+        var fixedPiercing = await ctx.RoundBarPiercingPlans.FirstAsync(p => p.Id == piercingPlan.Id);
+        fixedPiercing.Density.Should().Be(7.93m);
+        fixedPiercing.UnitWeight.Should().Be(expectedUnit);
+        fixedPiercing.RawUnitWeight.Should().Be(expectedRaw);
+
+        // 幂等：重量比较按落库 1 位小数口径，再次执行无改动
+        var second = await svc.FixAllAsync();
+        second.MaterialPlanDerivedFixed.Should().Be(0);
     }
 }

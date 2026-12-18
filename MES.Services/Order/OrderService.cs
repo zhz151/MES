@@ -483,12 +483,12 @@ public class OrderService : IOrderService
     {
         var now = DateTime.Today;
 
-        // 桶边界走配置表 DateBucket（与现负荷总量表同源）：默认 7/15/30/45/60（原硬编码兜底）
+        // 桶边界走配置表 DateBucket（与现负荷总量表同源）：默认 7/15/22/30/45（对齐真库配置值）
         var bucket1 = (int)await GetConfigAsync("DateBucket", "Bucket1", 7m);
         var bucket2 = (int)await GetConfigAsync("DateBucket", "Bucket2", 15m);
-        var bucket3 = (int)await GetConfigAsync("DateBucket", "Bucket3", 30m);
-        var bucket4 = (int)await GetConfigAsync("DateBucket", "Bucket4", 45m);
-        var bucket5 = (int)await GetConfigAsync("DateBucket", "Bucket5", 60m);
+        var bucket3 = (int)await GetConfigAsync("DateBucket", "Bucket3", 22m);
+        var bucket4 = (int)await GetConfigAsync("DateBucket", "Bucket4", 30m);
+        var bucket5 = (int)await GetConfigAsync("DateBucket", "Bucket5", 45m);
 
         var orders = await _context.Set<OrderListSummary>()
             .AsNoTracking()
@@ -598,7 +598,7 @@ public class OrderService : IOrderService
         };
     }
 
-    /// <summary>日期 → 桶索引（边界由配置表 DateBucket 驱动，默认 ≤今日=0 / 1-7 / 8-15 / 16-30 / 31-45 / 46-60 / &gt;60=6）</summary>
+    /// <summary>日期 → 桶索引（边界由配置表 DateBucket 驱动，默认 ≤今日=0 / 1-7 / 8-15 / 16-22 / 23-30 / 31-45 / &gt;45=6）</summary>
     private static int GetDeliveryBucket(DateTime date, DateTime today, int bucket1, int bucket2, int bucket3, int bucket4, int bucket5)
     {
         var days = (date.Date - today).Days;

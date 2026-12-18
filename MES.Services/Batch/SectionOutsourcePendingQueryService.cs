@@ -54,7 +54,7 @@ public class SectionOutsourcePendingQueryService : ISectionOutsourcePendingQuery
             .ToListAsync())
             .ToDictionary(x => x.SectionOutsourceId, x => x.Total);
 
-        var singleRatio = await GetConfigAsync("SubcontractThreshold", "OutsourceRecoveryRatio", 0.95m);
+        var singleRatio = await GetConfigAsync("SubcontractThreshold", "OutsourceRecoveryRatio", 0.97m);
         var multiRatio = await GetConfigAsync("SubcontractThreshold", "MultiSectionRecoveryRatio", 0.90m);
 
         // ===== 3. 按（委外单位, 工段Tab）聚合「现在产」=====

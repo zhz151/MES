@@ -1525,8 +1525,8 @@ public class OrderServiceTests : TestBase
         result.Tables[0].Name.Should().Be("订单(整单)完成预估");
         result.Tables[0].BucketLabels[0].Should().Be($"≤{today:yy/M/d}");
         result.Tables[0].BucketLabels[1].Should().Be($"{today.AddDays(1):yy/M/d}-{today.AddDays(7):yy/M/d}");
-        result.Tables[0].BucketLabels[3].Should().Be($"{today.AddDays(16):yy/M/d}-{today.AddDays(30):yy/M/d}");
-        result.Tables[0].BucketLabels[6].Should().Be($"≥{today.AddDays(61):yy/M/d}");
+        result.Tables[0].BucketLabels[3].Should().Be($"{today.AddDays(16):yy/M/d}-{today.AddDays(22):yy/M/d}");
+        result.Tables[0].BucketLabels[6].Should().Be($"≥{today.AddDays(46):yy/M/d}");
         result.Tables[1].Name.Should().Be("风险-已延期订单(整单)");
         result.Tables[1].BucketLabels.Should().BeEquivalentTo(result.Tables[0].BucketLabels);
 
@@ -1642,7 +1642,7 @@ public class OrderServiceTests : TestBase
         var svc = CreateService(ctx);
         var result = await svc.GetDeliveryEstimateAsync();
 
-        // 桶0：无下界、上界=今日；桶1：+1~+7（默认配置 bucket1=7）；桶6：+61 起、无上界
+        // 桶0：无下界、上界=今日；桶1：+1~+7（默认配置 bucket1=7）；桶6：+46 起（bucket5=45）、无上界
         result.Tables[0].Id.Should().Be("complete");
         result.Tables[1].Id.Should().Be("delay");
         result.Tables[0].Buckets[0].DateFrom.Should().BeNull();
@@ -1651,7 +1651,7 @@ public class OrderServiceTests : TestBase
         result.Tables[0].Buckets[1].DateTo.Should().Be(today.AddDays(7));
         result.Tables[0].Buckets[2].DateFrom.Should().Be(today.AddDays(8));
         result.Tables[0].Buckets[2].DateTo.Should().Be(today.AddDays(15));
-        result.Tables[0].Buckets[6].DateFrom.Should().Be(today.AddDays(61));
+        result.Tables[0].Buckets[6].DateFrom.Should().Be(today.AddDays(46));
         result.Tables[0].Buckets[6].DateTo.Should().BeNull();
         // 两表桶边界一致
         for (var i = 0; i < 7; i++)

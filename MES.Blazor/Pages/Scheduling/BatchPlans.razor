@@ -332,7 +332,7 @@
                 }
                 else if (_paragraphRows.Count == 0)
                 {
-                    <MudText Typo="Typo.body2" Class="text-hint">暂无段落流转数据（需在「排程-段落日产」配置日流转设定与偏少/过多天数）</MudText>
+                    <MudText Typo="Typo.body2" Class="text-hint">暂无段落流转数据（需在「排程-产能均衡」配置日流转设定与偏少/过多天数）</MudText>
                 }
                 else
                 {
@@ -378,7 +378,7 @@
                         </table>
                     </div>
                     <MudText Typo="Typo.body2" Class="text-hint" Style="margin-top:4px; font-size:0.75rem;">
-                        注：行=「排程-段落日产」配置表中「日流转设定 / 偏少天数 / 过多天数」三项均已填写的段落。
+                        注：行=「排程-产能均衡」配置表中「日流转设定 / 偏少天数 / 过多天数」三项均已填写的段落。
                         待在产重量=生产中+待产批次的合计（N批/吨）；可持续天数=待在产÷日流转设定；总况判定=可持续天数对比偏少/过多天数。
                         冷轧互替（50↔60、20↔30）按合并产能池计算，两行同值；表检 3 行按批次「下一待执行工段」流水线解析并按所在生产模式的制造规格判定产类。
                     </MudText>

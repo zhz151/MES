@@ -5,7 +5,7 @@ using MES.Core.DTOs.Configuration;
 namespace MES.Blazor.Services;
 
 /// <summary>
-/// 段落日产配置前端服务
+/// 产能均衡配置前端服务
 /// </summary>
 public class SectionParagraphConfigService
 {

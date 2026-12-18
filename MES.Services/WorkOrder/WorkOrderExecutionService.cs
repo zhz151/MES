@@ -400,7 +400,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         var planToleranceConfig = await _configService.GetConfigMapAsync("MaterialPlanTolerance");
         var externalLower = planToleranceConfig.GetValueOrDefault("ExternalLower", 0.97m);
         var externalUpper = planToleranceConfig.GetValueOrDefault("ExternalUpper", 1.03m);
-        var warehouseLower = planToleranceConfig.GetValueOrDefault("WarehouseLower", 0.95m);
+        var warehouseLower = planToleranceConfig.GetValueOrDefault("WarehouseLower", 0.90m);
         var warehouseUpper = planToleranceConfig.GetValueOrDefault("WarehouseUpper", 1.50m);
 
         // 在产节点待量节点集：配置驱动（启用生产模式，含「成检」）
@@ -1094,7 +1094,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         var planToleranceConfig = await _configService.GetConfigMapAsync("MaterialPlanTolerance");
         var externalLower = planToleranceConfig.GetValueOrDefault("ExternalLower", 0.97m);
         var externalUpper = planToleranceConfig.GetValueOrDefault("ExternalUpper", 1.03m);
-        var warehouseLower = planToleranceConfig.GetValueOrDefault("WarehouseLower", 0.95m);
+        var warehouseLower = planToleranceConfig.GetValueOrDefault("WarehouseLower", 0.90m);
         var warehouseUpper = planToleranceConfig.GetValueOrDefault("WarehouseUpper", 1.50m);
 
         // 在产节点待量节点集：配置驱动（启用生产模式，含「成检」）

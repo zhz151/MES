@@ -124,7 +124,7 @@ public static class ProductionSummaryHelper
     /// <summary>
     /// 交期/投料截止负荷量 7 桶（绝对日期样式，2026-08-23 用户决策统一）：
     /// ≤今日 / 今日+1~今日+桶1 / … / 今日+桶4+1~今日+桶5 / ≥今日+桶5+1。
-    /// 桶边界从 DateBucket 配置表读取（默认 7/15/30/45/60），改配置即各页面同步生效。
+    /// 桶边界从 DateBucket 配置表读取（默认 7/15/22/30/45），改配置即各页面同步生效。
     /// </summary>
     public static List<(DateTime Start, DateTime End, string Label)> GenerateDateBuckets(
         DateTime today, int bucket1, int bucket2, int bucket3, int bucket4, int bucket5)

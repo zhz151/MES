@@ -547,7 +547,7 @@ public class PurchaseOrderService : IPurchaseOrderService
             // 非强制完成时自动计算状态（净到货 = 已到货 - 退货）
             if (!entity.IsForceCompleted)
             {
-                var ratio = await GetConfigAsync("PurchaseThreshold", "PurchaseCompleteRatio", 0.965m);
+                var ratio = await GetConfigAsync("PurchaseThreshold", "PurchaseCompleteRatio", 0.97m);
                 var deviation = await GetConfigAsync("PurchaseThreshold", "PurchaseCompleteDeviation", 200m);
                 var overRatio = await GetConfigAsync("PurchaseThreshold", "PurchaseOverRatio", 1.05m);
                 var overDeviation = await GetConfigAsync("PurchaseThreshold", "PurchaseOverDeviation", 100m);
@@ -612,7 +612,7 @@ public class PurchaseOrderService : IPurchaseOrderService
 
             if (!order.IsForceCompleted)
             {
-                var ratio = await GetConfigAsync("PurchaseThreshold", "PurchaseCompleteRatio", 0.965m);
+                var ratio = await GetConfigAsync("PurchaseThreshold", "PurchaseCompleteRatio", 0.97m);
                 var deviation = await GetConfigAsync("PurchaseThreshold", "PurchaseCompleteDeviation", 200m);
                 var overRatio = await GetConfigAsync("PurchaseThreshold", "PurchaseOverRatio", 1.05m);
                 var overDeviation = await GetConfigAsync("PurchaseThreshold", "PurchaseOverDeviation", 100m);
@@ -641,7 +641,7 @@ public class PurchaseOrderService : IPurchaseOrderService
             entity.Status = PurchaseOrderStatus.Completed;
         else
         {
-            var ratio = await GetConfigAsync("PurchaseThreshold", "PurchaseCompleteRatio", 0.965m);
+            var ratio = await GetConfigAsync("PurchaseThreshold", "PurchaseCompleteRatio", 0.97m);
             var deviation = await GetConfigAsync("PurchaseThreshold", "PurchaseCompleteDeviation", 200m);
             var overRatio = await GetConfigAsync("PurchaseThreshold", "PurchaseOverRatio", 1.05m);
             var overDeviation = await GetConfigAsync("PurchaseThreshold", "PurchaseOverDeviation", 100m);
@@ -733,7 +733,7 @@ public class PurchaseOrderService : IPurchaseOrderService
 
     public async Task<List<ProcurementStatusDto>> GetProcurementStatusAsync()
     {
-        var purchaseCompleteRatio = await GetConfigAsync("PurchaseThreshold", "PurchaseCompleteRatio", 0.965m);
+        var purchaseCompleteRatio = await GetConfigAsync("PurchaseThreshold", "PurchaseCompleteRatio", 0.97m);
         var purchaseCompleteDeviation = await GetConfigAsync("PurchaseThreshold", "PurchaseCompleteDeviation", 200m);
         var purchaseOverRatio = await GetConfigAsync("PurchaseThreshold", "PurchaseOverRatio", 1.05m);
 
@@ -844,7 +844,7 @@ public class PurchaseOrderService : IPurchaseOrderService
 
     public async Task<List<ProcurementStatusDto>> GetPiercingProcurementStatusAsync()
     {
-        var purchaseCompleteRatio = await GetConfigAsync("PurchaseThreshold", "PurchaseCompleteRatio", 0.965m);
+        var purchaseCompleteRatio = await GetConfigAsync("PurchaseThreshold", "PurchaseCompleteRatio", 0.97m);
         var purchaseCompleteDeviation = await GetConfigAsync("PurchaseThreshold", "PurchaseCompleteDeviation", 200m);
         var purchaseOverRatio = await GetConfigAsync("PurchaseThreshold", "PurchaseOverRatio", 1.05m);
 

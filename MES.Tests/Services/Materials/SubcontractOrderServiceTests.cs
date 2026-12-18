@@ -25,11 +25,12 @@ namespace MES.Tests.Services;
 /// </summary>
 public class SubcontractOrderServiceTests : TestBase
 {
-    private SubcontractOrderService CreateService(AppDbContext ctx, Mock<IWorkOrderExecutionService>? woExecMock = null)
+    private SubcontractOrderService CreateService(AppDbContext ctx, Mock<IWorkOrderExecutionService>? woExecMock = null,
+        Dictionary<string, decimal>? configMap = null)
     {
         var configMock = new Mock<IConfigParameterService>();
         configMock.Setup(x => x.GetConfigMapAsync(It.IsAny<string>()))
-            .ReturnsAsync(new Dictionary<string, decimal>());
+            .ReturnsAsync(configMap ?? new Dictionary<string, decimal>());
         woExecMock ??= new Mock<IWorkOrderExecutionService>();
         var loggerMock = new Mock<ILogger<SubcontractOrderService>>();
         return new SubcontractOrderService(ctx, new Mock<IPurchaseOrderService>().Object, configMock.Object, woExecMock.Object, loggerMock.Object, new MemoryCache(new MemoryCacheOptions()));
@@ -481,6 +482,49 @@ public class SubcontractOrderServiceTests : TestBase
         var updated = await ctx.SubcontractOrders.Include(s => s.ReturnItems).FirstAsync(s => s.Id == order.Id);
         updated!.InWeight.Should().Be(500m);
         updated.ReturnItems.First().ReturnedWeight.Should().Be(500m);
+    }
+
+    [Fact]
+    public async Task SyncAllAsync_子项超量判定_使用穿孔子表专属超额参数()
+    {
+        var ctx = CreateDbContext();
+        var sid = await SeedSupplierAsync(ctx);
+        var order = await SeedOrderAsync(ctx, sid, outQty: 100, outWt: 1000m);
+        var item = order.ReturnItems.First();
+        item.RequiredQuantity = 100;
+        item.RequiredWeight = 1000m;
+
+        // 回收 1200kg：穿孔子表专属比率 1.05 → 1200 > 1050 且超出 200 > 100 → OverReceived
+        ctx.InventoryBatches.Add(new InventoryBatch
+        {
+            InventoryBatchNo = "BATCH001",
+            InboundSource = "委外",
+            SourceName = "委外供应商",
+            SourceOrderNo = order.OrderNo,
+            SourceOrderSequence = 1,
+            MaterialForm = MaterialForm.RoughTube, QualityStatus = QualityStatus.Qualified,
+            PlantGrade = "20#",
+            Specification = "219*8",
+            InitialQuantity = 120,
+            InitialWeight = 1200m,
+            WarehouseId = 1,
+            InboundDate = DateTime.Today
+        });
+        await ctx.SaveChangesAsync();
+
+        var configMap = new Dictionary<string, decimal>
+        {
+            // 工段委外参数（不应被穿孔子表命中）
+            ["SubcontractOverRatio"] = 1.5m,
+            // 穿孔子表专属参数
+            ["SubcontractPiercingOverRatio"] = 1.05m,
+            ["SubcontractPiercingOverDeviation"] = 100m,
+        };
+        var svc = CreateService(ctx, configMap: configMap);
+        await svc.SyncAllAsync();
+
+        var updated = await ctx.SubcontractOrders.Include(s => s.ReturnItems).FirstAsync(s => s.Id == order.Id);
+        updated.ReturnItems.First().ProcessStatus.Should().Be(SubcontractOrderStatus.OverReceived.ToString());
     }
 
     [Fact]

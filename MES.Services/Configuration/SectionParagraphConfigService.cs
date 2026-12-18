@@ -7,7 +7,7 @@ using MES.Data.Entities.Configuration;
 namespace MES.Services.Configuration;
 
 /// <summary>
-/// 段落日产配置服务 — 段落由 3 类配置自动生成（冷轧拔=生产模式 / 普通工段=StandardWorkDays / 检验=按 3 产类固定），
+/// 产能均衡配置服务 — 段落由 3 类配置自动生成（冷轧拔=生产模式 / 普通工段=StandardWorkDays / 检验=按 3 产类固定），
 /// 仅参数可编辑。GetSettingsAsync 内部先同步期望段落集（缺失补齐、多余删除、显示名/顺序联动）再返回。
 /// </summary>
 public class SectionParagraphConfigService : ISectionParagraphConfigService

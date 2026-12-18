@@ -9,7 +9,7 @@ using MES.Tests.Tests;
 namespace MES.Tests.Services.Configuration;
 
 /// <summary>
-/// 段落日产配置服务同步机制测试：段落由 3 类配置自动生成
+/// 产能均衡配置服务同步机制测试：段落由 3 类配置自动生成
 /// （冷轧拔=启用生产模式逐行 / 普通工段=StandardWorkDays 启用工段扣冷轧拔/冷拔/表检 → 7 个检验项与普通入库按普通工段 /
 /// 检验=固定「表检-荒管」「表检-在制」「表检-成品」），
 /// GetSettingsAsync 内部先同步期望段落集（缺失补齐、多余删除、显示名/顺序联动）再返回，段落随配置增减、仅参数可编辑。

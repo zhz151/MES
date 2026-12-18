@@ -35,7 +35,7 @@ public class ColdRollPlanService : IColdRollPlanService
     public const string ScheduleSuggestionCacheKey = CacheKeys.ColdRollPlanScheduleSuggestion;
 
     /// <summary>
-    /// 机台池缓存键（引擎运行时从「排程-段落日产」表按 SubstituteByMode 归并冷轧模式池）。
+    /// 机台池缓存键（引擎运行时从「排程-产能均衡」表按 SubstituteByMode 归并冷轧模式池）。
     /// 段落配置/生产模式禁用保存后主动失效，短 TTL 60 秒双保险。
     /// </summary>
     public const string MachineGroupCacheKey = CacheKeys.ColdRollPlanMachineGroups;
@@ -867,9 +867,9 @@ public class ColdRollPlanService : IColdRollPlanService
         return result;
     }
 
-    // ========== 机台池（「排程-段落日产」冷轧行按替代关系归并驱动） ==========
+    // ========== 机台池（「排程-产能均衡」冷轧行按替代关系归并驱动） ==========
 
-    /// <summary>机台组定义（引擎归组运行时内存模型）：Key/Display/Keys[]。组由段落日产冷轧行的替代关系动态建池。</summary>
+    /// <summary>机台组定义（引擎归组运行时内存模型）：Key/Display/Keys[]。组由产能均衡配置冷轧行的替代关系动态建池。</summary>
     internal sealed class MachineGroupDef
     {
         public string Key { get; init; } = "";
@@ -883,7 +883,7 @@ public class ColdRollPlanService : IColdRollPlanService
     }
 
     /// <summary>
-    /// 加载机台组定义（按段落日产冷轧行 + 替代关系建池，缓存 60 秒）。
+    /// 加载机台组定义（按产能均衡配置冷轧行 + 替代关系建池，缓存 60 秒）。
     /// 每个可替代池（如 LG60→LG50、LG30→LG20）为一个组，其余生产模式各自独立成组。
     /// 段落表由 SectionParagraphConfigService 同步维护，此处直读表快照；短 TTL 双保险。
     /// </summary>

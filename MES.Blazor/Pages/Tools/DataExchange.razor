@@ -330,7 +330,7 @@
 
                 <MudText Typo="Typo.body2" Class="mb-3">
                     部分系统计算字段可能因数据导入被错误覆盖。点击下方按钮可一键重新计算所有系统推导字段：
-                    组内序号、工段委外状态、批次当前跟踪信息（规格/生产模式/工段）、采购/委外订单状态、设备日期等。
+                    生产模式工段步骤号、组内序号、工段委外状态、批次当前跟踪信息（规格/生产模式/工段）与有效投料量、采购/委外订单状态、设备日期/运行状态、订单快照、订单项次/工单派生字段、委外制成品单状态、库存批次定尺切割匹配标识、用料计划派生字段等。
                 </MudText>
 
                 <MudButton Variant="Variant.Filled"
@@ -345,10 +345,17 @@
                 @if (fixReport != null)
                 {
                     <MudAlert Severity="Severity.Success" Class="mt-3" Variant="Variant.Outlined">
-                        修复完成：组内序号 @fixReport.SequenceNumbersFixed 条，
+                        修复完成：生产模式连续化 @fixReport.ProcessGroupSectionNumbersFixed 处，
+                        组内序号 @fixReport.SequenceNumbersFixed 条，
                         工段委外状态 @fixReport.OutsourceStatusFixed 条，
                         批次跟踪 @fixReport.BatchTrackingFixed 个批次，
-                        设备日期 @fixReport.EquipmentFixed 台。
+                        设备日期/运行状态 @fixReport.EquipmentFixed 台，
+                        订单快照 @fixReport.SalesOrderSnapshotFixed 条，
+                        订单项次派生 @fixReport.OrderItemDerivedFixed 条，
+                        工单派生 @fixReport.WorkOrderDerivedFixed 条，
+                        委外制成品状态 @fixReport.SubcontractFinishedStatusFixed 条，
+                        库存定尺匹配 @fixReport.InventoryCutLengthMatchFixed 条，
+                        用料计划派生 @fixReport.MaterialPlanDerivedFixed 条。
                     </MudAlert>
                 }
             </MudPaper>
@@ -634,7 +641,7 @@
         // 全库批量写操作，先确认影响范围（避免误触即动全库）
         var confirm = await DialogService.ShowAsync<ConfirmDialog>("确认全字段修复", new DialogParameters
         {
-            ["ContentText"] = "此操作将重新计算全库系统推导字段（组内序号/工段委外状态/批次跟踪/采购委外状态/设备日期/订单快照等），覆盖可能被错误修改的字段。\n\n确定执行吗？",
+            ["ContentText"] = "此操作将重新计算全库系统推导字段（生产模式步骤号/组内序号/工段委外状态/批次跟踪与有效投料量/采购委外状态/设备日期与运行状态/订单快照/订单项次与工单派生字段/委外制成品单状态/库存定尺匹配标识/用料计划派生字段等），覆盖可能被错误修改的字段。\n\n确定执行吗？",
             ["ConfirmText"] = "确认修复",
             ["Color"] = Color.Warning
         });

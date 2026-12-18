@@ -181,5 +181,34 @@ public class DataExchangeControllerTests : ControllerTestBase
         Assert.Equal(11, response.Data.Total);
         Assert.Contains("组内序号", response.Message);
         Assert.Contains("设备日期", response.Message);
+        Assert.Contains("运行状态", response.Message);
+        Assert.Contains("订单快照", response.Message);
+    }
+
+    [Fact]
+    public async Task FixAllSystemFields_含新增计数_消息与总计覆盖新增字段()
+    {
+        // Arrange
+        var report = new DataFixReport
+        {
+            OrderItemDerivedFixed = 1,
+            WorkOrderDerivedFixed = 2,
+            SubcontractFinishedStatusFixed = 3,
+            InventoryCutLengthMatchFixed = 4,
+            MaterialPlanDerivedFixed = 5
+        };
+        _serviceMock.Setup(x => x.FixAllSystemFieldsAsync()).ReturnsAsync(report);
+
+        // Act
+        var result = await _controller.FixAllSystemFields();
+
+        // Assert
+        var (_, response) = AssertOk<ApiResponse<DataFixReport>>(result);
+        Assert.Equal(15, response.Data!.Total);
+        Assert.Contains("订单项次派生", response.Message);
+        Assert.Contains("工单派生", response.Message);
+        Assert.Contains("委外制成品状态", response.Message);
+        Assert.Contains("库存定尺匹配", response.Message);
+        Assert.Contains("用料计划派生", response.Message);
     }
 }

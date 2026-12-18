@@ -32,7 +32,7 @@ public static class DataExchangeRegistry
             new("备注", "Remark", typeof(string), isRequired: false),
         }),
 
-        ["StandardGradeMapping"] = new EntityDef("标准-工厂牌号对照", "标准-工厂牌号对照", typeof(MES.Data.Entities.StandardRegister.StandardGradeMapping), 1, null, new List<ColumnDef>
+        ["StandardGradeMapping"] = new EntityDef("产品标准-工厂牌号对照", "产品标准-工厂牌号对照", typeof(MES.Data.Entities.StandardRegister.StandardGradeMapping), 1, null, new List<ColumnDef>
         {
             new("标准牌号", "StandardGrade"),
             new("标准牌号类别", "StandardGradeCategory", typeof(string), isRequired: false),
@@ -95,7 +95,7 @@ public static class DataExchangeRegistry
             new("是否需保养", "NeedMaintenance", typeof(bool), valueConverter: v => v == "是" || v == "true" || v == "True"),
             new("保养负责人", "MaintPerson", typeof(string), isRequired: false),
             new("保养周期(天)", "MaintCycleDays", typeof(int), isRequired: false),
-            new("最近维修日期", "LastRepairDate", typeof(DateTime?), isRequired: false),
+            new("最近维修日期", "LastRepairDate", typeof(DateTime?), isRequired: false, isSystem: true),
             new("最近点检日期", "LastInspectionDate", typeof(DateTime?), isRequired: false, isSystem: true),
             new("最近保养日期", "LastMaintDate", typeof(DateTime?), isRequired: false, isSystem: true),
             new("生命周期", "LifecycleStatus", typeof(Core.Enums.LifecycleStatus), isEnum: true),
@@ -286,7 +286,7 @@ public static class DataExchangeRegistry
         }),
 
         // === 第7批：采购订单、委外订单、生产批次（依赖供应商/工单） ===
-        ["ProductionBatch"] = new EntityDef("批次-生产批次", "批次-生产批次", typeof(MES.Data.Entities.Batch.ProductionBatch), 7, "ProductionBatchNo", new List<ColumnDef>
+        ["ProductionBatch"] = new EntityDef("生产执行-生产批次", "生产执行-生产批次", typeof(MES.Data.Entities.Batch.ProductionBatch), 7, "ProductionBatchNo", new List<ColumnDef>
         {
             new("生产批号", "ProductionBatchNo"),
             new("状态", "Status", typeof(MES.Core.Enums.BatchStatus), isEnum: true),
@@ -503,7 +503,7 @@ public static class DataExchangeRegistry
         }, compositeKeyColumns: new[] { "OrderNo", "Sequence" }),
 
         // === 第8批：生产模式（依赖生产批次）、仓库出入库 ===
-        ["ProcessGroup"] = new EntityDef("批次-生产模式", "批次-生产模式", typeof(MES.Data.Entities.Batch.ProcessGroup), 8, null, new List<ColumnDef>
+        ["ProcessGroup"] = new EntityDef("生产执行-生产模式", "生产执行-生产模式", typeof(MES.Data.Entities.Batch.ProcessGroup), 8, null, new List<ColumnDef>
         {
             new("所属生产批号", "ProductionBatchNo") { IsFkColumn = true, FkEntityKey = "ProductionBatch", FkLookupProperty = "ProductionBatchNo", FkTargetProperty = "ProductionBatchId" },
             new("组内序号", "SequenceNumber", typeof(int)),
@@ -560,7 +560,7 @@ public static class DataExchangeRegistry
             new(InspectionItemDefs.GetFieldLabel("PortColoring"), "PortColoring", typeof(int?), isRequired: false),
         }, compositeKeyColumns: new[] { "ProductionBatchNo", "SequenceNumber" }),
 
-        ["ProductionRecord"] = new EntityDef("批次-生产记录", "批次-生产记录", typeof(MES.Data.Entities.Batch.ProductionRecord), 8, null, new List<ColumnDef>
+        ["ProductionRecord"] = new EntityDef("生产执行-生产记录", "生产执行-生产记录", typeof(MES.Data.Entities.Batch.ProductionRecord), 8, null, new List<ColumnDef>
         {
             new("ID", "Id", typeof(int), isRequired: false, isSystem: true),
             // 2026-11-03：生产批号落为实体列（与 ProductionRecordCutLine / QualityInspectionRecord 对齐），
@@ -594,7 +594,7 @@ public static class DataExchangeRegistry
             new("备注", "Remark", typeof(string), isRequired: false),
         }),
 
-        ["SectionOutsource"] = new EntityDef("批次-工段委外", "批次-工段委外", typeof(MES.Data.Entities.Batch.SectionOutsource), 8, null, new List<ColumnDef>
+        ["SectionOutsource"] = new EntityDef("生产执行-工段委外", "生产执行-工段委外", typeof(MES.Data.Entities.Batch.SectionOutsource), 8, null, new List<ColumnDef>
         {
             // 2026-11-17：生产批号落为实体列，列改为双列模式——既写业务值 ProductionBatchNo，也按批号反查写入外键 ProductionBatchId
             new("生产批号", "ProductionBatchNo") { IsFkColumn = true, FkEntityKey = "ProductionBatch", FkLookupProperty = "ProductionBatchNo", FkTargetProperty = "ProductionBatchId" },
@@ -628,7 +628,7 @@ public static class DataExchangeRegistry
             new("数据来源", "DataSource", typeof(string), isRequired: false, isSystem: true),
         }),
 
-        ["OutsourceRecovery"] = new EntityDef("批次-委外回收", "批次-委外回收", typeof(MES.Data.Entities.Batch.OutsourceRecovery), 8, null, new List<ColumnDef>
+        ["OutsourceRecovery"] = new EntityDef("生产执行-委外回收", "生产执行-委外回收", typeof(MES.Data.Entities.Batch.OutsourceRecovery), 8, null, new List<ColumnDef>
         {
             new("生产批号", null!) { IsFkColumn = true, FkEntityKey = "SectionOutsource", FkLookupProperty = "ProductionBatchNo", FkTargetProperty = "SectionOutsourceId", FkRequiresJoin = true },
             // 2026-11-20 多工段：起止工段共同定位同批次内的委外记录（同一单位可承接多段不同区间）
@@ -646,7 +646,7 @@ public static class DataExchangeRegistry
         }),
 
         // 2026-11-17：轧拉坯称重（生产批号落为实体列，双列模式；组内序号按「生产批号|组内序号」反查生产模式）
-        ["BatchWeighing"] = new EntityDef("批次-轧拉坯称重", "批次-轧拉坯称重", typeof(MES.Data.Entities.Batch.BatchWeighing), 8, null, new List<ColumnDef>
+        ["BatchWeighing"] = new EntityDef("生产执行-轧拉坯称重", "生产执行-轧拉坯称重", typeof(MES.Data.Entities.Batch.BatchWeighing), 8, null, new List<ColumnDef>
         {
             new("生产批号", "ProductionBatchNo") { IsFkColumn = true, FkEntityKey = "ProductionBatch", FkLookupProperty = "ProductionBatchNo", FkTargetProperty = "ProductionBatchId" },
             new("挂牌号", "TagNo", typeof(string), isRequired: false),
@@ -665,7 +665,7 @@ public static class DataExchangeRegistry
         }),
 
         // 2026-11-17：定尺切割明细（跨批次平铺；生产批号/生产模式为快照列，工单号/订单号不落库、查询时实时 join 批次）
-        ["ProductionRecordCutLine"] = new EntityDef("批次-定尺明细", "批次-定尺明细", typeof(MES.Data.Entities.Batch.ProductionRecordCutLine), 8, null, new List<ColumnDef>
+        ["ProductionRecordCutLine"] = new EntityDef("生产执行-定尺明细", "生产执行-定尺明细", typeof(MES.Data.Entities.Batch.ProductionRecordCutLine), 8, null, new List<ColumnDef>
         {
             new("生产记录ID", null!) { IsFkColumn = true, FkEntityKey = "ProductionRecord", FkLookupProperty = "Id", FkTargetProperty = "ProductionRecordId" },
             new("生产批号", "ProductionBatchNo"),
@@ -958,7 +958,7 @@ public static class DataExchangeRegistry
 
         // === 去油/酸洗：入缸-出缸 1:1 合并进 ProductionRecord（2026-10-18），原两实体注册已删除 ===
 
-        ["OperationLog"] = new EntityDef("系统-操作日志", "系统-操作日志", typeof(MES.Data.Entities.Infrastructure.OperationLog), 8, null, new List<ColumnDef>
+        ["OperationLog"] = new EntityDef("其它-操作日志", "其它-操作日志", typeof(MES.Data.Entities.Infrastructure.OperationLog), 8, null, new List<ColumnDef>
         {
             new("模块", "Module"),
             new("业务主键", "EntityId", typeof(int)),
@@ -1028,7 +1028,7 @@ public static class DataExchangeRegistry
         // ⚠️ 出库日期列不是普通 FK：以「入库号 + 出库日期(yyyy-MM-dd) + 领料支数 + 领料重量」
         //    四元组反查 OutboundRecord.Id（同一入库号可分批多次出库，单靠入库号无法定位）；
         //    OutboundRecord.Id 是 bigint，无法走通用 FK 缓存（内部按 int 强转）。
-        ["ProductionBatchInventory"] = new EntityDef("批次-投料来源明细", "批次-投料来源明细", typeof(MES.Data.Entities.Batch.ProductionBatchInventory), 8, null, new List<ColumnDef>
+        ["ProductionBatchInventory"] = new EntityDef("生产执行-投料来源明细", "生产执行-投料来源明细", typeof(MES.Data.Entities.Batch.ProductionBatchInventory), 8, null, new List<ColumnDef>
         {
             new("生产批号", null!) { IsFkColumn = true, FkEntityKey = "ProductionBatch", FkLookupProperty = "ProductionBatchNo", FkTargetProperty = "ProductionBatchId" },
             // 留空按实体默认值 Warehouse（仓库投料）处理，故非必填
@@ -1087,7 +1087,7 @@ public static class DataExchangeRegistry
         }),
 
         // === 独立实体：工厂牌号化学成分 ===
-        ["ChemicalComposition"] = new EntityDef("标准-工厂牌号化学成分", "标准-工厂牌号化学成分", typeof(MES.Data.Entities.StandardRegister.ChemicalComposition), 1, "PlantGrade", new List<ColumnDef>
+        ["ChemicalComposition"] = new EntityDef("产品标准-工厂牌号化学成分", "产品标准-工厂牌号化学成分", typeof(MES.Data.Entities.StandardRegister.ChemicalComposition), 1, "PlantGrade", new List<ColumnDef>
         {
             new("工厂牌号", "PlantGrade"),
             new("C", "Carbon", typeof(string), isRequired: false),
@@ -1110,7 +1110,7 @@ public static class DataExchangeRegistry
         }),
 
         // === 独立实体：牌号验证规则 ===
-        ["ChemicalValidationRule"] = new EntityDef("标准-工厂牌号化分验证规则", "标准-工厂牌号化分验证规则", typeof(MES.Data.Entities.StandardRegister.ChemicalValidationRule), 1, "PlantGrade", new List<ColumnDef>
+        ["ChemicalValidationRule"] = new EntityDef("产品标准-工厂牌号化分验证规则", "产品标准-工厂牌号化分验证规则", typeof(MES.Data.Entities.StandardRegister.ChemicalValidationRule), 1, "PlantGrade", new List<ColumnDef>
         {
             new("工厂牌号", "PlantGrade"),
             new("C-", "CMin", typeof(string), isRequired: false),
@@ -1391,7 +1391,7 @@ public static class DataExchangeRegistry
         // === 系统参数(全局参数)（独立配置表） ===
         // ⚠️ DisplayName 原「系统-系统参数(全局参数)」→ 2026-09-16「系统-全局参数」：
         //    一级菜单「参数表」更名「系统参数」后，组内同名叶子去重名改「全局参数」，显示名同步去重名。
-        ["ConfigParameter"] = new EntityDef("系统-全局参数", "系统-全局参数", typeof(MES.Data.Entities.Configuration.ConfigParameter), 1, null, new List<ColumnDef>
+        ["ConfigParameter"] = new EntityDef("系统参数-全局参数", "系统参数-全局参数", typeof(MES.Data.Entities.Configuration.ConfigParameter), 1, null, new List<ColumnDef>
         {
             new("英文分类代码", "Category"),
             new("分类及用途", "CategoryDisplay", typeof(string), isRequired: false),
@@ -1402,7 +1402,7 @@ public static class DataExchangeRegistry
         }, compositeKeyColumns: new[] { "Category", "ParamKey" }),
 
         // === 标准号（产品标准上下文，2026-09-15 原「生产标准」更名） ===
-        ["StandardRegister"] = new EntityDef("标准-标准号", "标准-标准号", typeof(MES.Data.Entities.StandardRegister.StandardRegister), 1, "StandardNo", new List<ColumnDef>
+        ["StandardRegister"] = new EntityDef("产品标准-标准号", "产品标准-标准号", typeof(MES.Data.Entities.StandardRegister.StandardRegister), 1, "StandardNo", new List<ColumnDef>
         {
             new("标准号", "StandardNo"),
             new("标准名称", "StandardName"),
@@ -1413,7 +1413,7 @@ public static class DataExchangeRegistry
             new("备注", "Remark", typeof(string), isRequired: false),
         }),
 
-        ["StandardRegisterItem"] = new EntityDef("标准-标准号子项目", "标准-标准号子项目", typeof(MES.Data.Entities.StandardRegister.StandardRegisterItem), 2, null, new List<ColumnDef>
+        ["StandardRegisterItem"] = new EntityDef("产品标准-标准号子项目", "产品标准-标准号子项目", typeof(MES.Data.Entities.StandardRegister.StandardRegisterItem), 2, null, new List<ColumnDef>
         {
             new("标准号", null!) { IsFkColumn = true, FkEntityKey = "StandardRegister", FkLookupProperty = "StandardNo", FkTargetProperty = "StandardRegisterId" },
             new("序号", "SeqNo", typeof(int)),
@@ -1426,7 +1426,7 @@ public static class DataExchangeRegistry
             new("详细要求", "DetailRequirement", typeof(string), isRequired: false),
         }),
 
-        ["GradeChemicalComposition"] = new EntityDef("标准-牌号化学成分", "标准-牌号化学成分", typeof(MES.Data.Entities.StandardRegister.GradeChemicalComposition), 1, null, new List<ColumnDef>
+        ["GradeChemicalComposition"] = new EntityDef("产品标准-牌号化学成分", "产品标准-牌号化学成分", typeof(MES.Data.Entities.StandardRegister.GradeChemicalComposition), 1, null, new List<ColumnDef>
         {
             new("标准牌号", "StandardGrade"),
             new("标准牌号类别", "StandardGradeCategory", typeof(string), isRequired: false),
@@ -1448,7 +1448,7 @@ public static class DataExchangeRegistry
             new("钒(V)", "Vanadium", typeof(string), isRequired: false),
         }, compositeKeyColumns: new[] { "StandardGrade", "StandardGradeCategory" }),
 
-        ["GradePhysicalProperty"] = new EntityDef("标准-牌号物理性能", "标准-牌号物理性能", typeof(MES.Data.Entities.StandardRegister.GradePhysicalProperty), 1, null, new List<ColumnDef>
+        ["GradePhysicalProperty"] = new EntityDef("产品标准-牌号物理性能", "产品标准-牌号物理性能", typeof(MES.Data.Entities.StandardRegister.GradePhysicalProperty), 1, null, new List<ColumnDef>
         {
             new("标准牌号", "StandardGrade"),
             new("标准牌号类别", "StandardGradeCategory", typeof(string), isRequired: false),
@@ -1464,7 +1464,7 @@ public static class DataExchangeRegistry
             new("晶粒度", "GrainSize", typeof(string), isRequired: false),
         }, compositeKeyColumns: new[] { "StandardGrade", "StandardGradeCategory" }),
 
-        ["SubStandardQuickView"] = new EntityDef("标准-子标准速览", "标准-子标准速览", typeof(MES.Data.Entities.StandardRegister.SubStandardQuickView), 1, "StandardNo", new List<ColumnDef>
+        ["SubStandardQuickView"] = new EntityDef("产品标准-子标准速览", "产品标准-子标准速览", typeof(MES.Data.Entities.StandardRegister.SubStandardQuickView), 1, "StandardNo", new List<ColumnDef>
         {
             new("标准号", "StandardNo"),
             new("化学分析(成品)", "ChemicalComposition", typeof(string), isRequired: false),
@@ -1492,7 +1492,7 @@ public static class DataExchangeRegistry
             new("低倍组织", "Macrostructure", typeof(string), isRequired: false),
         }),
 
-        ["StandardInspectionRequirement"] = new EntityDef("标准-标准号检验项要求", "标准-标准号检验项要求", typeof(MES.Data.Entities.StandardRegister.StandardInspectionRequirement), 1, "StandardNo", new List<ColumnDef>
+        ["StandardInspectionRequirement"] = new EntityDef("产品标准-标准号检验项要求", "产品标准-标准号检验项要求", typeof(MES.Data.Entities.StandardRegister.StandardInspectionRequirement), 1, "StandardNo", new List<ColumnDef>
         {
             new("标准号", "StandardNo"),
             new("化学分析(成品)", "ChemicalComposition", typeof(string), isRequired: false),
@@ -1520,7 +1520,7 @@ public static class DataExchangeRegistry
             new("低倍组织", "Macrostructure", typeof(string), isRequired: false),
         }),
 
-        ["FactoryInspectionRequirement"] = new EntityDef("标准-工厂检验项要求", "标准-工厂检验项要求", typeof(MES.Data.Entities.StandardRegister.FactoryInspectionRequirement), 1, "StandardNo", new List<ColumnDef>
+        ["FactoryInspectionRequirement"] = new EntityDef("产品标准-工厂检验项要求", "产品标准-工厂检验项要求", typeof(MES.Data.Entities.StandardRegister.FactoryInspectionRequirement), 1, "StandardNo", new List<ColumnDef>
         {
             new("标准号", "StandardNo"),
             new("化学分析(成品)", "ChemicalComposition", typeof(string), isRequired: false),
@@ -1554,7 +1554,7 @@ public static class DataExchangeRegistry
         }),
 
         // === 工段定义（独立配置表）· 2026-11-04 归类「结构-」，标准天数已拆往 SectionStandardDay ===
-        ["StandardWorkDay"] = new EntityDef("结构-工段", "结构-工段", typeof(MES.Data.Entities.Configuration.StandardWorkDay), 1, null, new List<ColumnDef>
+        ["StandardWorkDay"] = new EntityDef("系统参数-工段", "系统参数-工段", typeof(MES.Data.Entities.Configuration.StandardWorkDay), 1, null, new List<ColumnDef>
         {
             new("工段名称", "SectionName"),
             new("稳定Key", "SectionKey", typeof(string), isRequired: false),
@@ -1564,7 +1564,7 @@ public static class DataExchangeRegistry
         }),
 
         // === 工段标准天数（2026-11-04 自工段定义拆出，「周期-」域参数，现场可调；按 SectionKey 匹配） ===
-        ["SectionStandardDay"] = new EntityDef("周期-工段天数", "周期-工段天数", typeof(MES.Data.Entities.Configuration.SectionStandardDay), 1, "SectionKey", new List<ColumnDef>
+        ["SectionStandardDay"] = new EntityDef("生产参数-工段天数", "生产参数-工段天数", typeof(MES.Data.Entities.Configuration.SectionStandardDay), 1, "SectionKey", new List<ColumnDef>
         {
             new("工段稳定Key", "SectionKey"),
             new("标准天数", "StandardDays", typeof(double)),
@@ -1572,7 +1572,7 @@ public static class DataExchangeRegistry
         }),
 
         // === 默认工艺周期 + 交期排程天数（2026-11-04 自全局参数拆出，「周期-」域参数，单行） ===
-        ["ProcessCycleDefault"] = new EntityDef("周期-默认天数", "周期-默认天数", typeof(MES.Data.Entities.Configuration.ProcessCycleDefault), 1, null, new List<ColumnDef>
+        ["ProcessCycleDefault"] = new EntityDef("生产参数-默认天数", "生产参数-默认天数", typeof(MES.Data.Entities.Configuration.ProcessCycleDefault), 1, null, new List<ColumnDef>
         {
             new("库存使用(天)", "StandardCycle", typeof(int)),
             new("库料改制/无工时(天)", "DefaultProcessCycle", typeof(int)),
@@ -1581,7 +1581,7 @@ public static class DataExchangeRegistry
         }),
 
         // === 工作日历（2026-12-09，「周期-」域参数，逐日一行；无业务键，按 ID 精确覆盖，未带 ID 视为新增） ===
-        ["WorkCalendarDay"] = new EntityDef("周期-工作日历", "周期-工作日历", typeof(MES.Data.Entities.Configuration.WorkCalendarDay), 1, null, new List<ColumnDef>
+        ["WorkCalendarDay"] = new EntityDef("生产参数-工作日历", "生产参数-工作日历", typeof(MES.Data.Entities.Configuration.WorkCalendarDay), 1, null, new List<ColumnDef>
         {
             new("日期", "Date", typeof(DateTime)),
             new("是否工作日", "IsWorkday", typeof(bool), valueConverter: v => v == "是" || v == "true" || v == "True"),
@@ -1589,7 +1589,7 @@ public static class DataExchangeRegistry
         }),
 
         // === 附件保留期（2026-11-04 自全局参数 AttachmentRetention 类目拆出，「系统-」域参数，单行） ===
-        ["AttachmentRetentionConfig"] = new EntityDef("系统-附件保留期", "系统-附件保留期", typeof(MES.Data.Entities.Configuration.AttachmentRetentionConfig), 1, null, new List<ColumnDef>
+        ["AttachmentRetentionConfig"] = new EntityDef("系统参数-附件保留期", "系统参数-附件保留期", typeof(MES.Data.Entities.Configuration.AttachmentRetentionConfig), 1, null, new List<ColumnDef>
         {
             new("启用清理", "Enabled", typeof(bool)),
             new("每批删除行数", "BatchSize", typeof(int)),
@@ -1604,15 +1604,15 @@ public static class DataExchangeRegistry
         }),
 
         // === 规格日产预估(工单执行)（独立配置表） ===
-        ["DailyOutputEstimate"] = new EntityDef("周期-规格日产预估", "周期-规格日产预估", typeof(MES.Data.Entities.Configuration.DailyOutputEstimate), 1, null, new List<ColumnDef>
+        ["DailyOutputEstimate"] = new EntityDef("生产参数-规格日产预估", "生产参数-规格日产预估", typeof(MES.Data.Entities.Configuration.DailyOutputEstimate), 1, null, new List<ColumnDef>
         {
             new("最小外径(mm)", "MinOuterDiameter", typeof(decimal)),
             new("日产能力(吨)", "DailyOutputTons", typeof(decimal)),
             new("备注", "Remark", typeof(string), isRequired: false),
         }),
 
-        // === 段落日产配置(段落流转)（段落由 3 类配置自动生成，仅参数可编辑；标识列随导出保留供同步识别，参数批量编辑仍可用） ===
-        ["SectionParagraphConfig"] = new EntityDef("排程-段落日产", "排程-段落日产", typeof(MES.Data.Entities.Configuration.SectionParagraphConfig), 1, "ParagraphName", new List<ColumnDef>
+        // === 产能均衡配置(段落流转)（段落由 3 类配置自动生成，仅参数可编辑；标识列随导出保留供同步识别，参数批量编辑仍可用） ===
+        ["SectionParagraphConfig"] = new EntityDef("生产参数-产能均衡", "生产参数-产能均衡", typeof(MES.Data.Entities.Configuration.SectionParagraphConfig), 1, "ParagraphName", new List<ColumnDef>
         {
             new("类型", "CategoryType", typeof(string), isRequired: false),
             new("段落Key", "ParagraphKey", typeof(string), isRequired: false),
@@ -1625,7 +1625,7 @@ public static class DataExchangeRegistry
         }),
 
         // === 生产模式定义（ProcessKey 稳定键 + 可改名中文名） ===
-        ["ProcessDefinition"] = new EntityDef("结构-生产模式", "结构-生产模式", typeof(MES.Data.Entities.Configuration.ProcessDefinition), 1, "ProcessKey", new List<ColumnDef>
+        ["ProcessDefinition"] = new EntityDef("系统参数-生产模式", "系统参数-生产模式", typeof(MES.Data.Entities.Configuration.ProcessDefinition), 1, "ProcessKey", new List<ColumnDef>
         {
             new("稳定Key(ProcessKeys)", "ProcessKey"),
             new("生产模式显示名", "ProcessName"),
@@ -1639,7 +1639,7 @@ public static class DataExchangeRegistry
         }),
 
         // === 冷轧产能档案(冷轧排程)（机台×规格 单机单日量，排程保存自动反哺；复合键 ProcessType+BilletSpec+RollingSpec+ProductStatus） ===
-        ["ColdRollCapacity"] = new EntityDef("排程-冷轧产能档案", "排程-冷轧产能档案", typeof(MES.Data.Entities.Configuration.ColdRollCapacity), 1, null, new List<ColumnDef>
+        ["ColdRollCapacity"] = new EntityDef("生产参数-冷轧产能档案", "生产参数-冷轧产能档案", typeof(MES.Data.Entities.Configuration.ColdRollCapacity), 1, null, new List<ColumnDef>
         {
             new("冷轧类型(ProcessKeys)", "ProcessType"),
             new("轧坯规格", "BilletSpec"),
@@ -1651,7 +1651,7 @@ public static class DataExchangeRegistry
         }, compositeKeyColumns: new[] { "ProcessType", "BilletSpec", "RollingSpec", "ProductStatus" }),
 
         // === 冷轧机台数配置(冷轧排程)（按机型机台数参数，排程引擎产能平衡输入） ===
-        ["ColdRollMachineConfig"] = new EntityDef("排程-冷轧机台数", "排程-冷轧机台数", typeof(MES.Data.Entities.Configuration.ColdRollMachineConfig), 1, "ProcessType", new List<ColumnDef>
+        ["ColdRollMachineConfig"] = new EntityDef("生产参数-冷轧机台数", "生产参数-冷轧机台数", typeof(MES.Data.Entities.Configuration.ColdRollMachineConfig), 1, "ProcessType", new List<ColumnDef>
         {
             new("机型(ProcessKeys)", "ProcessType"),
             new("本厂机台数", "OwnedCount", typeof(int)),
@@ -1662,7 +1662,7 @@ public static class DataExchangeRegistry
         }),
 
         // === 枚举显示配置(全局显示)（EnumKey+Value 复合键，管理 C# 枚举中文显示） ===
-        ["EnumDisplayDefinition"] = new EntityDef("系统-枚举", "系统-枚举", typeof(MES.Data.Entities.Configuration.EnumDisplayDefinition), 1, null, new List<ColumnDef>
+        ["EnumDisplayDefinition"] = new EntityDef("系统参数-枚举", "系统参数-枚举", typeof(MES.Data.Entities.Configuration.EnumDisplayDefinition), 1, null, new List<ColumnDef>
         {
             new("枚举标识(类型名)", "EnumKey"),
             new("枚举值名(英文)", "Value"),
@@ -1672,7 +1672,7 @@ public static class DataExchangeRegistry
         }, compositeKeyColumns: new[] { "EnumKey", "Value" }),
 
         // === 字典显示配置(全局显示)（DictKey+Value 复合键，管理 string 字典字段中文显示/启停/加值） ===
-        ["DictValueDefinition"] = new EntityDef("系统-字典", "系统-字典", typeof(MES.Data.Entities.Configuration.DictValueDefinition), 1, null, new List<ColumnDef>
+        ["DictValueDefinition"] = new EntityDef("系统参数-字典", "系统参数-字典", typeof(MES.Data.Entities.Configuration.DictValueDefinition), 1, null, new List<ColumnDef>
         {
             new("字典标识(DictKey)", "DictKey"),
             new("英文稳定Key", "Value"),
@@ -1685,7 +1685,7 @@ public static class DataExchangeRegistry
         // === 2026-09-14 补注册：委外单位档案 + 自检反馈 / 巡检 / 巡检明细 ===
 
         // 批次上下文：行 = (委外单位名 × 委外工段)，仿供应商档案；编码唯一，覆盖导入按键 VendorCode 匹配
-        ["OutsourceVendorProfile"] = new EntityDef("批次-委外单位档案", "批次-委外单位档案", typeof(MES.Data.Entities.Batch.OutsourceVendorProfile), 1, "VendorCode", new List<ColumnDef>
+        ["OutsourceVendorProfile"] = new EntityDef("生产执行-委外单位档案", "生产执行-委外单位档案", typeof(MES.Data.Entities.Batch.OutsourceVendorProfile), 1, "VendorCode", new List<ColumnDef>
         {
             new("委外单位编码", "VendorCode"),
             new("委外单位", "VendorName"),
@@ -1731,7 +1731,7 @@ public static class DataExchangeRegistry
             new("工厂牌号", "PlantGrade", typeof(string), isRequired: false),
             new("在产单位车间", "ProductionUnit", typeof(string), isRequired: false),
             new("巡检内容描述", "InspectionContent"),
-            new("结果判定", "ResultJudgment"),
+            new("结果判定", "ResultJudgment", typeof(MES.Core.Enums.InspectionResultJudgment), isEnum: true),
             new("现场处理", "OnSiteAction", typeof(string), isRequired: false),
             new("上报", "NeedReportToNcr", typeof(bool), valueConverter: v => v == "是" || v == "true" || v == "True"),
             new("数据来源", "DataSource", typeof(string), isRequired: false, isSystem: true),
@@ -1816,19 +1816,185 @@ public static class DataExchangeRegistry
             new("点腐蚀结果", "PittingResult", typeof(string), isRequired: false),
         }),
 
+        // === 2026-12-18 补注册：漏登记实体复查后补齐（77 → 89） ===
+        // 订单上下文：受托加工登记（复合键 加工单号+项次）
+        ["EntrustedProcessingOrder"] = new EntityDef("订单-受托加工登记", "订单-受托加工登记", typeof(MES.Data.Entities.Materials.EntrustedProcessingOrder), 2, null, new List<ColumnDef>
+        {
+            new("加工单号", "OrderNo"),
+            new("项次", "Sequence", typeof(int)),
+            new("委托客户", "CustomerName") { IsFkColumn = true, FkEntityKey = "CustomerProfile", FkLookupProperty = "CustomerShortName", FkTargetProperty = "CustomerId" },
+            new("登记日期", "RegisterDate", typeof(DateTime)),
+            new("要求交付日期", "RequireDeliveryDate", typeof(DateTime?), isRequired: false),
+            new("来料形态", "IncomingMaterialForm", typeof(MES.Core.Enums.MaterialForm), isEnum: true),
+            new("来料标准牌号", "IncomingStandardGrade", typeof(string), isRequired: false),
+            new("来料工厂牌号", "IncomingPlantGrade", typeof(string), isRequired: false),
+            new("来料规格", "IncomingSpecification"),
+            new("来料支数", "IncomingQuantity", typeof(int)),
+            new("来料重量(kg)", "IncomingWeight", typeof(decimal)),
+            new("来料制造状态", "IncomingManufacturingStatus", typeof(MES.Core.Enums.DeliveryState?), isEnum: true, isRequired: false),
+            new("来料制态附录", "IncomingManufacturingStatusAppendix", typeof(string), isRequired: false),
+            new("加工内容", "ProcessContent", typeof(string), isRequired: false),
+            new("交付物料形态", "DeliveryMaterialForm", typeof(MES.Core.Enums.MaterialForm), isEnum: true, isRequired: false),
+            new("交付规格", "DeliverySpecification", typeof(string), isRequired: false),
+            new("交付制造状态", "DeliveryManufacturingStatus", typeof(MES.Core.Enums.DeliveryState?), isEnum: true, isRequired: false),
+            new("交付制态附录", "DeliveryManufacturingStatusAppendix", typeof(string), isRequired: false),
+            new("交付支数", "DeliveryQuantity", typeof(int)),
+            new("交付重量(kg)", "DeliveryWeight", typeof(decimal)),
+            new("要求交付率(%)", "RequiredDeliveryRate", typeof(decimal)),
+            new("计价单位", "PricingUnit", typeof(MES.Core.Enums.PricingUnit), isEnum: true, isRequired: false),
+            new("单价", "UnitPrice", typeof(decimal?), isRequired: false),
+            new("强制完成", "IsForceCompleted", typeof(bool), valueConverter: v => v == "是" || v == "true" || v == "True"),
+            new("备注", "Remark", typeof(string), isRequired: false),
+        }, compositeKeyColumns: new[] { "OrderNo", "Sequence" }),
+
+        // 仓库上下文：对外加工台账（含对外加工出库记录）
+        ["EntrustedInventoryBatch"] = new EntityDef("仓库-对外加工台账", "仓库-对外加工台账", typeof(MES.Data.Entities.Materials.EntrustedInventoryBatch), 2, "EntrustedBatchNo", new List<ColumnDef>
+        {
+            new("台账编号", "EntrustedBatchNo"),
+            new("分区", "Stage", typeof(MES.Core.Enums.EntrustedInventoryStage), isEnum: true),
+            new("入库类型", "InboundType", typeof(MES.Core.Enums.EntrustedInboundType), isEnum: true, isRequired: false),
+            new("委托客户", "CustomerName") { IsFkColumn = true, FkEntityKey = "CustomerProfile", FkLookupProperty = "CustomerShortName", FkTargetProperty = "CustomerId" },
+            new("JG加工单号", "OrderNo"),
+            new("项次", "Sequence", typeof(int)),
+            new("生产批号", "ProcessingBatchNo", typeof(string), isRequired: false),
+            new("包装编号", "PackagingNo", typeof(string), isRequired: false),
+            new("物料形态", "MaterialForm", typeof(MES.Core.Enums.MaterialForm), isEnum: true),
+            new("标准牌号", "StandardGrade", typeof(string), isRequired: false),
+            new("工厂牌号", "PlantGrade", typeof(string), isRequired: false),
+            new("规格", "Specification"),
+            new("制造状态", "ManufacturingStatus", typeof(MES.Core.Enums.DeliveryState?), isEnum: true, isRequired: false),
+            new("制态附录", "ManufacturingStatusAppendix", typeof(string), isRequired: false),
+            new("入库支数", "InitialQuantity", typeof(int)),
+            new("入库重量(kg)", "InitialWeight", typeof(decimal)),
+            new("剩余支数", "RemainingQuantity", typeof(int)),
+            new("剩余重量(kg)", "RemainingWeight", typeof(decimal)),
+            new("入库日期", "InboundDate", typeof(DateTime)),
+            new("备注", "Remark", typeof(string), isRequired: false),
+        }),
+
+        ["EntrustedOutboundRecord"] = new EntityDef("仓库-对外加工出库记录", "仓库-对外加工出库记录", typeof(MES.Data.Entities.Materials.EntrustedOutboundRecord), 3, null, new List<ColumnDef>
+        {
+            new("台账编号", null!) { IsFkColumn = true, FkEntityKey = "EntrustedInventoryBatch", FkLookupProperty = "EntrustedBatchNo", FkTargetProperty = "EntrustedInventoryBatchId" },
+            new("出库类型", "OutboundType", typeof(MES.Core.Enums.EntrustedOutboundType), isEnum: true),
+            new("JG加工单号", "OrderNo"),
+            new("出库支数", "OutboundQuantity", typeof(int)),
+            new("出库重量(kg)", "OutboundWeight", typeof(decimal)),
+            new("出库日期", "OutboundDate", typeof(DateTime)),
+            new("操作人", "OperatorName", typeof(string), isRequired: false),
+            new("备注", "Remark", typeof(string), isRequired: false),
+        }),
+
+        // 计划排程上下文：工单计划 / 批次计划 / 冷轧规格排程（2026-11-04 曾随计划排程解耦误删注册，2026-12-18 恢复）
+        // ⚠️ FixedLengthWorkOrder 是读模型（随工单生成/编辑自动重建的定尺工单联通视图），不注册数据工具
+        ["WorkOrderPlan"] = new EntityDef("计划排程-工单计划", "计划排程-工单计划", typeof(MES.Data.Entities.Scheduling.WorkOrderPlan), 6, null, new List<ColumnDef>
+        {
+            new("工单号", null!) { IsFkColumn = true, FkEntityKey = "WorkOrder", FkLookupProperty = "WorkOrderNo", FkTargetProperty = "WorkOrderId" },
+            new("工单状态覆盖", "ScheduleStage", typeof(int?), isRequired: false),
+            new("紧急性覆盖", "UrgencyLevel", typeof(string), isRequired: false),
+            new("生产关注生产模式覆盖", "ProductionAttentionProcess", typeof(string), isRequired: false),
+            new("生产流转性覆盖", "ProductionFlowProperty", typeof(string), isRequired: false),
+        }),
+
+        ["BatchPlanSchedule"] = new EntityDef("计划排程-批次计划", "计划排程-批次计划", typeof(MES.Data.Entities.Scheduling.BatchPlanSchedule), 8, null, new List<ColumnDef>
+        {
+            new("生产批号", null!) { IsFkColumn = true, FkEntityKey = "ProductionBatch", FkLookupProperty = "ProductionBatchNo", FkTargetProperty = "BatchId" },
+            new("暂停", "IsPaused", typeof(bool), valueConverter: v => v == "是" || v == "true" || v == "True"),
+            new("流转", "IsFlow", typeof(bool), valueConverter: v => v == "是" || v == "true" || v == "True"),
+            new("等级", "FlowLevel", typeof(int)),
+            new("工段", "FlowSection", typeof(string), isRequired: false),
+            new("目标生产模式", "FlowCRType", typeof(string), isRequired: false),
+            new("外径跨度", "PlanOuterDiameterSpan", typeof(string), isRequired: false),
+            new("执行规格", "FlowExecSpec", typeof(string), isRequired: false),
+            new("目标序", "TargetSequence", typeof(int?), isRequired: false),
+            new("执行序", "ExecutionSequence", typeof(int?), isRequired: false),
+            new("完工目标", "CompletionGoal", typeof(bool?), isRequired: false),
+            new("抢单", "IsGrabOrder", typeof(bool), valueConverter: v => v == "是" || v == "true" || v == "True"),
+            new("计划备注", "PlanRemark", typeof(string), isRequired: false),
+        }),
+
+        ["ColdRollSpecSchedule"] = new EntityDef("计划排程-冷轧规格排程", "计划排程-冷轧规格排程", typeof(MES.Data.Entities.Scheduling.ColdRollSpecSchedule), 8, null, new List<ColumnDef>
+        {
+            new("冷轧类型(ProcessKeys)", "ProcessType"),
+            new("轧坯规格", "BilletSpec"),
+            new("轧制规格", "RollingSpec"),
+            new("产类(Finished/InProgress)", "ProductStatus", typeof(string), isRequired: false),
+            new("轧机设备号(分号分隔)", "MachineNo", typeof(string), isRequired: false),
+            new("单机单日量(kg)", "DailyOutput", typeof(decimal?), isRequired: false),
+            new("完工要求", "CompletionType"),
+            new("排程类型", "RollType"),
+            new("合并显示文本", "MergeDisplay", typeof(string), isRequired: false),
+            new("备注", "Remark", typeof(string), isRequired: false),
+        }, compositeKeyColumns: new[] { "ProcessType", "BilletSpec", "RollingSpec", "ProductStatus" }),
+
+        // 质量上下文：无损检验参数配置（Key = InspectionType）
+        ["NdtInspectionParamConfig"] = new EntityDef("质量-无损检验参数配置", "质量-无损检验参数配置", typeof(MES.Data.Entities.Quality.NdtInspectionParamConfig), 1, "InspectionType", new List<ColumnDef>
+        {
+            new("检验项目", "InspectionType"),
+            new("检验仪器型号", "InstrumentModel", typeof(string), isRequired: false),
+            new("检验方式", "NdtMethod", typeof(string), isRequired: false),
+            new("标样人工缺陷", "StandardSampleDefect", typeof(string), isRequired: false),
+            new("探头类型", "ProbeType", typeof(string), isRequired: false),
+            new("耦合剂", "Couplant", typeof(string), isRequired: false),
+            new("检测设备校准频率", "CalibrationFrequency", typeof(string), isRequired: false),
+            new("检测频率", "DetectionFrequency", typeof(string), isRequired: false),
+            new("检测灵敏度", "DetectionSensitivity", typeof(string), isRequired: false),
+            new("检测相位", "DetectionPhase", typeof(string), isRequired: false),
+            new("检测速度", "DetectionSpeed", typeof(string), isRequired: false),
+        }),
+
+        // 系统参数上下文：打印列/样式配置（工艺卡 + 质量证明书）
+        ["ProcessCardColumnDefinition"] = new EntityDef("系统参数-工艺卡打印列配置", "系统参数-工艺卡打印列配置", typeof(MES.Data.Entities.Configuration.ProcessCardColumnDefinition), 1, null, new List<ColumnDef>
+        {
+            new("区块", "BlockKey"),
+            new("字段Key", "FieldKey"),
+            new("显示名", "Label"),
+            new("是否启用", "Visible", typeof(bool), valueConverter: v => v == "是" || v == "true" || v == "True"),
+            new("所属行", "RowIndex", typeof(int)),
+            new("列内顺序", "ColumnIndex", typeof(int)),
+            new("列宽权重", "ColumnWeight", typeof(int)),
+        }, compositeKeyColumns: new[] { "BlockKey", "FieldKey" }),
+
+        ["ProcessCardStyleDefinition"] = new EntityDef("系统参数-工艺卡打印样式配置", "系统参数-工艺卡打印样式配置", typeof(MES.Data.Entities.Configuration.ProcessCardStyleDefinition), 1, "Key", new List<ColumnDef>
+        {
+            new("配置键", "Key"),
+            new("配置值", "Value"),
+            new("显示名", "DisplayName"),
+            new("说明", "Remark", typeof(string), isRequired: false),
+        }),
+
+        ["CertificatePrintColumnDefinition"] = new EntityDef("系统参数-质量证明书打印列配置", "系统参数-质量证明书打印列配置", typeof(MES.Data.Entities.Configuration.CertificatePrintColumnDefinition), 1, null, new List<ColumnDef>
+        {
+            new("区块", "BlockKey"),
+            new("字段Key", "FieldKey"),
+            new("显示名", "Label"),
+            new("英文显示名", "LabelEn", typeof(string), isRequired: false),
+            new("显示中文表头", "ShowLabelZh", typeof(bool), valueConverter: v => v == "是" || v == "true" || v == "True"),
+            new("显示英文表头", "ShowLabelEn", typeof(bool), valueConverter: v => v == "是" || v == "true" || v == "True"),
+            new("区块内顺序", "ColumnIndex", typeof(int)),
+            new("列宽权重", "ColumnWeight", typeof(int)),
+        }, compositeKeyColumns: new[] { "BlockKey", "FieldKey" }),
+
+        ["CertificatePrintSetting"] = new EntityDef("系统参数-质量证明书打印设置", "系统参数-质量证明书打印设置", typeof(MES.Data.Entities.Configuration.CertificatePrintSetting), 1, "Key", new List<ColumnDef>
+        {
+            new("配置键", "Key"),
+            new("配置值", "Value"),
+            new("显示名", "DisplayName"),
+            new("说明", "Remark", typeof(string), isRequired: false),
+        }),
+
     };
 
     public static readonly List<string> EntityOrder = new()
     {
         "Warehouse", "StandardGradeMapping", "CustomerProfile", "SupplierProfile",
         "FurnaceRegistration", "ChemicalComposition", "ChemicalValidationRule", "Ncr",
-        "NonconformingFeedback", "InspectionPatrol",
+        "NonconformingFeedback", "InspectionPatrol", "NdtInspectionParamConfig",
         "Certificate", "CertificateItem",
-        "SalesOrder",
+        "SalesOrder", "EntrustedProcessingOrder",
         "OrderItem", "ProductRequirement",
-        "WorkOrder", "OrderDemandAdjustment",
+        "WorkOrder", "OrderDemandAdjustment", "WorkOrderPlan",
         "PurchaseOrder", "SubcontractOrder", "SubcontractFinishedOrder", "SubcontractReturnItem", "ProductionBatch",
-        "ProcessGroup", "ProductionRecord", "ProductionRecordCutLine", "BatchWeighing", "SectionOutsource", "OutsourceRecovery", "OutsourceVendorProfile", "QualityInspectionRecord", "FinishedPackagingRecord", "FinishedPackagingCutLine", "NdtInspectionReport", "ChemicalAnalysis", "HardnessTest", "GrainSizeTest", "PittingCorrosionTest", "IntergranularCorrosionTest", "TensileTest", "MetallographicTest", "FlatteningTest", "FlaringTest", "OperationLog", "InventoryBatch", "OutboundRecord", "ProductionBatchInventory",
+        "ProcessGroup", "ProductionRecord", "ProductionRecordCutLine", "BatchWeighing", "SectionOutsource", "OutsourceRecovery", "OutsourceVendorProfile", "QualityInspectionRecord", "FinishedPackagingRecord", "FinishedPackagingCutLine", "NdtInspectionReport", "ChemicalAnalysis", "HardnessTest", "GrainSizeTest", "PittingCorrosionTest", "IntergranularCorrosionTest", "TensileTest", "MetallographicTest", "FlatteningTest", "FlaringTest", "OperationLog", "InventoryBatch", "OutboundRecord", "ProductionBatchInventory", "EntrustedInventoryBatch", "EntrustedOutboundRecord",
         "Equipment", "RepairOrder", "MaintenanceOrder", "InspectionRecord",
         "PurchaseSemiPlan", "PurchaseFinishedPlan", "RoundBarPiercingPlan",
         "SemiPlanProcessGroup", "PiercingPlanProcessGroup",
@@ -1841,32 +2007,31 @@ public static class DataExchangeRegistry
         "EnumDisplayDefinition", "DictValueDefinition",
         "ColdRollCapacity", "ColdRollMachineConfig", "SectionParagraphConfig",
         "SectionStandardDay", "ProcessCycleDefault", "WorkCalendarDay", "AttachmentRetentionConfig", "DailyOutputEstimate",
+        // 计划排程 / 打印列配置（2026-12-18 补注册）
+        "BatchPlanSchedule", "ColdRollSpecSchedule",
+        "ProcessCardColumnDefinition", "ProcessCardStyleDefinition", "CertificatePrintColumnDefinition", "CertificatePrintSetting",
     };
 
     /// <summary>
     /// 上下文归类顺序（数据工具「选择数据类型」下拉按此排序显示）：
-    /// 订单 → 工单 → 批次 → 质量 → 物料 → 仓库 → 设备 → 标准 → 结构 → 排程 → 周期 → 基础资料 → 系统
-    /// ⚠️ 2026-09-16：原第 10 位「扫码」随菜单调整改为「基础资料」——工位/员工档案已自「扫码管理」
-    /// 菜单迁入「基础资料」，DataTool 下拉分组随之正名（扫码组已无任何注册实体）。
-    /// ⚠️ 2026-11-04：① 删除计划排程三个薄表注册（`WorkOrderPlan` / `BatchPlanSchedule` /
-    /// `ColdRollSpecSchedule`）；② 「配置」前缀按授权归属拆为 结构 / 系统 / 排程 / 周期 四类
-    /// （与「系统参数」「生产参数」菜单分组、页面命名前缀一致）；③ 「系统」同时承载操作日志与全局参数，
-    /// 故排在其归属逻辑之后、基础资料之前。
+    /// 订单 → 工单 → 计划排程 → 生产执行 → 质量 → 物料 → 仓库 → 设备 → 产品标准 → 基础资料 → 生产参数 → 系统参数 → 其它
+    /// ⚠️ 2026-12-18：前缀统一按菜单上下文全名（批次→生产执行、标准→产品标准、结构/系统→系统参数、
+    /// 周期/排程→生产参数）；无菜单归属的实体（操作日志）以「其它-」为前缀并排最后；分组顺序同步重排。
     /// </summary>
     public static readonly List<string> ContextOrder = new()
     {
-        "订单", "工单", "批次", "质量", "物料", "仓库", "设备", "标准",
-        "结构", "排程", "周期", "基础资料", "系统"
+        "订单", "工单", "计划排程", "生产执行", "质量", "物料", "仓库", "设备", "产品标准",
+        "基础资料", "生产参数", "系统参数", "其它"
     };
 
     /// <summary>
-    /// 从 DisplayName 前缀解析上下文归类（命名规则「上下文-实体名」），前缀不在 ContextOrder 时归为「其他」排最后
+    /// 从 DisplayName 前缀解析上下文归类（命名规则「上下文-实体名」），前缀不在 ContextOrder 时归为「其它」排最后
     /// </summary>
     public static string GetContext(string displayName)
     {
         var dashIdx = displayName.IndexOf('-');
         var ctx = dashIdx > 0 ? displayName[..dashIdx] : displayName;
-        return ContextOrder.Contains(ctx) ? ctx : "其他";
+        return ContextOrder.Contains(ctx) ? ctx : "其它";
     }
 
     public static List<MES.Core.Interfaces.DataExchange.EntityInfo> GetEntities()

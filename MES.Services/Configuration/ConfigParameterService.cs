@@ -250,23 +250,6 @@ public class ConfigParameterService : IConfigParameterService
         if (string.IsNullOrWhiteSpace(category))
             return;
 
-        // 定尺联通视图主号「切割偏差」阈值（查询结果存 IMemoryCache，非物化读模型）：改参数表即失效其列表缓存实时生效，
-        // 无需触发物化读模型全量重算。FixedLengthWorkOrderService 经懒解析避免 DI 环（同下方 WorkOrderExecutionService 模式）。
-        if (string.Equals(category, FixedLengthCutConfigKeys.Category, StringComparison.OrdinalIgnoreCase))
-        {
-            try
-            {
-                using var scope = _scopeFactory.CreateScope();
-                scope.ServiceProvider.GetRequiredService<IFixedLengthWorkOrderService>().InvalidateCaches();
-            }
-            catch (Exception ex)
-            {
-                _context.ChangeTracker.Clear();
-                System.Diagnostics.Debug.WriteLine($"定尺切割偏差配置失效失败: {ex.Message}");
-            }
-            return;
-        }
-
         if (!ReadModelAffectingCategories.Contains(category))
             return;
         try

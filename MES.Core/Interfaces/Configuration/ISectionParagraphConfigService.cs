@@ -3,7 +3,7 @@ using MES.Core.DTOs.Configuration;
 namespace MES.Core.Interfaces.Configuration;
 
 /// <summary>
-/// 段落日产配置服务接口（参数表管理）。段落由 3 类配置自动生成，仅参数可编辑。
+/// 产能均衡配置服务接口（参数表管理）。段落由 3 类配置自动生成，仅参数可编辑。
 /// </summary>
 public interface ISectionParagraphConfigService
 {

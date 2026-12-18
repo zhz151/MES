@@ -182,11 +182,11 @@ public class SectionOutsourceService : ISectionOutsourceService
         }
     }
 
-    /// <summary>完成判定阈值：单工段 OutsourceRecoveryRatio(0.95)，多工段 MultiSectionRecoveryRatio(0.90)</summary>
+    /// <summary>完成判定阈值：单工段 OutsourceRecoveryRatio(0.97)，多工段 MultiSectionRecoveryRatio(0.90)</summary>
     private async Task<decimal> GetRecoveryThresholdAsync(SectionOutsource outsource)
         => IsMultiSection(outsource)
             ? await GetConfigAsync("SubcontractThreshold", "MultiSectionRecoveryRatio", 0.90m)
-            : await GetConfigAsync("SubcontractThreshold", "OutsourceRecoveryRatio", 0.95m);
+            : await GetConfigAsync("SubcontractThreshold", "OutsourceRecoveryRatio", 0.97m);
 
     // ========== 工段委外 ==========
 
@@ -1652,7 +1652,7 @@ public class SectionOutsourceService : ISectionOutsourceService
         _context.OutsourceRecoveries.Add(entity);
         await _context.SaveChangesAsync();
 
-        // 按重量阈值（SubcontractThreshold/OutsourceRecoveryRatio，默认 95%）更新委外状态
+        // 按重量阈值（SubcontractThreshold/OutsourceRecoveryRatio，默认 97%）更新委外状态
         await UpdateOutsourceStatusByWeightAsync(outsource);
 
         await _productionRecordService.RefreshBatchTrackingFieldsAsync(outsource.ProductionBatchId);
@@ -2184,8 +2184,8 @@ public class SectionOutsourceService : ISectionOutsourceService
             })
             .ToDictionaryAsync(g => g.SectionOutsourceId, g => g.TotalWeight);
 
-        // 两档阈值：单工段 OutsourceRecoveryRatio(0.95)、多工段 MultiSectionRecoveryRatio(0.90)
-        var singleRatio = await GetConfigAsync("SubcontractThreshold", "OutsourceRecoveryRatio", 0.95m);
+        // 两档阈值：单工段 OutsourceRecoveryRatio(0.97)、多工段 MultiSectionRecoveryRatio(0.90)
+        var singleRatio = await GetConfigAsync("SubcontractThreshold", "OutsourceRecoveryRatio", 0.97m);
         var multiRatio = await GetConfigAsync("SubcontractThreshold", "MultiSectionRecoveryRatio", 0.90m);
         var anyChange = false;
         foreach (var outsource in outsources)
@@ -2243,7 +2243,7 @@ public class SectionOutsourceService : ISectionOutsourceService
         if (recoveryDate == default)
             errors.Add($"{rowPrefix}回收日期不能为空");
 
-        // 结清判据（OutsourceRecoveryRatio 默认 95%）依赖回收重量；厂内虚拟发外允许登记回收，仅作进度证据
+        // 结清判据（OutsourceRecoveryRatio 默认 97%）依赖回收重量；厂内虚拟发外允许登记回收，仅作进度证据
         if (!recoveryWeight.HasValue || recoveryWeight.Value <= 0)
             errors.Add($"{rowPrefix}回收重量必填且必须大于 0");
 
@@ -2265,7 +2265,7 @@ public class SectionOutsourceService : ISectionOutsourceService
     }
 
     /// <summary>
-    /// 按重量判定：正常回收重量 + 非正常回收重量 >= 发出重量 × OutsourceRecoveryRatio（默认 0.95）时标记为"已回收"
+    /// 按重量判定：正常回收重量 + 非正常回收重量 >= 发出重量 × OutsourceRecoveryRatio（默认 0.97）时标记为"已回收"
     /// </summary>
     private async Task UpdateOutsourceStatusByWeightAsync(SectionOutsource outsource)
     {
@@ -2478,8 +2478,8 @@ public class SectionOutsourceService : ISectionOutsourceService
 
     public async Task<List<AbnormalRecoveryAlertDto>> GetAbnormalRecoveryAlertsAsync()
     {
-        // 阈值与状态机同口径：单工段 OutsourceRecoveryRatio(0.95)、多工段 MultiSectionRecoveryRatio(0.90)
-        var singleRatio = await GetConfigAsync("SubcontractThreshold", "OutsourceRecoveryRatio", 0.95m);
+        // 阈值与状态机同口径：单工段 OutsourceRecoveryRatio(0.97)、多工段 MultiSectionRecoveryRatio(0.90)
+        var singleRatio = await GetConfigAsync("SubcontractThreshold", "OutsourceRecoveryRatio", 0.97m);
         var multiRatio = await GetConfigAsync("SubcontractThreshold", "MultiSectionRecoveryRatio", 0.90m);
 
         // 候选 = 状态已回收；按正常回收（RecoveryWeight，不含非正常 UnprocessedWeight）合计与阈值比对（阈值按工段类型 InMemory 判定）
@@ -2516,7 +2516,7 @@ public class SectionOutsourceService : ISectionOutsourceService
 
     /// <summary>
     /// 月度委外数据汇总（不含厂内单位）：发/回/退按 (委外单位 × 工段) 按月聚合本年 1月~12月；
-    /// 每行另加「现在产」= 当前未回收（回收+退回未达发出×OutsourceRecoveryRatio，默认 0.95）的非厂内发出记录发出重量，与发出年度无关的实时存量。
+    /// 每行另加「现在产」= 当前未回收（回收+退回未达发出×OutsourceRecoveryRatio，默认 0.97）的非厂内发出记录发出重量，与发出年度无关的实时存量。
     /// 工段归行按生产记录「月度生产量数据」表全工段样式（ProductionSummaryHelper.ResolveAllSectionTabName）；
     /// 行 =（委外单位 × 工段）组合 + 合计行，整行全 0（12 月发/回/退全 0 且现在产 0）隐藏；
     /// 排序 = 单位总重量（发+回+退）降序分组，组内按工段规范序（同单位相邻，供前端合并单元格）。
@@ -2661,11 +2661,11 @@ public class SectionOutsourceService : ISectionOutsourceService
             })
             .ToListAsync())
             .ToDictionary(x => x.SectionOutsourceId, x => x.Total);
-        var singleRatio = await GetConfigAsync("SubcontractThreshold", "OutsourceRecoveryRatio", 0.95m);
+        var singleRatio = await GetConfigAsync("SubcontractThreshold", "OutsourceRecoveryRatio", 0.97m);
         var multiRatio = await GetConfigAsync("SubcontractThreshold", "MultiSectionRecoveryRatio", 0.90m);
         foreach (var o in nowOutsources)
         {
-            // 完成阈值分档：多工段 90%，单工段 95%
+            // 完成阈值分档：多工段 90%，单工段 97%
             var isMulti = o.ProcessGroupId != o.EndProcessGroupId
                 || !string.Equals(SectionKeys.ToKey(o.SectionName), SectionKeys.ToKey(o.EndSectionName), StringComparison.OrdinalIgnoreCase);
             var ratio = isMulti ? multiRatio : singleRatio;

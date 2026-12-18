@@ -1,7 +1,7 @@
 namespace MES.Core.Constants;
 
 /// <summary>
-/// 段落类别类型 — 段落日产配置的基础 3 类（配置驱动自动生成）。
+/// 段落类别类型 — 产能均衡配置的基础 3 类（配置驱动自动生成）。
 /// </summary>
 public static class ParagraphCategoryTypes
 {

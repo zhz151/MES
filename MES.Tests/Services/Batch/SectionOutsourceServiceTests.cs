@@ -647,10 +647,10 @@ public class SectionOutsourceServiceTests : TestBase
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
 
-        // 310 × 0.95 = 294.5 ≤ 已回收 300 → 状态应转为「已回收」
-        var result = await svc.UpdateAsync(outsource.Id, new UpdateSectionOutsourceRequest { SendWeight = 310m });
+        // 309 × 0.97 = 299.73 ≤ 已回收 300 → 状态应转为「已回收」
+        var result = await svc.UpdateAsync(outsource.Id, new UpdateSectionOutsourceRequest { SendWeight = 309m });
 
-        result.SendWeight.Should().Be(310m);
+        result.SendWeight.Should().Be(309m);
         var db = await ctx.SectionOutsources.SingleAsync(s => s.Id == outsource.Id);
         db.Status.Should().Be(SectionOutsourceStatus.Recovered);
     }

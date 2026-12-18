@@ -21,7 +21,7 @@ public class DailyOutputEstimateController : ControllerBase
     }
 
     [HttpGet("list")]
-    [Authorize(Roles = Roles.Policies.ConfigurationView)]
+    [Authorize(Roles = Roles.Policies.ProductionParamView)]
     public async Task<ActionResult<ApiResponse<PagedResult<DailyOutputEstimateDto>>>> GetPaged(
         [FromQuery] int pageIndex = 1,
         [FromQuery] int pageSize = 20,
@@ -47,7 +47,7 @@ public class DailyOutputEstimateController : ControllerBase
     }
 
     [HttpGet("{id}")]
-    [Authorize(Roles = Roles.Policies.ConfigurationView)]
+    [Authorize(Roles = Roles.Policies.ProductionParamView)]
     public async Task<ActionResult<ApiResponse<DailyOutputEstimateDto>>> GetById(int id)
     {
         var result = await _service.GetByIdAsync(id);
@@ -57,7 +57,7 @@ public class DailyOutputEstimateController : ControllerBase
     }
 
     [HttpPost("save")]
-    [Authorize(Roles = Roles.Policies.ConfigurationEdit)]
+    [Authorize(Roles = Roles.Policies.ProductionParamEdit)]
     public async Task<ActionResult<ApiResponse<bool>>> Save([FromBody] DailyOutputEstimateDto dto)
     {
         var result = await _service.SaveAsync(dto);
@@ -65,7 +65,7 @@ public class DailyOutputEstimateController : ControllerBase
     }
 
     [HttpDelete("{id}")]
-    [Authorize(Roles = Roles.Policies.ConfigurationDelete)]
+    [Authorize(Roles = Roles.Policies.ProductionParamDelete)]
     public async Task<ActionResult<ApiResponse<bool>>> Delete(int id)
     {
         var result = await _service.DeleteAsync(id);
@@ -73,7 +73,7 @@ public class DailyOutputEstimateController : ControllerBase
     }
 
     [HttpGet("all")]
-    [Authorize(Roles = Roles.Policies.ConfigurationView)]
+    [Authorize(Roles = Roles.Policies.ProductionParamView)]
     public async Task<ActionResult<ApiResponse<List<DailyOutputEstimateDto>>>> GetAll()
     {
         var result = await _service.GetAllAsync();

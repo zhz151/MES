@@ -113,6 +113,6 @@ public class DataExchangeController : ControllerBase
         var report = await _service.FixAllSystemFieldsAsync();
         _logger.LogInformation("全字段修复完成，总计 {Total} 条", report.Total);
         return Ok(ApiResponse<DataFixReport>.Ok(report,
-            $"修复完成：生产模式连续化 {report.ProcessGroupSectionNumbersFixed} 处，组内序号 {report.SequenceNumbersFixed} 条，工段委外状态 {report.OutsourceStatusFixed} 条，批次跟踪 {report.BatchTrackingFixed} 条，设备日期 {report.EquipmentFixed} 条"));
+            $"修复完成：生产模式连续化 {report.ProcessGroupSectionNumbersFixed} 处，组内序号 {report.SequenceNumbersFixed} 条，工段委外状态 {report.OutsourceStatusFixed} 条，批次跟踪 {report.BatchTrackingFixed} 条，设备日期/运行状态 {report.EquipmentFixed} 台，订单快照 {report.SalesOrderSnapshotFixed} 条，订单项次派生 {report.OrderItemDerivedFixed} 条，工单派生 {report.WorkOrderDerivedFixed} 条，委外制成品状态 {report.SubcontractFinishedStatusFixed} 条，库存定尺匹配 {report.InventoryCutLengthMatchFixed} 条，用料计划派生 {report.MaterialPlanDerivedFixed} 条"));
     }
 }

@@ -3,8 +3,8 @@ namespace MES.Core.Constants;
 /// <summary>
 /// 生产总览调度行名英文稳定 Key 常量及双向映射。
 /// 存储层与后端匹配一律使用英文 Key。荒管抛光为固定首行；
-/// 冷轧/冷拔行由「排程-段落日产」表按生产模式逐条驱动（ParagraphCategoryTypes.Cold），
-/// 日产取段落 DailyFlowTarget（2026-12 重构：重点工段日产并入段落日产）。
+/// 冷轧/冷拔行由「排程-产能均衡」表按生产模式逐条驱动（ParagraphCategoryTypes.Cold），
+/// 日产取段落 DailyFlowTarget（2026-12 重构：重点工段日产并入产能均衡配置）。
 /// </summary>
 public static class ProductionOverviewRowKeys
 {

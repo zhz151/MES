@@ -257,15 +257,17 @@ public class AppMenuTests
         foreach (var href in new[] { "/workstations", "/employees", "/workshop-areas" })
             AppMenu.AllLeaves().Count(n => n.Href == href).Should().Be(1);
 
-        // 位置：紧邻「系统参数」之前（同为系统维护类，基础资料在前）
-        AppMenu.Root.Select(n => n.Label).Should().ContainInOrder("基础资料", "系统参数", "生产参数");
+        // 位置：在「系统参数」「生产参数」之前（同为配置维护类）
+        // 2026-12-18：生产参数上移至系统参数上方
+        AppMenu.Root.Select(n => n.Label).Should().ContainInOrder("基础资料", "生产参数", "系统参数");
     }
 
     [Fact]
     public void 参数表更名系统参数_旧名不留残_组内叶子去重名()
     {
         // 2026-09-16：一级菜单「参数表」更名「系统参数」；角色代码 Configuration* / 路由 / 表名全部不改。
-        // 2026-11-04：组内按「结构- / 系统- / 排程-」三类前缀重排，周期类配置拆往「生产参数」组。
+        // 2026-11-04：组内按「结构- / 系统-」前缀重排，周期类配置拆往「生产参数」组；
+        // 2026-12-17：排程类 3 项（冷轧产能档案 / 冷轧机台数 / 产能均衡）并迁往「生产参数」组。
         var config = Node("系统参数");
         config.Policy.Should().Be(Roles.Policies.ConfigurationView);
         config.Children.Should().Contain(n => n.Label == "系统-全局参数" && n.Href == "/config-parameters");
@@ -276,12 +278,13 @@ public class AppMenuTests
     }
 
     [Fact]
-    public void 系统参数组_按授权归属重排_九项三类前缀()
+    public void 系统参数组_按授权归属重排_六项两类前缀()
     {
         // 2026-11-04：按授权归属分组 —— 结构/身份类仅管理员维护（Configuration），
-        // 周期类拆往「生产参数」（现场可配），排程类冻结待排程重构。
-        // 同日晚：「系统-附件保留期」自全局参数 AttachmentRetention 类目拆为独立页（第 11 项）。
-        // 2026-12：冷轧排程重构 —— 删除「结构-冷轧机台组」页，「重点工段日产」并入「排程-段落日产」。
+        // 周期类拆往「生产参数」（现场可配）。
+        // 同日晚：「系统-附件保留期」自全局参数 AttachmentRetention 类目拆为独立页。
+        // 2026-12：冷轧排程重构 —— 删除「结构-冷轧机台组」页，「重点工段日产」并入段落配置。
+        // 2026-12-17：排程类 3 项（冷轧产能档案 / 冷轧机台数 / 产能均衡）并迁往「生产参数」组。
         var config = Node("系统参数");
         config.Children.Select(n => (n.Label, n.Href)).Should().Equal(
             ("结构-生产模式", "/process-definitions"),
@@ -289,18 +292,16 @@ public class AppMenuTests
             ("系统-字典", "/dict-value-definitions"),
             ("系统-枚举", "/enum-display-definitions"),
             ("系统-全局参数", "/config-parameters"),
-            ("系统-附件保留期", "/attachment-retention"),
-            ("排程-冷轧产能档案", "/cold-roll-capacities"),
-            ("排程-冷轧机台数", "/cold-roll-machine-configs"),
-            ("排程-段落日产", "/section-paragraph-config-settings"));
+            ("系统-附件保留期", "/attachment-retention"));
     }
 
     [Fact]
-    public void 生产参数组_四项周期配置_现场可配()
+    public void 生产参数组_七项周期与排程配置_现场可配()
     {
         // 2026-11-04 新增一级菜单「生产参数」：决定工单基本生产周期的周期系数类配置，
         // 从「系统参数」拆出以独立授权（ProductionParam* 三档）。
-        // 2026-12 新增「周期-工作日历」(/work-calendar)，故为四项。
+        // 2026-12 新增「周期-工作日历」(/work-calendar)。
+        // 2026-12-17：排程类 3 项自「系统参数」迁入；「排程-段落日产」更名「排程-产能均衡」。
         var prod = Node("生产参数");
         prod.IsLeaf.Should().BeFalse();
         prod.Policy.Should().Be(Roles.Policies.ProductionParamView);
@@ -308,7 +309,10 @@ public class AppMenuTests
             ("周期-工段天数", "/section-standard-days"),
             ("周期-默认天数", "/process-cycle-default"),
             ("周期-规格日产预估", "/daily-output-estimates"),
-            ("周期-工作日历", "/work-calendar"));
+            ("周期-工作日历", "/work-calendar"),
+            ("排程-冷轧产能档案", "/cold-roll-capacities"),
+            ("排程-冷轧机台数", "/cold-roll-machine-configs"),
+            ("排程-产能均衡", "/section-paragraph-config-settings"));
         prod.Children.Should().OnlyContain(n => n.Policy == null);         // 组级授权，叶子不再重复挂档
     }
 
@@ -352,10 +356,11 @@ public class AppMenuTests
     public void 根级顺序_与电脑版历史一致()
     {
         // 2026-12：物料管理 + 仓库管理整体上移至「计划排程」之前
+        // 2026-12-18：生产参数上移至系统参数上方
         AppMenu.Root.Select(n => n.Label).Should().Equal(
             "首页", "报表总览", "订单管理", "工单管理", "物料管理", "仓库管理", "计划排程", "生产执行", "质量管理",
             "设备管理", "产品标准",
-            "基础资料", "系统参数", "生产参数", "扫码操作", "数据工具", "用户管理");
+            "基础资料", "生产参数", "系统参数", "扫码操作", "数据工具", "用户管理");
     }
 
     [Fact]

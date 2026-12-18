@@ -1,7 +1,7 @@
 namespace MES.Data.Entities.Configuration;
 
 /// <summary>
-/// 段落日产配置 — 每个生产段落一行，存储用户可编辑的参数。
+/// 产能均衡配置 — 每个生产段落一行，存储用户可编辑的参数。
 /// 段落由 3 类配置自动生成（冷轧拔=生产模式 / 普通工段=StandardWorkDays / 检验=按 3 产类固定），随配置增减，仅参数可编辑。
 /// </summary>
 public class SectionParagraphConfig : BaseEntity

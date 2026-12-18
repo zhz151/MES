@@ -765,8 +765,8 @@ public class MaterialPlanService : IMaterialPlanService
         var odUpperRatio = await GetConfigAsync("DimensionTolerance", "OdUpper", 0.998m);
         var wtLowerRatio = await GetConfigAsync("DimensionTolerance", "WtLower", 1.02m);
         var wtUpperRatio = await GetConfigAsync("DimensionTolerance", "WtUpper", 0.98m);
-        var unitWeightLength = await GetConfigAsync("LengthDefault", "UnitWeightLength", 4500m);
-        var pipeLength = await GetConfigAsync("LengthDefault", "PipeLength", 6000m);
+        var unitWeightLength = await GetConfigAsync("LengthDefault", "UnitWeightLength", 5000m);
+        var pipeLength = await GetConfigAsync("LengthDefault", "PipeLength", 5000m);
 
         // 单米重量 = π × 密度 × WT_实际 × (OD_实际 - WT_实际) / 1000
         var unitWeightPerMeter = Math.Round(
@@ -901,8 +901,8 @@ public class MaterialPlanService : IMaterialPlanService
             MathConstants.Pi * density * calculatedWt * (calculatedOd - calculatedWt) / 1000m, 6);
 
         // 从配置表读取默认长度和改制系数
-        var unitWeightLength = await GetConfigAsync("LengthDefault", "UnitWeightLength", 4500m);
-        var pipeLength = await GetConfigAsync("LengthDefault", "PipeLength", 6000m);
+        var unitWeightLength = await GetConfigAsync("LengthDefault", "UnitWeightLength", 5000m);
+        var pipeLength = await GetConfigAsync("LengthDefault", "PipeLength", 5000m);
         var emptyDrawingOdLower = await GetConfigAsync("ReworkRatio", "EmptyDrawingOdLower", 1.05m);
         var fewerPassOdLower = await GetConfigAsync("ReworkRatio", "FewerPassOdLower", 1.1m);
         var odUpper = await GetConfigAsync("ReworkRatio", "OdUpper", 2.0m);
@@ -1427,7 +1427,7 @@ public class MaterialPlanService : IMaterialPlanService
         result.Density = gradeMapping?.Density ?? await GetConfigAsync("MaterialPlanStatus", "DefaultDensity", 7.93m); // 默认密度（配置化）
 
         // 从配置表读取默认长度
-        var pipeLength = await GetConfigAsync("LengthDefault", "PipeLength", 6000m);
+        var pipeLength = await GetConfigAsync("LengthDefault", "PipeLength", 5000m);
 
         // 2. 解析外径
         var odOrNull = SpecificationParser.ParseOuterDiameter(workOrder.Specification);

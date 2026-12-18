@@ -646,8 +646,8 @@ public class SubcontractOrderService : ISubcontractOrderService
             .ToListAsync();
 
         // 穿孔子表超量回收配置（专属参数，与工段委外 SubcontractOverRatio 分开配置）
-        var overRatio = await GetConfigAsync("SubcontractThreshold", "SubcontractOverRatio", 1.05m);
-        var overDeviation = await GetConfigAsync("SubcontractThreshold", "SubcontractOverDeviation", 100m);
+        var overRatio = await GetConfigAsync("SubcontractThreshold", "SubcontractPiercingOverRatio", 1.05m);
+        var overDeviation = await GetConfigAsync("SubcontractThreshold", "SubcontractPiercingOverDeviation", 100m);
 
         // 退货量（序号级）：状态判定按「净回收 = 回收 - 退货」
         var returnSummary = await BuildReturnSummaryAsync(orderNos);

@@ -2545,14 +2545,14 @@ public class ProductionRecordService : IProductionRecordService
     {
         var coldRollCompleteRatio = await GetConfigAsync("ProductionThreshold", "ColdRollCompleteRatio", 0.95m);
         var groupDiscountRate = await GetConfigAsync("ProcessingDiscount", "GroupDiscountRate", 0.025m);
-        var cutDoubtRatio = await GetConfigAsync("ProductionThreshold", "CutDoubtRatio", 0.05m);
-        var quantityBalanceMinRatio = await GetConfigAsync("ProductionThreshold", "QuantityBalanceMinRatio", 0.92m);
-        var quantityBalanceMaxRatio = await GetConfigAsync("ProductionThreshold", "QuantityBalanceMaxRatio", 1.08m);
+        var cutDoubtRatio = await GetConfigAsync("ProductionThreshold", "CutDoubtRatio", 0.06m);
+        var quantityBalanceMinRatio = await GetConfigAsync("ProductionThreshold", "QuantityBalanceMinRatio", 0.94m);
+        var quantityBalanceMaxRatio = await GetConfigAsync("ProductionThreshold", "QuantityBalanceMaxRatio", 1.06m);
         // 投料预损系数（仅定尺族批次；冷轧类 / 冷拔类 / 成检-非外购 / 成检-外购）
         var preLossColdRollRatio = await GetConfigAsync(PreLossRatioCategory, "ColdRollRatio", 0.005m);
         var preLossColdDrawRatio = await GetConfigAsync(PreLossRatioCategory, "ColdDrawRatio", 0.005m);
         var preLossFinalInspectionRatio = await GetConfigAsync(PreLossRatioCategory, "FinalInspectionRatio", 0.005m);
-        var preLossFinalInspectionPurchaseRatio = await GetConfigAsync(PreLossRatioCategory, "FinalInspectionPurchaseRatio", 0.001m);
+        var preLossFinalInspectionPurchaseRatio = await GetConfigAsync(PreLossRatioCategory, "FinalInspectionPurchaseRatio", 0m);
 
         var batch = await _context.ProductionBatches
             .Include(b => b.ProcessGroups)
@@ -3453,14 +3453,14 @@ public class ProductionRecordService : IProductionRecordService
 
         var coldRollCompleteRatio = await GetConfigAsync("ProductionThreshold", "ColdRollCompleteRatio", 0.95m);
         var groupDiscountRate = await GetConfigAsync("ProcessingDiscount", "GroupDiscountRate", 0.025m);
-        var cutDoubtRatio = await GetConfigAsync("ProductionThreshold", "CutDoubtRatio", 0.05m);
-        var quantityBalanceMinRatio = await GetConfigAsync("ProductionThreshold", "QuantityBalanceMinRatio", 0.92m);
-        var quantityBalanceMaxRatio = await GetConfigAsync("ProductionThreshold", "QuantityBalanceMaxRatio", 1.08m);
+        var cutDoubtRatio = await GetConfigAsync("ProductionThreshold", "CutDoubtRatio", 0.06m);
+        var quantityBalanceMinRatio = await GetConfigAsync("ProductionThreshold", "QuantityBalanceMinRatio", 0.94m);
+        var quantityBalanceMaxRatio = await GetConfigAsync("ProductionThreshold", "QuantityBalanceMaxRatio", 1.06m);
         // 投料预损系数（仅定尺族批次；冷轧类 / 冷拔类 / 成检-非外购 / 成检-外购）
         var preLossColdRollRatio = await GetConfigAsync(PreLossRatioCategory, "ColdRollRatio", 0.005m);
         var preLossColdDrawRatio = await GetConfigAsync(PreLossRatioCategory, "ColdDrawRatio", 0.005m);
         var preLossFinalInspectionRatio = await GetConfigAsync(PreLossRatioCategory, "FinalInspectionRatio", 0.005m);
-        var preLossFinalInspectionPurchaseRatio = await GetConfigAsync(PreLossRatioCategory, "FinalInspectionPurchaseRatio", 0.001m);
+        var preLossFinalInspectionPurchaseRatio = await GetConfigAsync(PreLossRatioCategory, "FinalInspectionPurchaseRatio", 0m);
 
         // 1. 加载所有批次 + ProcessGroups
         var batchDict = await _context.ProductionBatches
@@ -3899,7 +3899,7 @@ public class ProductionRecordService : IProductionRecordService
             }
             else
             {
-                // 工段委外：回收重量（正常回收 + 未加工退回）≥ 发出重量 × OutsourceRecoveryRatio（默认 95%）才算完工。
+                // 工段委外：回收重量（正常回收 + 未加工退回）≥ 发出重量 × OutsourceRecoveryRatio（默认 97%）才算完工。
                 // 2026-11-03 起与进度卡 SectionStatus.Completed 统一口径（原「有回收即完工」会与进度卡不一致），
                 // 部分回收（未达阈值）仍视为该工段在生产中。
                 batch.CurrentSectionCompleted = maxSeqOutsource != null

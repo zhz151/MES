@@ -905,6 +905,7 @@ public class WorkOrderService : IWorkOrderService
                         var (minLength, maxLength, totalQuantity, totalMeters, totalWeight, itemDetails, technicalRequirements) =
                             CalculateAggregates(groupItems, firstItem.LengthStatus);
 
+                        existingWo.WallThicknessType = firstItem.WallThicknessType;
                         existingWo.LengthStatus = ResolveWorkOrderLengthStatus(firstItem.LengthStatus, minLength, maxLength);
                         existingWo.MinLength = minLength;
                         existingWo.MaxLength = maxLength;

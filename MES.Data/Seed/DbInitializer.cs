@@ -15,7 +15,7 @@ namespace MES.Data.Seed;
 
 public static class DbInitializer
 {
-    /// <summary>DictValueDefinition 种子字典：除专门配置表（工段/生产模式）外的 9 个（含 NCR责任类别/原锁类型/NCR处置方式/入库来源）</summary>
+    /// <summary>DictValueDefinition 种子字典：除专门配置表（工段/生产模式/区域车间）外的 11 个（与 DictValueDefaults.DictKeys 一致）</summary>
     private static readonly string[] DictValueSeedKeys =
     [
         DictValueDefaults.UrgencyLevelKey,
@@ -26,7 +26,9 @@ public static class DbInitializer
         DictValueDefaults.NcrResponsibilityKey,
         DictValueDefaults.RawMaterialLockRemarkKey,
         DictValueDefaults.NcrDisposalKey,
+        DictValueDefaults.DeliveryStateAppendixKey,
         DictValueDefaults.InboundSourceKey,
+        DictValueDefaults.ReportDutyKey,
     ];
 
     public static async Task InitializeAsync(IServiceProvider serviceProvider)
@@ -455,7 +457,7 @@ public static class DbInitializer
             }
         }
 
-        // ========== 8e. Initialize Enum Display Definitions（枚举显示配置，41 枚举）——幂等 ==========
+        // ========== 8e. Initialize Enum Display Definitions（枚举显示配置，52 枚举）——幂等 ==========
         if (!context.EnumDisplayDefinitions.Any())
         {
             var enumRows = new List<EnumDisplayDefinition>();
@@ -470,7 +472,7 @@ public static class DbInitializer
                         Value = v.Key,
                         DisplayName = v.Value,
                         DisplayOrder = ++order,
-                        Remark = null
+                        Remark = EnumDictRemarkSeed.GetEnumRemark(kvp.Key, v.Key)
                     });
                 }
             }
@@ -480,8 +482,8 @@ public static class DbInitializer
         }
 
         // ========== 8f. Initialize Dict Value Definitions（字典显示配置）——幂等 ==========
-        // 仅含无专门配置表的 10 个字典（紧急度/产类/流转/关注目标/汇总行/责任类别/NCR责任类别/原锁类型/岗位/入库来源）；
-        // 工段/生产模式由各自专门配置表管理（StandardWorkDays/ProcessDefinitions），不在此重复 seed，避免双入口。
+        // 仅含无专门配置表的 11 个字典（紧急度/产类/流转/关注目标/汇总行/NCR责任类别/原锁类型/NCR处置方式/交态附录/入库来源/报工职责）；
+        // 工段/生产模式/区域车间由各自专门配置表管理（StandardWorkDays/ProcessDefinitions/字典专用页+迁移），不在此重复 seed，避免双入口。
         if (!context.DictValueDefinitions.Any())
         {
             var dictRows = new List<DictValueDefinition>();
@@ -498,7 +500,7 @@ public static class DbInitializer
                         DisplayName = v.Value,
                         DisplayOrder = ++order,
                         IsEnabled = true,
-                        Remark = null
+                        Remark = EnumDictRemarkSeed.GetDictRemark(dictKey, v.Key)
                     });
                 }
             }
@@ -514,19 +516,18 @@ public static class DbInitializer
             {
                 // ===== 阈值类目（2026-11-04 由 WarehouseThreshold 一揽子拆为三类，按消费域归属）=====
                 // 工单侧：工单执行读模型的入库完结判定
-                new() { Category = "WorkOrderWarehouseThreshold", CategoryDisplay = "工单-入库完结阈值", Context = "工单", ParamKey = "CompleteRatio", ParamValue = 0.95m, Remark = "入库完工比率阈值" },
-                new() { Category = "WorkOrderWarehouseThreshold", CategoryDisplay = "工单-入库完结阈值", Context = "工单", ParamKey = "CompleteDeviation", ParamValue = 100m, Remark = "入库完工绝对偏差(kg)" },
+                new() { Category = "WorkOrderWarehouseThreshold", CategoryDisplay = "工单-入库完结阈值", Context = "工单", ParamKey = "CompleteRatio", ParamValue = 0.95m, Remark = "非定尺工单入库完工比率阈值：入库重量≥需求重量×此比率且≥需求重量-绝对偏差判完工" },
+                new() { Category = "WorkOrderWarehouseThreshold", CategoryDisplay = "工单-入库完结阈值", Context = "工单", ParamKey = "CompleteDeviation", ParamValue = 100m, Remark = "非定尺工单入库完工绝对偏差(kg)：入库重量≥需求重量×CompleteRatio 且≥需求重量-此偏差判完工" },
                 new() { Category = "WorkOrderWarehouseThreshold", CategoryDisplay = "工单-入库完结阈值", Context = "工单", ParamKey = "CompleteOverRatio", ParamValue = 1.05m, Remark = "入库超额比率阈值(重量口径入库重>需求重×此比率判定入库超额)" },
                 // 采购侧（含委外穿孔场景复用采购键）
-                new() { Category = "PurchaseThreshold", CategoryDisplay = "物料-采购阈值", Context = "物料", ParamKey = "PurchaseCompleteRatio", ParamValue = 0.965m, Remark = "采购完工比率阈值" },
-                new() { Category = "PurchaseThreshold", CategoryDisplay = "物料-采购阈值", Context = "物料", ParamKey = "PurchaseCompleteDeviation", ParamValue = 200m, Remark = "采购完工绝对偏差(kg)" },
+                new() { Category = "PurchaseThreshold", CategoryDisplay = "物料-采购阈值", Context = "物料", ParamKey = "PurchaseCompleteRatio", ParamValue = 0.97m, Remark = "采购完工比率阈值：净到货重量(已到货-退货)≥计划重量×此比率且≥计划重量-绝对偏差判完工" },
+                new() { Category = "PurchaseThreshold", CategoryDisplay = "物料-采购阈值", Context = "物料", ParamKey = "PurchaseCompleteDeviation", ParamValue = 200m, Remark = "采购完工绝对偏差(kg)：净到货重量≥计划重量-此偏差且达到完成比率判完工" },
                 new() { Category = "PurchaseThreshold", CategoryDisplay = "物料-采购阈值", Context = "物料", ParamKey = "PurchaseOverRatio", ParamValue = 1.05m, Remark = "采购超额比率阈值(实际采购/委外量>计划量×此比率判定超额采购/超额穿孔)" },
                 new() { Category = "PurchaseThreshold", CategoryDisplay = "物料-采购阈值", Context = "物料", ParamKey = "PurchaseOverDeviation", ParamValue = 100m, Remark = "采购超额绝对偏差(kg)：到料重量>计划×超额比率且超出量>此阈值判定超量到货" },
                 new() { Category = "PurchaseThreshold", CategoryDisplay = "物料-采购阈值", Context = "物料", ParamKey = "PurchaseDefaultLeadDays", ParamValue = 30m, Remark = "采购订单默认交货日期(今天+N 天)" },
                 // 委外侧（含委外回收比率；所属上下文由「批次」更正为「物料」，与实际消费点一致）
                 new() { Category = "SubcontractThreshold", CategoryDisplay = "物料-委外阈值", Context = "物料", ParamKey = "SubcontractOverRatio", ParamValue = 1.05m, Remark = "工段委外超额回收比率阈值(工段委外回收重量>需求重量×此比率判定超量回收；穿孔子表见 SubcontractPiercingOverRatio)" },
-                new() { Category = "SubcontractThreshold", CategoryDisplay = "物料-委外阈值", Context = "物料", ParamKey = "SubcontractOverDeviation", ParamValue = 100m, Remark = "工段委外超额回收绝对偏差(kg)：回收重量>需求×超额比率且超出量>此阈值判定超量到货" },
-                new() { Category = "SubcontractThreshold", CategoryDisplay = "物料-委外阈值", Context = "物料", ParamKey = "OutsourceRecoveryRatio", ParamValue = 0.95m, Remark = "委外回收比率阈值（单工段）" },
+                new() { Category = "SubcontractThreshold", CategoryDisplay = "物料-委外阈值", Context = "物料", ParamKey = "OutsourceRecoveryRatio", ParamValue = 0.97m, Remark = "单工段委外回收完成阈值：回收重量≥发出重量×此比率判回收完成（多工段见 MultiSectionRecoveryRatio）" },
                 new() { Category = "SubcontractThreshold", CategoryDisplay = "物料-委外阈值", Context = "物料", ParamKey = "MultiSectionRecoveryRatio", ParamValue = 0.90m, Remark = "多工段委外回收比率阈值（起止工段不同时按此比率判定完成）" },
                 new() { Category = "SubcontractThreshold", CategoryDisplay = "物料-委外阈值", Context = "物料", ParamKey = "SubcontractPiercingOverRatio", ParamValue = 1.05m, Remark = "穿孔委外超额回收比率阈值(子表净回收重量>需求重量×此比率，与工段委外分开配置)" },
                 new() { Category = "SubcontractThreshold", CategoryDisplay = "物料-委外阈值", Context = "物料", ParamKey = "SubcontractPiercingOverDeviation", ParamValue = 100m, Remark = "穿孔委外超额回收绝对偏差(kg)：子表净回收>需求×比率且超出量>此阈值才判超量到货" },
@@ -538,11 +539,11 @@ public static class DbInitializer
                 new() { Category = "EntrustedProcessingThreshold", CategoryDisplay = "订单-受托加工阈值", Context = "订单", ParamKey = "InboundOverRatePercent", ParamValue = 105m, Remark = "受托加工完成存疑阈值(%)：实时入库率(成品入库重量÷实收来料重量×100)超过此百分比判「完成存疑」" },
 
                 // ===== ProductionThreshold 生产阈值（2026-11-04 补 3 个原仅写在代码默认值里的键，改为可配置） =====
-                new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "ColdRollCompleteRatio", ParamValue = 0.95m, Remark = "冷轧完工显示比率" },
-                new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "CutDoubtRatio", ParamValue = 0.05m, Remark = "定尺切割疑问判定偏差比率" },
-                new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "DefectRateAlarmRatio", ParamValue = 0.03m, Remark = "次品率告警比率" },
-                new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "QuantityBalanceMinRatio", ParamValue = 0.92m, Remark = "支数均衡下限比率((实时理论次成支+实时理论成品支)/投料理论成品支)" },
-                new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "QuantityBalanceMaxRatio", ParamValue = 1.08m, Remark = "支数均衡上限比率((实时理论次成支+实时理论成品支)/投料理论成品支)" },
+                new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "ColdRollCompleteRatio", ParamValue = 0.95m, Remark = "变形工段(冷轧/冷拔/其它变形)完工判定比率：生产重量+委外合格回收重量 ≥ 支数锚点基准重量×此比率(0.95=95%)判完工" },
+                new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "CutDoubtRatio", ParamValue = 0.06m, Remark = "定尺切割疑问判定偏差比率：|实切支数-投料理论成品支|/投料理论成品支 > 此比率判「疑问-支数」" },
+                new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "DefectRateAlarmRatio", ParamValue = 0.03m, Remark = "次品率告警比率：次品率超过此比率(0.03=3%)触发告警" },
+                new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "QuantityBalanceMinRatio", ParamValue = 0.94m, Remark = "支数均衡下限比率：比例(实时理论次成支+实时理论成品支)/投料理论成品支 低于此值判存疑" },
+                new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "QuantityBalanceMaxRatio", ParamValue = 1.06m, Remark = "支数均衡上限比率：比例(实时理论次成支+实时理论成品支)/投料理论成品支 高于此值判存疑" },
                 new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "InputWeightMaxRatio", ParamValue = 1.05m, Remark = "领料重量上限比率：委外发出重量与轧拉坯称重重量均不得超过批次领料重量×此比率（留磅差余量）" },
                 new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "DeformationWeightMaxRatio", ParamValue = 1.1m, Remark = "变形三工段合计生产重量上限倍率（相对批次有效投料重量）" },
                 new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "UnitWeightToleranceRatio", ParamValue = 0.10m, Remark = "投料单重存疑容差比率：投料推算成品单支重与工单平均单支重偏差超过此比率时弹出确认提示" },
@@ -552,35 +553,32 @@ public static class DbInitializer
                 new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "PhotoMaxPerRecord", ParamValue = 4m, Remark = "生产记录/轧拉坯称重记录照片张数上限（按记录计数，默认 4）" },
 
                 // ===== BatchPreLossRatio 投料预损系数（2026-11-13；仅定尺族批次，按生产模式逐个累加） =====
-                new() { Category = "BatchPreLossRatio", CategoryDisplay = "批次-投料预损系数", Context = "批次", ParamKey = "ColdRollRatio", ParamValue = 0.005m, Remark = "冷轧类生产模式预损系数(拉断定尺管不可交付)" },
-                new() { Category = "BatchPreLossRatio", CategoryDisplay = "批次-投料预损系数", Context = "批次", ParamKey = "ColdDrawRatio", ParamValue = 0.005m, Remark = "冷拔类生产模式预损系数(拉断定尺管不可交付)" },
-                new() { Category = "BatchPreLossRatio", CategoryDisplay = "批次-投料预损系数", Context = "批次", ParamKey = "FinalInspectionRatio", ParamValue = 0.005m, Remark = "成检生产模式预损系数(非外购批次)" },
-                new() { Category = "BatchPreLossRatio", CategoryDisplay = "批次-投料预损系数", Context = "批次", ParamKey = "FinalInspectionPurchaseRatio", ParamValue = 0.001m, Remark = "成检生产模式预损系数(外购批次，通常已检验过)" },
-
-                // ===== FixedLengthCutRatio 定尺主号切割偏差 =====
-                new() { Category = "FixedLengthCutRatio", CategoryDisplay = "工单-定尺切割偏差", Context = "工单", ParamKey = "CutDeviationRatio", ParamValue = 0.035m, Remark = "定尺主号切割偏差阈值(3.5%)：|实切支数-理论已切|/理论已切>此比率判定异常" },
+                new() { Category = "BatchPreLossRatio", CategoryDisplay = "批次-投料预损系数", Context = "批次", ParamKey = "ColdRollRatio", ParamValue = 0.005m, Remark = "冷轧类生产模式投料预损系数（拉断定尺管不可交付的损耗比例，0.005=0.5%）" },
+                new() { Category = "BatchPreLossRatio", CategoryDisplay = "批次-投料预损系数", Context = "批次", ParamKey = "ColdDrawRatio", ParamValue = 0.005m, Remark = "冷拔类生产模式投料预损系数（拉断定尺管不可交付的损耗比例，0.005=0.5%）" },
+                new() { Category = "BatchPreLossRatio", CategoryDisplay = "批次-投料预损系数", Context = "批次", ParamKey = "FinalInspectionRatio", ParamValue = 0.005m, Remark = "成检生产模式投料预损系数（非外购批次，0.005=0.5%）" },
+                new() { Category = "BatchPreLossRatio", CategoryDisplay = "批次-投料预损系数", Context = "批次", ParamKey = "FinalInspectionPurchaseRatio", ParamValue = 0m, Remark = "成检生产模式投料预损系数（外购批次，通常已检验过，0=不扣预损）" },
 
                 // 2026-11-13：MaterialPlanRatio「物料计划系数」类目整体删除（4 键全仓零消费，属误导性死配置）
 
                 // ===== DimensionTolerance 尺寸公差系数 =====
-                new() { Category = "DimensionTolerance", CategoryDisplay = "工单-用料测算·尺寸公差", Context = "工单", ParamKey = "OdLower", ParamValue = 1.002m, Remark = "外径下限系数" },
-                new() { Category = "DimensionTolerance", CategoryDisplay = "工单-用料测算·尺寸公差", Context = "工单", ParamKey = "OdUpper", ParamValue = 0.998m, Remark = "外径上限系数" },
-                new() { Category = "DimensionTolerance", CategoryDisplay = "工单-用料测算·尺寸公差", Context = "工单", ParamKey = "WtLower", ParamValue = 1.02m, Remark = "壁厚下限系数" },
-                new() { Category = "DimensionTolerance", CategoryDisplay = "工单-用料测算·尺寸公差", Context = "工单", ParamKey = "WtUpper", ParamValue = 0.98m, Remark = "壁厚上限系数" },
+                new() { Category = "DimensionTolerance", CategoryDisplay = "工单-用料测算·尺寸公差", Context = "工单", ParamKey = "OdLower", ParamValue = 1.002m, Remark = "工单用料测算外径下限系数：最小外径=(订单外径-下偏差)×此系数" },
+                new() { Category = "DimensionTolerance", CategoryDisplay = "工单-用料测算·尺寸公差", Context = "工单", ParamKey = "OdUpper", ParamValue = 0.998m, Remark = "工单用料测算外径上限系数：最大外径=(订单外径+上偏差)×此系数" },
+                new() { Category = "DimensionTolerance", CategoryDisplay = "工单-用料测算·尺寸公差", Context = "工单", ParamKey = "WtLower", ParamValue = 1.02m, Remark = "工单用料测算壁厚下限系数：最小壁厚=(订单壁厚-下偏差)×此系数" },
+                new() { Category = "DimensionTolerance", CategoryDisplay = "工单-用料测算·尺寸公差", Context = "工单", ParamKey = "WtUpper", ParamValue = 0.98m, Remark = "工单用料测算壁厚上限系数：最大壁厚=(订单壁厚+上偏差)×此系数" },
 
                 // ===== ReworkRatio 改制系数 =====
-                new() { Category = "ReworkRatio", CategoryDisplay = "工单-用料测算·改制系数", Context = "工单", ParamKey = "EmptyDrawingOdLower", ParamValue = 1.05m, Remark = "空拔外径下限" },
-                new() { Category = "ReworkRatio", CategoryDisplay = "工单-用料测算·改制系数", Context = "工单", ParamKey = "FewerPassOdLower", ParamValue = 1.1m, Remark = "少道次外径下限" },
-                new() { Category = "ReworkRatio", CategoryDisplay = "工单-用料测算·改制系数", Context = "工单", ParamKey = "OdUpper", ParamValue = 2.0m, Remark = "改制外径上限" },
-                new() { Category = "ReworkRatio", CategoryDisplay = "工单-用料测算·改制系数", Context = "工单", ParamKey = "EmptyDrawingWtLower", ParamValue = 0.95m, Remark = "空拔壁厚下限" },
-                new() { Category = "ReworkRatio", CategoryDisplay = "工单-用料测算·改制系数", Context = "工单", ParamKey = "FewerPassWtLower", ParamValue = 1.05m, Remark = "少道次壁厚下限" },
-                new() { Category = "ReworkRatio", CategoryDisplay = "工单-用料测算·改制系数", Context = "工单", ParamKey = "EmptyDrawingWtUpper", ParamValue = 1.05m, Remark = "空拔壁厚上限" },
-                new() { Category = "ReworkRatio", CategoryDisplay = "工单-用料测算·改制系数", Context = "工单", ParamKey = "FewerPassWtUpper", ParamValue = 2.0m, Remark = "少道次壁厚上限" },
-                new() { Category = "ReworkRatio", CategoryDisplay = "工单-用料测算·改制系数", Context = "工单", ParamKey = "MinUnitWeightRatio", ParamValue = 1.05m, Remark = "改制最小单重系数" },
+                new() { Category = "ReworkRatio", CategoryDisplay = "工单-用料测算·改制系数", Context = "工单", ParamKey = "EmptyDrawingOdLower", ParamValue = 1.05m, Remark = "库料改制-空拉改制外径下限系数：最小外径=计算外径×此系数" },
+                new() { Category = "ReworkRatio", CategoryDisplay = "工单-用料测算·改制系数", Context = "工单", ParamKey = "FewerPassOdLower", ParamValue = 1.1m, Remark = "库料改制-少道次改制外径下限系数：最小外径=计算外径×此系数" },
+                new() { Category = "ReworkRatio", CategoryDisplay = "工单-用料测算·改制系数", Context = "工单", ParamKey = "OdUpper", ParamValue = 2.0m, Remark = "库料改制外径上限系数：最大外径=计算外径×此系数（空拉/少道次共用）" },
+                new() { Category = "ReworkRatio", CategoryDisplay = "工单-用料测算·改制系数", Context = "工单", ParamKey = "EmptyDrawingWtLower", ParamValue = 0.95m, Remark = "库料改制-空拉改制壁厚下限系数：最小壁厚=计算壁厚×此系数" },
+                new() { Category = "ReworkRatio", CategoryDisplay = "工单-用料测算·改制系数", Context = "工单", ParamKey = "FewerPassWtLower", ParamValue = 1.05m, Remark = "库料改制-少道次改制壁厚下限系数：最小壁厚=计算壁厚×此系数" },
+                new() { Category = "ReworkRatio", CategoryDisplay = "工单-用料测算·改制系数", Context = "工单", ParamKey = "EmptyDrawingWtUpper", ParamValue = 1.05m, Remark = "库料改制-空拉改制壁厚上限系数：最大壁厚=计算壁厚×此系数" },
+                new() { Category = "ReworkRatio", CategoryDisplay = "工单-用料测算·改制系数", Context = "工单", ParamKey = "FewerPassWtUpper", ParamValue = 2.0m, Remark = "库料改制-少道次改制壁厚上限系数：最大壁厚=计算壁厚×此系数" },
+                new() { Category = "ReworkRatio", CategoryDisplay = "工单-用料测算·改制系数", Context = "工单", ParamKey = "MinUnitWeightRatio", ParamValue = 1.05m, Remark = "库料改制可用库存最小单重系数：可用单重须≥需求单重×此系数" },
 
                 // ===== LengthDefault 长度默认值 =====
-                new() { Category = "LengthDefault", CategoryDisplay = "工单-用料测算·长度默认值", Context = "工单", ParamKey = "PipeLength", ParamValue = 6000m, Remark = "默认管长(mm)" },
-                new() { Category = "LengthDefault", CategoryDisplay = "工单-用料测算·长度默认值", Context = "工单", ParamKey = "UnitWeightLength", ParamValue = 4500m, Remark = "默认单重计算长度(mm)" },
+                new() { Category = "LengthDefault", CategoryDisplay = "工单-用料测算·长度默认值", Context = "工单", ParamKey = "PipeLength", ParamValue = 5000m, Remark = "定尺/范围尺工单默认管长(mm)：MaxLength 为空时按此长度测算单重（非定尺见 UnitWeightLength）" },
+                new() { Category = "LengthDefault", CategoryDisplay = "工单-用料测算·长度默认值", Context = "工单", ParamKey = "UnitWeightLength", ParamValue = 5000m, Remark = "非定尺工单默认长度(mm)：按此长度折算工单需求单重" },
 
                 // ===== MaterialPlanStatus 物料计划状态阈值 =====
                 // 2026-11-13：满足率改「成品侧 ÷ 工单需求」口径 → 新增计划成品率（原料折算成品的比值），
@@ -588,37 +586,37 @@ public static class DbInitializer
                 // FinishedPurchasePartial（成品直采无损耗，100% 已固化）、SmallBatchMaxQty/SmallBatchSatisfiedRate（随整支取整失效）
                 new() { Category = "MaterialPlanStatus", CategoryDisplay = "工单-用料测算·状态阈值", Context = "工单", ParamKey = "FixedYieldRate", ParamValue = 98m, Remark = "定尺族计划成品率(%)：原料支数×投料倍率折算成品支数的比值" },
                 new() { Category = "MaterialPlanStatus", CategoryDisplay = "工单-用料测算·状态阈值", Context = "工单", ParamKey = "NonFixedYieldRate", ParamValue = 94m, Remark = "非定尺族计划成品率(%)：原料重量折算成品重量的比值" },
-                new() { Category = "MaterialPlanStatus", CategoryDisplay = "工单-用料测算·状态阈值", Context = "工单", ParamKey = "FixedSatisfied", ParamValue = 110m, Remark = "定尺超量阈值(%)" },
-                new() { Category = "MaterialPlanStatus", CategoryDisplay = "工单-用料测算·状态阈值", Context = "工单", ParamKey = "NonFixedSatisfied", ParamValue = 112m, Remark = "非定尺超量阈值(%)" },
-                new() { Category = "MaterialPlanStatus", CategoryDisplay = "工单-用料测算·状态阈值", Context = "工单", ParamKey = "SupplySatisfiedRate", ParamValue = 100m, Remark = "投料满足率(%)" },
+                new() { Category = "MaterialPlanStatus", CategoryDisplay = "工单-用料测算·状态阈值", Context = "工单", ParamKey = "FixedSatisfied", ParamValue = 110m, Remark = "定尺族超量阈值(%)：成品侧满足率超过此值判「超量」（≥SupplySatisfiedRate 且 ≤此值判「满足」）" },
+                new() { Category = "MaterialPlanStatus", CategoryDisplay = "工单-用料测算·状态阈值", Context = "工单", ParamKey = "NonFixedSatisfied", ParamValue = 112m, Remark = "非定尺族超量阈值(%)：成品侧满足率超过此值判「超量」（≥SupplySatisfiedRate 且 ≤此值判「满足」）" },
+                new() { Category = "MaterialPlanStatus", CategoryDisplay = "工单-用料测算·状态阈值", Context = "工单", ParamKey = "SupplySatisfiedRate", ParamValue = 100m, Remark = "生产总投料满足率(%)：成品侧满足率≥此值判「满足」，低于判「部分」" },
                 new() { Category = "MaterialPlanStatus", CategoryDisplay = "工单-用料测算·状态阈值", Context = "工单", ParamKey = "DefaultDensity", ParamValue = 7.93m, Remark = "用料测算默认密度(g/cm³)，牌号密度缺失时兜底" },
                 // 2026-11-13：QualifiedRate「理论成品合格率」删除（唯一消费点在已恒空的返整批次循环内，2026-11-10 生产类型「返整」删除后失效）
 
                 // ===== ProcessingDiscount 加工折扣率 =====
-                new() { Category = "ProcessingDiscount", CategoryDisplay = "批次-加工损耗率", Context = "批次", ParamKey = "GroupDiscountRate", ParamValue = 0.025m, Remark = "每生产模式加工损耗率" },
-                new() { Category = "ProcessingDiscount", CategoryDisplay = "批次-加工损耗率", Context = "批次", ParamKey = "RawMaterialRatio", ParamValue = 1.1m, Remark = "原料换算系数" },
+                new() { Category = "ProcessingDiscount", CategoryDisplay = "批次-加工损耗率", Context = "批次", ParamKey = "GroupDiscountRate", ParamValue = 0.025m, Remark = "加工损耗率：每生产模式理论重量折扣率 r，第i道理论重量=首道原料重×(1-(i-1)×r)" },
+                new() { Category = "ProcessingDiscount", CategoryDisplay = "批次-加工损耗率", Context = "批次", ParamKey = "RawMaterialRatio", ParamValue = 1.1m, Remark = "原料换算系数(投料倍率)：待投料量=(工单总重-成品在购缺口)×此系数-已投料重" },
 
                 // ===== WorkOrderDays 工单天数 =====
                 // ⚠️ 2026-11-04：BufferDays / InspectionFixedDays 两键已并入「周期-默认天数」配置表单行（ProcessCycleDefaults），此处不再保留。
 
                 // ===== UrgencyThreshold 紧急程度阈值 =====
-                new() { Category = "UrgencyThreshold", CategoryDisplay = "工单-紧急度阈值", Context = "工单", ParamKey = "APlus", ParamValue = 0m, Remark = "A+急阈值(天)" },
-                new() { Category = "UrgencyThreshold", CategoryDisplay = "工单-紧急度阈值", Context = "工单", ParamKey = "A", ParamValue = -5m, Remark = "A急阈值(天)" },
-                new() { Category = "UrgencyThreshold", CategoryDisplay = "工单-紧急度阈值", Context = "工单", ParamKey = "B", ParamValue = -10m, Remark = "B顺阈值(天)" },
-                new() { Category = "UrgencyThreshold", CategoryDisplay = "工单-紧急度阈值", Context = "工单", ParamKey = "C", ParamValue = -17m, Remark = "C缓阈值(天)" },
+                new() { Category = "UrgencyThreshold", CategoryDisplay = "工单-紧急度阈值", Context = "工单", ParamKey = "APlus", ParamValue = 0m, Remark = "A+急阈值(天)：交期差(预计完工日期-交货日期)>此值判A+急" },
+                new() { Category = "UrgencyThreshold", CategoryDisplay = "工单-紧急度阈值", Context = "工单", ParamKey = "A", ParamValue = -5m, Remark = "A急阈值(天)：交期差≤APlus阈值且>此值判A急" },
+                new() { Category = "UrgencyThreshold", CategoryDisplay = "工单-紧急度阈值", Context = "工单", ParamKey = "B", ParamValue = -10m, Remark = "B顺阈值(天)：交期差≤A阈值且>此值判B顺" },
+                new() { Category = "UrgencyThreshold", CategoryDisplay = "工单-紧急度阈值", Context = "工单", ParamKey = "C", ParamValue = -17m, Remark = "C缓阈值(天)：交期差≤B阈值且>此值判C缓，≤此值判D缓（工单暂停判E停）" },
 
                 // ===== DateBucket 日期桶边界（5 桶：+7/+15/+22/+30/+45，与真库一致） =====
-                new() { Category = "DateBucket", CategoryDisplay = "排程-订单总览页面", Context = "排程", ParamKey = "Bucket1", ParamValue = 7m, Remark = "日期桶1(天)" },
-                new() { Category = "DateBucket", CategoryDisplay = "排程-订单总览页面", Context = "排程", ParamKey = "Bucket2", ParamValue = 15m, Remark = "日期桶2(天)" },
-                new() { Category = "DateBucket", CategoryDisplay = "排程-订单总览页面", Context = "排程", ParamKey = "Bucket3", ParamValue = 22m, Remark = "日期桶3(天)" },
-                new() { Category = "DateBucket", CategoryDisplay = "排程-订单总览页面", Context = "排程", ParamKey = "Bucket4", ParamValue = 30m, Remark = "日期桶4(天)" },
-                new() { Category = "DateBucket", CategoryDisplay = "排程-订单总览页面", Context = "排程", ParamKey = "Bucket5", ParamValue = 45m, Remark = "日期桶5(天)" },
+                new() { Category = "DateBucket", CategoryDisplay = "排程-订单总览页面", Context = "排程", ParamKey = "Bucket1", ParamValue = 7m, Remark = "订单交期日期桶1上界(天)：距今天 1~此天数归桶1（桶0=今天及以前）" },
+                new() { Category = "DateBucket", CategoryDisplay = "排程-订单总览页面", Context = "排程", ParamKey = "Bucket2", ParamValue = 15m, Remark = "订单交期日期桶2上界(天)：距今天 Bucket1+1~此天数归桶2" },
+                new() { Category = "DateBucket", CategoryDisplay = "排程-订单总览页面", Context = "排程", ParamKey = "Bucket3", ParamValue = 22m, Remark = "订单交期日期桶3上界(天)：距今天 Bucket2+1~此天数归桶3" },
+                new() { Category = "DateBucket", CategoryDisplay = "排程-订单总览页面", Context = "排程", ParamKey = "Bucket4", ParamValue = 30m, Remark = "订单交期日期桶4上界(天)：距今天 Bucket3+1~此天数归桶4" },
+                new() { Category = "DateBucket", CategoryDisplay = "排程-订单总览页面", Context = "排程", ParamKey = "Bucket5", ParamValue = 45m, Remark = "订单交期日期桶5上界(天)：距今天 Bucket4+1~此天数归桶5；超过归桶6" },
 
                 // SequenceJump（批次-生产模式记录跳号）已于 2026-11-06 全线废弃，不再提供该配置项
 
                 // ===== ContractWeight 合同重量验证 =====
-                new() { Category = "ContractWeight", CategoryDisplay = "订单-合同重量校验", Context = "订单", ParamKey = "LowerBound", ParamValue = 0.94m, Remark = "合同重量验证下限" },
-                new() { Category = "ContractWeight", CategoryDisplay = "订单-合同重量校验", Context = "订单", ParamKey = "UpperBound", ParamValue = 1.06m, Remark = "合同重量验证上限" },
+                new() { Category = "ContractWeight", CategoryDisplay = "订单-合同重量校验", Context = "订单", ParamKey = "LowerBound", ParamValue = 0.94m, Remark = "订单定尺项次合同重量÷理算重量的允许下限：低于此比例（0.94=94%）保存时拦截提示可能亏损" },
+                new() { Category = "ContractWeight", CategoryDisplay = "订单-合同重量校验", Context = "订单", ParamKey = "UpperBound", ParamValue = 1.06m, Remark = "订单定尺项次合同重量÷理算重量的允许上限：高于此比例（1.06=106%）保存时拦截提示" },
 
                 // ===== NcrThreshold NCR 触发阈值（2026-09-12 统一口径：不再按流向分设）=====
                 // 组内不合格合计（让步放行支 + 各流向支）需同时「> Count」且「> Percent」才列出待处理
@@ -672,13 +670,13 @@ public static class DbInitializer
                 // ===== DefaultValue 默认值 =====
                 // ⚠️ 2026-11-04：StandardCycle / DefaultProcessCycle 已拆至「周期-默认天数」配置表（ProcessCycleDefaults，
                 //    现场可配）；本类目仅保留编号规则类参数（BatchMaxSequence）。
-                new() { Category = "BatchSequence", CategoryDisplay = "批次-最大序号", Context = "批次", ParamKey = "BatchMaxSequence", ParamValue = 9999m, Remark = "生产批号最大序号" },
+                new() { Category = "BatchSequence", CategoryDisplay = "批次-最大序号", Context = "批次", ParamKey = "BatchMaxSequence", ParamValue = 9999m, Remark = "生产批号(yyMM-流水)的最大流水序号，达到 9999 后需调大" },
 
                 // ===== MaterialPlanTolerance 用料计划执行容差 =====
-                new() { Category = "MaterialPlanTolerance", CategoryDisplay = "工单-用料测算·执行容差", Context = "工单", ParamKey = "ExternalLower", ParamValue = 0.97m, Remark = "对外计划下限(97%)，圆棒穿孔/荒管采购/成品采购" },
-                new() { Category = "MaterialPlanTolerance", CategoryDisplay = "工单-用料测算·执行容差", Context = "工单", ParamKey = "ExternalUpper", ParamValue = 1.03m, Remark = "对外计划上限(103%)，圆棒穿孔/荒管采购/成品采购" },
-                new() { Category = "MaterialPlanTolerance", CategoryDisplay = "工单-用料测算·执行容差", Context = "工单", ParamKey = "WarehouseLower", ParamValue = 0.95m, Remark = "对内-仓库下限(95%)，库存使用/库料改制" },
-                new() { Category = "MaterialPlanTolerance", CategoryDisplay = "工单-用料测算·执行容差", Context = "工单", ParamKey = "WarehouseUpper", ParamValue = 1.50m, Remark = "对内-仓库上限(150%)，库存使用/库料改制" },
+                new() { Category = "MaterialPlanTolerance", CategoryDisplay = "工单-用料测算·执行容差", Context = "工单", ParamKey = "ExternalLower", ParamValue = 0.97m, Remark = "对外计划下限(97%)：圆棒穿孔/荒管采购/成品采购的计划量÷需求量的允许下限" },
+                new() { Category = "MaterialPlanTolerance", CategoryDisplay = "工单-用料测算·执行容差", Context = "工单", ParamKey = "ExternalUpper", ParamValue = 1.03m, Remark = "对外计划上限(103%)：圆棒穿孔/荒管采购/成品采购的计划量÷需求量的允许上限" },
+                new() { Category = "MaterialPlanTolerance", CategoryDisplay = "工单-用料测算·执行容差", Context = "工单", ParamKey = "WarehouseLower", ParamValue = 0.90m, Remark = "对内-仓库下限(90%)：库存使用/库料改制的计划量÷需求量的允许下限" },
+                new() { Category = "MaterialPlanTolerance", CategoryDisplay = "工单-用料测算·执行容差", Context = "工单", ParamKey = "WarehouseUpper", ParamValue = 1.50m, Remark = "对内-仓库上限(150%)：库存使用/库料改制的计划量÷需求量的允许上限" },
                 new() { Category = "MaterialPlanTolerance", CategoryDisplay = "工单-用料测算·执行容差", Context = "工单", ParamKey = "InputConsistencyTolerance", ParamValue = 0.03m, Remark = "缺口降噪比例容差(±3%)：缺口 ≤ 基准×本值 且 ≤ GapMinWeight 时视为噪音忽略（未购量/原料未至/理论缺失共用）" },
                 new() { Category = "MaterialPlanTolerance", CategoryDisplay = "工单-用料测算·执行容差", Context = "工单", ParamKey = "GapMinWeight", ParamValue = 200m, Remark = "缺口绝对下限(kg)：缺口须同时≤比例容差且≤本值才忽略（未购量/原料未至/理论缺失共用）" },
             };
@@ -717,7 +715,7 @@ public static class DbInitializer
         }
 
         // ========== 11. Initialize Section Paragraph Config ==========
-        // 段落日产配置：段落由 3 类配置自动生成（冷轧拔=生产模式逐条 / 普通工段=StandardWorkDays / 检验=固定），
+        // 产能均衡配置：段落由 3 类配置自动生成（冷轧拔=生产模式逐条 / 普通工段=StandardWorkDays / 检验=固定），
         // 服务层 GetSettingsAsync 每次同步期望段落集。此处仅空表时种子预置带初始参数的段落（无参数段落由同步补齐）。
         if (!context.SectionParagraphConfigs.Any())
         {

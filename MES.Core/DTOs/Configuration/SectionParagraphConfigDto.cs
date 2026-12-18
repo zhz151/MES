@@ -1,7 +1,7 @@
 namespace MES.Core.DTOs.Configuration;
 
 /// <summary>
-/// 段落日产配置 DTO — 用于参数表管理页面。段落由 3 类配置自动生成（冷轧拔/普通工段/检验），仅参数可编辑。
+/// 产能均衡配置 DTO — 用于参数表管理页面。段落由 3 类配置自动生成（冷轧拔/普通工段/检验），仅参数可编辑。
 /// </summary>
 public class SectionParagraphConfigDto
 {

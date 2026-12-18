@@ -13,7 +13,7 @@ public class ProductionOverviewRowKeysTests
     [Fact]
     public void All_仅含荒管抛光固定行()
     {
-        // 冷轧/冷拔行由「排程-段落日产」按生产模式逐条驱动，常量仅保留荒管抛光
+        // 冷轧/冷拔行由「排程-产能均衡」按生产模式逐条驱动，常量仅保留荒管抛光
         ProductionOverviewRowKeys.All.Should().HaveCount(1);
         ProductionOverviewRowKeys.All.Should().BeEquivalentTo(new[]
         {

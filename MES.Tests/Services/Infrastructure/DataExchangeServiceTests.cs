@@ -45,9 +45,10 @@ public class DataExchangeServiceTests : TestBase
     // ========== Registry 验证 ==========
 
     [Fact]
-    public void Registry_包含所有77个实体()
+    public void Registry_包含所有88个实体()
     {
-        // （方法名 2026-12-11 起与实际一致：78 → 77，删「质量-巡检明细」）
+        // （方法名 2026-12-18 起与实际一致：77 → 89，补登记漏登记实体 12 个；随即剔除读模型 FixedLengthWorkOrder → 88）
+        // 2026-12-11：巡检平铺化 —— 删「质量-巡检明细」（InspectionPatrolItem）→ 78 → 77
         // 2026-10-15：删「工单-原锁预执行」（RawMaterialLockPreExecution）→ 91 → 90
         // 2026-10-15：删「工单-在产改制计划」「工单-在产主工单计划」及其工序组子表 → 90 → 87
         // 2026-10-15：删「仓库-库存使用计划工序组」（InventoryPlanProcessGroup）→ 87 → 86
@@ -68,7 +69,8 @@ public class DataExchangeServiceTests : TestBase
         // 2026-12-02：冷轧排程重构 —— 删「结构-冷轧机台组」「排程-重点工段日产」→ 79 → 77
         // 2026-12-09：新增「周期-工作日历」（WorkCalendarDay）→ 77 → 78
         // 2026-12-11：巡检平铺化 —— 删「质量-巡检明细」（InspectionPatrolItem）→ 78 → 77
-        DataExchangeRegistry.Registry.Should().HaveCount(77);
+        // 2026-12-18：漏登记复查补齐 11 个实体（受托加工登记 / 对外加工台账+出库记录 / 工单计划 / 批次计划 / 冷轧规格排程 / 无损检验参数 / 工艺卡与质保书打印配置 4 件；定尺工单 FixedLengthWorkOrder 属读模型，不注册）→ 77 → 88
+        DataExchangeRegistry.Registry.Should().HaveCount(88);
     }
 
     [Fact]
@@ -111,7 +113,8 @@ public class DataExchangeServiceTests : TestBase
         {
             def.DisplayName.Should().MatchRegex($"^({ctxPrefixes})-",
                 $"实体 {key} 的 DisplayName「{def.DisplayName}」未按命名规则「上下文-实体名」加前缀");
-            DataExchangeRegistry.GetContext(def.DisplayName).Should().NotBe("其他",
+            var prefix = def.DisplayName[..def.DisplayName.IndexOf('-')];
+            DataExchangeRegistry.ContextOrder.Should().Contain(prefix,
                 $"实体 {key} 的上下文前缀不在 ContextOrder 中");
         }
     }
@@ -120,7 +123,7 @@ public class DataExchangeServiceTests : TestBase
     public void GetEntities_按上下文顺序排序()
     {
         var entities = DataExchangeRegistry.GetEntities();
-        entities.Should().HaveCount(77); // 2026-12-11 删「质量-巡检明细」后 78 → 77；2026-12-09 新增「周期-工作日历」后 77 → 78；2026-11-02 工资结算删除后 83 → 75；2026-11-04 计划排程删除后 75 → 72、交货状态附加天数删除后 72 → 71、工段天数/默认天数拆出（+2）后 71 → 73、附件保留期拆出（+1）后 73 → 74；2026-11-08 新增「批次-投料来源明细」后 74 → 75；2026-11-10 删「工单-库存使用计划」后 75 → 74；2026-11-17 新增「批次-轧拉坯称重」+「批次-定尺明细」后 74 → 76、新增「质量-成品包装」+「质量-成品包装定尺明细」后 76 → 78；2026-11-23 新增「物料-委外制成品单」后 78 → 79；2026-12-02 冷轧排程重构删除冷轧机台组/重点工段日产后 79 → 77
+        entities.Should().HaveCount(88); // 2026-12-18 补登记漏登记实体 11 个（不含读模型 FixedLengthWorkOrder）后 77 → 88；2026-12-11 删「质量-巡检明细」后 78 → 77；2026-12-09 新增「周期-工作日历」后 77 → 78；2026-11-02 工资结算删除后 83 → 75；2026-11-04 计划排程删除后 75 → 72、交货状态附加天数删除后 72 → 71、工段天数/默认天数拆出（+2）后 71 → 73、附件保留期拆出（+1）后 73 → 74；2026-11-08 新增「批次-投料来源明细」后 74 → 75；2026-11-10 删「工单-库存使用计划」后 75 → 74；2026-11-17 新增「批次-轧拉坯称重」+「批次-定尺明细」后 74 → 76、新增「质量-成品包装」+「质量-成品包装定尺明细」后 76 → 78；2026-11-23 新增「物料-委外制成品单」后 78 → 79；2026-12-02 冷轧排程重构删除冷轧机台组/重点工段日产后 79 → 77
 
         // 上下文分组出现顺序须与 ContextOrder 完全一致（组内按名称升序）
         var actual = entities.Select(e => e.Context).ToList();
@@ -131,7 +134,7 @@ public class DataExchangeServiceTests : TestBase
         actual.Should().Equal(expected, "上下文分组应按 ContextOrder 顺序排列");
 
         // 每个实体都解析出合法上下文，且组内名称升序
-        entities.Select(e => e.Context).Should().NotContain("其他");
+        entities.Select(e => e.Context).Should().OnlyContain(c => DataExchangeRegistry.ContextOrder.Contains(c));
         foreach (var grp in entities.GroupBy(e => e.Context))
         {
             grp.Select(e => e.Name).ToList().Should().BeInAscendingOrder();
@@ -185,6 +188,15 @@ public class DataExchangeServiceTests : TestBase
     }
 
     [Fact]
+    public void Registry_Equipment_最近维修日期标记为IsSystem()
+    {
+        var def = DataExchangeRegistry.Registry["Equipment"];
+
+        def.Columns.First(c => c.Header == "最近维修日期").IsSystem.Should().BeTrue(
+            "最近维修日期由维修记录自动回写、一键修复重算，不允许导入覆盖");
+    }
+
+    [Fact]
     public void Registry_SubcontractReturnItem_IsForceCompleted非系统字段()
     {
         var def = DataExchangeRegistry.Registry["SubcontractReturnItem"];
@@ -198,24 +210,85 @@ public class DataExchangeServiceTests : TestBase
     [Fact]
     public void Registry_质保书薄表_均已注册()
     {
-        // 2026-09-15 补齐的 7 个业务实体（2026-10-15 删 RawMaterialLockPreExecution、InMainWorkOrderPlan；
-        // 2026-11-04 计划排程上下文删除 WorkOrderPlan / BatchPlanSchedule / ColdRollSpecSchedule → 仅余质保书两表）
+        // 2026-09-15 补齐业务实体，2026-12-18 恢复注册计划排程三表（WorkOrderPlan / BatchPlanSchedule / ColdRollSpecSchedule）
         DataExchangeRegistry.Registry.Keys.Should().Contain(new[]
         {
             "Certificate", "CertificateItem",
+            "WorkOrderPlan", "BatchPlanSchedule", "ColdRollSpecSchedule",
         });
     }
 
     [Fact]
-    public void Registry_排程上下文实体_已随计划排程删除()
+    public void Registry_排程上下文实体_已恢复注册()
     {
-        // 2026-11-04：计划排程上下文解耦完成，三实体一并移除
-        // ⚠️ 「排程」前缀本身仍有效——同日起作为冷轧排程类配置（排程-冷轧产能档案 等）的上下文前缀
-        DataExchangeRegistry.Registry.Keys.Should().NotContain(new[]
+        // 2026-11-04：计划排程上下文解耦，三实体曾移除注册
+        // 2026-12-18：漏登记复查 —— 三表实体仍在库内使用（工单计划覆盖 / 批次计划 / 冷轧规格排程），恢复注册，前缀归「计划排程」
+        DataExchangeRegistry.Registry.Keys.Should().Contain(new[]
         {
             "WorkOrderPlan", "BatchPlanSchedule", "ColdRollSpecSchedule",
         });
-        DataExchangeRegistry.ContextOrder.Should().Contain("排程");
+        DataExchangeRegistry.Registry["WorkOrderPlan"].DisplayName.Should().StartWith("计划排程-");
+        DataExchangeRegistry.Registry["BatchPlanSchedule"].DisplayName.Should().StartWith("计划排程-");
+        DataExchangeRegistry.Registry["ColdRollSpecSchedule"].DisplayName.Should().StartWith("计划排程-");
+        // 2026-12-18：前缀按菜单上下文全名统一 —— 「排程」不再单独成组（并入「生产参数」）
+        DataExchangeRegistry.ContextOrder.Should().Contain("生产参数");
+        DataExchangeRegistry.ContextOrder.Should().Contain("计划排程");
+        DataExchangeRegistry.ContextOrder.Should().NotContain("排程");
+    }
+
+    [Fact]
+    public void Registry_漏登记补齐实体_键与关键列_FK与复合键在位()
+    {
+        // 2026-12-18 复查补齐的 11 个实体（FixedLengthWorkOrder 属读模型，不注册）
+        var newKeys = new[]
+        {
+            "EntrustedProcessingOrder", "EntrustedInventoryBatch", "EntrustedOutboundRecord",
+            "WorkOrderPlan", "BatchPlanSchedule", "ColdRollSpecSchedule",
+            "NdtInspectionParamConfig",
+            "ProcessCardColumnDefinition", "ProcessCardStyleDefinition",
+            "CertificatePrintColumnDefinition", "CertificatePrintSetting",
+        };
+        DataExchangeRegistry.Registry.Keys.Should().Contain(newKeys);
+
+        // 受托加工登记：复合键 OrderNo+Sequence，委托客户走双列 FK（CustomerShortName → CustomerId）
+        var entrustedOrder = DataExchangeRegistry.Registry["EntrustedProcessingOrder"];
+        entrustedOrder.CompositeKeyColumns.Should().Equal("OrderNo", "Sequence");
+        var entrustedCustomer = entrustedOrder.Columns.First(c => c.Property == "CustomerName");
+        entrustedCustomer.IsFkColumn.Should().BeTrue();
+        entrustedCustomer.FkEntityKey.Should().Be("CustomerProfile");
+        entrustedCustomer.FkLookupProperty.Should().Be("CustomerShortName");
+        entrustedCustomer.FkTargetProperty.Should().Be("CustomerId");
+
+        // 对外加工台账：唯一业务键 EntrustedBatchNo
+        DataExchangeRegistry.Registry["EntrustedInventoryBatch"].KeyColumn.Should().Be("EntrustedBatchNo");
+
+        // 对外加工出库记录：单列 FK 指向台账（EntrustedBatchNo → EntrustedInventoryBatchId）
+        var outboundDef = DataExchangeRegistry.Registry["EntrustedOutboundRecord"];
+        var outboundFk = outboundDef.Columns.First(c => c.FkTargetProperty == "EntrustedInventoryBatchId");
+        outboundFk.IsFkColumn.Should().BeTrue();
+        outboundFk.FkEntityKey.Should().Be("EntrustedInventoryBatch");
+        outboundFk.FkLookupProperty.Should().Be("EntrustedBatchNo");
+
+        // 批次计划：单列 FK 生产批号 → ProductionBatchNo / BatchId（属性名是 BatchId 非 ProductionBatchId）
+        var batchPlanFk = DataExchangeRegistry.Registry["BatchPlanSchedule"]
+            .Columns.First(c => c.FkTargetProperty == "BatchId");
+        batchPlanFk.FkEntityKey.Should().Be("ProductionBatch");
+        batchPlanFk.FkLookupProperty.Should().Be("ProductionBatchNo");
+
+        // 冷轧规格排程：四维复合键与冷轧产能档案同口径
+        DataExchangeRegistry.Registry["ColdRollSpecSchedule"].CompositeKeyColumns
+            .Should().Equal("ProcessType", "BilletSpec", "RollingSpec", "ProductStatus");
+
+        // 打印列配置：BlockKey+FieldKey 复合键
+        DataExchangeRegistry.Registry["ProcessCardColumnDefinition"].CompositeKeyColumns
+            .Should().Equal("BlockKey", "FieldKey");
+        DataExchangeRegistry.Registry["CertificatePrintColumnDefinition"].CompositeKeyColumns
+            .Should().Equal("BlockKey", "FieldKey");
+
+        // 设置表：Key 作唯一业务键
+        DataExchangeRegistry.Registry["NdtInspectionParamConfig"].KeyColumn.Should().Be("InspectionType");
+        DataExchangeRegistry.Registry["ProcessCardStyleDefinition"].KeyColumn.Should().Be("Key");
+        DataExchangeRegistry.Registry["CertificatePrintSetting"].KeyColumn.Should().Be("Key");
     }
 
     [Fact]
@@ -226,7 +299,7 @@ public class DataExchangeServiceTests : TestBase
         // ⚠️ 仅 DisplayName：实体 Key / 表名 / EntityOrder 位置 / 端点 / 权限一律不变（导入识别按 Key + 列头名）。
         DataExchangeRegistry.Registry["Workstation"].DisplayName.Should().Be("基础资料-工位管理");
         DataExchangeRegistry.Registry["Employee"].DisplayName.Should().Be("基础资料-员工管理");
-        DataExchangeRegistry.Registry["ConfigParameter"].DisplayName.Should().Be("系统-全局参数");
+        DataExchangeRegistry.Registry["ConfigParameter"].DisplayName.Should().Be("系统参数-全局参数");
         // ContextOrder 同步：新增「基础资料」组；「扫码」组已无任何注册实体 → 死前缀一并移除
         DataExchangeRegistry.ContextOrder.Should().Contain("基础资料");
         DataExchangeRegistry.ContextOrder.Should().NotContain("扫码");
@@ -812,6 +885,69 @@ public class DataExchangeServiceTests : TestBase
         result.SuccessCount.Should().Be(1);
         var saved = await ctx.SupplierProfiles.FirstAsync(s => s.SupplierFullName == "新供应商有限公司");
         saved.SupplierCode.Should().Be("SU0002");
+    }
+
+    [Fact]
+    public async Task ImportAsync_客户档案_非数字客户编码不影响自动发号()
+    {
+        var ctx = CreateDbContext();
+        ctx.CustomerProfiles.Add(new CustomerProfile
+        {
+            CustomerCode = "CUABCD",
+            CustomerUnit = "历史手填编码客户",
+            Salesman = "张三",
+            EndCustomer = "历史手填编码客户",
+            CustomerShortName = "历史手填",
+            BusinessType = CustomerBusinessType.Sales,
+            Status = CustomerStatus.Active
+        });
+        ctx.CustomerProfiles.Add(new CustomerProfile
+        {
+            CustomerCode = "CU0003",
+            CustomerUnit = "已有客户",
+            Salesman = "张三",
+            EndCustomer = "已有客户",
+            CustomerShortName = "已有客户",
+            BusinessType = CustomerBusinessType.Sales,
+            Status = CustomerStatus.Active
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateTestableService(ctx);
+        var bytes = CreateTestExcel("客户档案", new() { "客户单位", "业务员", "客户简称", "业务类型", "状态", "备注" },
+            new() { new() { "新客户", "李四", "新客户简称", "销售", "启用", "" } });
+
+        var result = await svc.ImportAsync("CustomerProfile", bytes, "test");
+
+        result.SuccessCount.Should().Be(1);
+        var saved = await ctx.CustomerProfiles.FirstAsync(c => c.CustomerShortName == "新客户简称");
+        saved.CustomerCode.Should().Be("CU0004", "非数字后缀 CUABCD 应被安全跳过，按最大纯数字流水 +1");
+    }
+
+    [Fact]
+    public async Task ImportAsync_客户档案_流水位数按配置生效()
+    {
+        var ctx = CreateDbContext();
+        ctx.ConfigParameters.Add(new ConfigParameter
+        {
+            Category = NumberingRuleKeys.Category,
+            CategoryDisplay = "系统-单据编号规则",
+            Context = "系统",
+            ParamKey = NumberingRuleKeys.ArchiveSeqDigitsKey,
+            ParamValue = 3m,
+            Remark = "档案编码流水号位数"
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateTestableService(ctx);
+        var bytes = CreateTestExcel("客户档案", new() { "客户单位", "业务员", "客户简称", "业务类型", "状态", "备注" },
+            new() { new() { "新客户", "李四", "新客户简称", "销售", "启用", "" } });
+
+        var result = await svc.ImportAsync("CustomerProfile", bytes, "test");
+
+        result.SuccessCount.Should().Be(1);
+        var saved = await ctx.CustomerProfiles.FirstAsync(c => c.CustomerShortName == "新客户简称");
+        saved.CustomerCode.Should().Be("CU001", "流水位数应与 NumberingRule/ArchiveSeqDigits 配置一致");
     }
 
     [Fact]

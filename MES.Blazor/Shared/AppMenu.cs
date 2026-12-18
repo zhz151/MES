@@ -167,8 +167,26 @@ public static class AppMenu
             new() { Label = "区域车间", Href = "/workshop-areas" },
         ] },
 
+        // ─── 生产参数（2026-11-04 新增：决定工单基本生产周期的周期系数类配置，
+        //     可由现场按实际产能调整；与「系统参数」的分工＝本组改动直接影响工量/工艺周期计算结果）
+        //     2026-12-17：排程类 3 项（冷轧产能档案 / 冷轧机台数 / 产能均衡）自「系统参数」迁入
+        //     2026-12-18：一级菜单上移至「系统参数」上方（本组现场高频调整，排在行政定型参数之前）───
+        new() { Label = "生产参数", Policy = Roles.Policies.ProductionParamView, Children =
+        [
+            new() { Label = "周期-工段天数", Href = "/section-standard-days" },
+            new() { Label = "周期-默认天数", Href = "/process-cycle-default" },
+            new() { Label = "周期-规格日产预估", Href = "/daily-output-estimates" },
+            new() { Label = "周期-工作日历", Href = "/work-calendar" },
+            new() { Label = "排程-冷轧产能档案", Href = "/cold-roll-capacities" },
+            new() { Label = "排程-冷轧机台数", Href = "/cold-roll-machine-configs" },
+            // 2026-12-17：原「排程-段落日产」更名「排程-产能均衡」（本表用于段落产能均衡判断）
+            new() { Label = "排程-产能均衡", Href = "/section-paragraph-config-settings" },
+        ] },
+
         // ─── 系统参数（2026-09-16 由「参数表」更名；角色代码 Configuration* 不改）
-        //     2026-11-04：组内按「结构- / 系统- / 排程-」三类前缀重排，周期类配置拆往「生产参数」组 ───
+        //     2026-11-04：组内按「结构- / 系统- / 排程-」三类前缀重排，周期类配置拆往「生产参数」组
+        //     2026-12-17：排程类 3 项（冷轧产能档案 / 冷轧机台数 / 产能均衡）并迁往「生产参数」组
+        //     2026-12-18：位于「生产参数」之后 ───
         new() { Label = "系统参数", Policy = Roles.Policies.ConfigurationView, Children =
         [
             new() { Label = "结构-生产模式", Href = "/process-definitions" },
@@ -177,19 +195,6 @@ public static class AppMenu
             new() { Label = "系统-枚举", Href = "/enum-display-definitions" },
             new() { Label = "系统-全局参数", Href = "/config-parameters" },
             new() { Label = "系统-附件保留期", Href = "/attachment-retention" },
-            new() { Label = "排程-冷轧产能档案", Href = "/cold-roll-capacities" },
-            new() { Label = "排程-冷轧机台数", Href = "/cold-roll-machine-configs" },
-            new() { Label = "排程-段落日产", Href = "/section-paragraph-config-settings" },
-        ] },
-
-        // ─── 生产参数（2026-11-04 新增：决定工单基本生产周期的周期系数类配置，
-        //     可由现场按实际产能调整；与「系统参数」的分工＝本组改动直接影响工量/工艺周期计算结果）───
-        new() { Label = "生产参数", Policy = Roles.Policies.ProductionParamView, Children =
-        [
-            new() { Label = "周期-工段天数", Href = "/section-standard-days" },
-            new() { Label = "周期-默认天数", Href = "/process-cycle-default" },
-            new() { Label = "周期-规格日产预估", Href = "/daily-output-estimates" },
-            new() { Label = "周期-工作日历", Href = "/work-calendar" },
         ] },
 
         // ─── 扫码操作（2026-09-16 由「扫码管理」更名并下沉至「系统参数」之后：本组是
