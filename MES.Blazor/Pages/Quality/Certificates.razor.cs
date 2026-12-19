@@ -523,8 +523,8 @@ public partial class Certificates
         }
         try
         {
-            // 列过多时各列被压缩到单字符放不下的宽度 → QuestPDF 布局冲突；A4 可显示列数上限 35 列（与后端 TablePrintHelper.MaxPrintColumns 同步），超限提前拦截并页面内警示
-            const int MaxPrintColumns = 35;
+            // 列过多时各列被压缩到单字符放不下的宽度 → QuestPDF 布局冲突；A4 可显示列数上限 32 列（与后端 TablePrintHelper.MaxPrintColumns 同步），超限提前拦截并页面内警示
+            const int MaxPrintColumns = 32;
             var visible = _visibleColumns;
             if (visible.Count > MaxPrintColumns)
             {

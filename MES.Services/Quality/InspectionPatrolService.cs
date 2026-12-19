@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using MES.Core.Constants;
 using MES.Core.Exceptions;
+using MES.Core.Helpers;
 using MES.Core.Models;
 using MES.Data;
 using MES.Data.Entities.Batch;
@@ -557,6 +558,41 @@ public class InspectionPatrolService : IInspectionPatrolService
             entity, patrolImages, processNameMap, sectionNameMap);
     }
 
+    public async Task<byte[]> PrintBatchAsync(int[] ids, List<PrintColumnDef>? columns = null)
+    {
+        if (ids.Length == 0)
+            throw new BusinessException("请先选择要打印的巡检单");
+
+        var items = await _context.InspectionPatrols
+            .AsNoTracking()
+            .Where(r => ids.Contains(r.Id))
+            .OrderBy(r => r.PatrolDate).ThenBy(r => r.Id)
+            .Select(MapToSummaryDto())
+            .ToListAsync();
+
+        if (items.Count == 0)
+            throw new BusinessException("未找到选中的巡检数据");
+
+        await FillSalesOrderNosAsync(items);
+
+        var processNameMap = await _processDefinitionService.GetProcessNameMapAsync();
+        var sectionNameMap = await _sectionNameDisplayService.GetSectionNameMapAsync();
+        var rows = items
+            .Select(i => ToPrintDict(i, processNameMap, sectionNameMap))
+            .ToList();
+
+        // 护栏：前端请求打印列必须已在 ToPrintDict 注册，缺列即抛提示，防漏列静默空白
+        if (rows.Count > 0 && columns is { Count: > 0 })
+        {
+            var available = rows[0].Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var missing = columns.Where(c => !available.Contains(c.Key)).Select(c => c.Key).ToList();
+            if (missing.Count > 0)
+                throw new BusinessException($"打印列 {string.Join("/", missing)} 未在服务端打印投影(ToPrintDict)中注册，请同步补 key，否则打印该列将空白");
+        }
+
+        return TablePrintHelper.GeneratePdf("巡检单列表", rows, columns ?? []);
+    }
+
     // ========== 私有辅助 ==========
 
     private void InvalidateFilterContexts() => _cache.Remove(CacheKeys.InspectionPatrolFilterContexts);
@@ -628,6 +664,46 @@ public class InspectionPatrolService : IInspectionPatrolService
             if (map.TryGetValue(item.ProductionBatchNo, out var salesOrderNo))
                 item.SalesOrderNo = salesOrderNo;
         }
+    }
+
+    /// <summary>打印投影（与前端列表 RenderCell 显示口径保持一致）</summary>
+    private static Dictionary<string, object> ToPrintDict(
+        InspectionPatrolDto dto,
+        IReadOnlyDictionary<string, string>? processNameMap,
+        IReadOnlyDictionary<string, string>? sectionNameMap) => new()
+    {
+        ["PatrolDate"] = dto.PatrolDate.ToString("yyyy-MM-dd"),
+        ["Inspector"] = OperatorNameHelper.ToNamesOnly(dto.Inspector),
+        ["ProductionBatchNo"] = dto.ProductionBatchNo,
+        ["WorkOrderNo"] = dto.WorkOrderNo ?? "",
+        ["ProcessName"] = ProcessDisplayText(dto.ProcessName, processNameMap),
+        ["SectionName"] = SectionDisplayText(dto.SectionName, sectionNameMap),
+        ["PlantGrade"] = dto.PlantGrade ?? "",
+        ["ManufacturingSpec"] = dto.ManufacturingSpec ?? "",
+        ["ProductionUnit"] = dto.ProductionUnit ?? "",
+        ["InspectionContent"] = dto.InspectionContent ?? "",
+        ["ResultJudgment"] = EnumHelper.GetDisplayName(dto.ResultJudgment),
+        ["OnSiteAction"] = dto.OnSiteAction ?? "",
+        ["NeedReportToNcr"] = dto.ResultJudgment == InspectionResultJudgment.Fail && dto.NeedReportToNcr ? "是" : "否",
+        ["AttachmentCount"] = dto.AttachmentCount > 0 ? $"{dto.AttachmentCount} 张" : "-",
+        ["DataSource"] = string.IsNullOrWhiteSpace(dto.DataSource) ? "手动" : StringEnumDisplayHelper.GetDataSourceText(dto.DataSource),
+        ["UpdatedTime"] = dto.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm"),
+    };
+
+    /// <summary>生产模式 Key/中文 → 打印显示中文（配置表优先，ProcessKeys 兜底）</summary>
+    private static string ProcessDisplayText(string? keyOrName, IReadOnlyDictionary<string, string>? processNameMap)
+    {
+        if (!string.IsNullOrEmpty(keyOrName) && processNameMap != null && processNameMap.TryGetValue(keyOrName, out var cn))
+            return cn;
+        return ProcessKeys.ToChinese(keyOrName) ?? "";
+    }
+
+    /// <summary>工段 Key/中文 → 打印显示中文（配置表优先，SectionKeys 兜底）</summary>
+    private static string SectionDisplayText(string? keyOrName, IReadOnlyDictionary<string, string>? sectionNameMap)
+    {
+        if (!string.IsNullOrEmpty(keyOrName) && sectionNameMap != null && sectionNameMap.TryGetValue(keyOrName, out var cn))
+            return cn;
+        return SectionKeys.ToChinese(keyOrName) ?? "";
     }
 
     /// <summary>列表/详情共用投影（不含明细与附件集合，仅计数，避免笛卡尔积）</summary>

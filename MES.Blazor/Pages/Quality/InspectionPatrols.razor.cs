@@ -1,14 +1,17 @@
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 using MudBlazor;
 using MES.Blazor.Components;
 using MES.Blazor.Helpers;
 using MES.Blazor.Models;
 using MES.Blazor.Services;
 using MES.Blazor.Shared;
+using MES.Core.DTOs.Order;
 using MES.Core.DTOs.Quality;
 using MES.Core.Enums;
 using MES.Core.Helpers;
 using MES.Core.Models;
+using MES.Shared.Constants;
 using System.Text.Json;
 
 namespace MES.Blazor.Pages.Quality;
@@ -17,6 +20,26 @@ public partial class InspectionPatrols
 {
     private MudTable<InspectionPatrolDto>? table;
     private List<InspectionPatrolDto> _pageItems = new();
+
+    // 选中状态（批量打印）
+    private bool allSelected
+    {
+        get => _pageItems.Any() && _pageItems.All(i => selectedIds.Contains(i.Id));
+        set
+        {
+            if (value)
+            {
+                foreach (var item in _pageItems)
+                    selectedIds.Add(item.Id);
+            }
+            else
+            {
+                selectedIds.Clear();
+            }
+            StateHasChanged();
+        }
+    }
+    private HashSet<int> selectedIds = new();
     private int _totalCount;
     private int _currentPage = 1, _restoredPageIndex;
     private bool _isFirstLoad = true;
@@ -101,6 +124,30 @@ public partial class InspectionPatrols
         var descriptors = _columnFilters.Where(kv => kv.Value.Count > 0)
             .Select(kv => new FilterDescriptor { Field = kv.Key, Operator = "in", Values = kv.Value.ToList() }).ToList();
         return descriptors.Count > 0 ? JsonSerializer.Serialize(descriptors) : null;
+    }
+
+    // ========== 打印 ==========
+
+    private async Task PrintSelected()
+    {
+        if (!selectedIds.Any())
+        {
+            Snackbar.Add("请先选择要打印的巡检单", Severity.Warning);
+            return;
+        }
+        try
+        {
+            Snackbar.Add("正在生成PDF...", Severity.Info);
+            var request = new OrderPrintBatchRequest
+            {
+                Ids = selectedIds.ToArray(),
+                Columns = _visibleColumns.Select(c => c.ToPrintColumnDef()).ToList()
+            };
+            var apiUrl = $"{Navigation.BaseUri}{ApiEndpoints.InspectionPatrol}/print-batch-file";
+            var json = JsonSerializer.Serialize(request);
+            await JS.InvokeVoidAsync("openPdfFromApi", apiUrl, json);
+        }
+        catch (Exception ex) { Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error); }
     }
 
     private async Task LoadFilterContextsAsync()

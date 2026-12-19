@@ -1,5 +1,5 @@
 # MES 前端页面结构参考
-> 版本：V417（2026-12-19）
+> 版本：V418（2026-12-19）
 > 说明：本文档仅维护**现态**（上下文/页面清单/路由/菜单/权限/规范/链接台账）；历史版本变更记录已删除，需要时查 git 历史（`git log -- docs/frontend_pages.md`）。
 
 > 本文档仅描述当前实现状态；历史变更见 git 提交记录。
@@ -8,32 +8,35 @@
 
 ## 1. 上下文定义
 
-本项目中"上下文"按导航菜单分组定义，共 **11 大业务上下文** + 工具/管理/首页：
+本项目中"上下文"按导航菜单分组定义，共 **14 个业务上下文**（按 `AppMenu.Root` 导航顺序）+ 首页 / 扫码操作 / 数据工具 / 用户管理：
 
 | 上下文 | 导航标签 | RBAC 角色 | 页面数 | 列表页数 |
 |-------|---------|----------|-------|---------|
 | 首页 | 首页 | 所有 | 1 | 0 |
+| 报表系统 | 报表总览 | ReportViewer/Editor/Full + Admin | 1 | 0 |
 | 订单 | 订单管理 | OrderViewer/Editor/Full + Admin | 9 | 3 |
-| 工单 | 工单管理 | WorkOrderViewer/Editor/Full + Admin | 18 | 5 |
+| 工单 | 工单管理 | WorkOrderViewer/Editor/Full + Admin | 15 | 5 |
+| 物料 | 物料管理 | MaterialViewer/Editor/Full + Admin | 11 | 5 |
+| 仓库 | 仓库管理 | WarehouseViewer/Editor/Full + Admin | 6 | 3 |
+| 受托加工库 | 受托加工库 | EntrustedWarehouseViewer/Editor/Full + Admin | 10 | 6 |
 | 计划排程 | 计划排程 | SchedulingViewer/Editor/Full + Admin | 3 | 3 |
 | 生产执行 | 生产执行 | BatchViewer/Editor/Full + Admin | 16 | 6 |
-| 质量 | 质量管理 | QualityViewer/Editor/Full + Admin | 34 | 15 |
-| 物料 | 物料管理 | MaterialViewer/Editor/Full + Admin | 9 | 4 |
-| 仓库 | 仓库管理 | WarehouseViewer/Editor/Full + Admin | 8 | 5 |
+| 质量 | 质量管理 | QualityViewer/Editor/Full + Admin | 35 | 17 |
 | 设备 | 设备管理 | EquipmentViewer/Editor/Full + Admin | 8 | 4 |
 | 产品标准 | 产品标准 | StandardViewer/Editor/Full + Admin | 18 | 9 |
-| 报表系统 | 报表总览 | ReportViewer/Editor/Full + Admin | 1 | 0 |
-| 数据工具 | (独立按钮) | DataToolViewer/Editor/Full + Admin | 1 | 0 |
-| 报工扫码 | (独立按钮) | 所有（仅登录） | 1 | 0 |
-| 设备扫码 | (独立按钮) | 所有（仅登录） | 1 | 0 |
 | 基础资料 | 基础资料 | BasicDataViewer/Editor/Full + Admin | 3 | 3 |
-| 系统参数 | 系统参数 | ConfigurationViewer/Editor/Full + Admin | 6 | 6 |
 | 生产参数 | 生产参数 | ProductionParamViewer/Editor/Full + Admin | 7 | 5 |
-| 用户管理 | (Admin按钮) | UserViewer/Editor/Full + Admin | 1 | 0 |
+| 系统参数 | 系统参数 | ConfigurationViewer/Editor/Full + Admin | 6 | 6 |
+| 扫码操作 | 扫码操作 | 所有（仅登录） | 2 | 0 |
+| 数据工具 | 数据工具 | DataToolViewer/Editor/Full + Admin | 1 | 0 |
+| 用户管理 | 用户管理 | UserViewer/Editor/Full + Admin | 1 | 0 |
 
-> **计数口径**：「页面数」= 归属本上下文、**含 `@page` 路由**的 `.razor` 文件数（**无路由的弹窗不计入**，弹窗在各 §2 页块内以「（无路由）」单独标注；`Login.razor` 为全站登录页、不属任何上下文，未列表内）。「列表页数」= §3 清单中归属该上下文的行数，两列合计与 §3「共 68 个列表页」一致。
-> 设备上下文 8 = 台账/新增 2 + 维修记录/新增 2 + 保养记录/新增 2 + 点检记录/新增 2；`EquipmentScan` / `EquipmentRepair` / `RepairExecute` 三张扫码页归 §2.12「其他页」。
-> 仓库 8 = `WarehouseInventory` / `WarehouseInbound` / `WarehouseOutbound` / `InboundHistory` / `OutboundHistory` / `EntrustedInventoryRaw` / `EntrustedInventoryFinished`（`Pages/Warehouse/`，后两页复用无路由组件 `EntrustedInventoryList`） + `MonthlyStock`（文件在 `Pages/Reports/`，菜单归「仓库管理 → 物料进出存报表」）。
+> **计数口径**：「页面数」= 归属本上下文、**含 `@page` 路由**的 `.razor` 文件数（**无路由的弹窗不计入**，弹窗在各 §2 页块内以「（无路由）」单独标注；`Login.razor` 为全站登录页、不属任何上下文，未列表内）。「列表页数」= §3 清单中归属该上下文的行数，两列合计 153 页 / **75 个列表页**，与 §3「共 75 个列表页」一致。
+> 设备上下文 8 = 台账/新增 2 + 维修记录/新增 2 + 保养记录/新增 2 + 点检记录/新增 2；`RepairExecute`（`/repair-execute`，设备扫码报维修）归 §2.13「其他页」。
+> 仓库 6 = `WarehouseInventory` / `WarehouseInbound` / `WarehouseOutbound` / `InboundHistory` / `OutboundHistory`（`Pages/Warehouse/`）+ `MonthlyStock`（文件在 `Pages/Reports/`，菜单归「仓库管理 → 物料进出存报表」）。受托加工库已升为独立上下文（见 §2.8）。
+> 受托加工库 10 = `EntrustedInventoryRaw` / `EntrustedInventoryFinished` / `EntrustedRawInbound` / `EntrustedFinishedInbound` / `EntrustedRawOutbound` / `EntrustedFinishedOutbound` / `EntrustedRawInboundHistory` / `EntrustedFinishedInboundHistory` / `EntrustedRawOutboundHistory` / `EntrustedFinishedOutboundHistory`（`Pages/Warehouse/`，后四页为包装页，主体复用无路由共享组件）。
+> 扫码操作 2 = `ScanExecute`（`/mobile-report`，`Pages/Tools/`）+ `RepairExecute`（`/repair-execute`，`Pages/Equipment/`）。
+> 质量 35 含成品包装（列表页 + 创建页）与无损检验报告（列表页 + 创建页）两个模块（§2.5）。
 > 订单 9 = Orders / OrderProgress / OrderCreate / OrderDetail / ProductRequirement（5）+ Customers / CustomerCreate（2）+ EntrustedProcessings / EntrustedProcessingCreate（2）。
 
 ---
@@ -71,9 +74,12 @@
 │  EntrustedProcessingCreate.razor                        │
 │      /orders/entrusted-processing/create        [创建页] │
 │      /orders/entrusted-processing/edit/{orderNo} [编辑页]│
-│      ※ 对外加工（来料加工）业务登记：JG 单号 +             │
-│        客户来料（牌号/规格/支数/重量）+ 要求交期 + 状态；    │
-│        下游由「对外加工库」原料区承接进料、成品区交付       │
+│      ※ 受托加工登记（客户委托我方加工）：JG 单号 + 项次    │
+│        （对外加工单号 = {OrderNo}-{Sequence:D2}）；登记来料 │
+│        （形态/牌号/规格/支数/重量）、交付要求（形态/规格/   │
+│        制造状态/要求交付率/要求交付日期）与计价（计价单位/  │
+│        单价）；不走工单、直接生产；下游由「受托加工库」    │
+│        来料区承接来料进库、成品区承接成品入库与交付        │
 │                                                           │
 │  列表页: Orders, Customers,                                 │
 │          EntrustedProcessings           │
@@ -86,9 +92,9 @@
 ```
 路由前缀: /workorders, /material-plan-overview,
          /workorders-demand-adjustment, /workorder-execution, /fixed-length-work-order-view
-菜单: 工单管理 → 工单生成 /workorders、需求调整 /workorders-demand-adjustment、
-          工单用料 /material-plan-overview、
-          查询工单执行 /workorder-execution、查询定尺工单 /fixed-length-work-order-view
+菜单: 工单管理 → 工单生成 /workorders、工单用料 /material-plan-overview、
+          工单需求调整 /workorders-demand-adjustment、
+          工单执行现况 /workorder-execution、定尺单定尺现况 /fixed-length-work-order-view
            （共 5 项）
 
 ┌─ 工单管理 ───────────────────────────────────────────────┐
@@ -153,8 +159,9 @@
 路由前缀: /batches, /production-records, /cut-length-data,
          /batch-weighings, /section-outsources, /outsource-vendors, /outsource-recoveries,
          /process-card-print
-菜单: 生产执行 → [生产批次, 生产记录, 轧拉坯称重, 工段委外, 委外单位管理, 工艺卡打印]
-      （「定尺数据」不设菜单项，入口为「生产记录」页头按钮）
+菜单: 生产执行 → [生产批次, 生产记录, 轧拉坯称重, 工段委外, 委外单位管理]
+      （「定尺数据」不设菜单项，入口为「生产记录」页头按钮；
+        「工艺卡打印」不设菜单项〔2026-12-13 删菜单项〕，入口为「生产批次」页头按钮）
 
 ┌─ 生产执行 ───────────────────────────────────────────────┐
 │                                                           │
@@ -228,13 +235,13 @@
 │  ※ Batches.razor 实现通知轮询（StartNotificationPollingAsync），│
 │    每30秒检查工单变更通知；本页 4 个错疑派生列（执行匹配/流转判定/│
 │    需调整/定尺存疑）默认隐藏，列选择器开启后仍可列头手动筛选     │
-│  ※ ProductionRecords.razor 生产记录列表 4 组默认显隐：│
-│    G1 执行信息 默认仅显 执行日期/生产批号/挂牌号/订单号/主号/生产模式名称/工段│
-│    名称/工厂牌号/制造规格（工单号/执行序号 默认隐藏）；G2 产出数据 默认仅 │
-│    显 加工支数/加工重量/产类/平头数/断切倍数/预成切/长度状态/成品长度/符合│
-│    工单长度/切后支数（设备名称/班次/操作人 默认隐藏）；G3 工艺参数（固溶温│
-│    度/保温时间）与 G4 追溯信息（备注/数据来源/更新日期）整组默认隐藏；列偏 │
-│    好键 ColumnPrefsVersion="v1"（col_prefs_production-records_v1）； │
+│  ※ ProductionRecords.razor 生产记录列表 3 组默认显隐：│
+│    G1 执行信息（GroupKey=1）默认显 执行日期/生产批号/挂牌号/工单号/生产模式/│
+│    工段名称/工厂牌号/制造规格/照片（订单号/执行序号/数据来源/更新时间 默认隐藏）；│
+│    G2 产出数据 默认显 设备名称/班次/操作人/加工支数/加工重量/产类/备注/定尺子表/│
+│    余料未切量；G3 酸洗去油完工信息（GroupKey=5）默认显 出缸状态/完工日期/完工操作人│
+│    （完工班次/完工备注/完工来源 默认隐藏）； │
+│    列偏好键 ColumnPrefsVersion="v8"（col_prefs_production-records_v8）； │
 │    表格不使用 table-min-width+--table-min-width 强制最小宽，       │
 │    对齐生产批次表格由内容撑开                                     │
 │  ※ SectionOutsources.razor 工段委外： │
@@ -242,7 +249,7 @@
 │    (重)/回收备注；计价三列（计价单位/单价/总价，委外信息组发出重量 │
 │    后，默认隐藏，列显隐勾选可显），委外单位列档案下拉驱动（行内编辑 RenderEditVendorField │
 │    取 active 档案按行工段过滤）、IsInternal 列只读派生显示；列偏好键   │
-│    col_prefs_section-outsources_v4     │
+│    col_prefs_section-outsources_v7     │
 │  ※ OutsourceVendors.razor 委外单位档案 /outsource-vendors：       │
 │    委外单位×委外工段主档（行键 VendorName+SectionName 唯一、│
 │    编码 VendorCode WV+4 位自动）、本厂车间 IsWorkshop 行（任工段均可、IsInternal │
@@ -254,14 +261,14 @@
 │    (吨+金额万,净值截0)/本年退回(吨)，页脚合计，全 0 显「—」，② 组数据均靠左（供 │
 │    应商页 ② 同样靠左）、默认显示；工具栏「打印选中」(Mode A POST                │
 │    api/outsource-vendor/print-list-file)；列                              │
-│    偏好键 v2（col_prefs_outsource-vendors_v2）；新建入口 OutsourceVendorCreate.razor│
+│    偏好键 v4（col_prefs_outsource-vendors_v4）；新建入口 OutsourceVendorCreate.razor│
 │    /outsource-vendors/create（先建档后工段委外下拉才可选，供 SectionOutsource 新建│
 │    /行内编辑/扫码按行工段过滤取数 GetActiveAsync）                              │
 │  ※ OutsourceRecoveries.razor 委外回收：回收信息 隐 数据来源/更新时间；│
-│    列偏好键 col_prefs_outsource-recoveries_v1                       │
+│    列偏好键 col_prefs_outsource-recoveries_v2                       │
 │  ※ ProcessCardPrint.razor /process-card-print 批次选择列表列序： │
 │    「当前规格」列位于「当前生产模式」后（对齐生产批次现执行状态 │
-│    组列序）；列偏好键 col_prefs_process-card-print_list_v2            │
+│    组列序）；列偏好键 col_prefs_process_card_print_list_v2            │
 │  ※ ProcessCardPrint.razor 格式设置面板区块：按    │
 │    Excel 生产工艺卡.xlsm 全量对齐列布局 —— ①「质量要求」区块取消，   │
 │    备注2/备注3 并入「批次基本信息」行3；② MES 独有字段一律默认隐藏    │
@@ -291,6 +298,7 @@
          /quality/pitting-corrosion-test, /quality/intergranular-corrosion-test,
          /quality/tensile-test, /quality/metallographic-test,
          /quality/flattening-test, /quality/flaring-test,
+         /quality/finished-packaging, /quality/ndt-reports,
          /quality/certificates
 菜单: 质量管理 → [检验记录, 成品包装, 巡检与自检(子组), 不合格报告, 炉号登记, 理化检测(子组), 无损检验报告, 质量证明书]
       巡检与自检子组: [巡检, 自检]
@@ -319,6 +327,12 @@
 │     锚点单支重等比缩放；成检行：成品单支重×支数                  │
 │  InspectionPhotoDialog.razor     （共用照片弹窗：检验记录 补拍·查看·删除，无路由；│
 │                                   ⚠️ 文件在 `MES.Blazor/Shared/` 而非 `Pages/Quality/`）│
+│                                                           │
+│  --- 成品包装模块 ---                                      │
+│  FinishedPackagings.razor        /quality/finished-packaging [列表页]      │
+│  FinishedPackagingCreate.razor   /quality/finished-packaging/create [创建页]│
+│  ※ 一条记录 = 一包；列偏好键 `finished-packaging`、           │
+│    `ColumnPrefsVersion="v9"`；页级授权 `QualityView` / 写 `QualityEdit`│
 │                                                           │
 │  NonconformingFeedbacks.razor     /quality/nonconforming-feedback            [列表页·自检反馈]│
 │  NonconformingFeedbackForm.razor  /quality/nonconforming-feedback/create     [创建页·自检反馈]│
@@ -356,6 +370,12 @@
 │  FlaringTests.razor              /quality/flaring-test         [列表页]      │
 │  FlaringTestCreate.razor         /quality/flaring-test/create  [创建页]      │
 │                                                           │
+│  --- 无损检验报告模块 ---                                   │
+│  NdtInspectionReports.razor       /quality/ndt-reports       [列表页]      │
+│  NdtInspectionReportCreate.razor  /quality/ndt-reports/create [创建页]     │
+│  ※ 涡流 / 超声波 14 项技术参数；列偏好键 `ndt-inspection-report`、│
+│    `ColumnPrefsVersion="v3"`；页级授权 `QualityView` / 写 `QualityEdit`│
+│                                                           │
 │  --- 质量证明书模块 ---                                      │
 │  Certificates.razor              /quality/certificates        [列表页]      │
 │  CertificateCreate.razor         /quality/certificates/create [创建页]      │
@@ -363,12 +383,13 @@
 │  CertificatePrintSettingsDialog.razor  [打印设置对话框，无路由]│
 │                                                           │
 │  列表页: FurnaceRegistrations, InspectionPatrols,            │
-│          QualityInspectionRecords,                           │
+│          QualityInspectionRecords, FinishedPackagings,       │
 │          NonconformingFeedbacks, Ncrs,                       │
 │          ChemicalAnalyses, HardnessTests, GrainSizeTests,    │
 │          PittingCorrosionTests, IntergranularCorrosionTests, │
 │          TensileTests, MetallographicTests,                  │
-│          FlatteningTests, FlaringTests, Certificates         │
+│          FlatteningTests, FlaringTests, NdtInspectionReports,│
+│          Certificates                                        │
 └───────────────────────────────────────────────────────────┘
 ```
 
@@ -376,8 +397,8 @@
 
 ```
 路由前缀: /purchase-orders, /subcontract-orders, /subcontract-return-items, /suppliers,
-         /materials/finished-orders（委外制成品单）
-菜单: 物料管理 → [采购订单, 圆棒穿孔(子组), 委外制成品单, 供应商管理]
+         /materials/finished-orders（委外制成品）
+菜单: 物料管理 → [采购订单, 圆棒穿孔(子组), 委外制成品, 供应商管理]
       圆棒穿孔子组: [圆棒穿孔, 子项查询]
 
 ┌─ 物料管理 ───────────────────────────────────────────────┐
@@ -408,13 +429,12 @@
 ### 2.7 仓库上下文
 
 ```
-路由前缀: /warehouse, /warehouse/{Code}, /warehouse/inbound, /warehouse/outbound,
-         /warehouse/inbound-history, /warehouse/outbound-history,
-         /warehouse/entrusted-inventory/{raw|finished}
-菜单: 仓库管理 → [圆棒库, 荒管库, 半成品库, 余料库,
-          成品库（外来成品待检区 / 订单成品区 / 备料成品区 / 成品不合格区）,
-          物料进出存报表,
-          对外加工库（对外加工原料区 / 对外加工成品区）]（八库 + 对外加工库二级组）
+路由前缀: /warehouse, /warehouse/{Code}, /warehouse/monthly-stock,
+         /warehouse/inbound, /warehouse/outbound,
+         /warehouse/inbound-history, /warehouse/outbound-history
+菜单: 仓库管理 → [物料进出存报表, 圆棒库, 荒管库, 半成品库, 余料库,
+          成品库（外来成品待检区 / 订单成品区 / 备料成品区 / 成品不合格区）]
+      （八库，成品库为三级分组；受托加工库已升为独立一级菜单，见 §2.8）
       
 
 ┌─ 仓库管理 ───────────────────────────────────────────────┐
@@ -450,33 +470,65 @@
 │  报表页: MonthlyStock│
 │  ※ API: InventoryController (api/inventory/monthly-stock-summary) │
 │                                                           │
-│  EntrustedInventoryRaw.razor                                     │
-│      /warehouse/entrusted-inventory/raw        [列表页]          │
-│  EntrustedInventoryFinished.razor                                │
-│      /warehouse/entrusted-inventory/finished   [列表页]          │
-│      └ 共享组件 Pages/Warehouse/EntrustedInventoryList.razor      │
-│        （[Parameter] EntrustedInventoryStage + HistoryMode，原料区/成品区两用） │
-│      EntrustedRawInbound / EntrustedFinishedInbound.razor（包装）  │
-│      /warehouse/entrusted-inventory/{raw|finished}/inbound [录入页]│
-│      └ 共享组件 Pages/Warehouse/EntrustedInbound.razor（列表输入） │
-│      EntrustedRaw/FinishedInboundHistory.razor（包装，复用列表 HistoryMode）│
-│      /warehouse/entrusted-inventory/{raw|finished}/inbound-history [列表页]│
-│      EntrustedRaw/FinishedOutboundHistory.razor（包装）           │
-│      /warehouse/entrusted-inventory/{raw|finished}/outbound-history [列表页]│
-│      └ 共享组件 Pages/Warehouse/EntrustedOutboundHistory.razor     │
-│      ※ 对外加工库（客户来料，与自有库存隔离）——        │
-│        仿其它仓库：库存 / 入库(列表输入) / 入库历史 / 出库历史四态；│
-│        来料/成品入库：只需输「加工单号(单号-项次)+支数+重量+备注」、 │
-│        成品另加生产批号，其余物料字段按加工单自动带出且可手改；     │
-│        成品行「交付」= 成品交付出库；页级授权读 WarehouseView、写 WarehouseEdit
-│                                                           │
-│  列表页: WarehouseInventory, InboundHistory, OutboundHistory,  │
-│          EntrustedInventoryRaw, EntrustedInventoryFinished     │
+│  列表页: WarehouseInventory, InboundHistory, OutboundHistory │
 │  注: Code参数路由复用同一页面文件，仅查询时区分仓库类型       │
 └───────────────────────────────────────────────────────────┘
 ```
 
-### 2.8 设备上下文
+### 2.8 受托加工库上下文
+
+```
+路由前缀: /entrusted-warehouse/{raw|finished}, /entrusted-warehouse/{raw|finished}/inbound,
+         /entrusted-warehouse/{raw|finished}/outbound,
+         /entrusted-warehouse/{raw|finished}/inbound-history,
+         /entrusted-warehouse/{raw|finished}/outbound-history
+菜单: 受托加工库 → [来料区 /entrusted-warehouse/raw, 成品区 /entrusted-warehouse/finished]
+      （2026-12-19 新增一级独立菜单：角色档 EntrustedWarehouseViewer/Editor/Full + Admin，
+        与自有库存完全隔离；两区共用同一台账表按 Stage 过滤）
+
+┌─ 受托加工库 ─────────────────────────────────────────────┐
+│                                                           │
+│  EntrustedInventoryRaw.razor      /entrusted-warehouse/raw      [列表页]│
+│  EntrustedInventoryFinished.razor /entrusted-warehouse/finished [列表页]│
+│      └ 共享组件 Pages/Warehouse/EntrustedInventoryList.razor      │
+│        （[Parameter] Stage + HistoryMode；页级 EntrustedWarehouseView）│
+│  EntrustedRawInbound.razor / EntrustedFinishedInbound.razor      │
+│      /entrusted-warehouse/{raw|finished}/inbound [录入页，EntrustedWarehouseEdit]│
+│      └ 共享组件 Pages/Warehouse/EntrustedInbound.razor（列表输入） │
+│        来料区按加工单号自动带出物料字段；成品区支持包装编号选填   │
+│        带出生产批号/加工单号                                     │
+│  EntrustedRawOutbound.razor / EntrustedFinishedOutbound.razor    │
+│      /entrusted-warehouse/{raw|finished}/outbound [出库页，EntrustedWarehouseEdit]│
+│      └ 共享组件 Pages/Warehouse/EntrustedOutbound.razor（按行选出库类型）│
+│        来料区可选：对外料投产 / 未加工转库                       │
+│        成品区可选：交付加工品 / 余次料出库 / 未加工退货          │
+│  EntrustedRawInboundHistory.razor / EntrustedFinishedInboundHistory.razor│
+│      /entrusted-warehouse/{raw|finished}/inbound-history [列表页]│
+│      └ 包装复用 `<EntrustedInventoryList Stage="..." HistoryMode="true" />`│
+│        （隐藏剩余支数/剩余重量，启内联更正/删除；Title＝「库区 - 入库历史记录查询及更正」）│
+│  EntrustedRawOutboundHistory.razor / EntrustedFinishedOutboundHistory.razor│
+│      /entrusted-warehouse/{raw|finished}/outbound-history [列表页]│
+│      └ 包装复用 `<EntrustedOutboundHistory Stage="..." />`（只读出库历史）│
+│      ※ 列表组件 EntrustedInventoryList：4 组列（① 基本信息：台账编号 EntrustedBatchNo│
+│        / 加工单号 FullOrderNo SortKey=OrderNo / 委托客户 / 入库类型 / 生产批号〔仅成品区〕│
+│        / 入库日期；② 物料信息：来料形态 / 标准牌号 / 工厂牌号 / 规格 / 制造状态 / 制态附录；│
+│        ③ 数量重量：入库支数 / 入库重量(kg) / 剩余支数 / 剩余重量(kg)〔HistoryMode 隐藏后两列〕；│
+│        ④ 其他：备注 + 审计列默认隐藏）；列偏好键 `entrusted_inventory_{raw|finished}_v2`；│
+│        页头按钮：入库历史 / 出库历史 / 来料进库（来料区）或 成品入库（成品区）；│
+│        出库筛选开关 + 批量按钮「原料出库(N)」/「交付出库(N)」→ 跳独立出库页；│
+│        库存列表只显示仍有结余的台账，历史模式看全部并支持更正/删除      │
+│      ※ 出库历史 EntrustedOutboundHistory：列偏好键 `entrusted_outbound_{raw|finished}_v2`，│
+│        生产批号列仅成品区显示，出库类型枚举筛选                  │
+│                                                           │
+│  列表页: EntrustedInventoryRaw, EntrustedInventoryFinished,   │
+│          EntrustedRawInboundHistory, EntrustedFinishedInboundHistory,│
+│          EntrustedRawOutboundHistory, EntrustedFinishedOutboundHistory│
+│  授权: 读/历史 EntrustedWarehouseView、入库/出库页 EntrustedWarehouseEdit、│
+│        删除 EntrustedWarehouseDelete                         │
+└───────────────────────────────────────────────────────────┘
+```
+
+### 2.9 设备上下文
 
 ```
 路由前缀: /equipment, /repair-orders, /maintenance-orders, /inspection-records
@@ -506,10 +558,10 @@
 > | 域 | 页面 | 页面级授权 |
 > |---|---|---|
 > | 设备管理 | `/equipment`、`/equipment/create`、`/inspection-records`、`/inspection-records/create`、`/maintenance-orders`、`/maintenance-orders/create` | 读 `EquipmentView`／写 `EquipmentEdit`／删 `EquipmentDelete`（**仍受控**） |
-> | **设备维修** | `/repair-orders`、`/repair-orders/create`（+ §2.12 的 `/equipment-scan`、`/equipment-repair`、`/repair-execute`） | **仅需登录 `[Authorize]`** |
+> | **设备维修** | `/repair-orders`、`/repair-orders/create`（+ §2.13 的 `/repair-execute`） | **仅需登录 `[Authorize]`** |
 > 后端 `api/repair-order` 11 个业务端点 + **4 个报修照片附件端点**同步放开；维修建单页设备下拉改走 `GET api/equipment/options`（仅登录、精简 DTO），`GET api/equipment/all` 保持 `EquipmentView` 不放宽。详见 `docs/03_安全设计.md` §3.5「仅需登录链路边界」。
 
-### 2.9 产品标准上下文
+### 2.10 产品标准上下文
 
 ```
 路由前缀: /standard-registers, /grade-mappings, /grade-chemical-compositions, /grade-physical-properties, /sub-standard-quick-views, /standard-inspection-requirements, /factory-inspection-requirements, /chemical-composition, /chemical-validate
@@ -564,13 +616,13 @@
 └───────────────────────────────────────────────────────────┘
 ```
 
-### 2.10 配置上下文
+### 2.11 配置上下文
 
 ```
 路由前缀: /section-paragraph-config-settings, /standard-work-days, /process-definitions, /enum-display-definitions, /dict-value-definitions, /config-parameters, /attachment-retention, /cold-roll-capacities, /cold-roll-machine-configs, /section-standard-days, /process-cycle-default, /daily-output-estimates, /work-calendar
 菜单: 生产参数 → [周期-工段天数, 周期-默认天数, 周期-规格日产预估, 周期-工作日历, 排程-冷轧产能档案, 排程-冷轧机台数, 排程-产能均衡]；
       系统参数 → [结构-生产模式, 结构-工段, 系统-字典, 系统-枚举, 系统-全局参数, 系统-附件保留期]；
-      扫码操作 → [报工扫码（含巡检 / 自检反馈）, 设备扫码]
+      扫码操作 → [报工扫码, 设备扫码报维修]
 分组依据：**结构- / 系统-** = 定型后基本不再改动（仅行政配置）；**周期- / 排程-** = 决定工单基本生产周期/排产产能、现场可按实际产能调整 → 统一归「生产参数」组。
 
 ┌─ 系统参数（ConfigurationViewer/Editor/Full）────────────────┐
@@ -606,7 +658,7 @@
 └───────────────────────────────────────────────────────────┘
 ```
 
-### 2.13 基础资料
+### 2.12 基础资料
 
 ```
 路由前缀: /workstations, /employees, /workshop-areas
@@ -626,7 +678,7 @@
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
 
-### 2.12 其他页
+### 2.13 其他页
 
 ```
 ┌─ 其他 ────────────────────────────────────────────────────┐
@@ -634,22 +686,26 @@
 │  Index.razor               /                  [首页看板+入口]│
 │  Login.razor               /login             [登录页]       │
 │  DataExchange.razor        /data-exchange     [数据工具]     │
-│  ScanExecute.razor         /mobile-report     [报工扫码：扫/选工位（按员工工段/职责过滤）→ 普通/入缸/委外/称重/巡检/自检 6 类；支持照片上传（单条≤4 张，自动压缩）；普通报工建议支数/重量走「支数锚点」模型（含过程检流转支数）]│
-│  EquipmentRepair.razor     /equipment-repair  [扫码报修]     │
-│  RepairExecute.razor       /repair-execute    [扫码维修]     │
-│  EquipmentScan.razor       /equipment-scan    [设备扫码入口]   │
+│  ScanExecute.razor         /mobile-report     [报工扫码：扫/选工位（按员工工段/职责过滤）→ 动作：普通报工 / 入缸·出缸 / 委外发出·回收 / 轧拉坯称重 / 巡检 / 自检（入缸·出缸、委外发出·回收 共用二维码时先选动作，出缸/委外回收需选待完工记录，称重需选可称重生产模式）；支持照片上传（单条≤4 张，自动压缩）；普通报工建议支数/重量走「支数锚点」模型；@attribute [Authorize] 仅需登录]│
+│  RepairExecute.razor       /repair-execute    [设备扫码报维修，仅需登录]│
 │  Admin/Users.razor         /admin/users         [用户管理]    │
 │                                                           │
 │ 首页看板：桌面上下堆叠三卡(各约半屏宽居中)；手机上下堆叠三卡  │
 │   常用入口 + 订单进度查询 + 生产批次进度查询│
 │ 导航栏：左侧 MudNavMenu 树形导航（**260px 宽**，容纳三级菜单 7 字不换行；
-│        单一数据源 AppMenu.Root）
+│        单一数据源 AppMenu.Root，顺序如下）
 │ 首页
 │ ▸ 报表总览
 │ ▸ 订单管理 → 订单列表 / 受托加工登记 / 客户管理
-│ ▸ 工单管理 → 工单生成 / 需求调整 / 工单用料 / 查询工单执行 / 查询定尺工单
+│ ▸ 工单管理 → 工单生成 / 工单用料 / 工单需求调整 / 工单执行现况 / 定尺单定尺现况
+│ ▸ 物料管理 → 采购订单 / 圆棒穿孔（圆棒穿孔 / 子项查询）/ 委外制成品 / 供应商管理
+│ ▾ 仓库管理（3 级嵌套）
+│    物料进出存报表
+│    圆棒库 / 荒管库 / 半成品库 / 余料库
+│    ▾ 成品库 → 外来成品待检区 / 订单成品区 / 备料成品区 / 成品不合格区
+│ ▸ 受托加工库 → 来料区 / 成品区
 │ ▸ 计划排程 → 工单排程 / 冷轧排程 / 生产执行计划
-│ ▸ 生产执行 → 生产批次 / 生产记录 / 轧拉坯称重 / 工段委外 / 委外单位管理 / 工艺卡打印
+│ ▸ 生产执行 → 生产批次 / 生产记录 / 轧拉坯称重 / 工段委外 / 委外单位管理
 │ ▾ 质量管理（3 级嵌套）
 │    检验记录 / 成品包装
 │    ▾ 巡检与自检 → 巡检 / 自检
@@ -658,12 +714,6 @@
 │    ▾ 理化检测 → 化学 / 硬度 / 晶粒度 / 点腐蚀 / 晶间腐蚀 / 室温拉伸 / 金相 / 压扁 / 扩口
 │    无损检验报告
 │    质量证明书
-│ ▸ 物料管理 → 采购订单 / 圆棒穿孔（圆棒穿孔 / 子项查询）/ 委外制成品单 / 供应商管理
-│ ▾ 仓库管理（3 级嵌套）
-│    物料进出存报表
-│    圆棒库 / 荒管库 / 半成品库 / 余料库
-│    ▾ 成品库 → 外来成品待检区 / 订单成品区 / 备料成品区 / 成品不合格区
-│    ▾ 对外加工库 → 对外加工原料区 / 对外加工成品区
 │ ▸ 设备管理 → 设备台账 / 维修记录 / 保养记录 / 点检记录
 │ ▸ 产品标准 → 标准号列表 / 标准号检验项要求 / 子标准速览 /
 │              标准牌号化学成分 / 牌号物理性能 / 工厂牌号对照 /
@@ -673,7 +723,7 @@
 │            排程-冷轧产能档案 / 排程-冷轧机台数 / 排程-产能均衡
 │ ▸ 系统参数 → 结构-生产模式 / 结构-工段 /
 │            系统-字典 / 系统-枚举 / 系统-全局参数 / 系统-附件保留期
-│ ▸ 扫码操作 → 报工扫码 / 设备扫码
+│ ▸ 扫码操作 → 报工扫码 / 设备扫码报维修
 │ ▸ 数据工具
 │ 用户管理
 │                                                           │
@@ -684,23 +734,23 @@
 
 ## 3. 列表页完整清单（需检查加载/排序/筛选）
 
-共 **68 个列表页**，采用 `ServerData` + `ExcelFilter` 模式：
+共 **75 个列表页**，采用 `ServerData` + `ExcelFilter` 模式：
 
 | # | 页面文件 | 路由 | 上下文 | 内联编辑 | 备注 |
 |---|---------|------|-------|---------|------|
 | 1 | Orders.razor | /orders | 订单 | ✅ | 列分组 3 组（基本信息 / 订单确认 / 订单执行）；基本信息默认只显 订单号/签订日期/业务员/客户简称/交期截止/订单总重量/含项次数，其余默认隐藏；ExcelFilter + 分组标题栏 + 搜索栏 3 组（模糊搜索 + 签订日期 + 交货日期）；汇总卡统一在报表总览「业务总况」Tab；页面标题=订单列表 |
-| 2 | Customers.razor | /customers | 订单 | ✅（①组档案列内联） | 列分组 2 组 + 底部合计 + 完整打印：① 基本信息（默认显 业务员/最终用户/状态，其余默认隐藏，内联编辑）；② 往来信息（8 只读统计列，按「业务员+客户简称」聚合，显示为 X单/吨/万，不可排序筛选）；底部合计=②组数值列页内合计；打印选中=Mode A 含统计列；`ColumnPrefsVersion=v2` |
+| 2 | Customers.razor | /customers | 订单 | ✅（①组档案列内联） | 列分组 2 组 + 底部合计 + 完整打印：① 基本信息（默认显 业务员/最终用户/状态，其余默认隐藏，内联编辑）；② 往来信息（8 只读统计列，按「业务员+客户简称」聚合，显示为 X单/吨/万，不可排序筛选）；底部合计=②组数值列页内合计；打印选中=Mode A 含统计列；`ColumnPrefsVersion=v5` |
 | 3 | GradeMappings.razor | /grade-mappings | 产品标准 | | |
-| 4 | WorkOrders.razor | /workorders | 工单 | ✅ | 默认隐藏 次号/客户简称/钢管制造；列含 标准牌号 / 交态附录 / 壁厚类型 / 合项次 / 单类（枚举筛选，`DisplayHelper.GetWallThicknessTypeText` / `GetPipeUnitClassText`）；列偏好键 `col_prefs_workorders_v4`；`Shared/WorkOrderInfoCard.razor`（工单详情复用）同步；工单生成页无生成结果表 |
+| 4 | WorkOrders.razor | /workorders | 工单 | ✅ | 默认隐藏 次号/客户简称/钢管制造；列含 标准牌号 / 交态附录 / 壁厚类型 / 合项次 / 单类（枚举筛选，`DisplayHelper.GetWallThicknessTypeText` / `GetPipeUnitClassText`）；列偏好键 `col_prefs_workorders_v5`；`Shared/WorkOrderInfoCard.razor`（工单详情复用）同步；工单生成页无生成结果表 |
 | 5 | MaterialPlanOverview.razor | /material-plan-overview | 工单 | | 列表页 + 「待投料量汇总」卡片：矩阵与报表总览 Tab3「原料需求」同源（`RawMaterialLockMatrixRows.SplitRows`：待投料 6 行 / 成购 4 行 `PurchaseMatrixRowIndices`，「完善用料·部分采购」仅成购矩阵渲染；成购行号 `Array.IndexOf`）；格点击联动工单列表（伪键 `ApplyMaterialPlanLinkFilter`；执行档两伪键不排除单一成品采购；成购行传伪键 + `purchaseOnly`）；原料侧未购 = 三档未购 − 成品未购，不变式「原料侧未购 + 在途 + 成品未购 + 成品在途 ≡ 原料未至」；「在途量」>0 可点 → `Shared/InTransitDetailDialog`（`GET api/workorder/in-transit-details`）；列含 批次料状态 / 批次料流转比 / 核查-用投料 / 非计划-投料 / 非计划-待投 / 计划料-投料 / 计划料-被挪用 / `NonBatchFlowRatio`（委外制成比 + 备料出库工单比）；关注→执行阶段、计划性→紧急性；组 GroupKey 投料执行实况=3 / 用料计划=4；标准牌号/交态附录/壁厚类型默认隐藏；列偏好 `materialPlanOverview_v19` |
-| 6 | **Batches.razor** | /batches | 批次 | | ✅ 已过规范检查；顶部拆分告警通知（`GET api/batch/split-alerts`，初始化 + 2 分钟轮询，不可关闭） |
-| 7 | **ProductionRecords.razor** | /production-records | 批次 | ✅ | 列分组 3 组（执行信息 / 产出数据 / 酸洗去油完工信息）+ ExcelFilter + 内联编辑 + 分组标题栏；操作列拆「操作」+「完工」两列；「定尺子表」弹窗可增删改定尺行（`PUT api/production-record/{id}/cut-lines`，长度校验按工单/订单定尺集合分档，见 `GET api/production-record/order-fixed-lengths`）；近日/月度生产量数据两卡按「工段+生产模式」拆行（含生产模式列）；设备候选受控下拉（`GET api/equipment/options` 经 `EquipmentCandidateHelper` 按关联工段/生产模式过滤） |
-| 8 | **SectionOutsources.razor** | /section-outsources | 批次 | | 委外信息组含 计价单位/单价/总价 三列（默认隐藏，厂内行禁用留空）；委外单位列=档案下拉驱动（按行工段过滤取 active 档案）；IsInternal 只读派生；列偏好键 `col_prefs_section-outsources_v7` |
-| 9 | **OutsourceRecoveries.razor** | /outsource-recoveries | 批次 | | 默认列显隐：回收信息 隐 数据来源/更新时间（列偏好键 `col_prefs_outsource-recoveries_v2`） |
+| 6 | **Batches.razor** | /batches | 生产执行 | | ✅ 已过规范检查；顶部拆分告警通知（`GET api/batch/split-alerts`，初始化 + 2 分钟轮询，不可关闭） |
+| 7 | **ProductionRecords.razor** | /production-records | 生产执行 | ✅ | 列分组 3 组（执行信息 / 产出数据 / 酸洗去油完工信息）+ ExcelFilter + 内联编辑 + 分组标题栏；操作列拆「操作」+「完工」两列；「定尺子表」弹窗可增删改定尺行（`PUT api/production-record/{id}/cut-lines`，长度校验按工单/订单定尺集合分档，见 `GET api/production-record/order-fixed-lengths`）；近日/月度生产量数据两卡按「工段+生产模式」拆行（含生产模式列）；设备候选受控下拉（`GET api/equipment/options` 经 `EquipmentCandidateHelper` 按关联工段/生产模式过滤）；列偏好版本 v8 |
+| 8 | **SectionOutsources.razor** | /section-outsources | 生产执行 | | 委外信息组含 计价单位/单价/总价 三列（默认隐藏，厂内行禁用留空）；委外单位列=档案下拉驱动（按行工段过滤取 active 档案）；IsInternal 只读派生；列偏好键 `col_prefs_section-outsources_v7` |
+| 9 | **OutsourceRecoveries.razor** | /outsource-recoveries | 生产执行 | | 默认列显隐：回收信息 隐 数据来源/更新时间（列偏好键 `col_prefs_outsource-recoveries_v2`） |
 | 12 | FurnaceRegistrations.razor | /quality/furnace | 质量 | | 更新日期 默认隐藏（列偏好键 `col_prefs_furnace-registration_v2`） |
 | 13 | ChemicalCompositions.razor | /chemical-composition | 产品标准 | | |
 | 14 | ChemicalValidationRules.razor | /chemical-validate | 产品标准 | | |
-| 15 | **QualityInspectionRecords.razor** | /quality/inspection-records | 质量 | | 过程检验（`SectionName=表检`）与成品检验（`SectionName=InspectionItem`）合并同表；31 列 7 组、默认显 24 列；G4「不合格状况」保留 让步支数 / 让步说明 / 严重次品支 / 次品情况描述（单值口径）；含备注列；内联编辑 17 字段；照片列（每条≤4 张）+「打印选中」/「打印选中单据」；新建页 `/quality/inspection-records/create` 26 列 6 组；设备候选取 `GET api/equipment/options`（`EquipmentCandidateHelper` 过滤）；列偏好键 `final-inspection`、`ColumnPrefsVersion=v9` |
+| 15 | **QualityInspectionRecords.razor** | /quality/inspection-records | 质量 | | 过程检验（`SectionName=表检`）与成品检验（`SectionName=InspectionItem`）合并同表；31 列 7 组、默认显 24 列；G4「不合格状况」保留 让步支数 / 让步说明 / 严重次品支 / 次品情况描述（单值口径）；含备注列；内联编辑 17 字段；照片列（每条≤4 张）+「打印选中」/「打印选中单据」；新建页 `/quality/inspection-records/create` 26 列 6 组；设备候选取 `GET api/equipment/options`（`EquipmentCandidateHelper` 过滤）；列偏好键 `final-inspection`、`ColumnPrefsVersion=v15` |
 | 18 | Equipments.razor | /equipment | 设备 | | |
 | 19 | RepairOrders.razor | /repair-orders | 设备 | | （`Key=Photos`，归「报修内容」组，宽 90）：只读 `N/4` 按钮开 `RepairOrderPhotoDialog`（补传/删除，关闭后重载刷新张数）；编辑态仍可补传；**PDF 打印排除该列**；列偏好键 `col_prefs_repair-orders_v4`（`ColumnPrefsVersion="v4"`） |
 | 20 | MaintenanceOrders.razor | /maintenance-orders | 设备 | | |
@@ -711,17 +761,17 @@
 | 25 | WarehouseInventory.razor | /warehouse | 仓库 | | Code复用 |
 | 27 | InboundHistory.razor | /warehouse/inbound-history | 仓库 | | Code复用 |
 | 28 | OutboundHistory.razor | /warehouse/outbound-history | 仓库 | | Code复用 |
-| 29 | WorkOrderExecution.razor | /workorder-execution | 工单 | | ✅ 已过规范检查；列分组 17 组（G1-G17）+ 复选框列 + 打印选中/打印全部 + 分组标题栏 + 底部聚合行；标准牌号/交态附录/壁厚类型默认隐藏（可排序/筛选/模糊，关联子查询回查 `WorkOrder`）；关注→执行阶段、计划性→紧急性；`ColumnLayoutVersion=v6` |
+| 29 | WorkOrderExecution.razor | /workorder-execution | 工单 | | ✅ 已过规范检查；列分组 17 组（G1-G17）+ 复选框列 + 打印选中/打印全部 + 分组标题栏 + 底部聚合行；标准牌号/交态附录/壁厚类型默认隐藏（可排序/筛选/模糊，关联子查询回查 `WorkOrder`）；关注→执行阶段、计划性→紧急性；`ColumnLayoutVersion=v29` |
 | 31 | Ncrs.razor | /quality/ncr | 质量 | | 列表页 + 分页汇总；「待处理批次」卡片分两节：待处理批次(巡检自检)〔来源/反馈时间/生产批号/工单号/工段/问题描述/现场处理/操作〕、待处理批次(检验记录)〔来源/反馈时间/生产批号/工单号/工段/次品情况描述/次品·总检/操作〕；两表的「生产批号」走「批次执行进度」弹窗（`ProgressLink` Batch）、「工单号」走「工单进度树」（`ProgressLink` WorkOrder，`SalesOrderNo` 由 `NcrPendingCheckDto.SalesOrderNo` 回填），行尾「操作」列 `AddCircle` 按钮 → `CreateFromPending` 建单页；待处理为记录级口径（定位键 6 段含检验记录 Id）；忽略 = 建单页 G1 标题右侧按钮落 `NcrStatus.Ignored`（同组 `SourceGroupKey` 永久不再列出，排重不看状态）；G1 问题反馈组 12 列，新增「来源」「工段」「现场处理」「照片」（`Key=Photos`，弹只读 `NcrSourcePhotoDialog`）；建单/编辑页含「来源照片」入口、G4 行序与标签统一、反馈人显示去工号（`FormatPersonName`）；总列数 37 列、列偏好键 `col_prefs_ncrs_v6`；详见 `质量管理模块详细设计.md` |
 | 31.1 | NonconformingFeedbacks.razor | /quality/nonconforming-feedback | 质量 | | 上游登记单（只登记问题+照片、不做处置、不带处理状态；「已处理」= 是否已生成 Ncr）；标准列表页（服务端分页 / 全字段排序 / 模糊搜索 / 反馈日期区间 / ExcelFilter）；13 列、默认显 11 列（隐藏 数据来源/更新时间），含「现场处理」`OnSiteAction`（模糊搜索覆盖）；操作=查看（照片弹窗 `NonconformingFeedbackViewDialog`，可打印单条 PDF）+ 编辑 + 删除（ConfirmDialog，连附件清理）；列偏好键 `col_prefs_quality_nonconforming_feedback_v1`、版本 v6；菜单：质量管理 → 巡检与自检 → 自检 |
 | 31.2 | InspectionPatrols.razor | /quality/inspection-patrol | 质量 | | 巡检列表页；16 列、默认显 14 列（隐藏 数据来源/更新时间）；操作=查看（`InspectionPatrolViewDialog`：全字段 + 明细表 + 照片 + 打印单条 PDF）+ 编辑 + 「是否闭环」切换（仅涉及整改行）+ 删除（连附件清理）；新建/编辑页 `/quality/inspection-patrol/create` 与 `/{Id:int}/edit`（明细一对多动态行、整改块条件渲染、在产单位/车间候选=区域车间字典∪委外单位且可手填、巡检人档案下拉可手输、巡检/整改照片各≤9 张） |
 | 32 | OrderDemandAdjustment.razor | /workorders-demand-adjustment | 工单 | ✅ | 内联编辑催单/分批/暂停开关及调整备注；标准牌号/交态附录/壁厚类型默认隐藏（可排序/筛选/模糊）；`ResolvePrintValue` 同步 |
-| 34 | StandardWorkDays.razor | /standard-work-days | 配置 | ✅ | 查改一体表（「结构-工段」）；（工段为预置集合 40 槽位，值存固定列，新增无法落值；删除后不可恢复）—— 改名为「备用1~备用4 槽位启用新工段」唯一通道，停用即隐藏可恢复；（本页仅保留 名称/排序/启停/备注） |
-| 35 | ConfigParameters.razor | /config-parameters | 配置 | ✅ | 查改一体表 |
-| 35.2 | AttachmentRetentionConfig.razor | /attachment-retention | 配置 | ✅ | 「系统-附件保留期」：单表单行编辑，字段=启用过期清理 / 每批删除行数（默认 200）/ 生产记录照片年 / 检验记录照片年 / 巡检照片年 / 自检反馈照片年 / 轧拉坯称重照片年 / 备注（年限≤0=该表不清理）；保存即生效（Hangfire `cleanup-expired-attachments` 每日 03:10 直读首行）；页级 `ConfigurationView`、保存 `ConfigurationEdit` |
-| 35.1 | SectionStandardDays.razor | /section-standard-days | 配置 | ✅ | （「周期-工段天数」，菜单归「生产参数」）：查改一体表，只列「结构-工段」中已启用工段（`GET api/section-standard-day/list` 按 `DisplayOrder` 排序）；`ColumnPrefsVersion="v1"`；页级授权 `ProductionParamView` |
+| 34 | StandardWorkDays.razor | /standard-work-days | 系统参数 | ✅ | 查改一体表（「结构-工段」）；（工段为预置集合 39 槽位（32 生产工段 + 7 检验项槽位），值存固定列，新增无法落值；删除后不可恢复）—— 改名为既有备用槽位（备用1 / 烘烤〔原备用2，2026-12-11 转用〕/ 备用3 / 备用4）启用新工段唯一通道，停用即隐藏可恢复；（本页仅保留 名称/排序/启停/备注） |
+| 35 | ConfigParameters.razor | /config-parameters | 系统参数 | ✅ | 查改一体表 |
+| 35.2 | AttachmentRetentionConfig.razor | /attachment-retention | 系统参数 | ✅ | 「系统-附件保留期」：单表单行编辑，字段=启用过期清理 / 每批删除行数（默认 200）/ 生产记录照片年 / 检验记录照片年 / 巡检照片年 / 自检反馈照片年 / 轧拉坯称重照片年 / 备注（年限≤0=该表不清理）；保存即生效（Hangfire `cleanup-expired-attachments` 每日 03:10 直读首行）；页级 `ConfigurationView`、保存 `ConfigurationEdit` |
+| 35.1 | SectionStandardDays.razor | /section-standard-days | 生产参数 | ✅ | （「周期-工段天数」，菜单归「生产参数」）：查改一体表，只列「结构-工段」中已启用工段（`GET api/section-standard-day/list` 按 `DisplayOrder` 排序）；`ColumnPrefsVersion="v1"`；页级授权 `ProductionParamView` |
 | 40 | WorkOrderSchedules.razor | /scheduling-plans | 计划排程 | | LEFT JOIN 实时查询模式（WorkOrderExecutionSummary + WorkOrderPlan 薄表），G15 内联编辑 + 计划安排按钮 + 客户简称默认隐藏（列偏好键 `col_prefs_workorderschedules_v5`） |
-| 41 | DailyOutputEstimates.razor | /daily-output-estimates | 配置 | ✅ | 查改一体表 |
+| 41 | DailyOutputEstimates.razor | /daily-output-estimates | 生产参数 | ✅ | 查改一体表 |
 | 42 | Workstations.razor | /workstations | 基础资料 | ✅ | 查改一体表 |
 | 43 | Employees.razor | /employees | 基础资料 | ✅ | 查改一体表（列偏好 v7）；「部门（岗位类别）」「岗位」自由文本直存；含工段/生产模式/报工职责等字段 |
 | 43.1 | WorkshopAreas.razor | /workshop-areas | 基础资料 | ✅ | 「区域车间」名称/备注/启用 三列查改一体表（内联编辑 + 列显隐 + ExcelFilter + 模糊搜索 + PageState，`ColumnPrefsVersion="v1"`）；存储复用 `DictValueDefinitions`（`DictKey="WorkshopArea"`），走 `api/workshop-area`；页级 `BasicDataView` / 编辑 `BasicDataEdit` / 删除 `BasicDataDelete`；`options` 仅需登录，供巡检、设备区域、委外本厂模式共用 |
@@ -745,17 +795,24 @@
 | 64 | Certificates.razor | /quality/certificates | 质量 | | 质量证明书列表页（打印选中/打印全部 + 打印设置对话框：打印版式/字段布局） |
 | 66 | SubcontractReturnItems.razor | /subcontract-return-items | 物料 | | 委外子项查询；复选框列 + 打印选中 + ExcelFilter；顶部折叠表「圆钢待穿孔实时数据」工单号改走 `ProgressLink`（工单进度树，`SalesOrderNo` 取自 `SubcontractPiercingPendingDto.SalesOrderNo`）、行尾「操作」列 `AddCircle` 按钮 → `/subcontract-orders/create`；25 列 3 组：G1 委外信息 15 列（委外单号/序号 `SortKey=sequence` 可排序/供应商/下单日期/来源工单号/牌号/规格/单重/需求支数/需求重量/计价单位·加工单价·加工金额（默认隐藏）/要求到货日/委外备注（默认隐藏））、G2 工单实时关注 4 列、G3 执行状态 6 列（执行状态/截止回收日/回收支数/回收重量/退货量/强制完成）；执行状态 4 档（已发出/部分收回/已完成/超量到货）；服务端分页 |
 | 67 | FixedLengthWorkOrderView.razor | /fixed-length-work-order-view | 工单 | | 定尺工单联通视图，工单级按长度实时聚合 + 分组标题栏 + 分页汇总；默认隐藏 G3 成品切割/G4 成检数据/G5 成品入库 三组及 客户简称/订单日期；标准牌号/交态附录/壁厚类型默认隐藏；纯客户端页（本地排序/筛选/模糊/列显隐），Keyword / GetFilterValue / 排序 switch / ResolvePrintValue / GetRawPropertyValue 五处同步；后端 `FixedLengthWorkOrderService` 按工单号回查源 `WorkOrder` |
-| 68 | SectionParagraphConfigSettings.razor | /section-paragraph-config-settings | 配置 | ✅ | **排程-产能均衡**3类配置驱动自动生成：冷轧拔/普通工段/检验，段落仅参数可编辑，Tab 筛选 |
-| 70 | ProcessDefinitions.razor | /process-definitions | 配置 | ✅ | **结构-生产模式** |
-| 71 | EnumDisplayDefinitions.razor | /enum-display-definitions | 配置 | ✅ | **系统-枚举** |
-| 72 | DictValueDefinitions.razor | /dict-value-definitions | 配置 | ✅ | **系统-字典** |
-| 73 | ColdRollCapacities.razor | /cold-roll-capacities | 配置 | | **排程-冷轧产能档案**（四维 ProcessType/BilletSpec/RollingSpec/ProductStatus 唯一），查改一体表；排程建议产能平衡输入 |
-| 74 | ColdRollMachineConfigs.razor | /cold-roll-machine-configs | 配置 | | **排程-冷轧机台数**（ProcessType 唯一），查改一体表；排程建议产能平衡输入（方式A兜底 daily） |
-| 88 | **OutsourceVendors.razor** | /outsource-vendors | 批次 | ✅ | 委外单位档案主档页：委外单位×委外工段 唯一，编码 `VendorCode` WV+4 位自动（默认隐）；列=编码/委外单位/委外工段/本厂外协 MudSwitch（本厂可挂任意工段）/联系人/联系电话/备注/状态 + ②往来信息组 5 只读统计列（累计委外/本年委外/本年回收/委外未回收/本年退回，全 0 显「—」）；内联编辑 + ConfirmDialog 删除；服务端分页 + ExcelFilter + 排序 + 模糊搜索 + 默认按编码降序 + 方向键导航；①组列偏好键 `col_prefs_outsource-vendors_v2`；新建页 `OutsourceVendorCreate.razor` `/outsource-vendors/create`；供工段委外按行工段过滤取数（`GetActiveAsync`），未建档不可选 |
-| 89 | **BatchWeighings.razor** | /batch-weighings | 批次 | ✅ | 表检后、下个生产模式变形前的人工点支数 + 整包称重，落库挂「下个生产模式」（`ProcessGroupId` = 所选模式其后第一个含变形工段的生产模式，自动推导）；1 批×1 模式×同一天 1 条（唯一索引 `UK_BatchWeighing_Batch_Group_Date`，跨天可再称，下游取最近一次；同一天再次提交服务端删旧建新覆盖）；16 列扁平：称重日期/称重人/生产批号（MudLink→`/batches/{ProductionBatchId}`）/挂牌号/工单号/订单号/生产模式（WeighProcessName）/工厂牌号/规格（WeighProcessSpec）/支数/重量/理论单重（重量÷支数）/备注/附加照片/下生产模式（ProcessName）/下模式规格（ManufacturingSpec）；18 排序键（理论单重只排序不筛选）；服务端分页 + 模糊搜索（11 字段）+ 日期区间 + ExcelFilter + 列显隐 + 分页汇总（坯料支数/重量）+ 箭头导航；内联编辑 5 字段 + ConfirmDialog 删除；照片弹 `Shared/BatchWeighingPhotoDialog`（单条≤4 张）；列偏好 `col_prefs_batch-weighings_v5`、页面状态键 `batchweighings`；默认按称重日期降序；页级 `BatchView`、新建·编辑 `BatchEdit`、删除 `BatchFull`；创建页 `BatchWeighingCreate.razor`（列表式批量录入，A 记录填写 / B 填充数据只读，提交 `POST api/batch-weighing/batch`） |
-| 90 | **EntrustedProcessings.razor** | /orders/entrusted-processing | 订单 | | 4 组列：①基本信息（加工单号 `FullOrderNo` SortKey=OrderNo / 委托客户 / 登记日期 / 状态）②来料（物料形态 / 标准牌号（必填下拉，工厂牌号只读推导）/ 工厂牌号 / 规格 / 制造状态 / 制态附录 / 来料支数 / 来料重量 / 加工内容 / 备注 / 要求交付日期）③交付（物料形态 / 交付规格 / 制造状态 / 制态附录 / 要求交付率 / 交付支数 / 交付重量）④计价（计价单位 / 单价 / 估算总价）；服务端分页 + 模糊搜索 + 列显隐 + 分组标题栏；新建 `/orders/entrusted-processing/create`、编辑 `/orders/entrusted-processing/edit/{orderNo}`；列偏好 `entrusted_processing_v3`、页面状态键 `entrustedprocessing`；页级 `OrderView` / 写 `OrderEdit` |
-| 91 | **EntrustedInventoryRaw.razor** | /warehouse/entrusted-inventory/raw | 仓库 | | 客户来料进库 + 隔离台账；页仅路由与授权 `WarehouseView`，主体复用 `Pages/Warehouse/EntrustedInventoryList.razor`（`Stage=Raw`）；页头按钮：入库历史 → 出库历史 → 来料进库（独立页 `/inbound`）；库存列表只显示仍有结余的台账；「打印选中」+「出库筛选/退出筛选」开关（显露「原料出库(N)」→ 独立出库页 `/warehouse/entrusted-inventory/raw/outbound`，`EntrustedOutbound`，原料区不含生产批号，逐条 `raw-issue` 扣减）；4 组列（基本信息 / 物料信息含标准牌号 / 数量重量 / 其他默认隐藏）；入库历史子路由 `/inbound-history`（隐藏剩余支数/剩余重量，显示更正/删除）；列偏好 `entrusted_inventory_raw_v2`；写 `WarehouseEdit`、删除 `WarehouseDelete` |
-| 92 | **EntrustedInventoryFinished.razor** | /warehouse/entrusted-inventory/finished | 仓库 | | 本厂加工成品入库 + 成品交付出库；复用 `EntrustedInventoryList`（`Stage=Finished`）；页头按钮同原料区（入库历史 / 出库历史 / 成品入库，跳 `/inbound`）；「出库筛选」开关 + 勾选批量交付出库 → 独立出库页 `/warehouse/entrusted-inventory/finished/outbound`（`EntrustedOutbound`，逐条 `finished-delivery`，可关联生产批号 `ProcessingBatchNo`）；首列勾选列（全选）+ 两态常显「打印选中」；入库历史子路由同原料区；出库历史子路由 `/outbound-history`（`EntrustedOutboundHistory` 平面只读台账：列显隐 / 打印 / 勾选 / 排序 / ExcelFilter / 分页合计）；列偏好 `entrusted_inventory_finished_v2`；写 `WarehouseEdit`、删除 `WarehouseDelete` |
+| 68 | SectionParagraphConfigSettings.razor | /section-paragraph-config-settings | 生产参数 | ✅ | **排程-产能均衡**3类配置驱动自动生成：冷轧拔/普通工段/检验，段落仅参数可编辑，Tab 筛选 |
+| 70 | ProcessDefinitions.razor | /process-definitions | 系统参数 | ✅ | **结构-生产模式** |
+| 71 | EnumDisplayDefinitions.razor | /enum-display-definitions | 系统参数 | ✅ | **系统-枚举** |
+| 72 | DictValueDefinitions.razor | /dict-value-definitions | 系统参数 | ✅ | **系统-字典** |
+| 73 | ColdRollCapacities.razor | /cold-roll-capacities | 生产参数 | | **排程-冷轧产能档案**（四维 ProcessType/BilletSpec/RollingSpec/ProductStatus 唯一），查改一体表；排程建议产能平衡输入 |
+| 74 | ColdRollMachineConfigs.razor | /cold-roll-machine-configs | 生产参数 | | **排程-冷轧机台数**（ProcessType 唯一），查改一体表；排程建议产能平衡输入（方式A兜底 daily） |
+| 88 | **OutsourceVendors.razor** | /outsource-vendors | 生产执行 | ✅ | 委外单位档案主档页：委外单位×委外工段 唯一，编码 `VendorCode` WV+4 位自动（默认隐）；列=编码/委外单位/委外单位全称（默认显）/委外工段/本厂外协 MudSwitch（本厂可挂任意工段）/联系人/联系电话/备注/状态 + ②往来信息组 5 只读统计列（累计委外/本年委外/本年回收/委外未回收/本年退回，全 0 显「—」）；内联编辑 + ConfirmDialog 删除；服务端分页 + ExcelFilter + 排序 + 模糊搜索 + 默认按编码降序 + 方向键导航；①组列偏好键 `col_prefs_outsource-vendors_v4`；新建页 `OutsourceVendorCreate.razor` `/outsource-vendors/create`；供工段委外按行工段过滤取数（`GetActiveAsync`），未建档不可选 |
+| 89 | **BatchWeighings.razor** | /batch-weighings | 生产执行 | ✅ | 表检后、下个生产模式变形前的人工点支数 + 整包称重，落库挂「下个生产模式」（`ProcessGroupId` = 所选模式其后第一个含变形工段的生产模式，自动推导）；1 批×1 模式×同一天 1 条（唯一索引 `UK_BatchWeighing_Batch_Group_Date`，跨天可再称，下游取最近一次；同一天再次提交服务端删旧建新覆盖）；16 列扁平：称重日期/称重人/生产批号（MudLink→`/batches/{ProductionBatchId}`）/挂牌号/工单号/订单号/生产模式（WeighProcessName）/工厂牌号/规格（WeighProcessSpec）/支数/重量/理论单重（重量÷支数）/备注/附加照片/下生产模式（ProcessName）/下模式规格（ManufacturingSpec）；18 排序键（理论单重只排序不筛选）；服务端分页 + 模糊搜索（11 字段）+ 日期区间 + ExcelFilter + 列显隐 + 分页汇总（坯料支数/重量）+ 箭头导航；内联编辑 5 字段 + ConfirmDialog 删除；照片弹 `Shared/BatchWeighingPhotoDialog`（单条≤4 张）；列偏好 `col_prefs_batch-weighings_v5`、页面状态键 `batchweighings`；默认按称重日期降序；页级 `BatchView`、新建·编辑 `BatchEdit`、删除 `BatchFull`；创建页 `BatchWeighingCreate.razor`（列表式批量录入，A 记录填写 / B 填充数据只读，提交 `POST api/batch-weighing/batch`） |
+| 90 | **EntrustedProcessings.razor** | /orders/entrusted-processing | 订单 | | 6 组列：①基本信息（加工单号 `FullOrderNo` SortKey=OrderNo / 委托客户 / 登记日期 / 状态）②来料（物料形态 / 标准牌号（必填下拉，工厂牌号只读推导）/ 工厂牌号 / 规格 / 制造状态 / 制态附录 / 单据来料支数 / 单据来料重量(kg) / 加工内容 / 备注）③交付要求（物料形态 / 交付规格 / 制造状态 / 制态附录 / 要求交付率(%) / 要求交付日期）④实物入出库（入原料库截止日 / 实收来料(支/重量kg) / 入成库截止日 / 加工品(支/重量kg) / 余次料(支/重量kg) / 待退货料(支/重量kg) / 实时入库率(%) / 出成库截止日 / 交付加工品(支/重量kg) / 余次料出库(支/重量kg) / 未加工退货(支/重量kg)）⑤计价（计价单位 / 单价 / 估算总价）⑥其他（审计列 创建人/创建时间/更新人/更新时间 默认隐藏）；服务端分页 + 模糊搜索 + 列显隐 + 分组标题栏；新建 `/orders/entrusted-processing/create`、编辑 `/orders/entrusted-processing/edit/{orderNo}`；列偏好 `entrusted_processing_v7`、页面状态键 `entrustedprocessing`；页级 `OrderView` / 写 `OrderEdit` |
+| 91 | **EntrustedInventoryRaw.razor** | /entrusted-warehouse/raw | 受托加工库 | | 来料区台账；页仅路由与授权 `EntrustedWarehouseView`，主体复用 `Pages/Warehouse/EntrustedInventoryList.razor`（`Stage=Raw`）；页头按钮：入库历史 → 出库历史 → 来料进库（独立页 `/entrusted-warehouse/raw/inbound`）；库存列表只显示仍有结余的台账；「打印选中」+「出库筛选/退出筛选」开关（显露「原料出库(N)」→ 独立出库页 `/entrusted-warehouse/raw/outbound`，`EntrustedOutbound`，来料区不含生产批号，可选 对外料投产 / 未加工转库）；4 组列（基本信息 / 物料信息含标准牌号 / 数量重量 / 其他默认隐藏）；入库历史子路由 `/entrusted-warehouse/raw/inbound-history`（隐藏剩余支数/剩余重量，显示更正/删除）；出库历史子路由 `/entrusted-warehouse/raw/outbound-history`（`EntrustedOutboundHistory`）；列偏好 `entrusted_inventory_raw_v2`；写 `EntrustedWarehouseEdit`、删除 `EntrustedWarehouseDelete` |
+| 92 | **EntrustedInventoryFinished.razor** | /entrusted-warehouse/finished | 受托加工库 | | 成品区台账（本厂加工成品入库 + 成品交付出库）；复用 `EntrustedInventoryList`（`Stage=Finished`）；页头按钮同来料区（入库历史 / 出库历史 / 成品入库，跳 `/entrusted-warehouse/finished/inbound`）；「出库筛选」开关 + 勾选批量交付出库 → 独立出库页 `/entrusted-warehouse/finished/outbound`（`EntrustedOutbound`，可选 交付加工品 / 余次料出库 / 未加工退货，可关联生产批号 `ProcessingBatchNo`）；首列勾选列（全选）+ 两态常显「打印选中」；入库历史子路由 `/entrusted-warehouse/finished/inbound-history`；出库历史子路由 `/entrusted-warehouse/finished/outbound-history`（`EntrustedOutboundHistory` 平面只读台账：列显隐 / 打印 / 勾选 / 排序 / ExcelFilter / 分页合计）；列偏好 `entrusted_inventory_finished_v2`；写 `EntrustedWarehouseEdit`、删除 `EntrustedWarehouseDelete` |
+| 93 | **FinishedPackagings.razor** | /quality/finished-packaging | 质量 | | 成品包装列表（一条记录=一包）；新建页 `/quality/finished-packaging/create`；列偏好键 `finished-packaging`、`ColumnPrefsVersion=v9`；页级 `QualityView` / 写 `QualityEdit` |
+| 94 | **NdtInspectionReports.razor** | /quality/ndt-reports | 质量 | | 无损检验报告列表（涡流/超声波 14 项技术参数）；新建页 `/quality/ndt-reports/create`；列偏好键 `ndt-inspection-report`、`ColumnPrefsVersion=v3`；页级 `QualityView` / 写 `QualityEdit` |
+| 95 | **SubcontractFinishedOrders.razor** | /materials/finished-orders | 物料 | | 委外制成品列表（含「委外制成品未完成」折叠按钮）；新建/编辑页 `/materials/finished-orders/create`、`/materials/finished-orders/{Id:int}`；列偏好 `subcontract_finished_orders_v4`、页面状态键 `subcontractfinishedorders`；页级 `MaterialView` / 写 `MaterialEdit` |
+| 96 | **EntrustedRawInboundHistory.razor** | /entrusted-warehouse/raw/inbound-history | 受托加工库 | | 包装页，复用 `<EntrustedInventoryList Stage="Raw" HistoryMode="true" />`；页级 `EntrustedWarehouseView` |
+| 97 | **EntrustedFinishedInboundHistory.razor** | /entrusted-warehouse/finished/inbound-history | 受托加工库 | | 包装页，复用 `<EntrustedInventoryList Stage="Finished" HistoryMode="true" />`；页级 `EntrustedWarehouseView` |
+| 98 | **EntrustedRawOutboundHistory.razor** | /entrusted-warehouse/raw/outbound-history | 受托加工库 | | 包装页，复用 `<EntrustedOutboundHistory Stage="Raw" />`；页级 `EntrustedWarehouseView` |
+| 99 | **EntrustedFinishedOutboundHistory.razor** | /entrusted-warehouse/finished/outbound-history | 受托加工库 | | 包装页，复用 `<EntrustedOutboundHistory Stage="Finished" />`；页级 `EntrustedWarehouseView` |
 
 ---
 
@@ -771,10 +828,10 @@
 |------|------|
 | 页面文件 | `MES.Blazor/Pages/{Subdir}/*.razor`（按模块划分子目录） |
 | Code-behind | `MES.Blazor/Pages/{Subdir}/*.razor.cs` |
-| 前端 Service | `MES.Blazor/Services/{Context}/*Service.cs`（按上下文分子目录，共 13 个） |
+| 前端 Service | `MES.Blazor/Services/{Context}/*Service.cs`（按上下文分子目录，共 12 个） |
 | 后端 Service | `MES.Services/{Context}/*Service.cs`（+ 跨上下文 `Helpers/`、`Printing/`、`DataExchange/`、`DataFix/`、`Infrastructure/`、`Extensions/`） |
 | API 控制器 | `MES.Api/Controllers/{Context}/*Controller.cs` |
-| DTO | `MES.Core/DTOs/{Context}/*Dto.cs` / `*QueryParams.cs`（按上下文分子目录，共 14 个，含 `Shared/`） |
+| DTO | `MES.Core/DTOs/{Context}/*Dto.cs` / `*QueryParams.cs`（按上下文分子目录，共 13 个，含 `Shared/`） |
 | 实体 | `MES.Data/Entities/{Context}/*.cs`（基类 `BaseEntity.cs` / `IAuditableEntity.cs` 在根） |
 | 接口 | `MES.Core/Interfaces/{Context}/I*Service.cs` |
 | 筛选扩展 | `MES.Services/Helpers/QueryableExtensions.cs` |

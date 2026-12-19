@@ -138,7 +138,7 @@ public class ServiceEnumParseSafetyTests
     /// 不可被标准 Enum.Parse / Enum.TryParse 解析为有效枚举值。
     ///
     /// 如果此测试失败，意味着中文文本可被 Enum.Parse 误解析，
-    /// 当 FillFromAvailableBatch 等 Service/Blazor 方法误将显示文本
+    /// 当 Service/Blazor 赋值方法误将显示文本
     /// 赋给 DTO 的 string 字段时，中文将被直接存入数据库，
     /// 后续读取时 Enum.Parse 会静默返回错误值。
     /// </summary>

@@ -220,8 +220,6 @@ public partial class AppDbContext
             entity.Property(e => e.DeliverySpecification).HasMaxLength(100);
             entity.Property(e => e.DeliveryManufacturingStatus).HasConversion<string>().HasMaxLength(50);
             entity.Property(e => e.DeliveryManufacturingStatusAppendix).HasMaxLength(200);
-            entity.Property(e => e.DeliveryQuantity);
-            entity.Property(e => e.DeliveryWeight).HasColumnType("decimal(18,3)");
             entity.Property(e => e.RequiredDeliveryRate).IsRequired().HasColumnType("decimal(5,1)");
 
             entity.Property(e => e.PricingUnit).HasConversion<string>().HasMaxLength(20);

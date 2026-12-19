@@ -5,7 +5,7 @@ namespace MES.Data.Entities.Materials;
 /// <summary>
 /// 对外加工出库记录（独立实体，与内部 <c>OutboundRecord</c> 隔离）。
 /// <para>
-/// 两类：<c>RawIssue</c>=对外原料生产出库（原料区来料领出投入生产）、
+/// 两类：<c>RawIssue</c>=对外原料生产出库（来料区来料领出投入生产）、
 /// <c>FinishedDeliver</c>=对外成品交付出库（成品区产出交付客户）。
 /// 一条出库记录由生产批次投料明细（<c>ProductionBatchInventory.EntrustedOutboundRecordId</c>）反向引用，
 /// 实现出库记录 → 投料明细的一对一消耗跟踪（镜像内部出库模型）。
@@ -14,7 +14,7 @@ namespace MES.Data.Entities.Materials;
 public class EntrustedOutboundRecord : BaseEntity
 {
     /// <summary>
-    /// 关联对外加工台账批次ID（原料区记录为来料出库、成品区记录为成品交付）
+    /// 关联受托加工库台账批次ID（来料区记录为来料出库、成品区记录为成品交付）
     /// </summary>
     public int EntrustedInventoryBatchId { get; set; }
 

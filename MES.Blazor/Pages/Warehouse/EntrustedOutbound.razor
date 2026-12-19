@@ -11,7 +11,7 @@
 @inject ISnackbar Snackbar
 @inject ColumnPrefsService ColumnPrefs
 
-@* 对外加工库 出库录入页（原料区=原料出库 / 成品区=成品交付出库），仿标准仓库 WarehouseOutbound。 *@
+@* 受托加工库 出库录入页（来料区 / 成品区，按行选出库类型），仿标准仓库 WarehouseOutbound。 *@
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4">
     <MudCard>
         <MudCardHeader>
@@ -84,7 +84,7 @@
                 </div>
 
                 <MudText Typo="Typo.body2" Class="font-weight-bold mb-4">
-                    合计@(IsFinished ? "交付" : "出库")：@_items.Sum(i => i.OutboundQuantity) 支 / @DisplayHelper.FormatWeight1(_items.Sum(i => i.OutboundWeight)) kg
+                    合计出库：@_items.Sum(i => i.OutboundQuantity) 支 / @DisplayHelper.FormatWeight1(_items.Sum(i => i.OutboundWeight)) kg
                 </MudText>
 
                 @if (!string.IsNullOrEmpty(_errorMessage))
@@ -99,7 +99,7 @@
                                    StartIcon="@Icons.Material.Filled.ExitToApp"
                                    OnClick="SubmitAsync" Loading="@_isSubmitting"
                                    Size="Size.Large">
-                            确认@(IsFinished ? "交付" : "出库") (@_items.Count 项)
+                            确认出库 (@_items.Count 项)
                         </MudButton>
                     </MudItem>
                 </MudGrid>
@@ -113,9 +113,9 @@
 
     private bool IsFinished => Stage == EntrustedInventoryStage.Finished;
     private string StageSeg => IsFinished ? "finished" : "raw";
-    private string StageName => IsFinished ? "对外加工成品区" : "对外加工原料区";
-    private string ActionText => IsFinished ? "成品交付出库" : "原料出库";
-    private string StagePath => $"/warehouse/entrusted-inventory/{StageSeg}";
+    private string StageName => IsFinished ? "受托加工库-成品区" : "受托加工库-来料区";
+    private string ActionText => IsFinished ? "成品区出库" : "来料区出库";
+    private string StagePath => $"/entrusted-warehouse/{StageSeg}";
 
     // ========== 出库条目模型 ==========
     private class OutboundItem
@@ -160,8 +160,8 @@
         cols.Add(new() { Key = "RemainingQuantity", Label = "剩余支数", Width = "90" });
         cols.Add(new() { Key = "RemainingWeight",   Label = "剩余重量(kg)", Width = "110" });
         cols.Add(new() { Key = "OutboundDate",     Label = "出库日期", IsRequired = true, Width = "120" });
-        cols.Add(new() { Key = "OutboundQuantity", Label = IsFinished ? "交付支数" : "出库支数", IsRequired = true, Width = "100" });
-        cols.Add(new() { Key = "OutboundWeight",   Label = IsFinished ? "交付重量(kg)" : "出库重量(kg)", IsRequired = true, Width = "110" });
+        cols.Add(new() { Key = "OutboundQuantity", Label = "出库支数", IsRequired = true, Width = "100" });
+        cols.Add(new() { Key = "OutboundWeight",   Label = "出库重量(kg)", IsRequired = true, Width = "110" });
         cols.Add(new() { Key = "Remark",           Label = "备注", Width = "140" });
         return cols;
     }
@@ -179,6 +179,7 @@
         _items = OutboundState.SelectedBatches.Select(b => new OutboundItem
         {
             Batch = b,
+            OutboundType = IsFinished ? EntrustedOutboundType.FinishedDeliver : EntrustedOutboundType.RawIssue,
             OutboundQuantity = b.RemainingQuantity,
             OutboundWeight = b.RemainingWeight,
         }).ToList();
@@ -232,14 +233,10 @@
                 builder.AddContent(1, string.IsNullOrWhiteSpace(b.ProcessingBatchNo) ? "-" : b.ProcessingBatchNo);
                 builder.CloseElement(); break;
             case "OutboundType":
-                if (IsFinished)
                 {
-                    builder.OpenElement(0, "small");
-                    builder.AddContent(1, DisplayHelper.GetEntrustedOutboundTypeText(EntrustedOutboundType.FinishedDeliver));
-                    builder.CloseElement();
-                }
-                else
-                {
+                    var options = IsFinished
+                        ? new[] { EntrustedOutboundType.FinishedDeliver, EntrustedOutboundType.RemainderMaterialOut, EntrustedOutboundType.RawReturn }
+                        : new[] { EntrustedOutboundType.RawIssue, EntrustedOutboundType.UnprocessedTransferOut };
                     builder.OpenComponent<MudSelect<EntrustedOutboundType>>(0);
                     builder.AddAttribute(1, "Value", item.OutboundType);
                     builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<EntrustedOutboundType>(this, v => item.OutboundType = v));
@@ -249,7 +246,7 @@
                     builder.AddAttribute(6, "Style", "min-width:120px;");
                     builder.AddAttribute(7, "ChildContent", (RenderFragment)(b2 =>
                     {
-                        foreach (var v in new[] { EntrustedOutboundType.RawIssue, EntrustedOutboundType.RawReturn })
+                        foreach (var v in options)
                         {
                             b2.OpenComponent<MudSelectItem<EntrustedOutboundType>>(0);
                             b2.AddAttribute(1, "Value", v);
@@ -378,6 +375,7 @@
                     result = await InventoryService.CreateFinishedDeliveryAsync(new CreateEntrustedDeliveryRequest
                     {
                         EntrustedInventoryBatchId = item.Batch.Id,
+                        OutboundType = item.OutboundType,
                         OutboundQuantity = item.OutboundQuantity,
                         OutboundWeight = item.OutboundWeight,
                         OutboundDate = parsedDate,

@@ -856,7 +856,7 @@
         public decimal? UnitWeight { get; set; }
         public string? WarehouseName { get; set; }
         public string? WorkOrderNo { get; set; }
-        /// <summary>来源对外加工台账批次 Id（「对外加工来料」行有值）</summary>
+        /// <summary>来源受托加工库台账批次 Id（「对外加工来料」行有值）</summary>
         public int? EntrustedInventoryBatchId { get; set; }
         /// <summary>关联对外加工出库记录 Id（「对外加工来料」行有值：领用的「对外料投产」出库记录）</summary>
         public int? EntrustedOutboundRecordId { get; set; }
@@ -992,7 +992,7 @@
     }
 
     /// <summary>
-    /// 根据工单号筛选可选的制造物品类型：非工单→备料成品，
+    /// 根据工单号筛选可选的制造物品类型：非工单→备料，
     /// 其他→订单成品/临界成品；对外加工（即使非工单）→订单成品/临界成品。
     /// </summary>
     private List<OrderMatch> ValidManufacturingItems
@@ -1547,7 +1547,7 @@
 
             // 交货状态默认"固溶酸洗"
             request.DeliveryState = DeliveryState.SolutionAnnealedAndPickled;
-            // 制造物品默认"备料成品"
+            // 制造物品默认"备料"
             request.ManufacturingItem = OrderMatch.Stock;
             SyncManufacturingItem();
 
@@ -2421,7 +2421,7 @@
         // ========== 制造状态与制造物品业务规则 ==========
         // 订单成品：制造状态=交货状态 且 制态附录=交态附录
         // 临界成品：至少一个不等（制造状态≠交货状态 或 制态附录≠交态附录）
-        // 备料成品/余库料：不校验
+        // 备料：不校验
         var effectiveMfgItem = request.ManufacturingItem ?? originalBatch!.ManufacturingItem;
         var effectiveMfgStatus = request.ManufacturingStatus ?? originalBatch!.ManufacturingStatus;
         var effectiveDeliveryState = request.DeliveryState ?? originalBatch!.DeliveryState;

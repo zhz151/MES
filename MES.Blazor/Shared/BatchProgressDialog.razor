@@ -1,6 +1,10 @@
 @* 批次执行进度弹窗：批次计划 / 订单进度树 点「生产批号」打开。
-   注意：只弹卡片，**不跳转「批次详情」页**（用户明确要求）；卡片本体复用 BatchProgressCard。 *@
+   注意：只弹卡片，**不跳转「批次详情」页**（用户明确要求）；卡片本体复用 BatchProgressCard。
+   打印（2026-12-19 用户要求）：所见即所得 —— 克隆 #bp-dialog-print-area → printRawHtmlWithStyles
+   另开纯 HTML 窗口打印；样式由 print.js 把当前页外链样式表（app.css）+ 内联 <style> 一并搬过去。
+   纸张方向：横版（与订单进度树等其它卡片一致）。 *@
 @namespace MES.Blazor.Shared
+@inject IJSRuntime JS
 
 <MudDialog>
     <TitleContent>
@@ -14,12 +18,94 @@
         </div>
     </TitleContent>
     <DialogContent>
-        <BatchProgressCard BatchId="BatchId" />
+        @* 打印区：点「打印」时整块克隆到新窗口（getElementHtml + printRawHtmlWithStyles）。
+           打印标题与页脚留在块内 —— 新窗口只带走本块 HTML。 *@
+        <div id="bp-dialog-print-area">
+            <div class="bp-dialog-print-title">@PrintTitle</div>
+            <div class="bp-dialog-scroll">
+                <BatchProgressCard BatchId="BatchId" />
+            </div>
+            <div class="bp-dialog-print-footer">打印日期：@_printDate.ToString("yyyy-MM-dd")</div>
+        </div>
     </DialogContent>
     <DialogActions>
+        @if (BatchId > 0)
+        {
+            <MudButton Variant="Variant.Outlined"
+                       Color="Color.Primary"
+                       Size="Size.Small"
+                       StartIcon="@Icons.Material.Filled.Print"
+                       OnClick="OnPrintAsync"
+                       Class="bp-print-hide">
+                打印
+            </MudButton>
+        }
         <MudButton Variant="Variant.Text" OnClick="Close">关闭</MudButton>
     </DialogActions>
 </MudDialog>
+
+@* ===== 打印样式（2026-12-19）=====
+   非 scoped 普通 <style>：全局选择器（.mud-appbar/.mud-dialog 等）必须写在此处而非 scoped css；
+   本块随 printRawHtmlWithStyles 一并搬进打印窗口（其中 @media print 规则在新窗口生效）。 *@
+<style>
+    .bp-dialog-print-title,
+    .bp-dialog-print-footer { display: none; }
+
+    .bp-dialog-scroll {
+        overflow: auto;
+        max-height: 68vh;
+    }
+
+    @@media print {
+        @@page { size: landscape; margin: 8mm; }
+
+        .bp-dialog-print-title {
+            display: block !important;
+            font-size: 16px;
+            font-weight: 700;
+            margin-bottom: 8px;
+            color: #0d3b66;
+        }
+
+        .bp-dialog-print-footer {
+            display: block !important;
+            margin-top: 10px;
+            padding-top: 6px;
+            border-top: 1px solid #999;
+            font-size: 14px;
+            color: #333;
+        }
+
+        body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+        /* 隐藏全局布局（顶栏 / 左侧菜单）与操作按钮（就地 Ctrl+P 兜底；新窗口仅含克隆区） */
+        .mud-appbar,
+        .mud-drawer,
+        .mud-dialog-actions,
+        .bp-print-hide { display: none !important; }
+
+        .mud-layout {
+            display: block !important;
+            height: auto !important;
+            min-height: 0 !important;
+            overflow: visible !important;
+        }
+        .mud-main-content {
+            margin-left: 0 !important;
+            padding-top: 0 !important;
+            overflow: visible !important;
+            height: auto !important;
+        }
+        .mud-dialog { max-width: none !important; width: auto !important; max-height: none !important; }
+        .mud-dialog-content { overflow: visible !important; }
+
+        /* 弹窗内滚动容器解锁，全部内容一次打印 */
+        .bp-dialog-scroll {
+            overflow: visible !important;
+            max-height: none !important;
+        }
+    }
+</style>
 
 @code {
     [CascadingParameter] private MudDialogInstance MudDialog { get; set; } = default!;
@@ -30,5 +116,27 @@
     /// <summary>生产批号（仅标题展示用，避免弹窗内再取一次批次头）。</summary>
     [Parameter] public string? ProductionBatchNo { get; set; }
 
+    /// <summary>打印页脚日期（仅打印可见，点「打印」时刷新为当天）</summary>
+    private DateTime _printDate = DateTime.Today;
+
+    /// <summary>打印标题（屏幕隐藏、打印显示）</summary>
+    private string PrintTitle => string.IsNullOrWhiteSpace(ProductionBatchNo)
+        ? "批次执行进度"
+        : $"批次执行进度 {ProductionBatchNo}";
+
     private void Close() => MudDialog.Close();
+
+    /// <summary>打印当前所见（折叠/未加载内容不在 DOM 中，打印自然不会出现）</summary>
+    private async Task OnPrintAsync()
+    {
+        _printDate = DateTime.Today;
+        StateHasChanged();
+        await Task.Yield();   // 让页脚日期先落到 DOM，再取 HTML
+
+        var html = await JS.InvokeAsync<string>("getElementHtml", "#bp-dialog-print-area");
+        if (string.IsNullOrWhiteSpace(html))
+            return;
+
+        await JS.InvokeVoidAsync("printRawHtmlWithStyles", html, PrintTitle, "landscape");
+    }
 }

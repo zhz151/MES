@@ -261,12 +261,30 @@
 
         <!-- ===== 区块三：批次执行进度 ===== -->
         <MudPaper Class="detail-card pa-4 mb-3" Elevation="0">
-            <MudText Typo="Typo.subtitle2" Class="detail-label font-weight-bold mb-3">
-                <MudIcon Icon="@Icons.Material.Filled.Timeline" Class="mr-1" Size="Size.Small" />
-                批次执行进度
-            </MudText>
+            @* 打印区（2026-12-19）：点「打印」时整块克隆到新窗口（getElementHtml + printRawHtmlWithStyles，横版） *@
+            <div id="bd-block3-print-area">
+                <div class="bd-block3-heading d-flex align-center mb-3">
+                    <MudText Typo="Typo.subtitle2" Class="detail-label font-weight-bold">
+                        <MudIcon Icon="@Icons.Material.Filled.Timeline" Class="mr-1" Size="Size.Small" />
+                        批次执行进度
+                    </MudText>
+                    <MudSpacer />
+                    <MudButton Variant="Variant.Outlined"
+                               Color="Color.Primary"
+                               Size="Size.Small"
+                               StartIcon="@Icons.Material.Filled.Print"
+                               OnClick="PrintProgressCardAsync"
+                               Class="bd-print-hide">
+                        打印
+                    </MudButton>
+                </div>
 
-            <BatchProgressCard BatchId="@batch.Id" />
+                <div class="bd-print-title">批次执行进度 @batch.ProductionBatchNo</div>
+
+                <BatchProgressCard BatchId="@batch.Id" />
+
+                <div class="bd-print-footer">打印日期：@_printDate.ToString("yyyy-MM-dd")</div>
+            </div>
         </MudPaper>
 
         <!-- ===== 区块五：投料信息 ===== -->
@@ -556,6 +574,58 @@
     }
 </MudContainer>
 
+@* ===== 区块三「批次执行进度」打印样式（2026-12-19）=====
+   非 scoped 普通 <style>：全局选择器必须写在此处；printRawHtmlWithStyles 会把页面内
+   所有 <style> 一并搬入打印窗口（其中 @media print 规则在新窗口生效）。 *@
+<style>
+    .bd-print-title,
+    .bd-print-footer { display: none; }
+
+    @@media print {
+        @@page { size: landscape; margin: 8mm; }
+
+        .bd-print-title {
+            display: block !important;
+            font-size: 16px;
+            font-weight: 700;
+            margin-bottom: 8px;
+            color: #0d3b66;
+        }
+
+        .bd-print-footer {
+            display: block !important;
+            margin-top: 10px;
+            padding-top: 6px;
+            border-top: 1px solid #999;
+            font-size: 14px;
+            color: #333;
+        }
+
+        body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+        /* 隐藏全局布局、区块标题行与打印按钮（就地 Ctrl+P 兜底；新窗口仅含克隆区） */
+        .mud-appbar,
+        .mud-drawer,
+        .bd-print-hide,
+        .bd-block3-heading { display: none !important; }
+
+        .mud-layout {
+            display: block !important;
+            height: auto !important;
+            min-height: 0 !important;
+            overflow: visible !important;
+        }
+        .mud-main-content {
+            margin-left: 0 !important;
+            padding-top: 0 !important;
+            overflow: visible !important;
+            height: auto !important;
+        }
+        .mud-container { padding: 0 !important; }
+        .mud-paper { box-shadow: none !important; }
+    }
+</style>
+
 @code {
     [Parameter] public int Id { get; set; }
 
@@ -761,6 +831,29 @@
         {
             Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
+    }
+
+    /// <summary>区块三「批次执行进度」打印页脚日期（仅打印可见，点「打印」时刷新为当天）</summary>
+    private DateTime _printDate = DateTime.Today;
+
+    /// <summary>
+    /// 区块三「批次执行进度」打印（2026-12-19）：所见即所得 —— 克隆 #bd-block3-print-area
+    /// → printRawHtmlWithStyles 另开纯 HTML 窗口（横版，与订单进度树等其它卡片一致）。
+    /// </summary>
+    private async Task PrintProgressCardAsync()
+    {
+        _printDate = DateTime.Today;
+        StateHasChanged();
+        await Task.Yield();   // 让页脚日期先落到 DOM，再取 HTML
+
+        var html = await JS.InvokeAsync<string>("getElementHtml", "#bd-block3-print-area");
+        if (string.IsNullOrWhiteSpace(html))
+            return;
+
+        var title = string.IsNullOrWhiteSpace(batch?.ProductionBatchNo)
+            ? "批次执行进度"
+            : $"批次执行进度 {batch!.ProductionBatchNo}";
+        await JS.InvokeVoidAsync("printRawHtmlWithStyles", html, title, "landscape");
     }
 
     private async Task DeleteAsync()

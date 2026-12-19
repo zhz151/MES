@@ -8,8 +8,8 @@ using MES.Core.Enums;
 namespace MES.Blazor.Pages.Warehouse;
 
 /// <summary>
-/// 对外加工来料进库 / 成品入库（列表输入模式，共用组件，Stage 区分原料区/成品区）。
-/// 关键项仅需填「加工单号 + 支数 + 重量 + 备注（成品区另加生产批号）」；
+/// 受托加工库来料区进库 / 成品区入库（列表输入模式，共用组件，Stage 区分来料区/成品区）。
+/// 关键项仅需填「加工单号 + 支数 + 重量 + 备注」；
 /// 其余物料字段输入加工单号后自动带出（来自受托加工单），且均保持可手工修改。
 /// </summary>
 public partial class EntrustedInbound
@@ -23,8 +23,8 @@ public partial class EntrustedInbound
 
     private bool IsFinished => Stage == EntrustedInventoryStage.Finished;
     private string StageSeg => IsFinished ? "finished" : "raw";
-    private string StagePath => $"/warehouse/entrusted-inventory/{StageSeg}";
-    private string Title => IsFinished ? "对外加工成品入库" : "对外加工来料进库";
+    private string StagePath => $"/entrusted-warehouse/{StageSeg}";
+    private string Title => IsFinished ? "受托加工库-成品区 入库" : "受托加工库-来料区 进库";
 
     private readonly List<EntrustedInboundRow> _rows = new();
     private List<PackagingInboundOptionDto> _packagingOptions = new();
@@ -115,7 +115,7 @@ public partial class EntrustedInbound
     private bool IsProductionInbound(EntrustedInboundRow row)
         => IsFinished && row.InboundType == EntrustedInboundType.Production;
 
-    /// <summary>入库类型切换：切到「本厂产检」时若已填生产批号则重新按批号带出；切到「其它」保留加工单号可编辑。</summary>
+    /// <summary>入库类型切换：切到「本厂产检」时若已填生产批号则重新按批号带出；切到「未加工转入」保留加工单号可编辑。</summary>
     private async Task OnInboundTypeChangedAsync(EntrustedInboundRow row, EntrustedInboundType value)
     {
         row.InboundType = value;
@@ -234,11 +234,6 @@ public partial class EntrustedInbound
                 errors.Add($"第{rowNo}行：加工单号格式错误（应为 单号-项次，如 JG26112701-01）");
                 continue;
             }
-            if (IsFinished && string.IsNullOrWhiteSpace(row.ProcessingBatchNo))
-            {
-                errors.Add($"第{rowNo}行：生产批号不能为空");
-                continue;
-            }
             if (row.InitialQuantity <= 0)
             {
                 errors.Add($"第{rowNo}行：支数必须大于 0");
@@ -273,7 +268,7 @@ public partial class EntrustedInbound
                 {
                     OrderNo = p.OrderNo,
                     Sequence = p.Sequence,
-                    ProcessingBatchNo = p.Row.ProcessingBatchNo!.Trim(),
+                    ProcessingBatchNo = string.IsNullOrWhiteSpace(p.Row.ProcessingBatchNo) ? null : p.Row.ProcessingBatchNo!.Trim(),
                     PackagingNo = string.IsNullOrWhiteSpace(p.Row.PackagingNo) ? null : p.Row.PackagingNo!.Trim(),
                     InboundType = p.Row.InboundType,
                     MaterialForm = p.Row.MaterialForm,

@@ -1,10 +1,14 @@
 using MudBlazor;
+using Microsoft.JSInterop;
 using MES.Blazor.Components;
+using MES.Blazor.Helpers;
 using MES.Blazor.Models;
 using MES.Blazor.Services;
 using MES.Blazor.Shared;
 using MES.Core.DTOs.Configuration;
+using MES.Core.DTOs.Order;
 using MES.Core.Models;
+using MES.Shared.Constants;
 using System.Text.Json;
 
 namespace MES.Blazor.Pages.Configuration;
@@ -17,6 +21,26 @@ public partial class WorkshopAreas
 {
     private MudTable<WorkshopAreaDto>? table;
     private List<WorkshopAreaDto> _pageItems = new();
+
+    // 选中状态（批量打印）
+    private bool allSelected
+    {
+        get => _pageItems.Any() && _pageItems.All(i => selectedIds.Contains(i.Id));
+        set
+        {
+            if (value)
+            {
+                foreach (var item in _pageItems)
+                    selectedIds.Add(item.Id);
+            }
+            else
+            {
+                selectedIds.Clear();
+            }
+            StateHasChanged();
+        }
+    }
+    private HashSet<int> selectedIds = new();
     private int _totalCount;
     private string _searchKeyword = string.Empty;
     private int _currentPage = 1;
@@ -421,6 +445,30 @@ public partial class WorkshopAreas
                 Snackbar.Add($"删除失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             }
         }
+    }
+
+    // ========== 打印 ==========
+
+    private async Task PrintSelected()
+    {
+        if (!selectedIds.Any())
+        {
+            Snackbar.Add("请先选择要打印的区域车间", Severity.Warning);
+            return;
+        }
+        try
+        {
+            Snackbar.Add("正在生成PDF...", Severity.Info);
+            var request = new OrderPrintBatchRequest
+            {
+                Ids = selectedIds.ToArray(),
+                Columns = _visibleColumns.Select(c => c.ToPrintColumnDef()).ToList()
+            };
+            var apiUrl = $"{Navigation.BaseUri}{ApiEndpoints.WorkshopArea}/print-batch-file";
+            var json = JsonSerializer.Serialize(request);
+            await JS.InvokeVoidAsync("openPdfFromApi", apiUrl, json);
+        }
+        catch (Exception ex) { Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error); }
     }
 
     // ========== 持久化 ==========

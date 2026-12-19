@@ -220,6 +220,8 @@ builder.Services.AddScoped<IProcessCardColumnDefinitionService, ProcessCardColum
 builder.Services.AddScoped<IProcessCardStyleDefinitionService, ProcessCardStyleDefinitionService>();
 builder.Services.AddScoped<ICertificatePrintSettingService, CertificatePrintSettingService>();
 builder.Services.AddScoped<ICertificatePrintColumnDefinitionService, CertificatePrintColumnDefinitionService>();
+builder.Services.AddScoped<IOrderPrintSettingService, OrderPrintSettingService>();
+builder.Services.AddScoped<IOrderPrintColumnDefinitionService, OrderPrintColumnDefinitionService>();
 builder.Services.AddScoped<IDailyOutputEstimateService, DailyOutputEstimateService>();
 builder.Services.AddScoped<IMaterialPlanProcessGroupService, MaterialPlanProcessGroupService>();
 builder.Services.AddScoped<IProductRequirementService, ProductRequirementService>();

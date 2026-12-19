@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MES.Core.Constants;
+using MES.Core.DTOs.Order;
 using MES.Core.DTOs.Quality;
 using MES.Core.Interfaces.Quality;
 using MES.Core.Models;
@@ -183,5 +184,17 @@ public class InspectionPatrolController : ControllerBase
     {
         var pdf = await _service.GetPrintPdfAsync(id);
         return File(pdf, "application/pdf", $"巡检单_XJ{id:D4}_{DateTime.Now:yyyyMMdd_HHmmss}.pdf");
+    }
+
+    /// <summary>批量打印巡检单列表（生成 PDF）</summary>
+    [HttpPost("print-batch-file")]
+    [Authorize(Roles = Roles.Policies.QualityView)]
+    public async Task<IActionResult> PrintBatchFile([FromBody] OrderPrintBatchRequest request)
+    {
+        if (!ModelState.IsValid)
+            return BadRequest(ApiResponse<string>.Fail("请求参数无效"));
+
+        var pdfBytes = await _service.PrintBatchAsync(request.Ids, request.Columns);
+        return File(pdfBytes, "application/pdf", "巡检单列表.pdf");
     }
 }

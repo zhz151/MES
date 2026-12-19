@@ -9,7 +9,7 @@ using MES.Shared.Constants;
 
 namespace MES.Api.Controllers.Materials;
 
-/// <summary>对外加工台账（一张台账表，Stage 区分原料区/成品区）</summary>
+/// <summary>受托加工库台账（一张台账表，Stage 区分来料区/成品区）</summary>
 [ApiController]
 [Route("api/entrusted-inventory")]
 [Authorize]
@@ -23,7 +23,7 @@ public class EntrustedInventoryController : ControllerBase
     }
 
     [HttpGet("list")]
-    [Authorize(Roles = Roles.Policies.WarehouseView)]
+    [Authorize(Roles = Roles.Policies.EntrustedWarehouseView)]
     public async Task<ActionResult<ApiResponse<PagedResult<EntrustedInventoryDto>>>> GetPaged(
         [FromQuery] int pageIndex = 1,
         [FromQuery] int pageSize = 20,
@@ -65,7 +65,7 @@ public class EntrustedInventoryController : ControllerBase
     }
 
     [HttpGet("outbound-records")]
-    [Authorize(Roles = Roles.Policies.WarehouseView)]
+    [Authorize(Roles = Roles.Policies.EntrustedWarehouseView)]
     public async Task<ActionResult<ApiResponse<PagedResult<EntrustedOutboundRecordDto>>>> GetOutboundPaged(
         [FromQuery] int pageIndex = 1,
         [FromQuery] int pageSize = 20,
@@ -103,7 +103,7 @@ public class EntrustedInventoryController : ControllerBase
     }
 
     [HttpGet("order-line")]
-    [Authorize(Roles = Roles.Policies.WarehouseView)]
+    [Authorize(Roles = Roles.Policies.EntrustedWarehouseView)]
     public async Task<ActionResult<ApiResponse<EntrustedOrderLineDto?>>> LookupOrderLine([FromQuery] string fullOrderNo)
     {
         var result = await _service.LookupOrderLineAsync(fullOrderNo);
@@ -112,7 +112,7 @@ public class EntrustedInventoryController : ControllerBase
 
     /// <summary>按生产批号查询「本厂产检」成品入库所需信息（加工单号 / 普通入库日期 / 是否含普通入库工段）。</summary>
     [HttpGet("production-batch")]
-    [Authorize(Roles = Roles.Policies.WarehouseView)]
+    [Authorize(Roles = Roles.Policies.EntrustedWarehouseView)]
     public async Task<ActionResult<ApiResponse<EntrustedProductionBatchDto?>>> LookupProductionBatch([FromQuery] string productionBatchNo)
     {
         var result = await _service.LookupProductionBatchAsync(productionBatchNo);
@@ -121,7 +121,7 @@ public class EntrustedInventoryController : ControllerBase
 
     /// <summary>可领用的「对外料投产」出库记录（尚未被任何生产批次引用），供生产批次开卡投料候选。</summary>
     [HttpGet("available-raw-issues")]
-    [Authorize(Roles = Roles.Policies.WarehouseView)]
+    [Authorize(Roles = Roles.Policies.EntrustedRawIssueAvailableView)]
     public async Task<ActionResult<ApiResponse<List<AvailableEntrustedRawIssueDto>>>> GetAvailableRawIssues(
         [FromQuery] string? orderNo = null,
         [FromQuery] int? sequence = null)
@@ -131,27 +131,27 @@ public class EntrustedInventoryController : ControllerBase
     }
 
     [HttpPost("raw-inbound")]
-    [Authorize(Roles = Roles.Policies.WarehouseEdit)]
+    [Authorize(Roles = Roles.Policies.EntrustedWarehouseEdit)]
     public async Task<ActionResult<ApiResponse<EntrustedInventoryDto>>> CreateRawInbound([FromBody] CreateEntrustedRawInboundRequest request)
     {
         if (!ModelState.IsValid)
             return BadRequest(ApiResponse<EntrustedInventoryDto>.Fail("请求参数无效"));
         var result = await _service.CreateRawInboundAsync(request);
-        return Ok(ApiResponse<EntrustedInventoryDto>.Ok(result, "对外原料进库成功"));
+        return Ok(ApiResponse<EntrustedInventoryDto>.Ok(result, "来料进库成功"));
     }
 
     [HttpPost("finished-inbound")]
-    [Authorize(Roles = Roles.Policies.WarehouseEdit)]
+    [Authorize(Roles = Roles.Policies.EntrustedWarehouseEdit)]
     public async Task<ActionResult<ApiResponse<EntrustedInventoryDto>>> CreateFinishedInbound([FromBody] CreateEntrustedFinishedInboundRequest request)
     {
         if (!ModelState.IsValid)
             return BadRequest(ApiResponse<EntrustedInventoryDto>.Fail("请求参数无效"));
         var result = await _service.CreateFinishedInboundAsync(request);
-        return Ok(ApiResponse<EntrustedInventoryDto>.Ok(result, "对外加工成品入库成功"));
+        return Ok(ApiResponse<EntrustedInventoryDto>.Ok(result, "成品入库成功"));
     }
 
     [HttpPost("raw-inbound-batch")]
-    [Authorize(Roles = Roles.Policies.WarehouseEdit)]
+    [Authorize(Roles = Roles.Policies.EntrustedWarehouseEdit)]
     public async Task<ActionResult<ApiResponse<List<EntrustedInventoryDto>>>> CreateRawInboundBatch([FromBody] List<CreateEntrustedRawInboundRequest>? requests)
     {
         if (requests == null || requests.Count == 0)
@@ -161,7 +161,7 @@ public class EntrustedInventoryController : ControllerBase
     }
 
     [HttpPost("finished-inbound-batch")]
-    [Authorize(Roles = Roles.Policies.WarehouseEdit)]
+    [Authorize(Roles = Roles.Policies.EntrustedWarehouseEdit)]
     public async Task<ActionResult<ApiResponse<List<EntrustedInventoryDto>>>> CreateFinishedInboundBatch([FromBody] List<CreateEntrustedFinishedInboundRequest>? requests)
     {
         if (requests == null || requests.Count == 0)
@@ -171,27 +171,27 @@ public class EntrustedInventoryController : ControllerBase
     }
 
     [HttpPost("finished-delivery")]
-    [Authorize(Roles = Roles.Policies.WarehouseEdit)]
+    [Authorize(Roles = Roles.Policies.EntrustedWarehouseEdit)]
     public async Task<ActionResult<ApiResponse<EntrustedInventoryDto>>> CreateFinishedDelivery([FromBody] CreateEntrustedDeliveryRequest request)
     {
         if (!ModelState.IsValid)
             return BadRequest(ApiResponse<EntrustedInventoryDto>.Fail("请求参数无效"));
         var result = await _service.CreateFinishedDeliveryAsync(request);
-        return Ok(ApiResponse<EntrustedInventoryDto>.Ok(result, "对外成品交付出库成功"));
+        return Ok(ApiResponse<EntrustedInventoryDto>.Ok(result, "成品出库成功"));
     }
 
     [HttpPost("raw-issue")]
-    [Authorize(Roles = Roles.Policies.WarehouseEdit)]
+    [Authorize(Roles = Roles.Policies.EntrustedWarehouseEdit)]
     public async Task<ActionResult<ApiResponse<EntrustedInventoryDto>>> CreateRawIssue([FromBody] CreateEntrustedRawIssueRequest request)
     {
         if (!ModelState.IsValid)
             return BadRequest(ApiResponse<EntrustedInventoryDto>.Fail("请求参数无效"));
         var result = await _service.CreateRawIssueAsync(request);
-        return Ok(ApiResponse<EntrustedInventoryDto>.Ok(result, "对外原料出库成功"));
+        return Ok(ApiResponse<EntrustedInventoryDto>.Ok(result, "来料出库成功"));
     }
 
     [HttpPut("batch/{id:int}")]
-    [Authorize(Roles = Roles.Policies.WarehouseEdit)]
+    [Authorize(Roles = Roles.Policies.EntrustedWarehouseEdit)]
     public async Task<ActionResult<ApiResponse<EntrustedInventoryDto>>> UpdateBatch(int id, [FromBody] UpdateEntrustedBatchRequest request)
     {
         if (!ModelState.IsValid)
@@ -201,7 +201,7 @@ public class EntrustedInventoryController : ControllerBase
     }
 
     [HttpDelete("batch/{id:int}")]
-    [Authorize(Roles = Roles.Policies.WarehouseDelete)]
+    [Authorize(Roles = Roles.Policies.EntrustedWarehouseDelete)]
     public async Task<ActionResult<ApiResponse<bool>>> DeleteBatch(int id)
     {
         await _service.DeleteBatchAsync(id);
@@ -209,7 +209,7 @@ public class EntrustedInventoryController : ControllerBase
     }
 
     [HttpPut("outbound/{id:int}")]
-    [Authorize(Roles = Roles.Policies.WarehouseEdit)]
+    [Authorize(Roles = Roles.Policies.EntrustedWarehouseEdit)]
     public async Task<ActionResult<ApiResponse<bool>>> UpdateOutbound(int id, [FromBody] UpdateEntrustedOutboundRequest request)
     {
         if (!ModelState.IsValid)
@@ -219,7 +219,7 @@ public class EntrustedInventoryController : ControllerBase
     }
 
     [HttpDelete("outbound/{id:int}")]
-    [Authorize(Roles = Roles.Policies.WarehouseDelete)]
+    [Authorize(Roles = Roles.Policies.EntrustedWarehouseDelete)]
     public async Task<ActionResult<ApiResponse<bool>>> DeleteOutbound(int id)
     {
         await _service.DeleteOutboundAsync(id);
@@ -227,24 +227,24 @@ public class EntrustedInventoryController : ControllerBase
     }
 
     [HttpPost("print-inbound-selected-file")]
-    [Authorize(Roles = Roles.Policies.WarehouseView)]
+    [Authorize(Roles = Roles.Policies.EntrustedWarehouseView)]
     public async Task<IActionResult> PrintInboundSelectedFile([FromBody] InventoryPrintSelectedRequest request)
     {
         if (!ModelState.IsValid)
             return BadRequest(ApiResponse<string>.Fail("请求参数无效"));
 
         var pdfBytes = await _service.PrintInboundSelectedAsync(request);
-        return File(pdfBytes, "application/pdf", "对外加工台账打印.pdf");
+        return File(pdfBytes, "application/pdf", "受托加工库台账打印.pdf");
     }
 
     [HttpPost("print-outbound-selected-file")]
-    [Authorize(Roles = Roles.Policies.WarehouseView)]
+    [Authorize(Roles = Roles.Policies.EntrustedWarehouseView)]
     public async Task<IActionResult> PrintOutboundSelectedFile([FromBody] OutboundPrintSelectedRequest request)
     {
         if (!ModelState.IsValid)
             return BadRequest(ApiResponse<string>.Fail("请求参数无效"));
 
         var pdfBytes = await _service.PrintOutboundSelectedAsync(request);
-        return File(pdfBytes, "application/pdf", "对外加工出库历史打印.pdf");
+        return File(pdfBytes, "application/pdf", "受托加工库出库历史打印.pdf");
     }
 }

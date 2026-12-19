@@ -1,7 +1,7 @@
-@page "/warehouse/entrusted-inventory/finished/outbound-history"
+@page "/entrusted-warehouse/finished/outbound-history"
 @using MES.Core.Enums
 @using MES.Shared.Constants
 @using Microsoft.AspNetCore.Authorization
-@attribute [Authorize(Roles = Roles.Policies.WarehouseView)]
+@attribute [Authorize(Roles = Roles.Policies.EntrustedWarehouseView)]
 
 <EntrustedOutboundHistory Stage="EntrustedInventoryStage.Finished" />

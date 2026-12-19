@@ -10,7 +10,7 @@ public class SourceBatchItemRequest
 {
     /// <summary>
     /// 行来源类型：Warehouse=仓库投料（库存批次）/ SplitFromNumber=原批次拆分（源生产批次）/
-    /// EntrustedProcessing=对外加工投料（对外加工台账原料区来料）
+    /// EntrustedProcessing=对外加工投料（受托加工库台账来料区来料）
     /// </summary>
     public BatchInputType SourceType { get; set; } = BatchInputType.Warehouse;
 
@@ -25,7 +25,7 @@ public class SourceBatchItemRequest
     public int? SourceProductionBatchId { get; set; }
 
     /// <summary>
-    /// 关联对外加工台账批次ID（对外加工投料行由服务端按出库记录推导，前端可留空）
+    /// 关联受托加工库台账批次ID（对外加工投料行由服务端按出库记录推导，前端可留空）
     /// </summary>
     public int? EntrustedInventoryBatchId { get; set; }
 

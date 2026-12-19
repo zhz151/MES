@@ -17,50 +17,80 @@
         </div>
     </TitleContent>
     <DialogContent>
-        @if (CutLines.Count == 0)
-        {
-            <MudText Typo="Typo.body2" Class="ma-4">暂无定尺明细</MudText>
-        }
-        else
-        {
-            <div style="max-height:60vh; overflow:auto;">
-                <table class="auto-table compact-table" style="width:100%; border-collapse:collapse; white-space:nowrap;">
-                    <thead>
-                        <tr>
-                            @if (ShowRecordInfo)
-                            {
-                                <th>包装日期</th>
-                                <th>生产批号</th>
-                            }
-                            <th>序号</th>
-                            <th>包装编号</th>
-                            <th>定尺长度</th>
-                            <th>支数</th>
-                            <th>重量(kg)</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var line in CutLines)
-                        {
+        <div id="fp-cutlines-print-area">
+            <div class="fp-cutlines-print-title">@PrintTitle</div>
+            <div class="fp-cutlines-scroll" style="max-height:60vh; overflow:auto;">
+                @if (CutLines.Count == 0)
+                {
+                    <MudText Typo="Typo.body2" Class="ma-4">暂无定尺明细</MudText>
+                }
+                else
+                {
+                    <table class="auto-table compact-table" style="width:100%; border-collapse:collapse; white-space:nowrap;">
+                        <thead>
                             <tr>
                                 @if (ShowRecordInfo)
                                 {
-                                    <td>@line.PackagingDate.ToString("yyyy-MM-dd")</td>
-                                    <td>@line.ProductionBatchNo</td>
+                                    <th>包装日期</th>
+                                    <th>生产批号</th>
                                 }
-                                <td class="text-center">@line.SequenceNumber</td>
-                                <td class="text-center">@line.PackagingNo</td>
-                                <td class="text-center">@line.Length.ToString("G29")</td>
-                                <td class="text-center">@line.Quantity</td>
-                                <td class="text-center">@DisplayHelper.FormatWeight1(line.Weight)</td>
+                                <th>序号</th>
+                                <th>包装编号</th>
+                                <th>定尺长度</th>
+                                <th>支数</th>
+                                <th>重量(kg)</th>
                             </tr>
-                        }
-                    </tbody>
-                </table>
+                        </thead>
+                        <tbody>
+                            @foreach (var line in CutLines)
+                            {
+                                <tr>
+                                    @if (ShowRecordInfo)
+                                    {
+                                        <td>@line.PackagingDate.ToString("yyyy-MM-dd")</td>
+                                        <td>@line.ProductionBatchNo</td>
+                                    }
+                                    <td class="text-center">@line.SequenceNumber</td>
+                                    <td class="text-center">@line.PackagingNo</td>
+                                    <td class="text-center">@line.Length.ToString("G29")</td>
+                                    <td class="text-center">@line.Quantity</td>
+                                    <td class="text-center">@DisplayHelper.FormatWeight1(line.Weight)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
             </div>
-        }
+            <div class="fp-cutlines-print-footer">打印日期：@_printDate.ToString("yyyy-MM-dd")</div>
+        </div>
     </DialogContent>
     <DialogActions>
+        @if (CutLines.Count > 0)
+        {
+            <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.Print"
+                       OnClick="PrintAsync" Class="fp-cutlines-print-hide">
+                打印
+            </MudButton>
+        }
         <MudButton Variant="Variant.Text" OnClick="Close">关闭</MudButton>
     </DialogActions>
 </MudDialog>
+
+<style>
+    .fp-cutlines-print-title, .fp-cutlines-print-footer { display: none; }
+    @@media print {
+        @@page { size: landscape; margin: 8mm; }
+        .fp-cutlines-print-title { display: block; font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+        .fp-cutlines-print-footer { display: block; font-size: 11px; color: #666; margin-top: 6px; text-align: right; }
+        body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .mud-appbar, .mud-drawer, .mud-dialog-actions, .fp-cutlines-print-hide { display: none !important; }
+        .mud-layout { display: block !important; height: auto !important; overflow: visible !important; }
+        .mud-main-content { margin-left: 0 !important; padding-top: 0 !important; overflow: visible !important; height: auto !important; }
+        .mud-dialog { max-width: none !important; width: auto !important; max-height: none !important; }
+        .mud-dialog-content { overflow: visible !important; }
+        .fp-cutlines-scroll { overflow: visible !important; max-height: none !important; }
+        #fp-cutlines-print-area table { width: 100%; border-collapse: collapse; white-space: normal !important; }
+        #fp-cutlines-print-area th, #fp-cutlines-print-area td { padding: 3px 6px !important; }
+    }
+</style>

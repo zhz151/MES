@@ -232,19 +232,19 @@
                         </MudCardContent>
                     </MudCard>
 
-                    @* 投料产出总况（2026-09-14 新增：同源订单列表页卡片；行=订单完成月，口径可切换生产类型范围；默认折叠） *@
+                    @* 生产投料产出（2026-12 改版：对齐订单进度树简化口径；行=订单完成月；默认折叠） *@
                     <MudCard Class="mb-2 summary-card" Elevation="0">
                         <MudCardContent>
                             <div class="d-flex align-center mb-2">
                                 <MudIconButton Icon="@(IsCardCollapsed("report:throughput") ? Icons.Material.Filled.ExpandMore : Icons.Material.Filled.ExpandLess)"
                                                Size="Size.Small" Color="@(IsCardCollapsed("report:throughput") ? Color.Default : Color.Primary)"
                                                OnClick="@(() => ToggleCardAsync("report:throughput"))" Title="展开/折叠" />
-                                <MudText Typo="Typo.subtitle2" Class="ml-1"><span class="report-tt report-tt-3">投料产出总况</span></MudText>
+                                <MudText Typo="Typo.subtitle2" Class="ml-1"><span class="report-tt report-tt-3">生产投料产出</span></MudText>
                                 <MudText Typo="Typo.caption" Class="text-hint ml-2">@ThroughputRangeCaption()</MudText>
                                 <div class="ml-auto">
                                     <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
                                                StartIcon="@Icons.Material.Filled.Print"
-                                               OnClick="@(() => PrintTableAsync("#report-throughput-table", $"投料产出总况（{ThroughputScopeLabel(_throughputScope)}）", "report:throughput"))"
+                                               OnClick="@(() => PrintTableAsync("#report-throughput-table", "生产投料产出", "report:throughput"))"
                                                Disabled="@(_throughput == null)">
                                         打印
                                     </MudButton>
@@ -253,14 +253,6 @@
                             @if (!IsCardCollapsed("report:throughput"))
                             {
                                 <div class="d-flex align-center flex-wrap mb-2" style="gap: 12px;">
-                                    <MudSelect T="string" Value="_throughputScope" ValueChanged="OnThroughputScopeChangedAsync"
-                                               Label="生产类型范围" Dense="true" Variant="Variant.Outlined" Margin="Margin.Dense"
-                                               Style="min-width: 260px;">
-                                        @foreach (var opt in _throughputScopeOptions)
-                                        {
-                                            <MudSelectItem T="string" Value="@opt.Key">@opt.Label</MudSelectItem>
-                                        }
-                                    </MudSelect>
                                     <MudSpacer />
                                     @* 完成日期范围：2 输入框 + 应用 + 清除 为一个整体，靠右紧凑排列 *@
                                     <div class="d-flex align-center" style="gap:8px;">
@@ -291,7 +283,7 @@
                                         <table style="border-collapse: collapse; width: 100%; font-size: 0.8125rem;">
                                             <thead>
                                                 <tr>
-                                                    @foreach (var header in new[] { _throughputRangeMode ? "选定范围" : "完成月", "订单数", "生产投料", "临界成品-检验入库", "临界成品-免检转入入库", "订单成品-检验入库", "订单成品-免检转入入库", "余库料入库", "次品入库", "备料成品", "投料产出率", "产出成品比", "退货" })
+                                                    @foreach (var header in new[] { _throughputRangeMode ? "选定范围" : "完成月", "工单数", "投料量", "产出成品", "备料", "余料", "次品", "废品", "总产出率", "正品率", "余备率", "次废率" })
                                                     {
                                                         <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center; white-space:nowrap;">@header</th>
                                                     }
@@ -301,8 +293,8 @@
                                                 @if (throughputRows.Count == 0)
                                                 {
                                                     <tr>
-                                                        <td colspan="13" style="padding:6px 10px; border:1px solid #e0e0e0; text-align:center;">
-                                                            @(_throughputRangeMode ? "该日期区间内暂无完成订单" : "近 12 个月暂无完成订单")
+                                                        <td colspan="12" style="padding:6px 10px; border:1px solid #e0e0e0; text-align:center;">
+                                                            @(_throughputRangeMode ? "该日期区间内暂无生产投料产出" : "近 12 个月暂无生产投料产出")
                                                         </td>
                                                     </tr>
                                                 }
@@ -313,19 +305,18 @@
                                                         <tr>
                                                             <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:600; white-space:nowrap;">@row.Month</td>
                                                             <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; cursor:pointer;"
-                                                                title="查看该行订单明细及投料产出"
-                                                                @onclick="@(() => ShowThroughputOrdersAsync(row))">@row.OrderCount</td>
+                                                                title="查看该行订单明细及生产投料产出"
+                                                                @onclick="@(() => ShowThroughputOrdersAsync(row))">@row.WorkOrderCount</td>
                                                             <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatThroughputWeight(row.InputWeight)</td>
-                                                            <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatThroughputWeight(row.CriticalInboundWeight)</td>
-                                                            <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatThroughputWeight(row.CriticalExemptTransferWeight)</td>
-                                                            <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatThroughputWeight(row.OrderInboundWeight)</td>
-                                                            <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatThroughputWeight(row.OrderExemptTransferWeight)</td>
+                                                            <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatThroughputWeight(row.FinishedWeight)</td>
+                                                            <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatThroughputWeight(row.PreparedWeight)</td>
                                                             <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatThroughputWeight(row.SurplusWeight)</td>
                                                             <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatThroughputWeight(row.DefectWeight)</td>
-                                                            <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatThroughputWeight(row.PreparedWeight)</td>
-                                                            <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:600;">@FormatThroughputRate(row.InputOutputRate)</td>
-                                                            <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:600;">@FormatThroughputRate(row.FinishedOutputRate)</td>
-                                                            <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatThroughputWeight(row.ReturnWeight)</td>
+                                                            <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatThroughputWeight(row.ScrapWeight)</td>
+                                                            <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:600;">@FormatThroughputRate(row.TotalOutputRate)</td>
+                                                            <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:600;">@FormatThroughputRate(row.QualifiedRate)</td>
+                                                            <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:600;">@FormatThroughputRate(row.SurplusPreparedRate)</td>
+                                                            <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:600;">@FormatThroughputRate(row.DefectScrapRate)</td>
                                                         </tr>
                                                     }
                                                 }
@@ -363,7 +354,7 @@
                             @if (!IsCardCollapsed("report:customer-trade"))
                             {
                                 var customerRows = CustomerTradeShown();
-                                @* 工具栏：外层 gap 16px 作为「组间隔离」，组内 gap 6px 紧凑（参照「投料产出总况」日期范围组合） *@
+                                @* 工具栏：外层 gap 16px 作为「组间隔离」，组内 gap 6px 紧凑（参照「生产投料产出」日期范围组合） *@
                                 <div class="d-flex align-center mb-2" style="gap:16px; flex-wrap:wrap;">
                                     <MudTextField T="string" @bind-Value="_customerTradeKeyword" Immediate="true" Variant="Variant.Outlined"
                                                   Dense="true" Margin="Margin.Dense" Style="width:220px" Label="搜索业务员/业务类型/客户简称" />
@@ -512,7 +503,7 @@
                                 <MudText Typo="Typo.subtitle2"><b>待投料量汇总（原料锁定）</b></MudText>
                                 <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
                                            StartIcon="@Icons.Material.Filled.Print"
-                                           OnClick="@(() => PrintTableAsync("#report-pending-summary", "原料需求-待投料量汇总"))">
+                                           OnClick="PrintPendingSummaryAsync">
                                     打印
                                 </MudButton>
                             </div>
@@ -533,7 +524,7 @@
                             <div id="report-pending-summary">
                                 <div style="display:flex; gap:16px; flex-wrap:wrap;">
                                     @* 待投原料矩阵：行=原料锁定备注，列=紧急性 *@
-                                    <div class="report-table-scroll" style="flex:1; min-width:340px; overflow-x:auto;">
+                                    <div id="report-pending-summary-pending" class="report-table-scroll" style="flex:1; min-width:340px; overflow-x:auto;">
                                         <div style="font-weight:600; color:#E65100; margin-bottom:4px;">待投原料</div>
                                         <table style="border-collapse: collapse; width: 100%; font-size: 0.8125rem; white-space: nowrap;">
                                             <thead>
@@ -585,7 +576,7 @@
                                     @* 成购矩阵：仅当有外购成品未到时显示 *@
                                     @if (_pendingSummary.MatrixGrandTotals.PurchaseCount > 0)
                                     {
-                                        <div class="report-table-scroll" style="flex:1; min-width:340px; overflow-x:auto;">
+                                        <div id="report-pending-summary-purchase" class="report-table-scroll" style="flex:1; min-width:340px; overflow-x:auto;">
                                             <div style="font-weight:600; color:#1565C0; margin-bottom:4px;">成购（外购成品）</div>
                                             <table style="border-collapse: collapse; width: 100%; font-size: 0.8125rem; white-space: nowrap;">
                                                 <thead>
@@ -1266,7 +1257,7 @@
                             @if (!IsCardCollapsed("report:supplier-trade"))
                             {
                                 var supplierRows = SupplierTradeShown();
-                                @* 工具栏：外层 gap 16px 作为「组间隔离」，组内 gap 6px 紧凑（参照「客户往来数据」/「投料产出总况」日期范围组合） *@
+                                @* 工具栏：外层 gap 16px 作为「组间隔离」，组内 gap 6px 紧凑（参照「客户往来数据」/「生产投料产出」日期范围组合） *@
                                 <div class="d-flex align-center mb-2" style="gap:16px; flex-wrap:wrap;">
                                     <MudTextField T="string" @bind-Value="_supplierTradeKeyword" Immediate="true" Variant="Variant.Outlined"
                                                   Dense="true" Margin="Margin.Dense" Style="width:220px" Label="搜索供应商/外购物料/合作类型" />
@@ -1471,9 +1462,6 @@
                                 </table>
                             </div>
                             }
-                            <MudText Typo="Typo.body2" Class="text-hint" Style="margin-top:4px; font-size:0.75rem;">
-                                注：按「工段+生产模式」组合统计；前6日/前3日均不含今日，今日列为实时数据（浅黄底色）；一般工段=生产记录+委外回收量，去油/酸洗=完工记录+委外回收量；点击工段可筛选该工段全部生产模式、点击生产模式可筛选该模式（两卡联动）；合计行=当前展示行之和；0 值留空；括号内=其中委外回收量(t)。
-                            </MudText>
                         </MudCardContent>
                     </MudCard>
 
@@ -1571,9 +1559,6 @@
                                 </table>
                             </div>
                             }
-                            <MudText Typo="Typo.body2" Class="text-hint" Style="margin-top:4px; font-size:0.75rem;">
-                                注：按「工段+生产模式」组合、本年度各月份统计；一般工段=生产记录+委外回收量，去油/酸洗=完工记录+委外回收量；点击工段可筛选该工段全部生产模式、点击生产模式可筛选该模式（两卡联动）；合计行=当前展示行之和；末列"合计"=该行 1月~12月之和；0 值留空；括号内=其中委外回收量(t)。
-                            </MudText>
                         </MudCardContent>
                     </MudCard>
 
@@ -1710,7 +1695,7 @@
                             @if (!IsCardCollapsed("report:outsource-trade"))
                             {
                                 var outsourceRows = OutsourceTradeShown();
-                                @* 工具栏：外层 gap 16px 作为「组间隔离」，组内 gap 6px 紧凑（参照「客户往来数据」/「投料产出总况」日期范围组合） *@
+                                @* 工具栏：外层 gap 16px 作为「组间隔离」，组内 gap 6px 紧凑（参照「客户往来数据」/「生产投料产出」日期范围组合） *@
                                 <div class="d-flex align-center mb-2" style="gap:16px; flex-wrap:wrap;">
                                     <MudTextField T="string" @bind-Value="_outsourceTradeKeyword" Immediate="true" Variant="Variant.Outlined"
                                                   Dense="true" Margin="Margin.Dense" Style="width:220px" Label="搜索委外单位名/工段" />

@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 using FluentAssertions;
 using MES.Core.DTOs.Shared;
@@ -106,8 +107,8 @@ public class TablePrintHelperTests
     [Fact]
     public void GeneratePdf_autoWidth_临界列数_不抛布局冲突()
     {
-        // 可显示列数上限（35）内的长短混合内容：每列保底可容纳中文字符，正常生成不抛布局冲突
-        var keys = Enumerable.Range(1, 35).Select(i => "Col" + i).ToArray();
+        // 可显示列数上限（32，8pt 口径）内的长短混合内容：每列保底可容纳中文字符，正常生成不抛布局冲突
+        var keys = Enumerable.Range(1, 32).Select(i => "Col" + i).ToArray();
         var raw = new List<Dictionary<string, object>>
         {
             keys.Select((k, idx) => new { k, idx })
@@ -117,9 +118,56 @@ public class TablePrintHelperTests
         var items = JsonSerializer.Deserialize<List<Dictionary<string, object>>>(json)!;
         var columns = keys.Select(k => new PrintColumnDef { Key = k, Label = "字段" + k }).ToList();
 
-        var bytes = TablePrintHelper.GeneratePdf("35列临界", items, columns,
+        var bytes = TablePrintHelper.GeneratePdf("32列临界", items, columns,
             autoWidth: true, alignCenter: true, headerMaxLines: 3);
 
         bytes.Should().NotBeNullOrEmpty();
+    }
+
+    [Theory]
+    [InlineData(10, 10f)]
+    [InlineData(27, 10f)]
+    [InlineData(28, 9f)]
+    [InlineData(29, 9f)]
+    [InlineData(30, 8f)]
+    [InlineData(32, 8f)]
+    public void ResolveBodyFontSize_按列数分档_10至8pt(int columnCount, float expected)
+    {
+        var method = typeof(TablePrintHelper).GetMethod("ResolveBodyFontSize", BindingFlags.NonPublic | BindingFlags.Static)!;
+        method.Invoke(null, new object[] { columnCount }).Should().Be(expected);
+    }
+
+    [Fact]
+    public void GeneratePdf_列宽按数据值_长表头短数据_表头自动换行不抛布局冲突()
+    {
+        // 列宽按数据值估算，表头不再撑宽列（窄于表头时自动换行多行显示）
+        var keys = Enumerable.Range(1, 12).Select(i => "Col" + i).ToArray();
+        var raw = new List<Dictionary<string, object>>
+        {
+            keys.ToDictionary(k => k, k => (object)"1")
+        };
+        var json = JsonSerializer.Serialize(raw);
+        var items = JsonSerializer.Deserialize<List<Dictionary<string, object>>>(json)!;
+        var columns = keys.Select(k => new PrintColumnDef { Key = k, Label = "这是一个很长很长的字段标题名称用于验证多行显示" }).ToList();
+
+        var bytes = TablePrintHelper.GeneratePdf("长表头短数据", items, columns,
+            autoWidth: true, alignCenter: true, headerMaxLines: 0);
+
+        bytes.Should().NotBeNullOrEmpty();
+    }
+
+    [Theory]
+    [InlineData("123", true)]
+    [InlineData("-4.5", true)]
+    [InlineData("1,234.50", true)]
+    [InlineData("95%", true)]
+    [InlineData("-", false)]
+    [InlineData("2026-08-01", false)]
+    [InlineData("10 支", false)]
+    [InlineData("是", false)]
+    public void IsNumericText_数值列判定(string text, bool expected)
+    {
+        var method = typeof(TablePrintHelper).GetMethod("IsNumericText", BindingFlags.NonPublic | BindingFlags.Static)!;
+        method.Invoke(null, new object?[] { text }).Should().Be(expected);
     }
 }

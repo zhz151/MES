@@ -13,8 +13,8 @@ using MES.Services.Helpers;
 namespace MES.Services.Materials;
 
 /// <summary>
-/// 对外加工台账服务：独立台账表（<see cref="EntrustedInventoryBatch"/>），
-/// <see cref="EntrustedInventoryStage"/> 区分原料区/成品区，出库记录落 <see cref="EntrustedOutboundRecord"/>。
+/// 受托加工库台账服务：独立台账表（<see cref="EntrustedInventoryBatch"/>），
+/// <see cref="EntrustedInventoryStage"/> 区分来料区/成品区，出库记录落 <see cref="EntrustedOutboundRecord"/>。
 /// 来料/成品绑受托加工单（OrderNo + Sequence）对账；成品交付回写受托加工单状态。
 /// </summary>
 public class EntrustedInventoryService : IEntrustedInventoryService
@@ -193,7 +193,7 @@ public class EntrustedInventoryService : IEntrustedInventoryService
 
     public async Task<List<AvailableEntrustedRawIssueDto>> GetAvailableRawIssuesAsync(string? orderNo = null, int? sequence = null)
     {
-        // 两段式：候选 = 原料区「对外料投产」出库记录，且尚未被任何生产批次投料明细引用（整笔一对一）
+        // 两段式：候选 = 来料区「对外料投产」出库记录，且尚未被任何生产批次投料明细引用（整笔一对一）
         var queryable = from r in _context.EntrustedOutboundRecords.AsNoTracking()
                         join b in _context.EntrustedInventoryBatches.AsNoTracking() on r.EntrustedInventoryBatchId equals b.Id
                         where r.OutboundType == EntrustedOutboundType.RawIssue
@@ -399,9 +399,7 @@ public class EntrustedInventoryService : IEntrustedInventoryService
             DeliveryMaterialForm = line.DeliveryMaterialForm,
             DeliverySpecification = line.DeliverySpecification,
             DeliveryManufacturingStatus = line.DeliveryManufacturingStatus,
-            DeliveryManufacturingStatusAppendix = line.DeliveryManufacturingStatusAppendix,
-            DeliveryQuantity = line.DeliveryQuantity,
-            DeliveryWeight = line.DeliveryWeight
+            DeliveryManufacturingStatusAppendix = line.DeliveryManufacturingStatusAppendix
         };
     }
 
@@ -520,7 +518,7 @@ public class EntrustedInventoryService : IEntrustedInventoryService
         }
     }
 
-    // ==================== 对外加工成品入库 ====================
+    // ==================== 受托加工库成品入库 ====================
 
     public async Task<EntrustedInventoryDto> CreateFinishedInboundAsync(CreateEntrustedFinishedInboundRequest request)
     {
@@ -535,14 +533,14 @@ public class EntrustedInventoryService : IEntrustedInventoryService
         {
             var r = requests[i];
             if (string.IsNullOrWhiteSpace(r.OrderNo)) throw new BusinessException($"第 {i + 1} 行：请填写加工单号");
-            if (string.IsNullOrWhiteSpace(r.ProcessingBatchNo)) throw new BusinessException($"第 {i + 1} 行：生产批号不能为空");
             if (r.InitialQuantity < 0) throw new BusinessException($"第 {i + 1} 行：入库支数不能为负数");
             if (r.InitialWeight <= 0m) throw new BusinessException($"第 {i + 1} 行：入库重量必须大于 0");
-            if (r.InboundType == EntrustedInboundType.Incoming)
-                throw new BusinessException($"第 {i + 1} 行：成品入库不支持「客户来料」类型");
+            var inboundType = r.InboundType ?? EntrustedInboundType.Production;
+            if (inboundType != EntrustedInboundType.Production && inboundType != EntrustedInboundType.UnprocessedTransfer)
+                throw new BusinessException($"第 {i + 1} 行：成品入库仅支持「本厂产检」或「未加工转入」类型");
         }
 
-        // 对外加工成品入库必须对应「对外加工批次」（有加工单号）；
+        // 受托加工库成品入库必须对应「对外加工批次」（有加工单号）；
         // 生产批号若命中普通批次则拦截（2026-11-29 用户拍板：明确拦截，避免串链）
         await EnsureEntrustedProcessingBatchesAsync(requests.Select(r => r.ProcessingBatchNo));
 
@@ -583,7 +581,7 @@ public class EntrustedInventoryService : IEntrustedInventoryService
                     CustomerName = line.CustomerName,
                     OrderNo = line.OrderNo,
                     Sequence = line.Sequence,
-                    ProcessingBatchNo = r.ProcessingBatchNo,
+                    ProcessingBatchNo = string.IsNullOrWhiteSpace(r.ProcessingBatchNo) ? null : r.ProcessingBatchNo.Trim(),
                     PackagingNo = string.IsNullOrWhiteSpace(r.PackagingNo) ? null : r.PackagingNo.Trim(),
                     MaterialForm = r.MaterialForm ?? line.DeliveryMaterialForm ?? line.IncomingMaterialForm,
                     StandardGrade = standardGrade,
@@ -617,22 +615,27 @@ public class EntrustedInventoryService : IEntrustedInventoryService
     public async Task<EntrustedInventoryDto> CreateFinishedDeliveryAsync(CreateEntrustedDeliveryRequest request)
     {
         if (request.EntrustedInventoryBatchId <= 0) throw new BusinessException("请选择成品区台账批次");
-        if (request.OutboundQuantity < 0) throw new BusinessException("交付支数不能为负数");
-        if (request.OutboundWeight <= 0m) throw new BusinessException("交付重量必须大于 0");
+        if (request.OutboundQuantity < 0) throw new BusinessException("出库支数不能为负数");
+        if (request.OutboundWeight <= 0m) throw new BusinessException("出库重量必须大于 0");
+        var outboundType = request.OutboundType ?? EntrustedOutboundType.FinishedDeliver;
+        if (outboundType != EntrustedOutboundType.FinishedDeliver
+            && outboundType != EntrustedOutboundType.RemainderMaterialOut
+            && outboundType != EntrustedOutboundType.RawReturn)
+            throw new BusinessException("成品区出库仅支持「交付加工品」「余次料出库」或「未加工退货」类型");
 
         var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         using (transaction)
         {
             var batch = await _context.EntrustedInventoryBatches
                 .FirstOrDefaultAsync(s => s.Id == request.EntrustedInventoryBatchId);
-            if (batch == null) throw new BusinessException("对外加工台账批次不存在");
+            if (batch == null) throw new BusinessException("受托加工库台账批次不存在");
             if (batch.Stage != EntrustedInventoryStage.Finished)
-                throw new BusinessException("仅成品区批次可交付出库");
+                throw new BusinessException("仅成品区批次可出库");
 
             if (batch.RemainingQuantity < request.OutboundQuantity)
-                throw new BusinessException($"交付支数超过结余（结余 {batch.RemainingQuantity}）");
+                throw new BusinessException($"出库支数超过结余（结余 {batch.RemainingQuantity}）");
             if (batch.RemainingWeight < request.OutboundWeight)
-                throw new BusinessException($"交付重量超过结余（结余 {batch.RemainingWeight:G29} kg）");
+                throw new BusinessException($"出库重量超过结余（结余 {batch.RemainingWeight:G29} kg）");
 
             batch.RemainingQuantity -= request.OutboundQuantity;
             batch.RemainingWeight -= request.OutboundWeight;
@@ -640,7 +643,7 @@ public class EntrustedInventoryService : IEntrustedInventoryService
             _context.EntrustedOutboundRecords.Add(new EntrustedOutboundRecord
             {
                 EntrustedInventoryBatchId = batch.Id,
-                OutboundType = EntrustedOutboundType.FinishedDeliver,
+                OutboundType = outboundType,
                 OrderNo = batch.OrderNo,
                 OutboundQuantity = request.OutboundQuantity,
                 OutboundWeight = request.OutboundWeight,
@@ -660,20 +663,21 @@ public class EntrustedInventoryService : IEntrustedInventoryService
 
     public async Task<EntrustedInventoryDto> CreateRawIssueAsync(CreateEntrustedRawIssueRequest request)
     {
-        if (request.EntrustedInventoryBatchId <= 0) throw new BusinessException("请选择原料区台账批次");
+        if (request.EntrustedInventoryBatchId <= 0) throw new BusinessException("请选择来料区台账批次");
         if (request.OutboundQuantity < 0) throw new BusinessException("出库支数不能为负数");
         if (request.OutboundWeight <= 0m) throw new BusinessException("出库重量必须大于 0");
-        if (request.OutboundType == EntrustedOutboundType.FinishedDeliver)
-            throw new BusinessException("原料区出库不支持「对外品交付」类型");
+        var outboundType = request.OutboundType ?? EntrustedOutboundType.RawIssue;
+        if (outboundType != EntrustedOutboundType.RawIssue && outboundType != EntrustedOutboundType.UnprocessedTransferOut)
+            throw new BusinessException("来料区出库仅支持「对外料投产」或「未加工转库」类型");
 
         var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         using (transaction)
         {
             var batch = await _context.EntrustedInventoryBatches
                 .FirstOrDefaultAsync(s => s.Id == request.EntrustedInventoryBatchId);
-            if (batch == null) throw new BusinessException("对外加工台账批次不存在");
+            if (batch == null) throw new BusinessException("受托加工库台账批次不存在");
             if (batch.Stage != EntrustedInventoryStage.Raw)
-                throw new BusinessException("仅原料区批次可生产出库");
+                throw new BusinessException("仅来料区批次可生产出库");
 
             if (batch.RemainingQuantity < request.OutboundQuantity)
                 throw new BusinessException($"出库支数超过结余（结余 {batch.RemainingQuantity}）");
@@ -686,7 +690,7 @@ public class EntrustedInventoryService : IEntrustedInventoryService
             _context.EntrustedOutboundRecords.Add(new EntrustedOutboundRecord
             {
                 EntrustedInventoryBatchId = batch.Id,
-                OutboundType = request.OutboundType ?? EntrustedOutboundType.RawIssue,
+                OutboundType = outboundType,
                 OrderNo = batch.OrderNo,
                 OutboundQuantity = request.OutboundQuantity,
                 OutboundWeight = request.OutboundWeight,
@@ -727,9 +731,6 @@ public class EntrustedInventoryService : IEntrustedInventoryService
         if (request.InitialWeight < consumedWeight)
             throw new BusinessException($"入库重量不能小于已出库重量（{consumedWeight:G29} kg）");
 
-        if (entity.Stage == EntrustedInventoryStage.Finished && string.IsNullOrWhiteSpace(request.ProcessingBatchNo))
-            throw new BusinessException("成品区批次生产批号不能为空");
-
         entity.MaterialForm = request.MaterialForm;
         entity.StandardGrade = request.StandardGrade;
         entity.PlantGrade = request.PlantGrade;
@@ -737,7 +738,7 @@ public class EntrustedInventoryService : IEntrustedInventoryService
         entity.ManufacturingStatus = request.ManufacturingStatus;
         entity.ManufacturingStatusAppendix = request.ManufacturingStatusAppendix;
         entity.ProcessingBatchNo = string.IsNullOrWhiteSpace(request.ProcessingBatchNo) ? null : request.ProcessingBatchNo.Trim();
-        // 包装编号仅成品区有意义；原料区一并清空
+        // 包装编号仅成品区有意义；来料区一并清空
         entity.PackagingNo = entity.Stage == EntrustedInventoryStage.Finished && !string.IsNullOrWhiteSpace(request.PackagingNo)
             ? request.PackagingNo.Trim()
             : null;
@@ -773,7 +774,7 @@ public class EntrustedInventoryService : IEntrustedInventoryService
         if (entity.OutboundRecords.Count > 0)
             throw new BusinessException("该台账已有出库记录，不能删除；如需更正请修改入库量");
 
-        // 成品区入库是关联生产批次「完成」的触发来源，删除后须重判批次状态（原料区入库不涉及）
+        // 成品区入库是关联生产批次「完成」的触发来源，删除后须重判批次状态（来料区入库不涉及）
         var finishedBatchNo = entity.Stage == EntrustedInventoryStage.Finished ? entity.ProcessingBatchNo : null;
         _context.EntrustedInventoryBatches.Remove(entity);
         await _context.SaveChangesAsync();
@@ -871,7 +872,7 @@ public class EntrustedInventoryService : IEntrustedInventoryService
             .ToListAsync();
 
         var items = entities.Select(ToDto).ToList();
-        return TablePrintHelper.GeneratePdf("对外加工台账打印", items, request.Columns);
+        return TablePrintHelper.GeneratePdf("受托加工库台账打印", items, request.Columns);
     }
 
     public async Task<byte[]> PrintOutboundSelectedAsync(OutboundPrintSelectedRequest request)
@@ -900,7 +901,7 @@ public class EntrustedInventoryService : IEntrustedInventoryService
             CreatedTime = x.r.CreatedTime
         }).ToList();
 
-        return TablePrintHelper.GeneratePdf("对外加工出库历史打印", items, request.Columns);
+        return TablePrintHelper.GeneratePdf("受托加工库出库历史打印", items, request.Columns);
     }
 
     // ==================== 内部：辅助 ====================
@@ -915,12 +916,6 @@ public class EntrustedInventoryService : IEntrustedInventoryService
         return string.IsNullOrWhiteSpace(plantGrade) ? fallback : plantGrade.Trim();
     }
 
-    /// <summary>
-    /// 对外加工成品入库联动生产批次：按生产批号定位批次，若其路线含「普通入库」工段，
-    /// 且本次入库满足「规格 ≡ 批次成品规格」+「批次进度已进入路线末端窗口」（与普通入库完成口径一致），
-    /// 则以本次入库日期作为该批次的普通入库日期并置为「完成」。
-    /// 未命中批次 / 无普通入库工段 / 规格不符 / 进度过早时不做任何处理（允许照常入库）。
-    /// </summary>
     /// <summary>
     /// 校验成品入库引用的生产批号若命中生产批次，必须是「对外加工批次」（<c>ProcessingOrderNo</c> 非空）；
     /// 命中普通批次则拦截。生产批号不存在（如「其它」来源手填批号）时不作判定，保持原允许行为。
@@ -944,7 +939,7 @@ public class EntrustedInventoryService : IEntrustedInventoryService
             .ToList();
         if (offenders.Count > 0)
             throw new BusinessException(
-                $"生产批号 {string.Join("、", offenders)} 不是对外加工批次，成品入库请走「普通入库」，不能录对外加工台账");
+                $"生产批号 {string.Join("、", offenders)} 不是对外加工批次，成品入库请走「普通入库」，不能录受托加工库台账");
     }
 
     private async Task MarkFinishedInboundBatchesCompletedAsync(List<EntrustedInventoryBatch> entities)
@@ -978,7 +973,7 @@ public class EntrustedInventoryService : IEntrustedInventoryService
             // 仅含「普通入库」工段的批次由成品入库置完成；否则允许照常入库、不动批次状态
             if (batch.ProcessGroups == null || !batch.ProcessGroups.Any(pg => pg.Warehouse.HasValue))
                 continue;
-            // 仅对外加工批次（有加工单号）由本台账置完成；普通批次误录对外台账时不改批次状态
+            // 仅对外加工批次（有加工单号）由本台账置完成；普通批次误录受托加工库台账时不改批次状态
             if (!WarehouseCompletionHelper.IsEntrustedProcessing(batch))
                 continue;
             if (!inboundDates.TryGetValue(batch.ProductionBatchNo, out var inboundDate))

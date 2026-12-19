@@ -1,7 +1,7 @@
 namespace MES.Core.Models;
 
 /// <summary>
-/// 对外加工台账查询参数（一张台账表，按库区/客户/受托加工单筛选）。
+/// 受托加工库台账查询参数（一张台账表，按库区/客户/受托加工单筛选）。
 /// 入库日期范围复用基类 <see cref="QueryParams.InboundDateFrom"/>/<see cref="QueryParams.InboundDateTo"/>。
 /// </summary>
 public class EntrustedInventoryQueryParams : QueryParams
@@ -23,7 +23,7 @@ public class EntrustedInventoryQueryParams : QueryParams
 }
 
 /// <summary>
-/// 对外加工出库记录查询参数（原料生产出库 / 成品交付出库，按库区/类型/加工单号/出库日期筛选）。
+/// 受托加工库出库记录查询参数（对外料投产 / 交付加工品，按库区/类型/加工单号/出库日期筛选）。
 /// </summary>
 public class EntrustedOutboundQueryParams : QueryParams
 {

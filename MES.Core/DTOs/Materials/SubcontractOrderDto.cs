@@ -14,6 +14,8 @@ public class SubcontractOrderDto
     public bool IsForceCompleted { get; set; }
     public string? FurnaceNumber { get; set; }
     public MaterialForm OutMaterialCategory { get; set; }
+    /// <summary>标准牌号（只读计算字段，不落库；一律按 OutPlantGrade 查对照表）</summary>
+    public string? StandardGrade { get; set; }
     public string OutPlantGrade { get; set; } = null!;
     public string OutSpecification { get; set; } = null!;
     public int OutQuantity { get; set; }
@@ -91,6 +93,8 @@ public class SubcontractReturnItemDto
     public int SubcontractOrderId { get; set; }
     public int Sequence { get; set; }
     public MaterialForm MaterialCategory { get; set; }
+    /// <summary>标准牌号（只读计算字段，不落库；按 PlantGrade 查对照表）</summary>
+    public string? StandardGrade { get; set; }
     public string? PlantGrade { get; set; }
     public string ProcessSpecification { get; set; } = null!;
     public decimal? UnitWeight { get; set; }

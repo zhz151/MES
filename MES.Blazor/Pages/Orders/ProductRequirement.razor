@@ -13,6 +13,7 @@
 @inject IJSRuntime JS
 @inject HttpClient Http
 @inject ColumnPrefsService ColumnPrefs
+@inject IDialogService DialogService
 @attribute [Authorize(Roles = Roles.Policies.OrderView)]
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4 pl-0">
@@ -53,6 +54,9 @@
                                    OnClick="PrintRequirements">
                             打印
                         </MudButton>
+                        <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Info"
+                                   StartIcon="@Icons.Material.Filled.Settings"
+                                   OnClick="OpenPrintSettings">打印设置</MudButton>
                     }
                     @if (_isEditMode)
                     {
@@ -880,6 +884,13 @@
         {
             Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
+    }
+
+    private async Task OpenPrintSettings()
+    {
+        var options = new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<OrderPrintSettingsDialog>("打印设置", options);
+        await dialog.Result;
     }
 
     // ========== 辅助方法 ==========

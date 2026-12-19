@@ -195,7 +195,7 @@ public class EnumWrapperGuardTests
     /// 该中文文本不应被 Enum.Parse / Enum.TryParse 正确解析。
     ///
     /// 如果此测试失败，说明 DisplayHelper 返回了英文枚举名，
-    /// 那么 BatchCreate.FillFromAvailableBatch() 之类的赋值代码就会
+    /// 那么 BatchCreate 等赋值代码就会
     /// 不小心将中文存入数据库（已发生的真实缺陷）。
     /// </summary>
     public static IEnumerable<object[]> EnumDisplayTextData => new[]
@@ -230,7 +230,7 @@ public class EnumWrapperGuardTests
         var tryResult = Enum.TryParse(enumType, chineseText, ignoreCase: true, out _);
         tryResult.Should().BeFalse(
             $"DisplayHelper.GetXxxText({enumName}) 返回了 \"{chineseText}\"，该值可被 Enum.TryParse 解析为有效的枚举名。\r\n" +
-            $"这会导致 FillFromAvailableBatch 等赋值方法误将中文文本存入数据库。\r\n" +
+            $"这会导致赋值方法误将中文文本存入数据库。\r\n" +
             $"应修改 DisplayHelper 为该枚举返回中文显示文本（如 \"{expectedChinese}...\"），而非英文枚举名。");
     }
 

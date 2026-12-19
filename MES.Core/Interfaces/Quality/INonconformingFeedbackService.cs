@@ -1,4 +1,5 @@
 using MES.Core.DTOs.Quality;
+using MES.Core.DTOs.Shared;
 using MES.Core.Models;
 
 namespace MES.Core.Interfaces.Quality;
@@ -43,6 +44,9 @@ public interface INonconformingFeedbackService
 
     /// <summary>生成单条自检反馈单打印 PDF（含问题照片原图，生产模式/工段名称转中文）</summary>
     Task<byte[]> GetPrintPdfAsync(int feedbackId);
+
+    /// <summary>按自检反馈单 Id 批量打印列表（生成 PDF 字节流）</summary>
+    Task<byte[]> PrintBatchAsync(int[] ids, List<PrintColumnDef>? columns = null);
 
     /// <summary>附件张数上限（前端预校验用）</summary>
     int MaxAttachmentCount { get; }

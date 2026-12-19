@@ -4,9 +4,9 @@ using MES.Core.Enums;
 namespace MES.Data.Entities.Materials;
 
 /// <summary>
-/// 对外加工台账（独立实体，与公司自有库存 <c>InventoryBatch</c> 完全隔离）。
+/// 受托加工库台账（独立实体，与公司自有库存 <c>InventoryBatch</c> 完全隔离）。
 /// <para>
-/// 同一张表按 <see cref="Stage"/> 区分：<c>Raw</c>=原料区（客户交来的来料）、
+/// 同一张表按 <see cref="Stage"/> 区分：<c>Raw</c>=来料区（客户交来的来料）、
 /// <c>Finished</c>=成品区（本厂加工完成后待交付客户的产品）。
 /// 前端按 Stage 拆两个库视图；来料绑 <see cref="OrderNo"/> + <see cref="Sequence"/>（JG 单号）做对账；
 /// 成品行额外携带 <see cref="ProcessingBatchNo"/>（生产批号文本快照，无 FK）。
@@ -20,12 +20,12 @@ public class EntrustedInventoryBatch : BaseEntity
     public string EntrustedBatchNo { get; set; } = null!;
 
     /// <summary>
-    /// 台账分区：Raw=原料区（来料）/ Finished=成品区（加工产出）
+    /// 台账分区：Raw=来料区（来料）/ Finished=成品区（加工产出）
     /// </summary>
     public EntrustedInventoryStage Stage { get; set; } = EntrustedInventoryStage.Raw;
 
     /// <summary>
-    /// 入库类型：原料区固定 <see cref="EntrustedInboundType.Incoming"/>（客户来料，仅展示不可选）；
+    /// 入库类型：来料区固定 <see cref="EntrustedInboundType.Incoming"/>（客户来料，仅展示不可选）；
     /// 成品区 <see cref="EntrustedInboundType.Production"/>（本厂产检，默认）或 <see cref="EntrustedInboundType.Other"/>（其它，如加工损耗未达标赔补料）。
     /// <para>
     /// 业务场景：同一张加工单会分多次来料/产出，每次入库各自建一条台账行（本表一行 = 一次入库），
@@ -55,13 +55,13 @@ public class EntrustedInventoryBatch : BaseEntity
     public int Sequence { get; set; }
 
     /// <summary>
-    /// 生产批号（成品区行记录其来源生产批次号文本快照；原料区为空）
+    /// 生产批号（成品区行记录其来源生产批次号文本快照；来料区为空）
     /// </summary>
     public string? ProcessingBatchNo { get; set; }
 
     /// <summary>
     /// 成品包装编号（成品区可选，选填；指向 <c>FinishedPackagingRecord.PackagingNo</c> 文本快照，无 FK）。
-    /// 用于成品包装入库时与质量侧包装记录对账；原料区为空。
+    /// 用于成品包装入库时与质量侧包装记录对账；来料区为空。
     /// </summary>
     [MaxLength(20)]
     public string? PackagingNo { get; set; }

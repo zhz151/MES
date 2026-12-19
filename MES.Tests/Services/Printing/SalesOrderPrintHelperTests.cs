@@ -1,4 +1,6 @@
 using FluentAssertions;
+using MES.Core.Constants;
+using MES.Core.DTOs.Configuration;
 using MES.Core.DTOs.Order;
 using MES.Core.Enums;
 using MES.Services.Printing;
@@ -12,8 +14,8 @@ namespace MES.Tests.Services.Printing;
 /// 2) 技术要求：标题「技 术 要 求」、项次按「技术要求内容一致 + 标准牌号/外径/壁厚一致」连续区间合并为
 ///    「N」/「N~M」分组（组标题后缀该组牌号与规格，如「项次 1~2：304  60*6.2」），
 ///    每组按 成检项目 / 表检明细 / 理化要求 / 附加要求 / 其它要求 五档分行。
-/// 本文件只覆盖「能否稳定出 PDF（不抛 DocumentLayoutException）」与「区间合并分组口径」两件事，
-/// 版式细节（列宽、字号）由 build 与人工抽查保证。
+/// 覆盖：能否稳定出 PDF（不抛 DocumentLayoutException）、区间合并分组口径、
+/// 以及打印配置（OrderPrintSetting / OrderPrintColumnDefinition）对默认列权重与版式的覆盖。
 /// </summary>
 public class SalesOrderPrintHelperTests
 {
@@ -291,6 +293,92 @@ public class SalesOrderPrintHelperTests
             BuildRequirement(1),
             second,
         });
+
+        pdf.Should().NotBeEmpty();
+        PrintTestAssets.CountPdfPages(pdf).Should().BeGreaterThanOrEqualTo(1);
+    }
+
+    // ========== 可配置列布局（OrderPrintColumnDefinition / OrderPrintSetting） ==========
+
+    [Fact]
+    public void BuildItemColumns_含金额默认_21列且备注权重为交货日期的1点5倍()
+    {
+        var columns = SalesOrderPrintHelper.BuildItemColumns(includeAmounts: true);
+
+        columns.Should().HaveCount(21);
+        var delivery = columns.Single(c => c.Key == "DeliveryDate");
+        var remark = columns.Single(c => c.Key == "Remark");
+        remark.Weight.Should().Be((int)(delivery.Weight * 1.5));
+        columns.Last().Key.Should().Be("Remark");
+    }
+
+    [Fact]
+    public void BuildItemColumns_不含金额_18列且无金额列()
+    {
+        var columns = SalesOrderPrintHelper.BuildItemColumns(includeAmounts: false);
+
+        columns.Should().HaveCount(18);
+        columns.Select(c => c.Key).Should().NotContain(new[] { "PricingUnit", "UnitPrice", "TotalPrice" });
+    }
+
+    [Fact]
+    public void BuildItemColumns_配置覆盖_隐藏改表头改权重改顺序()
+    {
+        var columnMap = new Dictionary<string, OrderPrintColumnDefinitionDto>
+        {
+            ["OrderItems|Remark"] = new() { BlockKey = "OrderItems", FieldKey = "Remark", Visible = false },
+            ["OrderItems|StandardNo"] = new() { BlockKey = "OrderItems", FieldKey = "StandardNo", Visible = true, Label = "执行标准", ColumnWeight = 120, ColumnIndex = 1 },
+        };
+
+        var columns = SalesOrderPrintHelper.BuildItemColumns(includeAmounts: true, columnMap);
+
+        columns.Should().HaveCount(20);
+        columns.Should().NotContain(c => c.Key == "Remark");
+        var std = columns.Single(c => c.Key == "StandardNo");
+        std.Header.Should().Be("执行标准");
+        std.Weight.Should().Be(120);
+        // ColumnIndex=1 与默认第 1 列（项次）同位，同序按默认序排；列被提到第 2 位
+        columns[1].Key.Should().Be("StandardNo");
+    }
+
+    [Fact]
+    public void GenerateOrderPdf_带配置_隐藏备注与改字号仍生成非空PDF()
+    {
+        var styleMap = new Dictionary<string, string>
+        {
+            [OrderPrintStyleKeys.OrderTableCellFontSize] = "10",
+            [OrderPrintStyleKeys.OrderTableHeaderFontSize] = "11",
+            [OrderPrintStyleKeys.OrderTitle] = "销售订单（测试）",
+        };
+        var columnMap = new Dictionary<string, OrderPrintColumnDefinitionDto>
+        {
+            ["OrderItems|Remark"] = new() { BlockKey = "OrderItems", FieldKey = "Remark", Visible = false },
+        };
+
+        var pdf = SalesOrderPrintHelper.GenerateOrderPdf(BuildOrder(), styleMap: styleMap, columnMap: columnMap);
+
+        pdf.Should().NotBeEmpty();
+    }
+
+    [Fact]
+    public void GenerateRequirementsPdf_带配置_隐藏字段改标签仍生成非空PDF()
+    {
+        var styleMap = new Dictionary<string, string>
+        {
+            [OrderPrintStyleKeys.ReqFieldValueFontSize] = "10",
+            [OrderPrintStyleKeys.ReqSectionNameWidth] = "60",
+        };
+        var columnMap = new Dictionary<string, OrderPrintColumnDefinitionDto>
+        {
+            ["ReqSurfaceInspection|Roughness"] = new() { BlockKey = "ReqSurfaceInspection", FieldKey = "Roughness", Visible = false },
+            ["ReqAdditional|PrintingContent"] = new() { BlockKey = "ReqAdditional", FieldKey = "PrintingContent", Visible = true, Label = "喷印要求", ColumnWeight = 400 },
+        };
+
+        var pdf = SalesOrderPrintHelper.GenerateRequirementsPdf(
+            BuildOrder(),
+            new List<ProductRequirementDto> { BuildRequirement(1) },
+            styleMap,
+            columnMap);
 
         pdf.Should().NotBeEmpty();
         PrintTestAssets.CountPdfPages(pdf).Should().BeGreaterThanOrEqualTo(1);

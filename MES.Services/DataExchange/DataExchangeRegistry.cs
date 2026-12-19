@@ -1829,8 +1829,8 @@ public static class DataExchangeRegistry
             new("来料标准牌号", "IncomingStandardGrade", typeof(string), isRequired: false),
             new("来料工厂牌号", "IncomingPlantGrade", typeof(string), isRequired: false),
             new("来料规格", "IncomingSpecification"),
-            new("来料支数", "IncomingQuantity", typeof(int)),
-            new("来料重量(kg)", "IncomingWeight", typeof(decimal)),
+            new("单据来料支数", "IncomingQuantity", typeof(int)),
+            new("单据来料重量(kg)", "IncomingWeight", typeof(decimal)),
             new("来料制造状态", "IncomingManufacturingStatus", typeof(MES.Core.Enums.DeliveryState?), isEnum: true, isRequired: false),
             new("来料制态附录", "IncomingManufacturingStatusAppendix", typeof(string), isRequired: false),
             new("加工内容", "ProcessContent", typeof(string), isRequired: false),
@@ -1838,8 +1838,6 @@ public static class DataExchangeRegistry
             new("交付规格", "DeliverySpecification", typeof(string), isRequired: false),
             new("交付制造状态", "DeliveryManufacturingStatus", typeof(MES.Core.Enums.DeliveryState?), isEnum: true, isRequired: false),
             new("交付制态附录", "DeliveryManufacturingStatusAppendix", typeof(string), isRequired: false),
-            new("交付支数", "DeliveryQuantity", typeof(int)),
-            new("交付重量(kg)", "DeliveryWeight", typeof(decimal)),
             new("要求交付率(%)", "RequiredDeliveryRate", typeof(decimal)),
             new("计价单位", "PricingUnit", typeof(MES.Core.Enums.PricingUnit), isEnum: true, isRequired: false),
             new("单价", "UnitPrice", typeof(decimal?), isRequired: false),
@@ -1847,8 +1845,8 @@ public static class DataExchangeRegistry
             new("备注", "Remark", typeof(string), isRequired: false),
         }, compositeKeyColumns: new[] { "OrderNo", "Sequence" }),
 
-        // 仓库上下文：对外加工台账（含对外加工出库记录）
-        ["EntrustedInventoryBatch"] = new EntityDef("仓库-对外加工台账", "仓库-对外加工台账", typeof(MES.Data.Entities.Materials.EntrustedInventoryBatch), 2, "EntrustedBatchNo", new List<ColumnDef>
+        // 受托加工库上下文：受托加工库台账与出库记录（2026-12-19 受托加工库已自仓库管理独立为一级菜单，前缀由「仓库-」改「受托加工库-」）
+        ["EntrustedInventoryBatch"] = new EntityDef("受托加工库-台账", "受托加工库-台账", typeof(MES.Data.Entities.Materials.EntrustedInventoryBatch), 2, "EntrustedBatchNo", new List<ColumnDef>
         {
             new("台账编号", "EntrustedBatchNo"),
             new("分区", "Stage", typeof(MES.Core.Enums.EntrustedInventoryStage), isEnum: true),
@@ -1872,7 +1870,7 @@ public static class DataExchangeRegistry
             new("备注", "Remark", typeof(string), isRequired: false),
         }),
 
-        ["EntrustedOutboundRecord"] = new EntityDef("仓库-对外加工出库记录", "仓库-对外加工出库记录", typeof(MES.Data.Entities.Materials.EntrustedOutboundRecord), 3, null, new List<ColumnDef>
+        ["EntrustedOutboundRecord"] = new EntityDef("受托加工库-出库记录", "受托加工库-出库记录", typeof(MES.Data.Entities.Materials.EntrustedOutboundRecord), 3, null, new List<ColumnDef>
         {
             new("台账编号", null!) { IsFkColumn = true, FkEntityKey = "EntrustedInventoryBatch", FkLookupProperty = "EntrustedBatchNo", FkTargetProperty = "EntrustedInventoryBatchId" },
             new("出库类型", "OutboundType", typeof(MES.Core.Enums.EntrustedOutboundType), isEnum: true),
@@ -1994,7 +1992,9 @@ public static class DataExchangeRegistry
         "OrderItem", "ProductRequirement",
         "WorkOrder", "OrderDemandAdjustment", "WorkOrderPlan",
         "PurchaseOrder", "SubcontractOrder", "SubcontractFinishedOrder", "SubcontractReturnItem", "ProductionBatch",
-        "ProcessGroup", "ProductionRecord", "ProductionRecordCutLine", "BatchWeighing", "SectionOutsource", "OutsourceRecovery", "OutsourceVendorProfile", "QualityInspectionRecord", "FinishedPackagingRecord", "FinishedPackagingCutLine", "NdtInspectionReport", "ChemicalAnalysis", "HardnessTest", "GrainSizeTest", "PittingCorrosionTest", "IntergranularCorrosionTest", "TensileTest", "MetallographicTest", "FlatteningTest", "FlaringTest", "OperationLog", "InventoryBatch", "OutboundRecord", "ProductionBatchInventory", "EntrustedInventoryBatch", "EntrustedOutboundRecord",
+        "ProcessGroup", "ProductionRecord", "ProductionRecordCutLine", "BatchWeighing", "SectionOutsource", "OutsourceRecovery", "OutsourceVendorProfile", "QualityInspectionRecord", "FinishedPackagingRecord", "FinishedPackagingCutLine", "NdtInspectionReport", "ChemicalAnalysis", "HardnessTest", "GrainSizeTest", "PittingCorrosionTest", "IntergranularCorrosionTest", "TensileTest", "MetallographicTest", "FlatteningTest", "FlaringTest", "OperationLog", "InventoryBatch", "OutboundRecord", "ProductionBatchInventory",
+        // 受托加工库（2026-12-19 自仓库管理独立为一级菜单）
+        "EntrustedInventoryBatch", "EntrustedOutboundRecord",
         "Equipment", "RepairOrder", "MaintenanceOrder", "InspectionRecord",
         "PurchaseSemiPlan", "PurchaseFinishedPlan", "RoundBarPiercingPlan",
         "SemiPlanProcessGroup", "PiercingPlanProcessGroup",
@@ -2014,13 +2014,14 @@ public static class DataExchangeRegistry
 
     /// <summary>
     /// 上下文归类顺序（数据工具「选择数据类型」下拉按此排序显示）：
-    /// 订单 → 工单 → 计划排程 → 生产执行 → 质量 → 物料 → 仓库 → 设备 → 产品标准 → 基础资料 → 生产参数 → 系统参数 → 其它
+    /// 订单 → 工单 → 计划排程 → 生产执行 → 质量 → 物料 → 仓库 → 受托加工库 → 设备 → 产品标准 → 基础资料 → 生产参数 → 系统参数 → 其它
     /// ⚠️ 2026-12-18：前缀统一按菜单上下文全名（批次→生产执行、标准→产品标准、结构/系统→系统参数、
     /// 周期/排程→生产参数）；无菜单归属的实体（操作日志）以「其它-」为前缀并排最后；分组顺序同步重排。
+    /// ⚠️ 2026-12-19：受托加工库自仓库管理独立为一级菜单，新增「受托加工库」上下文（排在「仓库」之后）。
     /// </summary>
     public static readonly List<string> ContextOrder = new()
     {
-        "订单", "工单", "计划排程", "生产执行", "质量", "物料", "仓库", "设备", "产品标准",
+        "订单", "工单", "计划排程", "生产执行", "质量", "物料", "仓库", "受托加工库", "设备", "产品标准",
         "基础资料", "生产参数", "系统参数", "其它"
     };
 

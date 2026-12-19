@@ -1,4 +1,5 @@
 using MES.Core.DTOs.Quality;
+using MES.Core.DTOs.Shared;
 using MES.Core.Models;
 
 namespace MES.Core.Interfaces.Quality;
@@ -49,6 +50,9 @@ public interface IInspectionPatrolService
 
     /// <summary>生成单条巡检单打印 PDF（含照片原图，生产模式/工段名称转中文）</summary>
     Task<byte[]> GetPrintPdfAsync(int patrolId);
+
+    /// <summary>按巡检单 Id 批量打印列表（生成 PDF 字节流）</summary>
+    Task<byte[]> PrintBatchAsync(int[] ids, List<PrintColumnDef>? columns = null);
 
     /// <summary>每类照片张数上限（前端预校验用）</summary>
     int MaxAttachmentPerType { get; }

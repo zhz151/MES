@@ -16,7 +16,7 @@ using MES.Tests.Tests;
 namespace MES.Tests;
 
 /// <summary>
-/// 对外加工台账服务测试：来料推导、成品交付推进状态、结余校验、原料生产出库不自动保存、回退恢复。
+/// 受托加工库台账服务测试：来料推导、成品交付推进状态、结余校验、原料生产出库不自动保存、回退恢复。
 /// </summary>
 public class EntrustedInventoryServiceTests : TestBase
 {
@@ -552,7 +552,7 @@ public class EntrustedInventoryServiceTests : TestBase
     }
 
     [Fact]
-    public async Task CreateFinishedInbound_可指定其它入库类型()
+    public async Task CreateFinishedInbound_可指定未加工转入类型()
     {
         using var ctx = CreateDbContext();
         var customer = await SeedProcessingCustomerAsync(ctx);
@@ -560,6 +560,30 @@ public class EntrustedInventoryServiceTests : TestBase
         var service = CreateService(ctx);
 
         var dto = await service.CreateFinishedInboundAsync(new CreateEntrustedFinishedInboundRequest
+        {
+            OrderNo = "JG26112801",
+            Sequence = 1,
+            ProcessingBatchNo = "PB001",
+            InboundType = EntrustedInboundType.UnprocessedTransfer,
+            MaterialForm = MaterialForm.Finished,
+            Specification = "Φ89×5",
+            InitialQuantity = 1,
+            InitialWeight = 5m,
+            InboundDate = DateTime.Today
+        });
+
+        dto.InboundType.Should().Be(EntrustedInboundType.UnprocessedTransfer);
+    }
+
+    [Fact]
+    public async Task CreateFinishedInbound_指定其它类型_抛业务异常()
+    {
+        using var ctx = CreateDbContext();
+        var customer = await SeedProcessingCustomerAsync(ctx);
+        await SeedOrderLineAsync(ctx, customer.Id, "客户甲");
+        var service = CreateService(ctx);
+
+        var act = () => service.CreateFinishedInboundAsync(new CreateEntrustedFinishedInboundRequest
         {
             OrderNo = "JG26112801",
             Sequence = 1,
@@ -572,7 +596,7 @@ public class EntrustedInventoryServiceTests : TestBase
             InboundDate = DateTime.Today
         });
 
-        dto.InboundType.Should().Be(EntrustedInboundType.Other);
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*成品入库仅支持*");
     }
 
     [Fact]
@@ -596,13 +620,13 @@ public class EntrustedInventoryServiceTests : TestBase
             InboundDate = DateTime.Today
         });
 
-        await act.Should().ThrowAsync<BusinessException>().WithMessage("*客户来料*");
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*成品入库仅支持*");
     }
 
-    // ==================== 出库类型（原料区：对外料投产 / 未加工退货） ====================
+    // ==================== 出库类型（来料区：对外料投产 / 未加工转库） ====================
 
     [Fact]
-    public async Task CreateRawIssueAsync_未加工退货_生成RawReturn记录并扣减结余()
+    public async Task CreateRawIssueAsync_未加工转库_生成记录并扣减结余()
     {
         using var ctx = CreateDbContext();
         var customer = await SeedProcessingCustomerAsync(ctx);
@@ -621,7 +645,7 @@ public class EntrustedInventoryServiceTests : TestBase
         await service.CreateRawIssueAsync(new CreateEntrustedRawIssueRequest
         {
             EntrustedInventoryBatchId = raw.Id,
-            OutboundType = EntrustedOutboundType.RawReturn,
+            OutboundType = EntrustedOutboundType.UnprocessedTransferOut,
             OutboundQuantity = 20,
             OutboundWeight = 200m,
             OutboundDate = DateTime.Today
@@ -632,11 +656,40 @@ public class EntrustedInventoryServiceTests : TestBase
         batch.RemainingWeight.Should().Be(800m);
 
         var record = await ctx.EntrustedOutboundRecords.SingleAsync();
-        record.OutboundType.Should().Be(EntrustedOutboundType.RawReturn);
+        record.OutboundType.Should().Be(EntrustedOutboundType.UnprocessedTransferOut);
     }
 
     [Fact]
-    public async Task CreateRawIssueAsync_指定对外品交付_抛业务异常()
+    public async Task CreateRawIssueAsync_未加工退货_抛业务异常()
+    {
+        using var ctx = CreateDbContext();
+        var customer = await SeedProcessingCustomerAsync(ctx);
+        await SeedOrderLineAsync(ctx, customer.Id, "客户甲");
+        var service = CreateService(ctx);
+
+        var raw = await service.CreateRawInboundAsync(new CreateEntrustedRawInboundRequest
+        {
+            OrderNo = "JG26112801",
+            Sequence = 1,
+            InitialQuantity = 10,
+            InitialWeight = 100m,
+            InboundDate = DateTime.Today
+        });
+
+        var act = () => service.CreateRawIssueAsync(new CreateEntrustedRawIssueRequest
+        {
+            EntrustedInventoryBatchId = raw.Id,
+            OutboundType = EntrustedOutboundType.RawReturn,
+            OutboundQuantity = 1,
+            OutboundWeight = 10m,
+            OutboundDate = DateTime.Today
+        });
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*来料区出库仅支持*");
+    }
+
+    [Fact]
+    public async Task CreateRawIssueAsync_指定交付加工品_抛业务异常()
     {
         using var ctx = CreateDbContext();
         var customer = await SeedProcessingCustomerAsync(ctx);
@@ -661,7 +714,7 @@ public class EntrustedInventoryServiceTests : TestBase
             OutboundDate = DateTime.Today
         });
 
-        await act.Should().ThrowAsync<BusinessException>().WithMessage("*对外品交付*");
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*来料区出库仅支持*");
     }
 
     // ==================== 成品入库联动生产批次完成 ====================
@@ -777,7 +830,7 @@ public class EntrustedInventoryServiceTests : TestBase
         var batch = await SeedProductionBatchAsync(ctx, "PB-FORM", hasWarehouse: true); // 批次成品规格 219×8
         var service = CreateService(ctx);
 
-        // 2026-11-29：形态不作门槛，规格匹配即置完成（对外加工成品区常录为半成品/余料形态）
+        // 2026-11-29：形态不作门槛，规格匹配即置完成（受托加工库成品区常录为半成品/余料形态）
         await service.CreateFinishedInboundBatchAsync(new List<CreateEntrustedFinishedInboundRequest>
         {
             new()
@@ -799,7 +852,7 @@ public class EntrustedInventoryServiceTests : TestBase
     }
 
     [Fact]
-    public async Task CreateFinishedInboundBatch_普通批次误录对外台账_被拦截()
+    public async Task CreateFinishedInboundBatch_普通批次误录受托加工库台账_被拦截()
     {
         using var ctx = CreateDbContext();
         var customer = await SeedProcessingCustomerAsync(ctx);

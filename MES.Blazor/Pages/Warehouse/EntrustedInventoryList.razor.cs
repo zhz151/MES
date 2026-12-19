@@ -40,7 +40,7 @@ public partial class EntrustedInventoryList
     private string _dateFrom = string.Empty;
     private string _dateTo = string.Empty;
 
-    // ========== 勾选出库（库存列表：勾选批次 → 跳转独立出库录入页；成品区=交付，原料区=原料出库） ==========
+    // ========== 勾选出库（库存列表：勾选批次 → 跳转独立出库录入页；成品区=交付，来料区=原料出库） ==========
     private readonly HashSet<int> _selectedIds = new();
     /// <summary>出库筛选开关：开启后显示批量出库按钮（参照 WarehouseInventory）。</summary>
     private bool _outboundMode;
@@ -342,10 +342,10 @@ public partial class EntrustedInventoryList
     private bool ShowLeadingSelection => true;
     /// <summary>操作列：仅入库历史显示（更正/删除）。</summary>
     private bool ShowOperationColumn => HistoryMode;
-    /// <summary>批量出库按钮文案（成品区=交付，原料区=原料出库）。</summary>
+    /// <summary>批量出库按钮文案（成品区=交付，来料区=原料出库）。</summary>
     private string OutboundActionText => IsFinished ? "交付出库" : "原料出库";
 
-    private string StageName => IsFinished ? "对外加工成品区" : "对外加工原料区";
+    private string StageName => IsFinished ? "受托加工库-成品区" : "受托加工库-来料区";
     private string Title => HistoryMode ? $"{StageName} - 入库历史记录查询及更正" : StageName;
 
     // ===================== 勾选 =====================
@@ -422,7 +422,6 @@ public partial class EntrustedInventoryList
         if (_editModel.InitialQuantity <= 0) errors.Add("入库支数必须大于0");
         if (_editModel.InitialWeight <= 0) errors.Add("入库重量必须大于0");
         if (!DateTime.TryParse(_editModel.InboundDate, out var date)) errors.Add("入库日期格式错误（yyyy-MM-dd）");
-        if (IsFinished && string.IsNullOrWhiteSpace(_editModel.ProcessingBatchNo)) errors.Add("生产批号不能为空");
         if (errors.Count > 0)
         {
             Snackbar.Add(string.Join("；", errors), Severity.Warning);
@@ -942,7 +941,7 @@ public partial class EntrustedInventoryList
     }
 
     // ===================== 导航 =====================
-    private string StagePath => $"/warehouse/entrusted-inventory/{StageSeg}";
+    private string StagePath => $"/entrusted-warehouse/{StageSeg}";
 
     private void GoInbound() => Navigation.NavigateTo($"{StagePath}/inbound");
     private void GoInboundHistory() => Navigation.NavigateTo($"{StagePath}/inbound-history");

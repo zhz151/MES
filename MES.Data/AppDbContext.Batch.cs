@@ -234,7 +234,7 @@ public partial class AppDbContext
             entity.Property(e => e.InventoryBatchId).IsRequired(false);
             entity.Property(e => e.SourceProductionBatchId).IsRequired(false);
             entity.Property(e => e.OutboundRecordId).IsRequired(false);
-            // 对外加工投料：来自对外加工台账原料区 + 对外原料生产出库记录（各自可空）
+            // 对外加工投料：来自受托加工库台账来料区 + 对外料投产出库记录（各自可空）
             entity.Property(e => e.EntrustedInventoryBatchId).IsRequired(false);
             entity.Property(e => e.EntrustedOutboundRecordId).IsRequired(false);
             entity.Property(e => e.InputQuantity).IsRequired().HasDefaultValue(0);

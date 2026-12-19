@@ -1368,6 +1368,20 @@ public class ColdRollPlanService : IColdRollPlanService
     }
 
     /// <summary>排程设置行快照（建议引擎用）</summary>
+    /// <summary>
+    /// 打印冷轧排程列表（打印选中：前端按当前可见列组装 Items，直接返回 PDF 文件）
+    /// </summary>
+    public Task<byte[]> PrintColdRollPlanListAsync(string title, List<Dictionary<string, object>> items, List<PrintColumnDef> columns)
+    {
+        return Task.FromResult(TablePrintHelper.GeneratePdf(
+            string.IsNullOrWhiteSpace(title) ? "冷轧排程" : title,
+            items,
+            columns ?? [],
+            autoWidth: true,
+            alignCenter: true,
+            headerMaxLines: 0));
+    }
+
     private class ScheduleRow
     {
         public string? CompletionType { get; set; }

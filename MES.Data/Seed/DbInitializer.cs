@@ -648,7 +648,7 @@ public static class DbInitializer
                 new() { Category = "NotificationThreshold", CategoryDisplay = "系统-通知阈值", Context = "系统", ParamKey = "OrderChangedDedupeMinutes", ParamValue = 5m, Remark = "订单变更通知去重窗口(分钟)" },
 
                 // ===== 订单阈值（2026-12-16）=====
-                new() { Category = "OrderThreshold", CategoryDisplay = "订单-订单阈值", Context = "订单", ParamKey = "ThroughputWindowMonths", ParamValue = 12m, Remark = "投料产出总况默认统计月数（近 N 个月）" },
+                new() { Category = "OrderThreshold", CategoryDisplay = "订单-订单阈值", Context = "订单", ParamKey = "ThroughputWindowMonths", ParamValue = 12m, Remark = "生产投料产出默认统计月数（近 N 个月）" },
 
                 // ===== 班次阈值（2026-12-16）=====
                 new() { Category = "ShiftThreshold", CategoryDisplay = "系统-班次阈值", Context = "系统", ParamKey = "DayShiftStartHour", ParamValue = 6m, Remark = "白班开始时刻(0~23 时)" },

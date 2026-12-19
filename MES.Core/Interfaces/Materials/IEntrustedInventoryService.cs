@@ -5,7 +5,7 @@ using MES.Core.Models;
 namespace MES.Core.Interfaces.Materials;
 
 /// <summary>
-/// 对外加工台账服务（一张台账表，Stage 区分原料区/成品区）。
+/// 受托加工库台账服务（一张台账表，Stage 区分来料区/成品区）。
 /// 三类用户作业：来料进库 / 成品入库 / 成品交付出库（各自管理事务）；
 /// 原料生产出库与回退由生产批次链路调用（不自行保存，事务由调用方组合）。
 /// </summary>
@@ -15,7 +15,7 @@ public interface IEntrustedInventoryService
     Task<PagedResult<EntrustedInventoryDto>> GetPagedAsync(EntrustedInventoryQueryParams query);
 
     /// <summary>
-    /// 取可领用的「对外料投产」出库记录（尚未被任何生产批次投料明细引用的原料区 RawIssue 记录），
+    /// 取可领用的「对外料投产」出库记录（尚未被任何生产批次投料明细引用的来料区 RawIssue 记录），
     /// 供生产批次开卡投料候选（两段式：先原料出库、再建批整笔引用）。可按受托加工单号/项次收窄。
     /// </summary>
     Task<List<AvailableEntrustedRawIssueDto>> GetAvailableRawIssuesAsync(string? orderNo = null, int? sequence = null);
@@ -23,7 +23,7 @@ public interface IEntrustedInventoryService
     /// <summary>对外原料进库（Stage=Raw）；委托客户/缺省来料字段由受托加工单推导。</summary>
     Task<EntrustedInventoryDto> CreateRawInboundAsync(CreateEntrustedRawInboundRequest request);
 
-    /// <summary>对外加工成品入库（Stage=Finished，按生产批号）。</summary>
+    /// <summary>受托加工库成品入库（Stage=Finished，按生产批号）。</summary>
     Task<EntrustedInventoryDto> CreateFinishedInboundAsync(CreateEntrustedFinishedInboundRequest request);
 
     /// <summary>对外原料进库-批量（列表输入一次性提交，单事务原子落库）。</summary>

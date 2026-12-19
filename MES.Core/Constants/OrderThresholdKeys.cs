@@ -7,7 +7,7 @@ public static class OrderThresholdKeys
 {
     public const string Category = "OrderThreshold";
 
-    /// <summary>投料产出总况默认统计月数（近 N 个月，原硬编码 12）</summary>
+    /// <summary>生产投料产出默认统计月数（近 N 个月，原硬编码 12）</summary>
     public const string ThroughputWindowMonthsKey = "ThroughputWindowMonths";
     public const decimal ThroughputWindowMonthsDefault = 12m;
 

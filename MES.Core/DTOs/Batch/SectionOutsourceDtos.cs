@@ -66,6 +66,8 @@ public class SectionOutsourceDto
     public SectionOutsourceStatus Status { get; set; }
     /// <summary>挂牌号</summary>
     public string? TagNo { get; set; }
+    /// <summary>标准牌号（只读计算字段，不落库）</summary>
+    public string? StandardGrade { get; set; }
     /// <summary>工厂牌号</summary>
     public string? PlantGrade { get; set; }
     /// <summary>委外规格</summary>

@@ -1,15 +1,11 @@
 namespace MES.Core.DTOs.Order;
 
 /// <summary>
-/// 投料产出总况「订单数」下钻明细（点击报表行的订单数格 → 该行口径内的订单清单 + 各自投料产出）。
-/// 呈现形态对齐订单进度树的订单头：订单号 + 签订日期 / 业务员 / 最终客户 / 交期截止 / 延期罚款 /
+/// 生产投料产出「工单数」下钻明细（点击报表行的工单数格 → 该行口径内的订单清单 + 各自投料产出）。
+/// 呈现形态对齐订单进度树的订单头：订单号 + 完成日期 / 签订日期 / 业务员 / 客户简称 / 交期截止 / 延期罚款 /
 /// 订单总重量 / 含项次数 + 「总投料产出：…」汇总行，另带工单级明细（<see cref="WorkOrders"/>）。
 ///
-/// ⚠️ 口径纪律：本 DTO 各量**一律按当前「生产类型范围」口径过滤**，故卡片合计恒等于报表行对应列；
-///    口径 =「全部」时 = 除「对外加工」外的六种生产类型（2026-11-25 起**已纳入委外成检**，
-///    故与订单进度树「生产投料」叶的排除口径不同，后者仍排除委外成检 / 对外加工）；
-///    口径 ≠「全部」时范围收窄；成品入库按「归属（临界/订单）× 入库来源（检验/免检转入）」四列呈现，
-///    与工单执行现况 G17 四组对称口径一致（进度树只计交付态）。
+/// ⚠️ 口径与报表行同源（2026-12 改版：仅三类生产批次、不扣退货、产出按批号归属），卡片合计恒等于报表行对应列。
 /// </summary>
 public class OrderThroughputOrderDto
 {
@@ -28,7 +24,7 @@ public class OrderThroughputOrderDto
     /// <summary>业务员</summary>
     public string? Salesman { get; set; }
 
-    /// <summary>最终客户（与订单列表页「最终客户」列同字段）</summary>
+    /// <summary>客户简称（与订单列表页「客户简称」列同字段）</summary>
     public string? CustomerShortName { get; set; }
 
     /// <summary>交期截止（项次最大交货日期）</summary>
@@ -43,81 +39,75 @@ public class OrderThroughputOrderDto
     /// <summary>含项次数</summary>
     public int ItemCount { get; set; }
 
-    // ========== 投料产出六项量（口径过滤后；与报表行同口径） ==========
+    // ========== 投料产出六项量（与报表行同口径） ==========
 
-    /// <summary>生产投料（kg，已扣退货）</summary>
+    /// <summary>投料量（kg）：三类生产批次 InputWeight 合计（null 视为 0，不扣退货）</summary>
     public decimal InputWeight { get; set; }
 
-    /// <summary>临界成品-检验入库（kg）：成品合格但制造状态/制态附录与工单交货状态/交态附录不一致（或未绑工单），且入库来源 ≠ 免检转入</summary>
-    public decimal CriticalInboundWeight { get; set; }
+    /// <summary>产出成品（kg）：订单成品区合格成品（订+临合计）</summary>
+    public decimal FinishedWeight { get; set; }
 
-    /// <summary>临界成品-免检转入入库（kg）：上述临界成品中入库来源 = 免检转入的部分</summary>
-    public decimal CriticalExemptTransferWeight { get; set; }
-
-    /// <summary>订单成品-检验入库（kg，仅计正式交付态）：制造状态/制态附录与工单完全一致，且入库来源 ≠ 免检转入</summary>
-    public decimal OrderInboundWeight { get; set; }
-
-    /// <summary>订单成品-免检转入入库（kg）：上述订单成品中入库来源 = 免检转入的部分</summary>
-    public decimal OrderExemptTransferWeight { get; set; }
-
-    /// <summary>余库料入库（kg）</summary>
-    public decimal SurplusWeight { get; set; }
-
-    /// <summary>次品入库（kg，已扣退货）</summary>
-    public decimal DefectWeight { get; set; }
-
-    /// <summary>备料成品（kg）</summary>
+    /// <summary>备料（kg）：备料成品区合格成品</summary>
     public decimal PreparedWeight { get; set; }
 
-    /// <summary>退货（kg，成品不合格区 ReturnOut，供核对；已分别从「生产投料」「次品入库」扣减）</summary>
-    public decimal ReturnWeight { get; set; }
+    /// <summary>余料（kg）：余料库合格</summary>
+    public decimal SurplusWeight { get; set; }
 
-    /// <summary>投料产出率（0~1；生产投料净量 ≤0 时为 null）</summary>
-    public decimal? InputOutputRate { get; set; }
+    /// <summary>次品（kg）：相关库房 Defect 合计（不扣退货）</summary>
+    public decimal DefectWeight { get; set; }
 
-    /// <summary>产出成品比（0~1；总产出 ≤0 时为 null）</summary>
-    public decimal? FinishedOutputRate { get; set; }
+    /// <summary>废品（kg）：相关库房 Scrap 合计（不扣退货）</summary>
+    public decimal ScrapWeight { get; set; }
 
-    /// <summary>工单级明细（按工单号升序；合计恒等于本订单各量）</summary>
+    /// <summary>总产出率（0~1；投料量 ≤0 时 null）</summary>
+    public decimal? TotalOutputRate { get; set; }
+
+    /// <summary>正品率（0~1；投料量 ≤0 时 null）</summary>
+    public decimal? QualifiedRate { get; set; }
+
+    /// <summary>余备率（0~1；投料量 ≤0 时 null）</summary>
+    public decimal? SurplusPreparedRate { get; set; }
+
+    /// <summary>次废率（0~1；投料量 ≤0 时 null）</summary>
+    public decimal? DefectScrapRate { get; set; }
+
+    /// <summary>工单级明细（该订单内拥有三类生产批次的工单，按工单号升序；合计恒等于本订单各量）</summary>
     public List<OrderThroughputWorkOrderDto> WorkOrders { get; set; } = [];
 }
 
-/// <summary>投料产出总况下钻明细的工单行（同一订单内按 WorkOrderNo 聚合，口径与订单级一致）</summary>
+/// <summary>生产投料产出下钻明细的工单行（口径与订单级一致）</summary>
 public class OrderThroughputWorkOrderDto
 {
-    /// <summary>工单号（无工单号的批次归入「（未指定工单）」空键行）</summary>
+    /// <summary>工单号</summary>
     public string WorkOrderNo { get; set; } = "";
 
-    /// <summary>生产投料（kg，已扣退货）</summary>
+    /// <summary>投料量（kg）</summary>
     public decimal InputWeight { get; set; }
 
-    /// <summary>临界成品-检验入库（kg，该工单成品合格但制造状态/制态附录与工单交货状态/交态附录不一致或未绑工单，且入库来源 ≠ 免检转入）</summary>
-    public decimal CriticalInboundWeight { get; set; }
+    /// <summary>产出成品（kg）</summary>
+    public decimal FinishedWeight { get; set; }
 
-    /// <summary>临界成品-免检转入入库（kg）</summary>
-    public decimal CriticalExemptTransferWeight { get; set; }
-
-    /// <summary>订单成品-检验入库（kg，仅计正式交付态，且入库来源 ≠ 免检转入）</summary>
-    public decimal OrderInboundWeight { get; set; }
-
-    /// <summary>订单成品-免检转入入库（kg）</summary>
-    public decimal OrderExemptTransferWeight { get; set; }
-
-    /// <summary>余库料入库（kg）</summary>
-    public decimal SurplusWeight { get; set; }
-
-    /// <summary>次品入库（kg，已扣退货）</summary>
-    public decimal DefectWeight { get; set; }
-
-    /// <summary>备料成品（kg）</summary>
+    /// <summary>备料（kg）</summary>
     public decimal PreparedWeight { get; set; }
 
-    /// <summary>退货（kg，供核对）</summary>
-    public decimal ReturnWeight { get; set; }
+    /// <summary>余料（kg）</summary>
+    public decimal SurplusWeight { get; set; }
 
-    /// <summary>投料产出率（0~1；生产投料净量 ≤0 时为 null）</summary>
-    public decimal? InputOutputRate { get; set; }
+    /// <summary>次品（kg）</summary>
+    public decimal DefectWeight { get; set; }
 
-    /// <summary>产出成品比（0~1；总产出 ≤0 时为 null）</summary>
-    public decimal? FinishedOutputRate { get; set; }
+    /// <summary>废品（kg）</summary>
+    public decimal ScrapWeight { get; set; }
+
+    /// <summary>总产出率（0~1；投料量 ≤0 时 null）</summary>
+    public decimal? TotalOutputRate { get; set; }
+
+    /// <summary>正品率（0~1；投料量 ≤0 时 null）</summary>
+    public decimal? QualifiedRate { get; set; }
+
+    /// <summary>余备率（0~1；投料量 ≤0 时 null）</summary>
+    public decimal? SurplusPreparedRate { get; set; }
+
+    /// <summary>次废率（0~1；投料量 ≤0 时 null）</summary>
+    public decimal? DefectScrapRate { get; set; }
 }

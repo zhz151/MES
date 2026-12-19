@@ -195,7 +195,8 @@ public class DataExchangeControllerTests : ControllerTestBase
             WorkOrderDerivedFixed = 2,
             SubcontractFinishedStatusFixed = 3,
             InventoryCutLengthMatchFixed = 4,
-            MaterialPlanDerivedFixed = 5
+            MaterialPlanDerivedFixed = 5,
+            EntrustedInventoryFixed = 6
         };
         _serviceMock.Setup(x => x.FixAllSystemFieldsAsync()).ReturnsAsync(report);
 
@@ -204,11 +205,12 @@ public class DataExchangeControllerTests : ControllerTestBase
 
         // Assert
         var (_, response) = AssertOk<ApiResponse<DataFixReport>>(result);
-        Assert.Equal(15, response.Data!.Total);
+        Assert.Equal(21, response.Data!.Total);
         Assert.Contains("订单项次派生", response.Message);
         Assert.Contains("工单派生", response.Message);
         Assert.Contains("委外制成品状态", response.Message);
         Assert.Contains("库存定尺匹配", response.Message);
         Assert.Contains("用料计划派生", response.Message);
+        Assert.Contains("受托加工库结余", response.Message);
     }
 }

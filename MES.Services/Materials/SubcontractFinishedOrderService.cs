@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using MES.Core.Constants;
@@ -103,8 +104,65 @@ public class SubcontractFinishedOrderService : ISubcontractFinishedOrderService
             queryable = queryable.Where(s => s.OrderDate < to);
         }
 
+        // 标准牌号（只读派生列）筛选：有工单号（归一后非哨兵）→ 工单标准牌号；否则按 OutPlantGrade 查对照表 → 兜底 OutPlantGrade
+        if (query.Filters != null)
+        {
+            var standardGradeFilter = query.Filters.FirstOrDefault(f => f.Field.Equals("StandardGrade", StringComparison.OrdinalIgnoreCase));
+            if (standardGradeFilter != null)
+            {
+                var sgValues = (standardGradeFilter.Values ?? new List<string>())
+                    .Where(v => !string.IsNullOrWhiteSpace(v))
+                    .ToList();
+                if (sgValues.Count > 0)
+                {
+                    queryable = queryable.Where(s => sgValues.Contains(
+                        (_context.WorkOrders
+                            .Where(w => s.WorkOrderNo != null && s.WorkOrderNo != "" && s.WorkOrderNo != WorkOrderNoSentinel.NotWorkOrder
+                                && (w.WorkOrderNo == s.WorkOrderNo || w.WorkOrderNo == (s.WorkOrderNo ?? "").Replace("：", ":"))
+                                && w.StandardGrade != null && w.StandardGrade != "")
+                            .Select(w => w.StandardGrade).FirstOrDefault()
+                        ?? _context.StandardGradeMappings
+                            .Where(m => m.PlantGrade.Trim() == (s.OutPlantGrade ?? "").Trim() && m.StandardGradeCategory == StandardGradeResolver.CategoryCn)
+                            .Select(m => m.StandardGrade).FirstOrDefault()
+                        ?? _context.StandardGradeMappings
+                            .Where(m => m.PlantGrade.Trim() == (s.OutPlantGrade ?? "").Trim() && m.StandardGradeCategory == StandardGradeResolver.CategoryUs)
+                            .Select(m => m.StandardGrade).FirstOrDefault()
+                        ?? _context.StandardGradeMappings
+                            .Where(m => m.PlantGrade.Trim() == (s.OutPlantGrade ?? "").Trim() && m.StandardGradeCategory == StandardGradeResolver.CategoryEu)
+                            .Select(m => m.StandardGrade).FirstOrDefault()
+                        ?? s.OutPlantGrade)!));
+                }
+                query.Filters.Remove(standardGradeFilter);
+            }
+        }
+
         queryable = queryable.ApplyFilters(query.Filters);
-        queryable = queryable.ApplySort(query.SortBy, query.IsDescending);
+        if (string.Equals(query.SortBy, "standardgrade", StringComparison.OrdinalIgnoreCase))
+        {
+            Expression<Func<SubcontractFinishedOrder, string?>> standardGradeSelector = s =>
+                _context.WorkOrders
+                    .Where(w => s.WorkOrderNo != null && s.WorkOrderNo != "" && s.WorkOrderNo != WorkOrderNoSentinel.NotWorkOrder
+                        && (w.WorkOrderNo == s.WorkOrderNo || w.WorkOrderNo == (s.WorkOrderNo ?? "").Replace("：", ":"))
+                        && w.StandardGrade != null && w.StandardGrade != "")
+                    .Select(w => w.StandardGrade).FirstOrDefault()
+                ?? _context.StandardGradeMappings
+                    .Where(m => m.PlantGrade.Trim() == (s.OutPlantGrade ?? "").Trim() && m.StandardGradeCategory == StandardGradeResolver.CategoryCn)
+                    .Select(m => m.StandardGrade).FirstOrDefault()
+                ?? _context.StandardGradeMappings
+                    .Where(m => m.PlantGrade.Trim() == (s.OutPlantGrade ?? "").Trim() && m.StandardGradeCategory == StandardGradeResolver.CategoryUs)
+                    .Select(m => m.StandardGrade).FirstOrDefault()
+                ?? _context.StandardGradeMappings
+                    .Where(m => m.PlantGrade.Trim() == (s.OutPlantGrade ?? "").Trim() && m.StandardGradeCategory == StandardGradeResolver.CategoryEu)
+                    .Select(m => m.StandardGrade).FirstOrDefault()
+                ?? s.OutPlantGrade;
+            queryable = query.IsDescending
+                ? queryable.OrderByDescending(standardGradeSelector)
+                : queryable.OrderBy(standardGradeSelector);
+        }
+        else
+        {
+            queryable = queryable.ApplySort(query.SortBy, query.IsDescending);
+        }
 
         // 未完成卡片点击联动：需派生实发/回收量 + 工单紧急性 → 全量加载后内存筛选再分页（单表数据量极小）
         if (linkFilter != null)
@@ -364,6 +422,10 @@ public class SubcontractFinishedOrderService : ISubcontractFinishedOrderService
     {
         ["OrderNo"] = dto.OrderNo,
         ["WorkOrderNo"] = (object?)dto.WorkOrderNo ?? "-",
+        ["UrgencyLevel"] = string.IsNullOrWhiteSpace(dto.UrgencyLevel)
+            ? "-"
+            : (DictValueDisplayHelper.GetText(DictValueDefaults.UrgencyLevelKey, dto.UrgencyLevel)
+               ?? UrgencyLevelKeys.ToChinese(dto.UrgencyLevel) ?? "-"),
         ["OrderDate"] = dto.OrderDate,
         ["SupplierName"] = dto.SupplierName,
         ["ProcessContent"] = (object?)dto.ProcessContent ?? "",
@@ -371,6 +433,7 @@ public class SubcontractFinishedOrderService : ISubcontractFinishedOrderService
         ["RequireRecoveryDate"] = dto.RequireRecoveryDate?.ToString("yyyy-MM-dd") ?? "",
         ["Remark"] = (object?)dto.Remark ?? "",
         ["OutMaterialForm"] = EnumHelper.GetDisplayName(dto.OutMaterialForm),
+        ["StandardGrade"] = (object?)dto.StandardGrade ?? "",
         ["OutPlantGrade"] = (object?)dto.OutPlantGrade ?? "",
         ["OutSpecification"] = dto.OutSpecification,
         ["OutManufacturingStatus"] = dto.OutManufacturingStatus.HasValue ? EnumHelper.GetDisplayName(dto.OutManufacturingStatus.Value) : "-",
@@ -493,6 +556,33 @@ public class SubcontractFinishedOrderService : ISubcontractFinishedOrderService
         }
 
         await FillTargetFormAndCategoryAsync(items);
+        await FillStandardGradeAsync(items);
+    }
+
+    /// <summary>
+    /// 标准牌号（只读计算字段，不落库）：有工单号（归一后非「非工单」哨兵）→ 工单标准牌号；
+    /// 否则按发出工厂牌号查对照表（国数→美数→欧数）；兜底发出工厂牌号。
+    /// </summary>
+    private async Task FillStandardGradeAsync(List<SubcontractFinishedOrderDto> items)
+    {
+        var validWorkOrderNos = items
+            .Select(i => NormalizeWorkOrderNo(i.WorkOrderNo))
+            .Where(no => no != null && !string.Equals(no, WorkOrderNoSentinel.NotWorkOrder, StringComparison.Ordinal))
+            .Select(no => no!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var lookup = await StandardGradeResolver.LoadPlantGradeLookupAsync(_context);
+        var woGrades = await StandardGradeResolver.LoadWorkOrderGradesAsync(_context, validWorkOrderNos);
+
+        foreach (var item in items)
+        {
+            var woNo = NormalizeWorkOrderNo(item.WorkOrderNo);
+            var effectiveWoNo = woNo != null && !string.Equals(woNo, WorkOrderNoSentinel.NotWorkOrder, StringComparison.Ordinal)
+                ? woNo
+                : null;
+            item.StandardGrade = StandardGradeResolver.Resolve(effectiveWoNo, item.OutPlantGrade, woGrades, lookup);
+        }
     }
 
     /// <summary>

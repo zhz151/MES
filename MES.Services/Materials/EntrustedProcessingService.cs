@@ -6,6 +6,7 @@ using MES.Core.Models;
 using MES.Data;
 using MES.Data.Entities.Materials;
 using MES.Services.Helpers;
+using EntrustedAggregate = MES.Services.Helpers.EntrustedProcessingAggregateHelper.EntrustedAggregate;
 
 namespace MES.Services.Materials;
 
@@ -18,9 +19,10 @@ public class EntrustedProcessingService : IEntrustedProcessingService
     private const string OrderNoPrefix = "JG";
 
     // 完成存疑阈值（配置表可调）：实时入库率(成品入库重量÷实收来料重量×100)超过此百分比判「完成存疑」。
-    private const string ThresholdCategory = "EntrustedProcessingThreshold";
-    private const string InboundOverRatePercentKey = "InboundOverRatePercent";
-    private const decimal DefaultInboundOverRatePercent = 105m;
+    // 阈值键与状态派生/聚合口径统一在 EntrustedProcessingAggregateHelper（客户统计共用）。
+    private const string ThresholdCategory = EntrustedProcessingAggregateHelper.ThresholdCategory;
+    private const string InboundOverRatePercentKey = EntrustedProcessingAggregateHelper.InboundOverRatePercentKey;
+    private const decimal DefaultInboundOverRatePercent = EntrustedProcessingAggregateHelper.DefaultInboundOverRatePercent;
 
     private readonly AppDbContext _context;
     private readonly IConfigParameterService _configService;
@@ -328,8 +330,6 @@ public class EntrustedProcessingService : IEntrustedProcessingService
         entity.DeliverySpecification = item.DeliverySpecification;
         entity.DeliveryManufacturingStatus = item.DeliveryManufacturingStatus;
         entity.DeliveryManufacturingStatusAppendix = item.DeliveryManufacturingStatusAppendix;
-        entity.DeliveryQuantity = item.DeliveryQuantity;
-        entity.DeliveryWeight = item.DeliveryWeight;
         entity.RequiredDeliveryRate = item.RequiredDeliveryRate;
         entity.PricingUnit = item.PricingUnit;
         entity.UnitPrice = item.UnitPrice;
@@ -352,13 +352,9 @@ public class EntrustedProcessingService : IEntrustedProcessingService
         if (string.IsNullOrWhiteSpace(item.IncomingSpecification))
             throw new BusinessException("来料规格不能为空");
         if (item.IncomingQuantity < 0)
-            throw new BusinessException("来料支数不能为负数");
+            throw new BusinessException("单据来料支数不能为负数");
         if (item.IncomingWeight <= 0)
-            throw new BusinessException("来料重量必须大于 0");
-        if (item.DeliveryQuantity < 0)
-            throw new BusinessException("交付目标支数不能为负数");
-        if (item.DeliveryWeight < 0)
-            throw new BusinessException("交付目标重量不能为负数");
+            throw new BusinessException("单据来料重量必须大于 0");
         if (item.RequiredDeliveryRate <= 0m || item.RequiredDeliveryRate > 100m)
             throw new BusinessException("要求交付率必须大于 0 且不超过 100");
         if (item.UnitPrice is < 0m)
@@ -410,18 +406,27 @@ public class EntrustedProcessingService : IEntrustedProcessingService
             DeliverySpecification = entity.DeliverySpecification,
             DeliveryManufacturingStatus = entity.DeliveryManufacturingStatus,
             DeliveryManufacturingStatusAppendix = entity.DeliveryManufacturingStatusAppendix,
-            DeliveryQuantity = entity.DeliveryQuantity,
-            DeliveryWeight = entity.DeliveryWeight,
             RequiredDeliveryRate = entity.RequiredDeliveryRate,
             PricingUnit = entity.PricingUnit,
             UnitPrice = entity.UnitPrice,
+            LastRawInboundDate = a.LastRawInboundDate,
             ReceivedIncomingQuantity = a.ReceivedQty,
             ReceivedIncomingWeight = a.ReceivedWt,
+            LastFinishedInboundDate = a.LastFinishedInboundDate,
             TargetFinishedQuantity = a.TargetQty,
             TargetFinishedWeight = a.TargetWt,
             NonTargetFinishedQuantity = a.NonTargetQty,
             NonTargetFinishedWeight = a.NonTargetWt,
+            PendingReturnQuantity = a.PendingReturnQty,
+            PendingReturnWeight = a.PendingReturnWt,
             RealtimeInboundRate = rate,
+            LastFinishedOutboundDate = a.LastFinishedOutboundDate,
+            DeliveredFinishedQuantity = a.DeliveredQty,
+            DeliveredFinishedWeight = a.DeliveredWt,
+            RemainderOutboundQuantity = a.RemainderOutboundQty,
+            RemainderOutboundWeight = a.RemainderOutboundWt,
+            UnprocessedReturnQuantity = a.UnprocessedReturnQty,
+            UnprocessedReturnWeight = a.UnprocessedReturnWt,
             Status = DeriveStatus(entity, a, overRatePercent),
             IsForceCompleted = entity.IsForceCompleted,
             Remark = entity.Remark,
@@ -432,140 +437,85 @@ public class EntrustedProcessingService : IEntrustedProcessingService
         };
     }
 
-    /// <summary>实时入库率(%) =（目标品重量 + 非目标品重量）÷ 实收来料重量 × 100，1 位小数（远离零）；无实收来料时为 null。</summary>
+    /// <summary>实时入库率(%)：共享口径见 <see cref="EntrustedProcessingAggregateHelper.ComputeRate"/>。</summary>
     private static decimal? ComputeRate(EntrustedAggregate a)
-        => a.ReceivedWt > 0
-            ? decimal.Round((a.TargetWt + a.NonTargetWt) / a.ReceivedWt * 100m, 1, MidpointRounding.AwayFromZero)
-            : (decimal?)null;
+        => EntrustedProcessingAggregateHelper.ComputeRate(a);
 
-    /// <summary>
-    /// 状态派生四档（不读库存储 Status）：强制完成 → 已完成（最优先）；
-    /// 无实收来料且无成品入库 → 已登记；无实收来料但有成品入库（数据异常）→ 完成存疑；
-    /// 实时入库率 &gt; 配置阈值（默认 105%）→ 完成存疑；≥ 要求交付率 → 已完成；否则 → 加工中。
-    /// </summary>
+    /// <summary>状态派生四档：共享口径见 <see cref="EntrustedProcessingAggregateHelper.DeriveStatus"/>。</summary>
     private static EntrustedProcessingStatus DeriveStatus(EntrustedProcessingOrder entity, EntrustedAggregate? agg,
         decimal overRatePercent)
+        => EntrustedProcessingAggregateHelper.DeriveStatus(entity, agg, overRatePercent);
+
+    /// <summary>按单号 + 项次批量聚合派生量：共享口径见 <see cref="EntrustedProcessingAggregateHelper.BuildAggregatesAsync"/>。</summary>
+    private Task<Dictionary<int, EntrustedAggregate>> BuildAggregatesAsync(List<EntrustedProcessingOrder> orders)
+        => EntrustedProcessingAggregateHelper.BuildAggregatesAsync(_context, orders);
+
+    // ========== 打印 ==========
+
+    public async Task<byte[]> PrintBatchAsync(int[] ids, List<PrintColumnDef>? columns = null)
     {
-        if (entity.IsForceCompleted) return EntrustedProcessingStatus.Completed;
+        if (ids.Length == 0) throw new BusinessException("请先选择要打印的受托加工项次");
 
-        var a = agg ?? new EntrustedAggregate();
-        if (a.ReceivedWt <= 0)
-        {
-            // 无实收来料：已有成品入库（来料全部退回或漏登来料）属数据异常，判「完成存疑」待人工核对；
-            // 否则视为尚未开始，判「已登记」。
-            return a.TargetWt + a.NonTargetWt > 0m
-                ? EntrustedProcessingStatus.CompletionDoubt
-                : EntrustedProcessingStatus.Registered;
-        }
-
-        var rate = ComputeRate(a);
-        if (rate is decimal over && over > overRatePercent) return EntrustedProcessingStatus.CompletionDoubt;
-        if (rate is decimal r && r >= entity.RequiredDeliveryRate) return EntrustedProcessingStatus.Completed;
-        return EntrustedProcessingStatus.Processing;
-    }
-
-    /// <summary>
-    /// 按单号 + 项次批量聚合实收来料与成品入库（目标品 / 非目标品）。
-    /// 实收来料 = 原料区初始入库 − 原料区未加工退货；成品区入库按交付四要素匹配拆分为目标品 / 非目标品。
-    /// </summary>
-    private async Task<Dictionary<int, EntrustedAggregate>> BuildAggregatesAsync(List<EntrustedProcessingOrder> orders)
-    {
-        var result = new Dictionary<int, EntrustedAggregate>();
-        if (orders.Count == 0) return result;
-
-        var orderNos = orders.Select(o => o.OrderNo).Distinct().ToList();
-        var batches = await _context.EntrustedInventoryBatches.AsNoTracking()
-            .Where(b => orderNos.Contains(b.OrderNo))
+        var entities = await _context.EntrustedProcessingOrders.AsNoTracking()
+            .Where(s => ids.Contains(s.Id))
+            .OrderBy(s => s.OrderNo).ThenBy(s => s.Sequence)
             .ToListAsync();
-        if (batches.Count == 0) return result;
+        var overRatePercent = await GetConfigAsync(ThresholdCategory, InboundOverRatePercentKey, DefaultInboundOverRatePercent);
+        var aggs = await BuildAggregatesAsync(entities);
+        var rows = entities.Select(e => ToPrintDict(ToDto(e, aggs.GetValueOrDefault(e.Id), overRatePercent))).ToList();
 
-        // 原料区未加工退货（RawReturn）按批次聚合
-        var returnsByBatch = new Dictionary<int, (int Qty, decimal Wt)>();
-        var batchIds = batches.Select(b => b.Id).ToList();
-        foreach (var chunk in batchIds.Chunk(2000))
+        // 护栏：前端请求打印列必须已在 ToPrintDict 注册，缺列即抛提示，防漏列静默空白
+        if (rows.Count > 0 && columns is { Count: > 0 })
         {
-            var rows = await _context.EntrustedOutboundRecords.AsNoTracking()
-                .Where(r => r.OutboundType == EntrustedOutboundType.RawReturn
-                            && chunk.Contains(r.EntrustedInventoryBatchId))
-                .Select(r => new { r.EntrustedInventoryBatchId, r.OutboundQuantity, r.OutboundWeight })
-                .ToListAsync();
-            foreach (var r in rows)
-            {
-                returnsByBatch.TryGetValue(r.EntrustedInventoryBatchId, out var cur);
-                returnsByBatch[r.EntrustedInventoryBatchId] = (cur.Qty + r.OutboundQuantity, cur.Wt + r.OutboundWeight);
-            }
+            var available = rows[0].Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var missing = columns.Where(c => !available.Contains(c.Key)).Select(c => c.Key).ToList();
+            if (missing.Count > 0)
+                throw new BusinessException($"打印列 {string.Join("/", missing)} 未在服务端打印投影(ToPrintDict)中注册，请同步补 key，否则打印该列将空白");
         }
 
-        var orderByKey = new Dictionary<(string, int), EntrustedProcessingOrder>();
-        foreach (var o in orders)
-            orderByKey.TryAdd((o.OrderNo.ToUpperInvariant(), o.Sequence), o);
-
-        foreach (var b in batches)
-        {
-            if (!orderByKey.TryGetValue((b.OrderNo.ToUpperInvariant(), b.Sequence), out var order)) continue;
-            if (!result.TryGetValue(order.Id, out var agg))
-            {
-                agg = new EntrustedAggregate();
-                result[order.Id] = agg;
-            }
-
-            if (b.Stage == EntrustedInventoryStage.Raw)
-            {
-                agg.ReceivedQty += b.InitialQuantity;
-                agg.ReceivedWt += b.InitialWeight;
-                if (returnsByBatch.TryGetValue(b.Id, out var ret))
-                {
-                    agg.ReceivedQty -= ret.Qty;
-                    agg.ReceivedWt -= ret.Wt;
-                }
-            }
-            else // 成品区：按交付四要素匹配拆目标品 / 非目标品
-            {
-                if (MatchesDelivery(order, b))
-                {
-                    agg.TargetQty += b.InitialQuantity;
-                    agg.TargetWt += b.InitialWeight;
-                }
-                else
-                {
-                    agg.NonTargetQty += b.InitialQuantity;
-                    agg.NonTargetWt += b.InitialWeight;
-                }
-            }
-        }
-
-        return result;
+        return TablePrintHelper.GeneratePdf("受托加工登记列表", rows, columns ?? []);
     }
 
-    /// <summary>
-    /// 交付四要素（形态 + 规格 + 制造状态 + 制态附录）匹配即目标品；不比牌号。
-    /// 交付要求字段为空 = 不约束该要素（通配），非空则须相等。
-    /// </summary>
-    private static bool MatchesDelivery(EntrustedProcessingOrder order, EntrustedInventoryBatch batch)
+    /// <summary>打印投影（与前端 RenderCell 显示口径保持一致）</summary>
+    private static Dictionary<string, object> ToPrintDict(EntrustedProcessingDto dto) => new()
     {
-        if (order.DeliveryMaterialForm is MaterialForm form && form != batch.MaterialForm) return false;
-        if (!StringMatchOrWildcard(order.DeliverySpecification, batch.Specification)) return false;
-        if (order.DeliveryManufacturingStatus is DeliveryState status && status != batch.ManufacturingStatus) return false;
-        if (!StringMatchOrWildcard(order.DeliveryManufacturingStatusAppendix, batch.ManufacturingStatusAppendix)) return false;
-        return true;
-    }
-
-    /// <summary>交付要求字段比较：要求为空 → 通配（不约束）；否则忽略大小写 + 去空格相等。</summary>
-    private static bool StringMatchOrWildcard(string? required, string? actual)
-    {
-        var req = required?.Trim();
-        if (string.IsNullOrEmpty(req)) return true;
-        return string.Equals(req, actual?.Trim(), StringComparison.OrdinalIgnoreCase);
-    }
-
-    /// <summary>单条登记项次的派生量聚合容器（实收来料 / 目标品 / 非目标品）。</summary>
-    private sealed class EntrustedAggregate
-    {
-        public int ReceivedQty;
-        public decimal ReceivedWt;
-        public int TargetQty;
-        public decimal TargetWt;
-        public int NonTargetQty;
-        public decimal NonTargetWt;
-    }
+        ["FullOrderNo"] = dto.FullOrderNo,
+        ["CustomerName"] = string.IsNullOrWhiteSpace(dto.CustomerName) ? "-" : dto.CustomerName,
+        ["RegisterDate"] = dto.RegisterDate.ToString("yyyy-MM-dd"),
+        ["Status"] = EnumHelper.GetDisplayName(dto.Status),
+        ["IncomingMaterialForm"] = EnumHelper.GetDisplayName(dto.IncomingMaterialForm),
+        ["IncomingStandardGrade"] = string.IsNullOrWhiteSpace(dto.IncomingStandardGrade) ? "-" : dto.IncomingStandardGrade,
+        ["IncomingPlantGrade"] = string.IsNullOrWhiteSpace(dto.IncomingPlantGrade) ? "-" : dto.IncomingPlantGrade,
+        ["IncomingSpecification"] = dto.IncomingSpecification,
+        ["IncomingManufacturingStatus"] = dto.IncomingManufacturingStatus.HasValue ? EnumHelper.GetDisplayName(dto.IncomingManufacturingStatus.Value) : "-",
+        ["IncomingManufacturingStatusAppendix"] = string.IsNullOrWhiteSpace(dto.IncomingManufacturingStatusAppendix) ? "-" : dto.IncomingManufacturingStatusAppendix,
+        ["IncomingQuantity"] = dto.IncomingQuantity,
+        ["IncomingWeight"] = WeightRoundingHelper.Round(dto.IncomingWeight).ToString("G29"),
+        ["ProcessContent"] = string.IsNullOrWhiteSpace(dto.ProcessContent) ? "-" : dto.ProcessContent,
+        ["Remark"] = string.IsNullOrWhiteSpace(dto.Remark) ? "-" : dto.Remark,
+        ["DeliveryMaterialForm"] = dto.DeliveryMaterialForm.HasValue ? EnumHelper.GetDisplayName(dto.DeliveryMaterialForm.Value) : "-",
+        ["DeliverySpecification"] = string.IsNullOrWhiteSpace(dto.DeliverySpecification) ? "-" : dto.DeliverySpecification,
+        ["DeliveryManufacturingStatus"] = dto.DeliveryManufacturingStatus.HasValue ? EnumHelper.GetDisplayName(dto.DeliveryManufacturingStatus.Value) : "-",
+        ["DeliveryManufacturingStatusAppendix"] = string.IsNullOrWhiteSpace(dto.DeliveryManufacturingStatusAppendix) ? "-" : dto.DeliveryManufacturingStatusAppendix,
+        ["RequiredDeliveryRate"] = dto.RequiredDeliveryRate.ToString("0.0") + "%",
+        ["RequireDeliveryDate"] = dto.RequireDeliveryDate?.ToString("yyyy-MM-dd") ?? "-",
+        ["LastRawInboundDate"] = dto.LastRawInboundDate?.ToString("yyyy-MM-dd") ?? "-",
+        ["ReceivedIncomingSummary"] = $"{dto.ReceivedIncomingQuantity}支 / {WeightRoundingHelper.Round(dto.ReceivedIncomingWeight).ToString("G29")}kg",
+        ["LastFinishedInboundDate"] = dto.LastFinishedInboundDate?.ToString("yyyy-MM-dd") ?? "-",
+        ["TargetFinishedSummary"] = $"{dto.TargetFinishedQuantity}支 / {WeightRoundingHelper.Round(dto.TargetFinishedWeight).ToString("G29")}kg",
+        ["NonTargetFinishedSummary"] = $"{dto.NonTargetFinishedQuantity}支 / {WeightRoundingHelper.Round(dto.NonTargetFinishedWeight).ToString("G29")}kg",
+        ["PendingReturnSummary"] = $"{dto.PendingReturnQuantity}支 / {WeightRoundingHelper.Round(dto.PendingReturnWeight).ToString("G29")}kg",
+        ["RealtimeInboundRate"] = dto.RealtimeInboundRate.HasValue ? dto.RealtimeInboundRate.Value.ToString("0.0") + "%" : "-",
+        ["LastFinishedOutboundDate"] = dto.LastFinishedOutboundDate?.ToString("yyyy-MM-dd") ?? "-",
+        ["DeliveredFinishedSummary"] = $"{dto.DeliveredFinishedQuantity}支 / {WeightRoundingHelper.Round(dto.DeliveredFinishedWeight).ToString("G29")}kg",
+        ["RemainderOutboundSummary"] = $"{dto.RemainderOutboundQuantity}支 / {WeightRoundingHelper.Round(dto.RemainderOutboundWeight).ToString("G29")}kg",
+        ["UnprocessedReturnSummary"] = $"{dto.UnprocessedReturnQuantity}支 / {WeightRoundingHelper.Round(dto.UnprocessedReturnWeight).ToString("G29")}kg",
+        ["PricingUnit"] = dto.PricingUnit.HasValue ? EnumHelper.GetDisplayName(dto.PricingUnit.Value) : "-",
+        ["UnitPrice"] = dto.UnitPrice.HasValue ? dto.UnitPrice.Value.ToString("G29") : "-",
+        ["TotalAmount"] = dto.TotalAmount.HasValue ? dto.TotalAmount.Value.ToString("G29") : "-",
+        ["CreatedBy"] = string.IsNullOrEmpty(dto.CreatedBy) ? "-" : dto.CreatedBy,
+        ["CreatedTime"] = dto.CreatedTime == default ? "-" : dto.CreatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm"),
+        ["UpdatedBy"] = string.IsNullOrEmpty(dto.UpdatedBy) ? "-" : dto.UpdatedBy,
+        ["UpdatedTime"] = dto.UpdatedTime == default ? "-" : dto.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm"),
+    };
 }

@@ -596,12 +596,6 @@
 
     private bool _isCustomerShortNameAuto => _customerShortNames.Count == 1;
 
-    // ========== 辅助方法 ==========
-
-    private string FormatDecimal(decimal value) => value == 0 ? "" : value.ToString("G29");
-
-    private string FormatNullableDecimal(decimal? value) => value.HasValue && value.Value != 0 ? value.Value.ToString("G29") : "";
-
     // ========== 级联选择事件处理 ==========
 
     private void OnSalesmanValueChanged(string value)

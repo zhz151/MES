@@ -355,7 +355,8 @@
                         工单派生 @fixReport.WorkOrderDerivedFixed 条，
                         委外制成品状态 @fixReport.SubcontractFinishedStatusFixed 条，
                         库存定尺匹配 @fixReport.InventoryCutLengthMatchFixed 条，
-                        用料计划派生 @fixReport.MaterialPlanDerivedFixed 条。
+                        用料计划派生 @fixReport.MaterialPlanDerivedFixed 条，
+                        受托加工库结余 @fixReport.EntrustedInventoryFixed 条。
                     </MudAlert>
                 }
             </MudPaper>
@@ -641,7 +642,7 @@
         // 全库批量写操作，先确认影响范围（避免误触即动全库）
         var confirm = await DialogService.ShowAsync<ConfirmDialog>("确认全字段修复", new DialogParameters
         {
-            ["ContentText"] = "此操作将重新计算全库系统推导字段（生产模式步骤号/组内序号/工段委外状态/批次跟踪与有效投料量/采购委外状态/设备日期与运行状态/订单快照/订单项次与工单派生字段/委外制成品单状态/库存定尺匹配标识/用料计划派生字段等），覆盖可能被错误修改的字段。\n\n确定执行吗？",
+            ["ContentText"] = "此操作将重新计算全库系统推导字段（生产模式步骤号/组内序号/工段委外状态/批次跟踪与有效投料量/采购委外状态/设备日期与运行状态/订单快照/订单项次与工单派生字段/委外制成品单状态/库存定尺匹配标识/用料计划派生字段/受托加工库台账结余与出库单号等），覆盖可能被错误修改的字段。\n\n确定执行吗？",
             ["ConfirmText"] = "确认修复",
             ["Color"] = Color.Warning
         });

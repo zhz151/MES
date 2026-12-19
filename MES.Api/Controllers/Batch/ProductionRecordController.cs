@@ -238,6 +238,19 @@ public class ProductionRecordController : ControllerBase
         return File(pdfBytes, "application/pdf", "生产记录打印.pdf");
     }
 
+    /// <summary>
+    /// 批量打印定尺数据（勾选行，直接返回 PDF 文件）
+    /// </summary>
+    [HttpPost("print-cut-line-batch-file")]
+    [Authorize(Roles = Roles.Policies.BatchView)]
+    public async Task<IActionResult> PrintCutLineBatchFile([FromBody] ProductionRecordPrintBatchRequest request)
+    {
+        if (!ModelState.IsValid)
+            return BadRequest(ApiResponse<string>.Fail("请求参数无效"));
+        var pdfBytes = await _service.PrintCutLineBatchAsync(request.Ids, request.Columns);
+        return File(pdfBytes, "application/pdf", "定尺数据.pdf");
+    }
+
     // ========== 照片附件 ==========
 
     /// <summary>查询某条生产记录的照片列表</summary>

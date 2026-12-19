@@ -5,6 +5,7 @@ using MES.Core.Models;
 using MES.Core.Exceptions;
 using MES.Core.Helpers;
 using MES.Data;
+using MES.Data.Entities.Materials;
 using MES.Data.Entities.Order;
 using MES.Services.Helpers;
 using Microsoft.Extensions.Caching.Memory;
@@ -134,15 +135,19 @@ public class CustomerService : ICustomerService
     private async Task<PagedResult<CustomerProfileDto>> GetPagedInRangeModeAsync(
         QueryParams query, IQueryable<CustomerProfile> queryable, bool signRangeMode, bool shipRangeMode)
     {
-        var buckets = await BuildStatsAsync(_context, DateTime.Now.Year,
+        var year = DateTime.Now.Year;
+        var buckets = await BuildStatsAsync(_context, year,
+            query.SignDateFrom, query.SignDateTo, query.ShipDateFrom, query.ShipDateTo);
+        var processingBuckets = await BuildProcessingStatsAsync(year,
             query.SignDateFrom, query.SignDateTo, query.ShipDateFrom, query.ShipDateTo);
 
         var activeColumns = ActiveStatsColumns(signRangeMode, shipRangeMode);
 
-        // 区间模式按「激活列有数据」过滤，加工档案不参与任何往来统计 → 直接排除
+        // 区间模式按「激活列有数据」过滤（销售档案按业务员+客户简称，加工档案按 CustomerId）
         var filtered = (await queryable.ToListAsync())
-            .Where(c => c.BusinessType == CustomerBusinessType.Sales
-                && HasDataInActiveColumns(buckets, MakeKey(c.Salesman, c.CustomerShortName), activeColumns))
+            .Where(c => c.BusinessType == CustomerBusinessType.Processing
+                ? processingBuckets.TryGetValue(c.Id, out var pb) && HasDataInActiveColumns(pb, activeColumns)
+                : HasDataInActiveColumns(buckets, MakeKey(c.Salesman, c.CustomerShortName), activeColumns))
             .ToList();
 
         var items = filtered
@@ -155,7 +160,11 @@ public class CustomerService : ICustomerService
         foreach (var dto in items)
         {
             if (dto.BusinessType == CustomerBusinessType.Processing)
+            {
+                if (processingBuckets.TryGetValue(dto.Id, out var pb))
+                    ApplyStats(dto, pb);
                 continue;
+            }
 
             var key = MakeKey(dto.Salesman, dto.CustomerShortName);
             if (string.IsNullOrEmpty(key) || !buckets.TryGetValue(key, out var b))
@@ -190,12 +199,20 @@ public class CustomerService : ICustomerService
 
         var year = DateTime.Now.Year;
         var buckets = await BuildStatsAsync(_context, year, signFrom, signTo, shipFrom, shipTo);
+        var hasProcessing = items.Any(i => i.BusinessType == CustomerBusinessType.Processing);
+        var processingBuckets = hasProcessing
+            ? await BuildProcessingStatsAsync(year, signFrom, signTo, shipFrom, shipTo)
+            : null;
 
         foreach (var dto in items)
         {
-            // 「往来信息」仅销售档案适用；加工档案不挂任何统计（前端渲染「—」）
+            // 加工档案按 CustomerId 归桶（受托加工登记/台账口径），销售档案按「业务员+客户简称」归桶
             if (dto.BusinessType == CustomerBusinessType.Processing)
+            {
+                if (processingBuckets != null && processingBuckets.TryGetValue(dto.Id, out var pb))
+                    ApplyStats(dto, pb);
                 continue;
+            }
 
             var key = MakeKey(dto.Salesman, dto.CustomerShortName);
             if (string.IsNullOrEmpty(key) || !buckets.TryGetValue(key, out var b))
@@ -255,6 +272,13 @@ public class CustomerService : ICustomerService
     {
         if (string.IsNullOrEmpty(key) || !buckets.TryGetValue(key, out var b))
             return false;
+        return HasDataInActiveColumns(b, activeColumns);
+    }
+
+    /// <summary>桶级判定：激活列上任一列单数或重量 &gt; 0 即视为有数据</summary>
+    private static bool HasDataInActiveColumns(CustomerStatsBucket? b, string[] activeColumns)
+    {
+        if (b == null) return false;
 
         foreach (var col in activeColumns)
         {
@@ -433,6 +457,175 @@ public class CustomerService : ICustomerService
         }
 
         return buckets;
+    }
+
+    /// <summary>
+    /// 受托加工（业务类型=加工）客户 8 列统计桶，按 <c>CustomerId</c> 归桶。
+    /// 口径（与销售档案 8 列一一映射）：
+    /// <list type="bullet">
+    /// <item>接单：受托加工登记项次（每行=1 单），重量=来料重量，金额=加工费估算（单价×计价取量，非元/米）。</item>
+    /// <item>整单完成判定：与受托加工登记列表同源的派生状态（仅「已完成」计「整单」，其余计「非整单」）。</item>
+    /// <item>已发货：成品区「交付加工品」出库，窗口口径与销售发货一致（区间模式按 OutboundDate 落区间，否则自然年）。</item>
+    /// <item>待发货：成品区加工品入库量 − 已交付量（>0 的结存），金额按成品池阶梯认领。</item>
+    /// <item>待在产：仅未完成项次——加工品入库为 0 → 整单未入库；入库 &lt; 来料重量 → 扣除部分入库。</item>
+    /// </list>
+    /// 金额折算复用 <see cref="SettlementMoneyCalculator.SplitOrder"/>（整单金额作为固定池封顶）。
+    /// </summary>
+    private async Task<Dictionary<int, CustomerStatsBucket>> BuildProcessingStatsAsync(
+        int year,
+        DateTime? signFrom = null, DateTime? signTo = null,
+        DateTime? shipFrom = null, DateTime? shipTo = null)
+    {
+        var signRangeMode = signFrom.HasValue || signTo.HasValue;
+        var signFromBound = signFrom?.Date;
+        var signToBoundExclusive = signTo?.Date.AddDays(1);
+        var shipRangeMode = shipFrom.HasValue || shipTo.HasValue;
+        var shipFromBound = shipFrom?.Date;
+        var shipToBoundExclusive = shipTo?.Date.AddDays(1);
+
+        var overRatePercent = EntrustedProcessingAggregateHelper.DefaultInboundOverRatePercent;
+        if (_configService != null)
+        {
+            var cfg = await _configService.GetConfigMapAsync(EntrustedProcessingAggregateHelper.ThresholdCategory);
+            overRatePercent = cfg.GetValueOrDefault(
+                EntrustedProcessingAggregateHelper.InboundOverRatePercentKey, overRatePercent);
+        }
+
+        var buckets = new Dictionary<int, CustomerStatsBucket>();
+        var orders = await _context.EntrustedProcessingOrders.AsNoTracking().ToListAsync();
+        if (orders.Count == 0) return buckets;
+
+        var aggregates = await EntrustedProcessingAggregateHelper.BuildAggregatesAsync(_context, orders);
+
+        // 窗口内交付出库重量：成品区台账 + FinishedDeliver，按单号+项次归属登记项次，再按 CustomerId 汇总
+        var orderNos = orders.Select(o => o.OrderNo).Distinct().ToList();
+        var batchRows = await _context.EntrustedInventoryBatches.AsNoTracking()
+            .Where(b => orderNos.Contains(b.OrderNo) && b.Stage == EntrustedInventoryStage.Finished)
+            .Select(b => new { b.Id, b.OrderNo, b.Sequence })
+            .ToListAsync();
+        var orderByKey = new Dictionary<(string, int), int>();
+        foreach (var o in orders)
+            orderByKey.TryAdd((o.OrderNo.ToUpperInvariant(), o.Sequence), o.Id);
+        var orderIdByBatchId = new Dictionary<int, int>();
+        foreach (var b in batchRows)
+        {
+            if (orderByKey.TryGetValue((b.OrderNo.ToUpperInvariant(), b.Sequence), out var orderId))
+                orderIdByBatchId[b.Id] = orderId;
+        }
+
+        var windowOutByOrder = new Dictionary<int, decimal>();
+        foreach (var chunk in orderIdByBatchId.Keys.Chunk(2000))
+        {
+            var rows = await _context.EntrustedOutboundRecords.AsNoTracking()
+                .Where(r => chunk.Contains(r.EntrustedInventoryBatchId)
+                    && r.OutboundType == EntrustedOutboundType.FinishedDeliver
+                    && (shipRangeMode
+                        ? (!shipFromBound.HasValue || r.OutboundDate >= shipFromBound.Value)
+                          && (!shipToBoundExclusive.HasValue || r.OutboundDate < shipToBoundExclusive.Value)
+                        : r.OutboundDate.Year == year))
+                .Select(r => new { r.EntrustedInventoryBatchId, r.OutboundWeight })
+                .ToListAsync();
+            foreach (var r in rows)
+            {
+                if (!orderIdByBatchId.TryGetValue(r.EntrustedInventoryBatchId, out var orderId)) continue;
+                windowOutByOrder[orderId] = windowOutByOrder.GetValueOrDefault(orderId) + r.OutboundWeight;
+            }
+        }
+
+        foreach (var o in orders)
+        {
+            if (o.CustomerId <= 0) continue;
+
+            var agg = aggregates.GetValueOrDefault(o.Id) ?? new EntrustedProcessingAggregateHelper.EntrustedAggregate();
+            var status = EntrustedProcessingAggregateHelper.DeriveStatus(o, agg, overRatePercent);
+            var isCompleted = status == EntrustedProcessingStatus.Completed;
+
+            var totalWeight = o.IncomingWeight;
+            var totalAmount = EstimateProcessingAmount(o);
+
+            var targetWt = agg.TargetWt;
+            var deliveredAll = agg.DeliveredWt;
+            var stockWt = Math.Max(targetWt - deliveredAll, 0m);
+
+            // 整单加工费作为固定池（按合同重量封顶）：整单金额 = 加工费估算，合同重量 = 来料重量
+            var (shipMoney, stockMoney, wipMoney) = SettlementMoneyCalculator.SplitOrder(
+                targetWt, deliveredAll, stockWt,
+                0m, 0m, totalWeight, totalAmount);
+
+            var isSignedInWindow = signRangeMode
+                ? (!signFromBound.HasValue || o.RegisterDate >= signFromBound.Value)
+                  && (!signToBoundExclusive.HasValue || o.RegisterDate < signToBoundExclusive.Value)
+                : o.RegisterDate.Year == year;
+
+            var windowOutKg = windowOutByOrder.GetValueOrDefault(o.Id);
+            var windowFactor = deliveredAll > 0m ? Math.Min(windowOutKg, deliveredAll) / deliveredAll : 0m;
+            var windowShipMoney = shipMoney * windowFactor;
+
+            if (!buckets.TryGetValue(o.CustomerId, out var b))
+            {
+                b = new CustomerStatsBucket();
+                buckets[o.CustomerId] = b;
+            }
+
+            // 接单（累计恒为全时段；「当期」桶在区间模式下即区间接单，否则为本年接单）
+            b.TotalCount++;
+            b.TotalWeight += totalWeight;
+            b.TotalAmount += totalAmount;
+            if (isSignedInWindow)
+            {
+                b.YearCount++;
+                b.YearWeight += totalWeight;
+                b.YearAmount += totalAmount;
+            }
+
+            // 已发货（整单=已完成 / 非整单）
+            if (windowOutKg > 0m)
+            {
+                if (isCompleted) { b.ShippedDoneCount++; b.ShippedDoneWeight += windowOutKg; b.ShippedDoneAmount += windowShipMoney; }
+                else { b.ShippedOtherCount++; b.ShippedOtherWeight += windowOutKg; b.ShippedOtherAmount += windowShipMoney; }
+            }
+
+            // 待发货（成品区结存，整单/非整单）
+            if (stockWt > 0m)
+            {
+                if (isCompleted) { b.StockDoneCount++; b.StockDoneWeight += stockWt; b.StockDoneAmount += stockMoney; }
+                else { b.StockOtherCount++; b.StockOtherWeight += stockWt; b.StockOtherAmount += stockMoney; }
+            }
+
+            // 待在产：仅未完成项次（整单未入库 / 扣除部分入库）
+            if (!isCompleted)
+            {
+                if (targetWt <= 0m)
+                {
+                    b.WipNoneCount++;
+                    b.WipNoneWeight += totalWeight;
+                    b.WipNoneAmount += wipMoney;
+                }
+                else if (targetWt < totalWeight)
+                {
+                    b.WipPartialCount++;
+                    b.WipPartialWeight += totalWeight - targetWt;
+                    b.WipPartialAmount += wipMoney;
+                }
+            }
+        }
+
+        return buckets;
+    }
+
+    /// <summary>加工费估算金额（与受托加工登记 DTO.TotalAmount 同口径）：元/Kg 按来料重量、元/支按来料支数；元/米无取量口径计 0。</summary>
+    private static decimal EstimateProcessingAmount(EntrustedProcessingOrder o)
+    {
+        if (!o.PricingUnit.HasValue || !o.UnitPrice.HasValue) return 0m;
+        decimal? basis = o.PricingUnit.Value switch
+        {
+            PricingUnit.PerKg => o.IncomingWeight,
+            PricingUnit.PerPiece => o.IncomingQuantity,
+            _ => null
+        };
+        return basis.HasValue
+            ? decimal.Round(o.UnitPrice.Value * basis.Value, 2, MidpointRounding.AwayFromZero)
+            : 0m;
     }
 
     private static CustomerStatsBucket GetBucket(Dictionary<string, CustomerStatsBucket> buckets, string key)

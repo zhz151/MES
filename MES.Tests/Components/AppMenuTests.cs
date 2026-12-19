@@ -317,17 +317,17 @@ public class AppMenuTests
     }
 
     [Fact]
-    public void 仓库组_半成品库与成品库分组_报表置于对外加工库上方()
+    public void 仓库组_半成品库与成品库分组_报表置顶()
     {
         // 2026-11-23：半成品库由荒管库按物料层拆出；四个成品区收纳进三级「成品库」分组。
-        // 2026-11-28：新增三级「对外加工库」分组（原料区/成品区）。
-        // 2026-12-08：删除「不合格品查询」占位页；「物料进出存报表」移到「对外加工库」上方，后又上移至「圆棒库」上方。
+        // 2026-12-19：原三级「对外加工库」升为一级菜单「受托加工库」（见 受托加工库_一级菜单_位于仓库管理下方）。
+        // 2026-12-08：删除「不合格品查询」占位页；「物料进出存报表」上移至「圆棒库」上方。
         var wh = Node("仓库管理");
         wh.IsLeaf.Should().BeFalse();
         wh.Policy.Should().Be(Roles.Policies.WarehouseMenu);
 
         wh.Children.Select(n => n.Label).Should().Equal(
-            "物料进出存报表", "圆棒库", "荒管库", "半成品库", "余料库", "成品库", "对外加工库");
+            "物料进出存报表", "圆棒库", "荒管库", "半成品库", "余料库", "成品库");
 
         wh.Children.Single(n => n.Label == "半成品库").Href.Should().Be("/warehouse/semi");
         wh.Children.Single(n => n.Label == "物料进出存报表").Href.Should().Be("/warehouse/monthly-stock");
@@ -341,15 +341,22 @@ public class AppMenuTests
             ("备料成品区", "/warehouse/fg_stock"),
             ("成品不合格区", "/warehouse/defect"));
         finished.Children.Should().OnlyContain(n => n.Policy == null);      // 叶子不再重复挂档
+    }
 
-        // 对外加工库：三级分组位于「物料进出存报表」之后，两区共用台账表（按 Stage 过滤）
-        var entrusted = wh.Children.Single(n => n.Label == "对外加工库");
+    [Fact]
+    public void 受托加工库_一级菜单_位于仓库管理下方()
+    {
+        // 2026-12-19：原「对外加工库」三级分组升为一级独立菜单「受托加工库」，独立角色档 EntrustedWarehouse
+        var entrusted = Node("受托加工库");
         entrusted.IsLeaf.Should().BeFalse();
-        entrusted.Policy.Should().BeNull();                                 // 组级授权继承 WarehouseMenu
+        entrusted.Policy.Should().Be(Roles.Policies.EntrustedWarehouseView);
         entrusted.Children.Select(n => (n.Label, n.Href)).Should().Equal(
-            ("对外加工原料区", "/warehouse/entrusted-inventory/raw"),
-            ("对外加工成品区", "/warehouse/entrusted-inventory/finished"));
-        entrusted.Children.Should().OnlyContain(n => n.Policy == null);     // 叶子不再重复挂档
+            ("来料区", "/entrusted-warehouse/raw"),
+            ("成品区", "/entrusted-warehouse/finished"));
+        entrusted.Children.Should().OnlyContain(n => n.Policy == null);     // 组级授权，叶子不再重复挂档
+
+        var labels = AppMenu.Root.Select(n => n.Label).ToList();
+        labels.IndexOf("受托加工库").Should().Be(labels.IndexOf("仓库管理") + 1);
     }
 
     [Fact]
@@ -357,8 +364,9 @@ public class AppMenuTests
     {
         // 2026-12：物料管理 + 仓库管理整体上移至「计划排程」之前
         // 2026-12-18：生产参数上移至系统参数上方
+        // 2026-12-19：受托加工库（原三级分组）升为一级菜单，位于仓库管理下方
         AppMenu.Root.Select(n => n.Label).Should().Equal(
-            "首页", "报表总览", "订单管理", "工单管理", "物料管理", "仓库管理", "计划排程", "生产执行", "质量管理",
+            "首页", "报表总览", "订单管理", "工单管理", "物料管理", "仓库管理", "受托加工库", "计划排程", "生产执行", "质量管理",
             "设备管理", "产品标准",
             "基础资料", "生产参数", "系统参数", "扫码操作", "数据工具", "用户管理");
     }

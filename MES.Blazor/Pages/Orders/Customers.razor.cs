@@ -242,8 +242,6 @@ public partial class Customers
         {
             if (col.GroupKey != 2) continue;
             if (!_statFieldMap.TryGetValue(col.Key, out var map)) continue; // 非数值列不合计
-            // 本页全为加工档案（往来信息不适用）时页脚也显示「—」
-            if (_pageItems.All(i => i.BusinessType == CustomerBusinessType.Processing)) { _pageSums[col.Key] = "—"; continue; }
 
             // 页脚 = 当前页每行显示值（单/吨/万均取整）逐行相加，与单元格 RenderStatText 口径一致
             _pageSums[col.Key] = OrderOverviewFormatter.RenderTradeSumText(
@@ -689,17 +687,6 @@ public partial class Customers
         var isEditing = _editingIds.Contains(item.Id);
         var cache = isEditing && _editCache.TryGetValue(item.Id, out var c) ? c : null;
 
-        // 加工档案不参与销售往来统计，其 ② 往来信息 一律「—」
-        if (col.GroupKey == 2 && _statFieldMap.ContainsKey(col.Key)
-            && item.BusinessType == CustomerBusinessType.Processing)
-        {
-            builder.OpenElement(0, "span");
-            builder.AddAttribute(1, "style", "color:#9e9e9e");
-            builder.AddContent(2, "—");
-            builder.CloseElement();
-            return;
-        }
-
         // 客户业务统计 8 列：只读三色单元格（z单/x吨/y万，蓝单/绿吨/万橙），悬停显示完整纯文本值
         var statMarkup = RenderStatMarkup(item, col.Key);
         if (statMarkup.HasValue)
@@ -1008,9 +995,6 @@ public partial class Customers
     {
         if (col.GroupKey == 2)
         {
-            if (_statFieldMap.ContainsKey(col.Key)
-                && item.BusinessType == CustomerBusinessType.Processing)
-                return "—";
             return RenderStatText(item, col.Key) ?? "-";
         }
 

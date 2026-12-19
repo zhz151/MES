@@ -14,36 +14,68 @@
         </div>
     </TitleContent>
     <DialogContent>
-        @if (CutLines.Count == 0)
-        {
-            <MudText Typo="Typo.body2" Color="Color.Secondary">暂无定尺明细</MudText>
-        }
-        else
-        {
-            <MudSimpleTable Dense="true" Class="auto-table">
-                <thead>
-                    <tr>
-                        <th class="text-center">成品长度(mm)</th>
-                        <th class="text-center">切后支数</th>
-                        <th class="text-center">预成切</th>
-                        <th>备注</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var line in CutLines.OrderBy(c => c.SortOrder))
-                    {
-                        <tr>
-                            <td class="text-center">@line.FinishedCutLength.ToString("G29")</td>
-                            <td class="text-center">@(line.PostCutQuantity?.ToString() ?? "")</td>
-                            <td class="text-center">@(line.IsPreCut == true ? "是" : "")</td>
-                            <td>@line.Remark</td>
-                        </tr>
-                    }
-                </tbody>
-            </MudSimpleTable>
-        }
+        <div id="pr-cutlines-print-area">
+            <div class="pr-cutlines-print-title">@PrintTitle</div>
+            <div class="pr-cutlines-scroll">
+                @if (CutLines.Count == 0)
+                {
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">暂无定尺明细</MudText>
+                }
+                else
+                {
+                    <MudSimpleTable Dense="true" Class="auto-table">
+                        <thead>
+                            <tr>
+                                <th class="text-center">成品长度(mm)</th>
+                                <th class="text-center">切后支数</th>
+                                <th class="text-center">预成切</th>
+                                <th>备注</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var line in CutLines.OrderBy(c => c.SortOrder))
+                            {
+                                <tr>
+                                    <td class="text-center">@line.FinishedCutLength.ToString("G29")</td>
+                                    <td class="text-center">@(line.PostCutQuantity?.ToString() ?? "")</td>
+                                    <td class="text-center">@(line.IsPreCut == true ? "是" : "")</td>
+                                    <td>@line.Remark</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </MudSimpleTable>
+                }
+            </div>
+            <div class="pr-cutlines-print-footer">打印日期：@_printDate.ToString("yyyy-MM-dd")</div>
+        </div>
     </DialogContent>
     <DialogActions>
+        @if (CutLines.Count > 0)
+        {
+            <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.Print"
+                       OnClick="PrintAsync" Class="pr-cutlines-print-hide">
+                打印
+            </MudButton>
+        }
         <MudButton Variant="Variant.Text" OnClick="Close">关闭</MudButton>
     </DialogActions>
 </MudDialog>
+
+<style>
+    .pr-cutlines-print-title, .pr-cutlines-print-footer { display: none; }
+    @@media print {
+        @@page { size: landscape; margin: 8mm; }
+        .pr-cutlines-print-title { display: block; font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+        .pr-cutlines-print-footer { display: block; font-size: 11px; color: #666; margin-top: 6px; text-align: right; }
+        body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .mud-appbar, .mud-drawer, .mud-dialog-actions, .pr-cutlines-print-hide { display: none !important; }
+        .mud-layout { display: block !important; height: auto !important; overflow: visible !important; }
+        .mud-main-content { margin-left: 0 !important; padding-top: 0 !important; overflow: visible !important; height: auto !important; }
+        .mud-dialog { max-width: none !important; width: auto !important; max-height: none !important; }
+        .mud-dialog-content { overflow: visible !important; }
+        .pr-cutlines-scroll { overflow: visible !important; max-height: none !important; }
+        #pr-cutlines-print-area table { width: 100%; border-collapse: collapse; }
+        #pr-cutlines-print-area th, #pr-cutlines-print-area td { white-space: normal !important; padding: 3px 6px !important; }
+    }
+</style>

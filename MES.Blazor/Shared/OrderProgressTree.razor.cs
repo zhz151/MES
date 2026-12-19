@@ -30,7 +30,8 @@ namespace MES.Blazor.Shared;
 /// ⚠️ 宿主三种（均无需各自适配）：① 首页「订单进度查询」卡、② 订单进度页 /orders/progress（均渲染于 MudPaper/MudCard 内）；
 /// ③ 2026-09-16 起亦渲染于 <c>Shared/OrderProgressTreeDialog</c> 弹窗内（报表页下钻卡片「查看进度树」）——
 /// 该场景下点生产批号会**弹窗内再弹一层** BatchProgressDialog，MudBlazor 6.19 支持对话框按注册序叠放（后弹者在上），
-/// 故无需改造；打印一律走订单进度页（弹窗宿主无打印入口，scoped CSS 不在打印窗口加载）。
+/// 故无需改造；三处宿主均已支持所见即所得打印（2026-12-19：getElementHtml + printRawHtmlWithStyles
+/// 另开窗口，会搬入含 scoped CSS 的外链样式表，故树版式不丢）。
 /// </summary>
 public partial class OrderProgressTree
 {
@@ -294,66 +295,213 @@ public partial class OrderProgressTree
     private static string? UrgencyText(string? key) => UrgencyLevelKeys.ToChinese(key);
 
     /// <summary>
-    /// 「投料产出」汇总分段（用户 2026-12 重做；2026-12-06 改免检转入口径）。口径：
-    /// ① 投料量 = 生产批次领料重 + 非批次投料（委外生产侧实发 + 免检转入入库重）；
-    /// ② 订单成品入库量 Y = B 检验入库 + B 免检转入入库；
-    /// ③ 备余次入库量 Z = C 备料成品 + D 余料 + E 次品报废；退货不扣减（用户拍板「只到入库结束」）；
-    /// ④ 投料产出率 = (Y + Z) ÷ 投料量；⑤ 产出成品比 = Y ÷ (Y + Z)。
-    /// 三项全为 0 → 返回 null（不渲染该行）；分母 ≤ 0 的比率项不渲染。两项比率 Highlight=true（前端高亮）。
+    /// 「生产投料产出」汇总分段（用户 2026-12 简化口径：仅统计荒管生产/半成品生产/库料改制三类纯生产）：
+    /// ① 投料量xKg-[荒a,半b,改c]（非零类才列，全 0 无明细）；② 产出成品xKg-[订a,临b]（非零类才列）；
+    /// ③ 备料xKg；④ 余料yKg；⑤ 次品yKg-[荒a,半b,余c,成d]；⑥ 废品zKg-[荒e,半f,余g,成h]（非零叶才列，总量为 0 整段省略）；
+    /// ⑦~⑩ 四项比率（分母=投料量，全部高亮并以颜色区分）：总产出率 =（成品+备料+余料+次品+报废）÷ 投料量、
+    /// 正品率 = 成品 ÷ 投料量、余备率 =（余料+备料）÷ 投料量、次废率 =（次品+报废）÷ 投料量。
+    /// 全部标的为 0 → 返回 null（不渲染该行）。
     /// </summary>
-    private static List<OpSummarySegment>? BuildCompletionSummary(
-        string inputLabel, decimal inputWeight, decimal orderFinishedIn, decimal otherInboundIn)
+    private static List<OpSummarySegment>? BuildCompletionSummary(CompletionFigures f)
     {
-        if (inputWeight <= 0m && orderFinishedIn <= 0m && otherInboundIn <= 0m)
+        if (f.InputTotal <= 0m && f.Finished <= 0m && f.Stock <= 0m
+            && f.Surplus <= 0m && f.Defect <= 0m && f.Scrap <= 0m)
             return null;
 
-        var outputTotal = orderFinishedIn + otherInboundIn;
-        var segments = new List<OpSummarySegment>
+        var segments = new List<OpSummarySegment>();
+
+        // 投料量xKg-[荒a,半b,改c]
+        var inputParts = new List<string>(3);
+        if (f.InputRoughTube > 0m) inputParts.Add($"荒{FmtKg(f.InputRoughTube)}");
+        if (f.InputSemiFinished > 0m) inputParts.Add($"半{FmtKg(f.InputSemiFinished)}");
+        if (f.InputInProcess > 0m) inputParts.Add($"改{FmtKg(f.InputInProcess)}");
+        segments.Add(new(inputParts.Count > 0
+            ? $"投料量{FmtKg(f.InputTotal)}Kg-[{string.Join(",", inputParts)}]"
+            : $"投料量{FmtKg(f.InputTotal)}Kg"));
+
+        // 产出成品xKg-[订a,临b]
+        var finishedParts = new List<string>(2);
+        if (f.FinishedOrder > 0m) finishedParts.Add($"订{FmtKg(f.FinishedOrder)}");
+        if (f.FinishedCritical > 0m) finishedParts.Add($"临{FmtKg(f.FinishedCritical)}");
+        segments.Add(new(finishedParts.Count > 0
+            ? $"产出成品{FmtKg(f.Finished)}Kg-[{string.Join(",", finishedParts)}]"
+            : $"产出成品{FmtKg(f.Finished)}Kg"));
+
+        if (f.Stock > 0m)
+            segments.Add(new($"备料{FmtKg(f.Stock)}Kg"));
+        if (f.Surplus > 0m)
+            segments.Add(new($"余料{FmtKg(f.Surplus)}Kg"));
+
+        if (BuildQualitySegment("次品", f.Defect,
+                f.DefectRaw, f.DefectSemiFinished, f.DefectWip, f.DefectFinished) is { } defectSeg)
+            segments.Add(defectSeg);
+        if (BuildQualitySegment("废品", f.Scrap,
+                f.ScrapRaw, f.ScrapSemiFinished, f.ScrapWip, f.ScrapFinished) is { } scrapSeg)
+            segments.Add(scrapSeg);
+
+        if (f.InputTotal > 0m)
         {
-            new($"{inputLabel}{FmtKg(inputWeight)}kg"),
-            new($"订单成品入库{FmtKg(orderFinishedIn)}kg"),
-            new($"备余次入库{FmtKg(otherInboundIn)}kg"),
-        };
-        if (inputWeight > 0m)
-            segments.Add(new($"投料产出率{FormatPercent(outputTotal / inputWeight)}", true));
-        if (outputTotal > 0m)
-            segments.Add(new($"产出成品比{FormatPercent(orderFinishedIn / outputTotal)}", true));
+            var outputAll = f.Finished + f.Stock + f.Surplus + f.Defect + f.Scrap;
+            segments.Add(new($"总产出率{FormatPercent(outputAll / f.InputTotal)}", "op-sum-rate-1"));
+            segments.Add(new($"正品率{FormatPercent(f.Finished / f.InputTotal)}", "op-sum-rate-2"));
+            segments.Add(new($"余备率{FormatPercent((f.Surplus + f.Stock) / f.InputTotal)}", "op-sum-rate-3"));
+            segments.Add(new($"次废率{FormatPercent((f.Defect + f.Scrap) / f.InputTotal)}", "op-sum-rate-4"));
+        }
 
         return segments;
     }
 
-    /// <summary>工单级「投料产出」汇总（投料量带生产类型后缀，如「投料量[库料改制]」）</summary>
-    private static List<OpSummarySegment>? WorkOrderCompletion(OrderWorkOrderProgressDto workOrder)
+    /// <summary>次品/废品段：总量为 0 省略整段；只列非零叶（荒/半/余/成），格式「标签xKg-[荒a,半b]」</summary>
+    private static OpSummarySegment? BuildQualitySegment(
+        string label, decimal total, decimal raw, decimal semiFinished, decimal wip, decimal finished)
     {
-        var inputLabel = string.IsNullOrEmpty(workOrder.InputTypeText)
-            ? "投料量"
-            : $"投料量[{workOrder.InputTypeText}]";
-        return BuildCompletionSummary(
-            inputLabel, workOrder.InputWeightKg, workOrder.OrderFinishedInKg, workOrder.OtherInboundInKg);
+        if (total <= 0m)
+            return null;
+
+        var parts = new List<string>(4);
+        if (raw > 0m) parts.Add($"荒{FmtKg(raw)}");
+        if (semiFinished > 0m) parts.Add($"半{FmtKg(semiFinished)}");
+        if (wip > 0m) parts.Add($"余{FmtKg(wip)}");
+        if (finished > 0m) parts.Add($"成{FmtKg(finished)}");
+        var leaf = parts.Count > 0 ? $"-[{string.Join(",", parts)}]" : string.Empty;
+        return new OpSummarySegment($"{label}{FmtKg(total)}Kg{leaf}");
     }
 
     /// <summary>
-    /// 订单级「投料产出」汇总：仅当该订单下工单非空且**全部已完结**时渲染；
-    /// 各工单三项标量直接求和（跨工单聚合，故投料项不加生产类型后缀）。
+    /// 「批次开卡投料」行内容（工单级 / 订单级共用）：
+    /// 共xKg--【荒产aKg；半产bKg；改产cKg；库检dKg；购检eKg；委检fKg；其它gKg】。
+    /// 无任何投料（total ≤ 0）返回 null（整行不显示）；分类为 0 的不显示。
+    /// </summary>
+    private static string? FormatOpenBatchInput(
+        decimal total, decimal rough, decimal semiFinished, decimal inProcess,
+        decimal inventory, decimal outsourcedPurchased, decimal subcontract, decimal other)
+    {
+        if (total <= 0m)
+            return null;
+
+        var parts = new List<string>(7);
+        if (rough > 0m) parts.Add($"荒产{FmtKg(rough)}Kg");
+        if (semiFinished > 0m) parts.Add($"半产{FmtKg(semiFinished)}Kg");
+        if (inProcess > 0m) parts.Add($"改产{FmtKg(inProcess)}Kg");
+        if (inventory > 0m) parts.Add($"库检{FmtKg(inventory)}Kg");
+        if (outsourcedPurchased > 0m) parts.Add($"购检{FmtKg(outsourcedPurchased)}Kg");
+        if (subcontract > 0m) parts.Add($"委检{FmtKg(subcontract)}Kg");
+        if (other > 0m) parts.Add($"其它{FmtKg(other)}Kg");
+        if (parts.Count == 0)
+            return null;
+
+        return $"共{FmtKg(total)}Kg--【{string.Join("；", parts)}】";
+    }
+
+    /// <summary>工单级「批次开卡投料」（所有工单均算，不等完结；无投料返回 null 不显示）</summary>
+    private static string? WorkOrderOpenBatchInput(OrderWorkOrderProgressDto wo)
+        => FormatOpenBatchInput(
+            wo.BatchOpenInputWeightKg, wo.BatchOpenInputRoughWeightKg, wo.BatchOpenInputSemiFinishedWeightKg,
+            wo.BatchOpenInputInProcessWeightKg, wo.BatchOpenInputInventoryWeightKg,
+            wo.BatchOpenInputOutsourcedPurchasedWeightKg, wo.BatchOpenInputSubcontractWeightKg,
+            wo.BatchOpenInputOtherWeightKg);
+
+    /// <summary>订单级「批次开卡投料」（各工单汇总，不等完结；无投料返回 null 不显示）</summary>
+    private string? OrderOpenBatchInput()
+    {
+        var wos = Tree?.WorkOrders ?? [];
+        return FormatOpenBatchInput(
+            wos.Sum(w => w.BatchOpenInputWeightKg),
+            wos.Sum(w => w.BatchOpenInputRoughWeightKg),
+            wos.Sum(w => w.BatchOpenInputSemiFinishedWeightKg),
+            wos.Sum(w => w.BatchOpenInputInProcessWeightKg),
+            wos.Sum(w => w.BatchOpenInputInventoryWeightKg),
+            wos.Sum(w => w.BatchOpenInputOutsourcedPurchasedWeightKg),
+            wos.Sum(w => w.BatchOpenInputSubcontractWeightKg),
+            wos.Sum(w => w.BatchOpenInputOtherWeightKg));
+    }
+
+    /// <summary>工单级「生产投料产出」汇总</summary>
+    private static List<OpSummarySegment>? WorkOrderCompletion(OrderWorkOrderProgressDto workOrder)
+        => BuildCompletionSummary(FiguresOf(workOrder));
+
+    /// <summary>
+    /// 订单级「生产投料产出」汇总：仅当该订单下工单非空且**全部已完结**时渲染；
+    /// 各工单标量逐项求和后同格式拼装。
     /// </summary>
     private List<OpSummarySegment>? OrderCompletion()
     {
         if (Tree?.WorkOrders is not { Count: > 0 } workOrders || !workOrders.All(w => w.IsCompleted))
             return null;
 
-        decimal inputWeight = 0m, orderFinishedIn = 0m, otherInboundIn = 0m;
+        var total = new CompletionFigures();
         foreach (var workOrder in workOrders)
-        {
-            inputWeight += workOrder.InputWeightKg;
-            orderFinishedIn += workOrder.OrderFinishedInKg;
-            otherInboundIn += workOrder.OtherInboundInKg;
-        }
-
-        return BuildCompletionSummary("投料量", inputWeight, orderFinishedIn, otherInboundIn);
+            total.Add(FiguresOf(workOrder));
+        return BuildCompletionSummary(total);
     }
 
-    /// <summary>投料产出汇总渲染段（Text=段文本；Highlight=true 时前端高亮，用于两项比率）</summary>
-    private sealed record OpSummarySegment(string Text, bool Highlight = false);
+    /// <summary>生产投料产出汇总标量（工单级 16 项 / 订单级逐项求和）</summary>
+    private sealed class CompletionFigures
+    {
+        public decimal InputTotal { get; set; }
+        public decimal InputRoughTube { get; set; }
+        public decimal InputSemiFinished { get; set; }
+        public decimal InputInProcess { get; set; }
+        public decimal FinishedOrder { get; set; }
+        public decimal FinishedCritical { get; set; }
+        public decimal Stock { get; set; }
+        public decimal Surplus { get; set; }
+        public decimal DefectRaw { get; set; }
+        public decimal DefectSemiFinished { get; set; }
+        public decimal DefectWip { get; set; }
+        public decimal DefectFinished { get; set; }
+        public decimal ScrapRaw { get; set; }
+        public decimal ScrapSemiFinished { get; set; }
+        public decimal ScrapWip { get; set; }
+        public decimal ScrapFinished { get; set; }
+
+        public decimal Finished => FinishedOrder + FinishedCritical;
+        public decimal Defect => DefectRaw + DefectSemiFinished + DefectWip + DefectFinished;
+        public decimal Scrap => ScrapRaw + ScrapSemiFinished + ScrapWip + ScrapFinished;
+
+        public void Add(CompletionFigures other)
+        {
+            InputTotal += other.InputTotal;
+            InputRoughTube += other.InputRoughTube;
+            InputSemiFinished += other.InputSemiFinished;
+            InputInProcess += other.InputInProcess;
+            FinishedOrder += other.FinishedOrder;
+            FinishedCritical += other.FinishedCritical;
+            Stock += other.Stock;
+            Surplus += other.Surplus;
+            DefectRaw += other.DefectRaw;
+            DefectSemiFinished += other.DefectSemiFinished;
+            DefectWip += other.DefectWip;
+            DefectFinished += other.DefectFinished;
+            ScrapRaw += other.ScrapRaw;
+            ScrapSemiFinished += other.ScrapSemiFinished;
+            ScrapWip += other.ScrapWip;
+            ScrapFinished += other.ScrapFinished;
+        }
+    }
+
+    private static CompletionFigures FiguresOf(OrderWorkOrderProgressDto wo) => new()
+    {
+        InputTotal = wo.InputWeightKg,
+        InputRoughTube = wo.InputRoughTubeWeightKg,
+        InputSemiFinished = wo.InputSemiFinishedWeightKg,
+        InputInProcess = wo.InputInProcessWeightKg,
+        FinishedOrder = wo.FinishedOrderWeightKg,
+        FinishedCritical = wo.FinishedCriticalWeightKg,
+        Stock = wo.StockWeightKg,
+        Surplus = wo.SurplusWeightKg,
+        DefectRaw = wo.DefectRawWeightKg,
+        DefectSemiFinished = wo.DefectSemiFinishedWeightKg,
+        DefectWip = wo.DefectWipWeightKg,
+        DefectFinished = wo.DefectFinishedWeightKg,
+        ScrapRaw = wo.ScrapRawWeightKg,
+        ScrapSemiFinished = wo.ScrapSemiFinishedWeightKg,
+        ScrapWip = wo.ScrapWipWeightKg,
+        ScrapFinished = wo.ScrapFinishedWeightKg,
+    };
+
+    /// <summary>生产投料产出汇总渲染段（Text=段文本；CssClass 非空时前端着色高亮，用于四项比率）</summary>
+    private sealed record OpSummarySegment(string Text, string? CssClass = null);
 
     /// <summary>比率 → 百分比一位小数（如 0.9 → "90.0%"），四舍五入 AwayFromZero</summary>
     private static string FormatPercent(decimal ratio)

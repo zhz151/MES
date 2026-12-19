@@ -194,6 +194,23 @@ public class PurchaseOrderService : IPurchaseOrderService
             // 所有需要排序/筛选的字段（MaterialCategory 仍用字符串代理）
             x.p.Id, x.p.OrderNo, x.p.SupplierId, x.p.SupplierName,
             x.p.OrderDate, x.p.Status, x.p.IsForceCompleted, x.MaterialCategory,
+            // 标准牌号（只读派生列）：采购工厂牌号与工单工厂牌号（去空格忽略大小写）一致且工单标准牌号非空 → 工单值；
+            // 否则按采购工厂牌号查对照表（国数→美数→欧数）→ 兜底采购工厂牌号
+            StandardGrade =
+                x.w != null && x.w.StandardGrade != null && x.w.StandardGrade != ""
+                && x.w.PlantGrade != null && x.p.PlantGrade != null
+                && x.p.PlantGrade.Trim() == x.w.PlantGrade.Trim()
+                    ? x.w.StandardGrade
+                    : _context.StandardGradeMappings
+                        .Where(m => m.PlantGrade.Trim() == (x.p.PlantGrade ?? "").Trim() && m.StandardGradeCategory == StandardGradeResolver.CategoryCn)
+                        .Select(m => m.StandardGrade).FirstOrDefault()
+                      ?? _context.StandardGradeMappings
+                        .Where(m => m.PlantGrade.Trim() == (x.p.PlantGrade ?? "").Trim() && m.StandardGradeCategory == StandardGradeResolver.CategoryUs)
+                        .Select(m => m.StandardGrade).FirstOrDefault()
+                      ?? _context.StandardGradeMappings
+                        .Where(m => m.PlantGrade.Trim() == (x.p.PlantGrade ?? "").Trim() && m.StandardGradeCategory == StandardGradeResolver.CategoryEu)
+                        .Select(m => m.StandardGrade).FirstOrDefault()
+                      ?? x.p.PlantGrade,
             x.p.PlantGrade, x.p.Specification, x.p.UnitWeight, x.p.Quantity,
             x.p.Weight, x.p.RequiredDate, x.p.PricingUnit, x.p.UnitPrice, x.p.TotalAmount,
             x.p.LastArrivalDate, x.p.ReceivedQuantity, x.p.ReceivedWeight,
@@ -244,6 +261,7 @@ public class PurchaseOrderService : IPurchaseOrderService
             Status = x.Status,
             IsForceCompleted = x.IsForceCompleted,
             MaterialCategory = x.MaterialCategory,
+            StandardGrade = x.StandardGrade,
             PlantGrade = x.PlantGrade,
             Specification = x.Specification,
             UnitWeight = x.UnitWeight,
@@ -370,6 +388,13 @@ public class PurchaseOrderService : IPurchaseOrderService
         var (rq, rw) = returnMap[dto.OrderNo];
         dto.ReturnQuantity = rq;
         dto.ReturnWeight = rw;
+
+        // 标准牌号（只读计算字段）
+        var sgLookup = await StandardGradeResolver.LoadPlantGradeLookupAsync(_context);
+        var sgWorkOrders = new Dictionary<string, StandardGradeResolver.WorkOrderGradeSnapshot>(StringComparer.OrdinalIgnoreCase);
+        if (item.w != null && !string.IsNullOrWhiteSpace(item.w.WorkOrderNo))
+            sgWorkOrders[item.w.WorkOrderNo.Trim()] = new StandardGradeResolver.WorkOrderGradeSnapshot(item.w.PlantGrade, item.w.StandardGrade);
+        dto.StandardGrade = StandardGradeResolver.ResolveForPurchase(item.p.PlantGrade, item.p.SourceWorkOrderNo, sgWorkOrders, sgLookup);
         return dto;
     }
 
@@ -1624,6 +1649,7 @@ public class PurchaseOrderService : IPurchaseOrderService
                             CustomerShortName = w.CustomerShortName,
                             WoDeliveryDate = (DateTime?)w.DeliveryDate,
                             WoPlantGrade = w.PlantGrade,
+                            WoStandardGrade = w.StandardGrade,
                             WoSpecification = w.Specification,
                             WoDeliveryStateAppendix = w.DeliveryStateAppendix,
                             ExecutionUrgencyLevel = e != null ? e.UrgencyLevel : null,
@@ -1632,6 +1658,23 @@ public class PurchaseOrderService : IPurchaseOrderService
                         };
 
             var all = await query.ToListAsync();
+
+            var sgLookup = await StandardGradeResolver.LoadPlantGradeLookupAsync(_context);
+            var sgWorkOrders = new Dictionary<string, StandardGradeResolver.WorkOrderGradeSnapshot>(StringComparer.OrdinalIgnoreCase);
+            foreach (var x in all)
+            {
+                if (string.IsNullOrWhiteSpace(x.SourceWorkOrderNo)) continue;
+                var woKey = x.SourceWorkOrderNo.Trim();
+                if (!sgWorkOrders.ContainsKey(woKey))
+                    sgWorkOrders[woKey] = new StandardGradeResolver.WorkOrderGradeSnapshot(x.WoPlantGrade, x.WoStandardGrade);
+            }
+            var standardGrades = all
+                .Select(x => StandardGradeResolver.ResolveForPurchase(x.PlantGrade, x.SourceWorkOrderNo, sgWorkOrders, sgLookup))
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .Select(x => x!.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(x => x, StringComparer.OrdinalIgnoreCase)
+                .ToList();
 
             return new Dictionary<string, List<string>>
             {
@@ -1643,6 +1686,7 @@ public class PurchaseOrderService : IPurchaseOrderService
                     .Select(x => x.LastArrivalDate!.Value.ToString("yyyy-MM-dd"))
                     .Distinct().OrderBy(x => x).ToList(),
                 ["MaterialCategory"] = all.Select(x => x.MaterialCategory.ToString()).Distinct().OrderBy(x => x).ToList(),
+                ["StandardGrade"] = standardGrades,
                 ["PlantGrade"] = all.Select(x => x.PlantGrade).Distinct().OrderBy(x => x).ToList(),
                 ["Specification"] = all.Select(x => x.Specification).Distinct().OrderBy(x => x).ToList(),
                 ["SupplierName"] = all.Where(x => x.SupplierName != null).Select(x => x.SupplierName!).Distinct().OrderBy(x => x).ToList(),
@@ -1772,6 +1816,19 @@ public class PurchaseOrderService : IPurchaseOrderService
             d.ReturnQuantity = rq;
             d.ReturnWeight = rw;
         }
+
+        // 标准牌号（只读计算字段）
+        var sgLookup = await StandardGradeResolver.LoadPlantGradeLookupAsync(_context);
+        var sgWorkOrders = new Dictionary<string, StandardGradeResolver.WorkOrderGradeSnapshot>(StringComparer.OrdinalIgnoreCase);
+        foreach (var x in items)
+        {
+            if (x.w == null || string.IsNullOrWhiteSpace(x.w.WorkOrderNo)) continue;
+            var woKey = x.w.WorkOrderNo.Trim();
+            if (!sgWorkOrders.ContainsKey(woKey))
+                sgWorkOrders[woKey] = new StandardGradeResolver.WorkOrderGradeSnapshot(x.w.PlantGrade, x.w.StandardGrade);
+        }
+        foreach (var d in dtos)
+            d.StandardGrade = StandardGradeResolver.ResolveForPurchase(d.PlantGrade, d.SourceWorkOrderNo, sgWorkOrders, sgLookup);
         return dtos;
     }
 
@@ -1781,6 +1838,7 @@ public class PurchaseOrderService : IPurchaseOrderService
         ["OrderDate"] = dto.OrderDate,
         ["SourceWorkOrderNo"] = (object?)dto.SourceWorkOrderNo ?? "",
         ["MaterialCategory"] = EnumHelper.GetDisplayName(dto.MaterialCategory),
+        ["StandardGrade"] = (object?)dto.StandardGrade ?? "",
         ["PlantGrade"] = dto.PlantGrade,
         ["Specification"] = dto.Specification,
         ["UnitWeight"] = (object?)dto.UnitWeight ?? "",
@@ -1825,6 +1883,11 @@ public class PurchaseOrderService : IPurchaseOrderService
         ["ExecutionUrgencyLevel"] = string.IsNullOrEmpty(dto.ExecutionUrgencyLevel) ? "-" : (DictValueDisplayHelper.GetText(DictValueDefaults.UrgencyLevelKey, dto.ExecutionUrgencyLevel) ?? "-"),
         ["ExecutionRawMaterialLockRemark"] = string.IsNullOrEmpty(dto.ExecutionRawMaterialLockRemark) ? "-" : (DictValueDisplayHelper.GetText(DictValueDefaults.RawMaterialLockRemarkKey, dto.ExecutionRawMaterialLockRemark) ?? "-"),
         ["ExecutionTheoreticalCutoffDate"] = dto.ExecutionTheoreticalCutoffDate?.ToString("yyyy-MM-dd") ?? "-",
+        // 审计信息（与前端 RenderCell 口径一致）
+        ["CreatedBy"] = string.IsNullOrEmpty(dto.CreatedBy) ? "-" : dto.CreatedBy,
+        ["CreatedTime"] = dto.CreatedTime == default ? "-" : dto.CreatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm"),
+        ["UpdatedBy"] = string.IsNullOrEmpty(dto.UpdatedBy) ? "-" : dto.UpdatedBy,
+        ["UpdatedTime"] = dto.UpdatedTime == default ? "-" : dto.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm"),
     };
 
     /// <summary>

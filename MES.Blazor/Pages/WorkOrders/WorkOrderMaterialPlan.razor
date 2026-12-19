@@ -597,14 +597,6 @@
         return $"{min:G29}~{max:G29}";
     }
 
-    private static string FormatLocation(string? area, string? rack)
-    {
-        if (string.IsNullOrEmpty(area) && string.IsNullOrEmpty(rack)) return "-";
-        if (string.IsNullOrEmpty(area)) return rack ?? "-";
-        if (string.IsNullOrEmpty(rack)) return area ?? "-";
-        return $"{area}/{rack}";
-    }
-
     private void EditSemiPlan(int planId)
     {
         Navigation.NavigateTo($"/workorders/{WorkOrderId}/material-plan/edit/{planId}");

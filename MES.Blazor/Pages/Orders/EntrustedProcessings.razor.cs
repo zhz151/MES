@@ -6,9 +6,11 @@ using MES.Blazor.Helpers;
 using MES.Blazor.Models;
 using MES.Blazor.Services;
 using MES.Blazor.Shared;
+using MES.Shared.Constants;
 using MES.Core.Enums;
 using MES.Core.Models;
 using MES.Core.DTOs.Materials;
+using MES.Core.DTOs.Order;
 using System.Text.Json;
 
 namespace MES.Blazor.Pages.Orders;
@@ -17,6 +19,26 @@ public partial class EntrustedProcessings
 {
     private MudTable<EntrustedProcessingDto>? table;
     private List<EntrustedProcessingDto> _pageItems = new();
+
+    // 选中状态（批量打印）
+    private bool allSelected
+    {
+        get => _pageItems.Any() && _pageItems.All(i => selectedIds.Contains(i.Id));
+        set
+        {
+            if (value)
+            {
+                foreach (var item in _pageItems)
+                    selectedIds.Add(item.Id);
+            }
+            else
+            {
+                selectedIds.Clear();
+            }
+            StateHasChanged();
+        }
+    }
+    private HashSet<int> selectedIds = new();
     private int _totalCount;
     private int _restoredPageIndex;
     private bool _isFirstLoad = true;
@@ -39,8 +61,9 @@ public partial class EntrustedProcessings
     private Dictionary<string, string> _pageSums = new();
     private static readonly HashSet<string> _summableColumnKeys = new()
     {
-        "IncomingQuantity", "IncomingWeight", "DeliveryQuantity", "DeliveryWeight", "UnitPrice", "TotalAmount",
+        "IncomingQuantity", "IncomingWeight", "UnitPrice", "TotalAmount",
         "ReceivedIncomingSummary", "TargetFinishedSummary", "NonTargetFinishedSummary",
+        "PendingReturnSummary", "DeliveredFinishedSummary", "RemainderOutboundSummary", "UnprocessedReturnSummary",
     };
 
     // ========== 列定义 ==========
@@ -49,7 +72,7 @@ public partial class EntrustedProcessings
     private List<ColumnDef> _visibleColumns =>
         _allColumns.Where(c => c.IsApplicable && c.Visible).ToList();
 
-    // 分组键：1 基本信息 / 2 来料 / 3 交付 / 4 计价 / 5 其他
+    // 分组键：1 基本信息 / 2 来料 / 3 交付要求 / 4 实物入出库 / 5 计价 / 6 其他
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
         // ===== ① 基本信息 =====
@@ -68,54 +91,63 @@ public partial class EntrustedProcessings
         new() { Key = "IncomingManufacturingStatus", Label = "制造状态", SortKey = "IncomingManufacturingStatus", FilterType = "enum", Width = "110", GroupKey = 2, GroupName = "② 来料",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<DeliveryState>() },
         new() { Key = "IncomingManufacturingStatusAppendix", Label = "制态附录", SortKey = "IncomingManufacturingStatusAppendix", FilterType = "string", Width = "120", GroupKey = 2, GroupName = "② 来料" },
-        new() { Key = "IncomingQuantity",     Label = "计划来料支数",   SortKey = "IncomingQuantity",                            Width = "110", GroupKey = 2, GroupName = "② 来料",
-            HeaderLines = new[] { "计划来料", "支数" } },
-        new() { Key = "IncomingWeight",       Label = "计划来料重量(kg)", SortKey = "IncomingWeight",                            Width = "120", GroupKey = 2, GroupName = "② 来料",
-            HeaderLines = new[] { "计划来料", "重量(kg)" } },
-        new() { Key = "ReceivedIncomingSummary", Label = "实收来料(支/重量kg)",                                             Width = "150", GroupKey = 2, GroupName = "② 来料",
-            HeaderLines = new[] { "实收来料", "支数/重量(kg)" } },
+        new() { Key = "IncomingQuantity",     Label = "单据来料支数",   SortKey = "IncomingQuantity",                            Width = "110", GroupKey = 2, GroupName = "② 来料",
+            HeaderLines = new[] { "单据来料", "支数" } },
+        new() { Key = "IncomingWeight",       Label = "单据来料重量(kg)", SortKey = "IncomingWeight",                            Width = "120", GroupKey = 2, GroupName = "② 来料",
+            HeaderLines = new[] { "单据来料", "重量(kg)" } },
         new() { Key = "ProcessContent",       Label = "加工内容",       SortKey = "ProcessContent",       FilterType = "string", Width = "140", GroupKey = 2, GroupName = "② 来料" },
         new() { Key = "Remark",               Label = "备注",           SortKey = "Remark",               FilterType = "string", Width = "140", GroupKey = 2, GroupName = "② 来料" },
-        new() { Key = "RequireDeliveryDate",  Label = "要求交付日期",   SortKey = "RequireDeliveryDate",  Width = "120", GroupKey = 2, GroupName = "② 来料" },
 
-        // ===== ③ 交付 =====
-        new() { Key = "DeliveryMaterialForm", Label = "物料形态",       SortKey = "DeliveryMaterialForm", FilterType = "enum",   Width = "100", GroupKey = 3, GroupName = "③ 交付",
+        // ===== ③ 交付要求 =====
+        new() { Key = "DeliveryMaterialForm", Label = "物料形态",       SortKey = "DeliveryMaterialForm", FilterType = "enum",   Width = "100", GroupKey = 3, GroupName = "③ 交付要求",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<MaterialForm>() },
-        new() { Key = "DeliverySpecification", Label = "交付规格",      SortKey = "DeliverySpecification", FilterType = "string", Width = "120", GroupKey = 3, GroupName = "③ 交付" },
-        new() { Key = "DeliveryManufacturingStatus", Label = "制造状态", SortKey = "DeliveryManufacturingStatus", FilterType = "enum", Width = "110", GroupKey = 3, GroupName = "③ 交付",
+        new() { Key = "DeliverySpecification", Label = "交付规格",      SortKey = "DeliverySpecification", FilterType = "string", Width = "120", GroupKey = 3, GroupName = "③ 交付要求" },
+        new() { Key = "DeliveryManufacturingStatus", Label = "制造状态", SortKey = "DeliveryManufacturingStatus", FilterType = "enum", Width = "110", GroupKey = 3, GroupName = "③ 交付要求",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<DeliveryState>() },
-        new() { Key = "DeliveryManufacturingStatusAppendix", Label = "制态附录", SortKey = "DeliveryManufacturingStatusAppendix", FilterType = "string", Width = "120", GroupKey = 3, GroupName = "③ 交付" },
-        new() { Key = "RequiredDeliveryRate", Label = "要求交付率(%)",  SortKey = "RequiredDeliveryRate",                        Width = "120", GroupKey = 3, GroupName = "③ 交付" },
-        new() { Key = "DeliveryQuantity",     Label = "计划交付支数",   SortKey = "DeliveryQuantity",                            Width = "110", GroupKey = 3, GroupName = "③ 交付",
-            HeaderLines = new[] { "计划交付", "支数" } },
-        new() { Key = "DeliveryWeight",       Label = "计划交付重量(kg)", SortKey = "DeliveryWeight",                            Width = "120", GroupKey = 3, GroupName = "③ 交付",
-            HeaderLines = new[] { "计划交付", "重量(kg)" } },
-        new() { Key = "TargetFinishedSummary",     Label = "入库目标品(支/重量kg)",                                                Width = "160", GroupKey = 3, GroupName = "③ 交付",
-            HeaderLines = new[] { "入库目标品", "支数/重量(kg)" } },
-        new() { Key = "NonTargetFinishedSummary",  Label = "入库非目标品(支/重量kg)",                                              Width = "170", GroupKey = 3, GroupName = "③ 交付",
-            HeaderLines = new[] { "入库非目标品", "支数/重量(kg)" } },
-        new() { Key = "RealtimeInboundRate",       Label = "实时入库率(%)",                                                       Width = "110", GroupKey = 3, GroupName = "③ 交付",
-            HeaderLines = new[] { "实时入库率", "(%)" } },
+        new() { Key = "DeliveryManufacturingStatusAppendix", Label = "制态附录", SortKey = "DeliveryManufacturingStatusAppendix", FilterType = "string", Width = "120", GroupKey = 3, GroupName = "③ 交付要求" },
+        new() { Key = "RequiredDeliveryRate", Label = "要求交付率(%)",  SortKey = "RequiredDeliveryRate",                        Width = "120", GroupKey = 3, GroupName = "③ 交付要求" },
+        new() { Key = "RequireDeliveryDate",  Label = "要求交付日期",   SortKey = "RequireDeliveryDate",  Width = "120", GroupKey = 3, GroupName = "③ 交付要求" },
 
-        // ===== ④ 计价 =====
-        new() { Key = "PricingUnit",          Label = "计价单位",       SortKey = "PricingUnit",          FilterType = "enum",   Width = "100", GroupKey = 4, GroupName = "④ 计价",
+        // ===== ④ 实物入出库（纯计算，仅展示不排序） =====
+        new() { Key = "LastRawInboundDate",        Label = "入原料库截止日",                                  Width = "120", GroupKey = 4, GroupName = "④ 实物入出库" },
+        new() { Key = "ReceivedIncomingSummary",   Label = "实收来料(支/重量kg)",                             Width = "150", GroupKey = 4, GroupName = "④ 实物入出库",
+            HeaderLines = new[] { "实收来料", "支数/重量(kg)" } },
+        new() { Key = "LastFinishedInboundDate",   Label = "入成库截止日",                                    Width = "120", GroupKey = 4, GroupName = "④ 实物入出库" },
+        new() { Key = "TargetFinishedSummary",     Label = "加工品(支/重量kg)",                               Width = "140", GroupKey = 4, GroupName = "④ 实物入出库",
+            HeaderLines = new[] { "加工品", "支数/重量(kg)" } },
+        new() { Key = "NonTargetFinishedSummary",  Label = "余次料(支/重量kg)",                               Width = "140", GroupKey = 4, GroupName = "④ 实物入出库",
+            HeaderLines = new[] { "余次料", "支数/重量(kg)" } },
+        new() { Key = "PendingReturnSummary",      Label = "待退货料(支/重量kg)",                             Width = "150", GroupKey = 4, GroupName = "④ 实物入出库",
+            HeaderLines = new[] { "待退货料", "支数/重量(kg)" } },
+        new() { Key = "RealtimeInboundRate",       Label = "实时入库率(%)",                                   Width = "110", GroupKey = 4, GroupName = "④ 实物入出库",
+            HeaderLines = new[] { "实时入库率", "(%)" } },
+        new() { Key = "LastFinishedOutboundDate",  Label = "出成库截止日",                                    Width = "120", GroupKey = 4, GroupName = "④ 实物入出库" },
+        new() { Key = "DeliveredFinishedSummary",  Label = "交付加工品(支/重量kg)",                           Width = "150", GroupKey = 4, GroupName = "④ 实物入出库",
+            HeaderLines = new[] { "交付加工品", "支数/重量(kg)" } },
+        new() { Key = "RemainderOutboundSummary",  Label = "余次料出库(支/重量kg)",                           Width = "150", GroupKey = 4, GroupName = "④ 实物入出库",
+            HeaderLines = new[] { "余次料出库", "支数/重量(kg)" } },
+        new() { Key = "UnprocessedReturnSummary",  Label = "未加工退货(支/重量kg)",                           Width = "150", GroupKey = 4, GroupName = "④ 实物入出库",
+            HeaderLines = new[] { "未加工退货", "支数/重量(kg)" } },
+
+        // ===== ⑤ 计价 =====
+        new() { Key = "PricingUnit",          Label = "计价单位",       SortKey = "PricingUnit",          FilterType = "enum",   Width = "100", GroupKey = 5, GroupName = "⑤ 计价",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<PricingUnit>() },
-        new() { Key = "UnitPrice",            Label = "单价",           SortKey = "UnitPrice",                                  Width = "100", GroupKey = 4, GroupName = "④ 计价" },
-        new() { Key = "TotalAmount",          Label = "估算总价",                                                              Width = "110", GroupKey = 4, GroupName = "④ 计价",
+        new() { Key = "UnitPrice",            Label = "单价",           SortKey = "UnitPrice",                                  Width = "100", GroupKey = 5, GroupName = "⑤ 计价" },
+        new() { Key = "TotalAmount",          Label = "估算总价",                                                              Width = "110", GroupKey = 5, GroupName = "⑤ 计价",
             HeaderLines = new[] { "估算", "总价" } },
 
         // ===== 其他（默认隐藏） =====
-        new() { Key = "CreatedBy",            Label = "创建人",         SortKey = "createdby",            FilterType = "string", Width = "100", Visible = false, GroupKey = 5, GroupName = "其他" },
-        new() { Key = "CreatedTime",          Label = "创建时间",       SortKey = "createdtime",          FilterType = "date",   Width = "130", Visible = false, GroupKey = 5, GroupName = "其他" },
-        new() { Key = "UpdatedBy",            Label = "更新人",         SortKey = "updatedby",            FilterType = "string", Width = "100", Visible = false, GroupKey = 5, GroupName = "其他" },
-        new() { Key = "UpdatedTime",          Label = "更新时间",       SortKey = "updatedtime",          FilterType = "date",   Width = "130", Visible = false, GroupKey = 5, GroupName = "其他" },
+        new() { Key = "CreatedBy",            Label = "创建人",         SortKey = "createdby",            FilterType = "string", Width = "100", Visible = false, GroupKey = 6, GroupName = "其他" },
+        new() { Key = "CreatedTime",          Label = "创建时间",       SortKey = "createdtime",          FilterType = "date",   Width = "130", Visible = false, GroupKey = 6, GroupName = "其他" },
+        new() { Key = "UpdatedBy",            Label = "更新人",         SortKey = "updatedby",            FilterType = "string", Width = "100", Visible = false, GroupKey = 6, GroupName = "其他" },
+        new() { Key = "UpdatedTime",          Label = "更新时间",       SortKey = "updatedtime",          FilterType = "date",   Width = "130", Visible = false, GroupKey = 6, GroupName = "其他" },
     };
 
     // ========== 列选择操作 ==========
 
     private async Task OnColumnToggle(ColumnDef col) => await SaveColumnPrefs();
 
-    private async Task SaveColumnPrefs() => await ColumnPrefs.SaveAsync("entrusted_processing_v5", null, _allColumns);
+    private async Task SaveColumnPrefs() => await ColumnPrefs.SaveAsync("entrusted_processing_v7", null, _allColumns);
 
     private async Task ResetColumnDisplay()
     {
@@ -145,12 +177,6 @@ public partial class EntrustedProcessings
                 case "IncomingWeight":
                     _pageSums[col.Key] = DisplayHelper.FormatWeight1(_pageItems.Sum(i => i.IncomingWeight));
                     break;
-                case "DeliveryQuantity":
-                    _pageSums[col.Key] = _pageItems.Sum(i => i.DeliveryQuantity).ToString();
-                    break;
-                case "DeliveryWeight":
-                    _pageSums[col.Key] = DisplayHelper.FormatWeight1(_pageItems.Sum(i => i.DeliveryWeight));
-                    break;
                 case "ReceivedIncomingSummary":
                     _pageSums[col.Key] = $"{_pageItems.Sum(i => i.ReceivedIncomingQuantity)}支 / {DisplayHelper.FormatWeight1(_pageItems.Sum(i => i.ReceivedIncomingWeight))}kg";
                     break;
@@ -159,6 +185,18 @@ public partial class EntrustedProcessings
                     break;
                 case "NonTargetFinishedSummary":
                     _pageSums[col.Key] = $"{_pageItems.Sum(i => i.NonTargetFinishedQuantity)}支 / {DisplayHelper.FormatWeight1(_pageItems.Sum(i => i.NonTargetFinishedWeight))}kg";
+                    break;
+                case "PendingReturnSummary":
+                    _pageSums[col.Key] = $"{_pageItems.Sum(i => i.PendingReturnQuantity)}支 / {DisplayHelper.FormatWeight1(_pageItems.Sum(i => i.PendingReturnWeight))}kg";
+                    break;
+                case "DeliveredFinishedSummary":
+                    _pageSums[col.Key] = $"{_pageItems.Sum(i => i.DeliveredFinishedQuantity)}支 / {DisplayHelper.FormatWeight1(_pageItems.Sum(i => i.DeliveredFinishedWeight))}kg";
+                    break;
+                case "RemainderOutboundSummary":
+                    _pageSums[col.Key] = $"{_pageItems.Sum(i => i.RemainderOutboundQuantity)}支 / {DisplayHelper.FormatWeight1(_pageItems.Sum(i => i.RemainderOutboundWeight))}kg";
+                    break;
+                case "UnprocessedReturnSummary":
+                    _pageSums[col.Key] = $"{_pageItems.Sum(i => i.UnprocessedReturnQuantity)}支 / {DisplayHelper.FormatWeight1(_pageItems.Sum(i => i.UnprocessedReturnWeight))}kg";
                     break;
                 case "UnitPrice":
                     _pageSums[col.Key] = decimal.Round(_pageItems.Sum(i => i.UnitPrice ?? 0m), 4, MidpointRounding.AwayFromZero).ToString("G29");
@@ -319,6 +357,9 @@ public partial class EntrustedProcessings
 
     private async Task ToggleSort(string sortKey)
     {
+        // 派生列（无 SortKey）仅展示，不参与排序
+        var col = _allColumns.FirstOrDefault(c => c.Key == sortKey);
+        if (col == null || string.IsNullOrWhiteSpace(col.SortKey)) return;
         if (sortColumn == sortKey)
             sortDescending = !sortDescending;
         else
@@ -355,9 +396,11 @@ public partial class EntrustedProcessings
     // ========== 数值列居中 ==========
     private static readonly HashSet<string> _centerColumnKeys = new(StringComparer.Ordinal)
     {
-        "IncomingQuantity", "IncomingWeight", "DeliveryQuantity", "DeliveryWeight", "RequiredDeliveryRate", "UnitPrice", "TotalAmount",
+        "IncomingQuantity", "IncomingWeight", "RequiredDeliveryRate", "UnitPrice", "TotalAmount",
         "ReceivedIncomingSummary", "TargetFinishedSummary", "NonTargetFinishedSummary",
+        "PendingReturnSummary", "DeliveredFinishedSummary", "RemainderOutboundSummary", "UnprocessedReturnSummary",
         "RealtimeInboundRate",
+        "LastRawInboundDate", "LastFinishedInboundDate", "LastFinishedOutboundDate",
     };
     private static bool IsNumericColumn(ColumnDef col) => _centerColumnKeys.Contains(col.Key);
 
@@ -431,12 +474,6 @@ public partial class EntrustedProcessings
             case "DeliveryManufacturingStatusAppendix":
                 builder.AddContent(0, string.IsNullOrWhiteSpace(item.DeliveryManufacturingStatusAppendix) ? "-" : item.DeliveryManufacturingStatusAppendix);
                 break;
-            case "DeliveryQuantity":
-                builder.AddContent(0, item.DeliveryQuantity.ToString());
-                break;
-            case "DeliveryWeight":
-                builder.AddContent(0, DisplayHelper.FormatWeight1(item.DeliveryWeight));
-                break;
             case "RequiredDeliveryRate":
                 builder.AddContent(0, item.RequiredDeliveryRate.ToString("0.0") + "%");
                 break;
@@ -460,6 +497,27 @@ public partial class EntrustedProcessings
                 break;
             case "NonTargetFinishedSummary":
                 builder.AddContent(0, $"{item.NonTargetFinishedQuantity}支 / {DisplayHelper.FormatWeight1(item.NonTargetFinishedWeight)}kg");
+                break;
+            case "PendingReturnSummary":
+                builder.AddContent(0, $"{item.PendingReturnQuantity}支 / {DisplayHelper.FormatWeight1(item.PendingReturnWeight)}kg");
+                break;
+            case "DeliveredFinishedSummary":
+                builder.AddContent(0, $"{item.DeliveredFinishedQuantity}支 / {DisplayHelper.FormatWeight1(item.DeliveredFinishedWeight)}kg");
+                break;
+            case "RemainderOutboundSummary":
+                builder.AddContent(0, $"{item.RemainderOutboundQuantity}支 / {DisplayHelper.FormatWeight1(item.RemainderOutboundWeight)}kg");
+                break;
+            case "UnprocessedReturnSummary":
+                builder.AddContent(0, $"{item.UnprocessedReturnQuantity}支 / {DisplayHelper.FormatWeight1(item.UnprocessedReturnWeight)}kg");
+                break;
+            case "LastRawInboundDate":
+                builder.AddContent(0, item.LastRawInboundDate?.ToString("yyyy-MM-dd") ?? "-");
+                break;
+            case "LastFinishedInboundDate":
+                builder.AddContent(0, item.LastFinishedInboundDate?.ToString("yyyy-MM-dd") ?? "-");
+                break;
+            case "LastFinishedOutboundDate":
+                builder.AddContent(0, item.LastFinishedOutboundDate?.ToString("yyyy-MM-dd") ?? "-");
                 break;
             case "RealtimeInboundRate":
                 builder.AddContent(0, item.RealtimeInboundRate.HasValue ? item.RealtimeInboundRate.Value.ToString("0.0") + "%" : "-");
@@ -513,6 +571,16 @@ public partial class EntrustedProcessings
     private List<GroupHeaderInfo> GetGroupHeaders()
     {
         var result = new List<GroupHeaderInfo>();
+
+        // 选择列占位（40px），对齐表格最左侧的 checkbox 列
+        result.Add(new GroupHeaderInfo
+        {
+            GroupKey = 0,
+            GroupName = "",
+            TotalWidth = 40,
+            ColumnCount = 0,
+            CssClass = ""
+        });
 
         int? lastKey = null;
         var totalWidth = 0;
@@ -580,6 +648,7 @@ public partial class EntrustedProcessings
             3 => "col-g5",
             4 => "col-g6",
             5 => "col-g7",
+            6 => "col-g8",
             _ => ""
         };
         if (isGroupStart && groupKey > 1) cls += " col-group-start";
@@ -595,13 +664,38 @@ public partial class EntrustedProcessings
             3 => "col-g5-cell",
             4 => "col-g6-cell",
             5 => "col-g7-cell",
+            6 => "col-g8-cell",
             _ => ""
         };
         if (isGroupStart && groupKey > 1) cls += " col-group-start-cell";
         return cls;
     }
 
-    private int TotalTableWidth => _visibleColumns.Sum(c => int.TryParse(c.Width, out var w) ? w : 100) + 100;
+    private int TotalTableWidth => _visibleColumns.Sum(c => int.TryParse(c.Width, out var w) ? w : 100) + 40 + 100;
+
+    // ========== 打印 ==========
+
+    private async Task PrintSelected()
+    {
+        if (!selectedIds.Any())
+        {
+            Snackbar.Add("请先选择要打印的受托加工项次", Severity.Warning);
+            return;
+        }
+        try
+        {
+            Snackbar.Add("正在生成PDF...", Severity.Info);
+            var request = new OrderPrintBatchRequest
+            {
+                Ids = selectedIds.ToArray(),
+                Columns = _visibleColumns.Select(c => c.ToPrintColumnDef()).ToList()
+            };
+            var apiUrl = $"{Navigation.BaseUri}{ApiEndpoints.EntrustedProcessing}/print-batch-file";
+            var json = JsonSerializer.Serialize(request);
+            await JS.InvokeVoidAsync("openPdfFromApi", apiUrl, json);
+        }
+        catch (Exception ex) { Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error); }
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -614,7 +708,7 @@ public partial class EntrustedProcessings
     protected override async Task OnInitializedAsync()
     {
         _allColumns = GetAllColumnDefs();
-        var saved = await ColumnPrefs.LoadAsync("entrusted_processing_v5", null);
+        var saved = await ColumnPrefs.LoadAsync("entrusted_processing_v7", null);
         if (saved.Count > 0)
         {
             foreach (var s in saved)

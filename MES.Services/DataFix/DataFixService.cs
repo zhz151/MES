@@ -1,7 +1,6 @@
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 using MES.Core.Constants;
-using MES.Core.Enums;
 using MES.Core.Helpers;
 using MES.Core.Models;
 using MES.Data;
@@ -9,7 +8,6 @@ using MES.Data.Entities.Batch;
 using MES.Data.Entities.Equipment;
 using MES.Data.Entities.Order;
 using MES.Data.Entities.StandardRegister;
-using MES.Data.Entities.WorkOrder;
 using MES.Services.Extensions;
 using MES.Services.Materials;
 using Microsoft.Extensions.Logging;
@@ -89,6 +87,7 @@ public class DataFixService : IDataFixService
             report.SubcontractFinishedStatusFixed = await FixSubcontractFinishedOrderStatusAsync();
             report.InventoryCutLengthMatchFixed = await FixInventoryCutLengthMatchAsync();
             report.MaterialPlanDerivedFixed = await FixMaterialPlanDerivedFieldsAsync();
+            report.EntrustedInventoryFixed = await FixEntrustedInventoryDerivedFieldsAsync();
 
             await transaction.CommitAsync();
             _logger.LogInformation("数据修复已提交，总计 {Total} 条", report.Total);
@@ -1043,5 +1042,66 @@ public class DataFixService : IDataFixService
 
         // 落库写入侧会把重量列收敛为 1 位小数 → 按落库口径返回值再比较，保证重复执行幂等
         return (density, WeightRoundingHelper.Round(unitWeight3), rawUnitWeight);
+    }
+
+    // ==================== 14. 修复受托加工库派生字段 ====================
+
+    /// <summary>
+    /// 重新计算受托加工库台账剩余支数/剩余重量（= 入库量 − Σ出库记录），并对齐出库记录的加工单号快照。
+    /// 服务端所有出入库入口会同步维护，但 Excel 导入可直接改这两列/插出库记录导致漂移；
+    /// 重量值按落库 1 位小数口径比较，保证重复执行幂等。
+    /// </summary>
+    private async Task<int> FixEntrustedInventoryDerivedFieldsAsync()
+    {
+        var batches = await _context.Set<MES.Data.Entities.Materials.EntrustedInventoryBatch>().ToListAsync();
+        var outboundRecords = await _context.Set<MES.Data.Entities.Materials.EntrustedOutboundRecord>().ToListAsync();
+
+        var sums = outboundRecords
+            .GroupBy(r => r.EntrustedInventoryBatchId)
+            .ToDictionary(
+                g => g.Key,
+                g => (Quantity: g.Sum(r => r.OutboundQuantity), Weight: g.Sum(r => r.OutboundWeight)));
+
+        int fixedCount = 0;
+
+        foreach (var batch in batches)
+        {
+            sums.TryGetValue(batch.Id, out var sum);
+            var expectedQuantity = Math.Max(0, batch.InitialQuantity - sum.Quantity);
+            var expectedWeight = Math.Max(0m, WeightRoundingHelper.Round(batch.InitialWeight - sum.Weight));
+
+            bool changed = false;
+            if (batch.RemainingQuantity != expectedQuantity)
+            {
+                batch.RemainingQuantity = expectedQuantity;
+                changed = true;
+            }
+
+            if (batch.RemainingWeight != expectedWeight)
+            {
+                batch.RemainingWeight = expectedWeight;
+                changed = true;
+            }
+
+            if (changed) fixedCount++;
+        }
+
+        // 出库记录的加工单号是对账冗余快照，统一对齐所属台账的加工单号
+        foreach (var record in outboundRecords)
+        {
+            var batch = batches.FirstOrDefault(b => b.Id == record.EntrustedInventoryBatchId);
+            if (batch == null) continue;
+            if (!string.Equals(record.OrderNo, batch.OrderNo, StringComparison.Ordinal))
+            {
+                record.OrderNo = batch.OrderNo;
+                fixedCount++;
+            }
+        }
+
+        if (fixedCount > 0)
+            await _context.SaveChangesAsync();
+
+        _logger.LogInformation("受托加工库台账结余修复完成: {Count} 条", fixedCount);
+        return fixedCount;
     }
 }

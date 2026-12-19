@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 using MudBlazor;
 using MES.Blazor.Components;
@@ -90,6 +89,7 @@ public partial class SubcontractOrders : IAsyncDisposable
         new() { Key = "OrderDate",           Label = "下单日期",     SortKey = "OrderDate",           FilterType = "date",     Width = "120" },
         new() { Key = "ProcessType",         Label = "加工类型",     SortKey = "ProcessType",         Width = "100" },
         new() { Key = "OutMaterialCategory", Label = "物料分类",     SortKey = "OutMaterialCategory", FilterType = "enum",   Width = "100", EnumOptions = GetMaterialCategoryOptions() },
+        new() { Key = "StandardGrade",       Label = "标准牌号",     SortKey = "StandardGrade",       FilterType = "string",   Width = "100" },
         new() { Key = "OutPlantGrade",       Label = "工厂牌号",     SortKey = "OutPlantGrade",       FilterType = "string",   Width = "100" },
         new() { Key = "OutSpecification",    Label = "规格",         SortKey = "OutSpecification",    FilterType = "string",   Width = "120" },
         new() { Key = "OutQuantity",         Label = "发出支数",     SortKey = "OutQuantity",                                  Width = "90"  },
@@ -119,7 +119,7 @@ public partial class SubcontractOrders : IAsyncDisposable
 
     private async Task SaveColumnPrefs()
     {
-        await ColumnPrefs.SaveAsync("subcontract_orders", null, _allColumns);
+        await ColumnPrefs.SaveAsync("subcontract_orders_v2", null, _allColumns);
     }
 
     private async Task ResetColumnDisplay()
@@ -473,6 +473,9 @@ public partial class SubcontractOrders : IAsyncDisposable
             case "OutMaterialCategory":
                 builder.AddContent(0, DisplayHelper.GetMaterialFormText(item.OutMaterialCategory));
                 break;
+            case "StandardGrade":
+                builder.AddContent(0, item.StandardGrade ?? "");
+                break;
             case "OutPlantGrade":
                 builder.AddContent(0, item.OutPlantGrade);
                 break;
@@ -544,6 +547,7 @@ public partial class SubcontractOrders : IAsyncDisposable
         "OrderDate" => item.OrderDate.ToString("yyyy-MM-dd"),
         "ProcessType" => "穿孔",
         "OutMaterialCategory" => DisplayHelper.GetMaterialFormText(item.OutMaterialCategory),
+        "StandardGrade" => item.StandardGrade ?? "",
         "OutPlantGrade" => item.OutPlantGrade,
         "OutSpecification" => item.OutSpecification,
         "OutQuantity" => item.OutQuantity.ToString(),
@@ -579,7 +583,7 @@ public partial class SubcontractOrders : IAsyncDisposable
         await LoadOrderMismatches();
 
         _allColumns = GetAllColumnDefs();
-        var saved = await ColumnPrefs.LoadAsync("subcontract_orders", null);
+        var saved = await ColumnPrefs.LoadAsync("subcontract_orders_v2", null);
         if (saved.Count > 0)
         {
             foreach (var s in saved)
@@ -718,8 +722,8 @@ public partial class SubcontractOrders : IAsyncDisposable
         }
         try
         {
-            // 列过多时各列被压缩到单字符放不下的宽度 → QuestPDF 布局冲突；A4 可显示列数上限 35 列（与后端 TablePrintHelper.MaxPrintColumns 同步），超限提前拦截并页面内警示
-            const int MaxPrintColumns = 35;
+            // 列过多时各列被压缩到单字符放不下的宽度 → QuestPDF 布局冲突；A4 可显示列数上限 32 列（与后端 TablePrintHelper.MaxPrintColumns 同步），超限提前拦截并页面内警示
+            const int MaxPrintColumns = 32;
             var visible = _visibleColumns;
             if (visible.Count > MaxPrintColumns)
             {

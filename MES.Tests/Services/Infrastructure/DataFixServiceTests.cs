@@ -1222,4 +1222,102 @@ public class DataFixServiceTests : TestBase
         var second = await svc.FixAllAsync();
         second.MaterialPlanDerivedFixed.Should().Be(0);
     }
+
+    // ========== 受托加工库派生字段 ==========
+
+    [Fact]
+    public async Task FixAllAsync_受托加工库_按出库重算结余并同步出库单号且幂等()
+    {
+        var ctx = CreateDbContext();
+
+        // 台账 A：入库 10 支/1000kg，两条出库（2 支/200.5kg + 3 支/300.5kg），剩余量被导入改花成入库原值
+        var batchA = new EntrustedInventoryBatch
+        {
+            EntrustedBatchNo = "DW-FIX-A",
+            Stage = EntrustedInventoryStage.Raw,
+            OrderNo = "JG26121901",
+            Sequence = 1,
+            CustomerId = 1,
+            MaterialForm = MaterialForm.RoughTube,
+            Specification = "219*8",
+            InitialQuantity = 10,
+            InitialWeight = 1000m,
+            RemainingQuantity = 10,
+            RemainingWeight = 1000m,
+            InboundDate = DateTime.Today,
+        };
+        ctx.EntrustedInventoryBatches.Add(batchA);
+        await ctx.SaveChangesAsync();
+
+        ctx.EntrustedOutboundRecords.AddRange(
+            new EntrustedOutboundRecord
+            {
+                EntrustedInventoryBatchId = batchA.Id,
+                OutboundType = EntrustedOutboundType.RawIssue,
+                OrderNo = "JG26121901", // 与台账一致
+                OutboundQuantity = 2,
+                OutboundWeight = 200.5m,
+                OutboundDate = DateTime.Today,
+            },
+            new EntrustedOutboundRecord
+            {
+                EntrustedInventoryBatchId = batchA.Id,
+                OutboundType = EntrustedOutboundType.RawIssue,
+                OrderNo = "OLD-ORDER-NO", // 对账快照漂移
+                OutboundQuantity = 3,
+                OutboundWeight = 300.5m,
+                OutboundDate = DateTime.Today,
+            });
+
+        // 台账 B：出库超过入库（负结余）→ 剩余量归零兜底
+        var batchB = new EntrustedInventoryBatch
+        {
+            EntrustedBatchNo = "DW-FIX-B",
+            Stage = EntrustedInventoryStage.Finished,
+            OrderNo = "JG26121902",
+            Sequence = 1,
+            CustomerId = 1,
+            MaterialForm = MaterialForm.Finished,
+            Specification = "89*5",
+            InitialQuantity = 2,
+            InitialWeight = 200m,
+            RemainingQuantity = 2,
+            RemainingWeight = 200m,
+            InboundDate = DateTime.Today,
+        };
+        ctx.EntrustedInventoryBatches.Add(batchB);
+        await ctx.SaveChangesAsync();
+
+        ctx.EntrustedOutboundRecords.Add(new EntrustedOutboundRecord
+        {
+            EntrustedInventoryBatchId = batchB.Id,
+            OutboundType = EntrustedOutboundType.FinishedDeliver,
+            OrderNo = "JG26121902",
+            OutboundQuantity = 5,
+            OutboundWeight = 600m,
+            OutboundDate = DateTime.Today,
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var report = await svc.FixAllAsync();
+
+        // 修复条数：台账 A 重算 1 + 台账 B 重算 1 + 出库单号漂移 1
+        report.EntrustedInventoryFixed.Should().Be(3);
+
+        var fixedA = await ctx.EntrustedInventoryBatches.FirstAsync(b => b.Id == batchA.Id);
+        fixedA.RemainingQuantity.Should().Be(5);
+        fixedA.RemainingWeight.Should().Be(499m);
+
+        var fixedB = await ctx.EntrustedInventoryBatches.FirstAsync(b => b.Id == batchB.Id);
+        fixedB.RemainingQuantity.Should().Be(0);
+        fixedB.RemainingWeight.Should().Be(0m);
+
+        var recordsA = await ctx.EntrustedOutboundRecords.Where(r => r.EntrustedInventoryBatchId == batchA.Id).ToListAsync();
+        recordsA.Should().OnlyContain(r => r.OrderNo == "JG26121901");
+
+        // 幂等：再次执行无改动
+        var second = await svc.FixAllAsync();
+        second.EntrustedInventoryFixed.Should().Be(0);
+    }
 }

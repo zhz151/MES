@@ -35,6 +35,9 @@ public class SubcontractFinishedOrderDto
     /// <summary>发出形态（MaterialForm 枚举）</summary>
     public MaterialForm OutMaterialForm { get; set; }
 
+    /// <summary>标准牌号（只读计算字段，不落库）</summary>
+    public string? StandardGrade { get; set; }
+
     /// <summary>发出钢种（工厂牌号）</summary>
     public string? OutPlantGrade { get; set; }
 

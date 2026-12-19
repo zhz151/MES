@@ -109,7 +109,8 @@ public static class NcrPrintHelper
             AppendFieldRow(table, "来源类型", GetSourceTypeText(n.SourceType), "反馈日期", n.ReportDate.ToString("yyyy-MM-dd"));
             AppendFieldRow(table, "工段", GetSectionText(n.SectionName), "反馈人", n.Reporter ?? "");
             AppendFieldRow(table, "生产批号", n.ProductionBatchNo, "工单号", n.WorkOrderNo ?? "");
-            AppendFieldRow(table, "牌号", n.PlantGrade ?? "", "规格", n.Specification ?? "");
+            AppendFieldRow(table, "工厂牌号", n.PlantGrade ?? "", "标准牌号", n.StandardGrade ?? "");
+            AppendFieldSpan(table, "规格", n.Specification ?? "");
             AppendFieldRow(table, "次品支数", n.DefectiveQuantity?.ToString("G29") ?? "-", "次品重量", n.DefectiveWeight?.ToString("G29") ?? "-");
             AppendFieldSpan(table, "问题描述", n.ProblemDescription ?? "");
             AppendFieldSpan(table, "现场处理", n.OnSiteAction ?? "");

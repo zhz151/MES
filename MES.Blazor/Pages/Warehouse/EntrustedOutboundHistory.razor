@@ -137,11 +137,11 @@
                             <MudTd Class="@_cellAlignClass">@RenderCell(item, col)</MudTd>
                         }
                         <MudTd Style="min-width:150px; white-space:nowrap;" Class="text-center">
-                            <AuthorizeView Roles="@Roles.Policies.WarehouseEdit">
+                            <AuthorizeView Roles="@Roles.Policies.EntrustedWarehouseEdit">
                                 <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small"
                                                Title="更正" OnClick="() => StartEdit(item)" />
                             </AuthorizeView>
-                            <AuthorizeView Roles="@Roles.Policies.WarehouseDelete">
+                            <AuthorizeView Roles="@Roles.Policies.EntrustedWarehouseDelete">
                                 <MudIconButton Icon="@Icons.Material.Filled.DeleteForever" Color="Color.Error" Size="Size.Small"
                                                Title="删除" OnClick="() => DeleteRowAsync(item)" />
                             </AuthorizeView>

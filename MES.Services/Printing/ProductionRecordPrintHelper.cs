@@ -59,6 +59,8 @@ public static class ProductionRecordPrintHelper
                 ["PlantGrade"] = r.PlantGrade ?? "",
                 ["ProductStatus"] = DictValueDisplayHelper.GetText(DictValueDefaults.ProductStatus, r.ProductStatus) ?? "在制",
                 ["Remark"] = r.Remark ?? "",
+                ["UncutRemainderRemark"] = r.UncutRemainderRemark ?? "",
+                ["AttachmentCount"] = r.AttachmentCount.ToString(),
                 // 完工信息（仅去油/酸洗行有值）
                 ["OutTankStatus"] = r.OutTankStatus is { } st ? EnumHelper.GetDisplayName(st) : "",
                 ["CompletedDate"] = r.CompletedDate?.ToString("yyyy-MM-dd") ?? "",

@@ -9,6 +9,7 @@ using MES.Tests.Tests;
 
 
 using MES.Data;
+using MES.Data.Entities.Materials;
 using MES.Data.Entities.Order;
 using MES.Data.Entities.Warehouse;
 
@@ -1284,5 +1285,208 @@ public class CustomerServiceTests : TestBase
         result.Items.Should().ContainSingle();
         result.Items[0].CustomerCode.Should().Be("C001");
         result.Items[0].BusinessType.Should().Be(CustomerBusinessType.Sales);
+    }
+
+    // ========== 加工客户（业务类型=加工）8 列统计：受托加工登记项次口径 ==========
+
+    private static async Task<EntrustedProcessingOrder> SeedProcessingOrderAsync(AppDbContext ctx,
+        int customerId, string customerShortName, DateTime registerDate,
+        decimal incomingWeight, decimal? unitPrice, PricingUnit? pricingUnit = PricingUnit.PerKg,
+        int incomingQuantity = 1, decimal requiredRate = 100m, string deliverySpec = "219*8")
+    {
+        var entity = new EntrustedProcessingOrder
+        {
+            OrderNo = "JG" + Guid.NewGuid().ToString("N")[..8],
+            Sequence = 1,
+            CustomerId = customerId,
+            CustomerName = customerShortName,
+            RegisterDate = registerDate,
+            IncomingMaterialForm = MaterialForm.Finished,
+            IncomingStandardGrade = "304",
+            IncomingSpecification = "219*8",
+            IncomingQuantity = incomingQuantity,
+            IncomingWeight = incomingWeight,
+            DeliveryMaterialForm = MaterialForm.Finished,
+            DeliverySpecification = deliverySpec,
+            RequiredDeliveryRate = requiredRate,
+            PricingUnit = pricingUnit,
+            UnitPrice = unitPrice
+        };
+        ctx.EntrustedProcessingOrders.Add(entity);
+        await ctx.SaveChangesAsync();
+        return entity;
+    }
+
+    private static async Task<EntrustedInventoryBatch> AddProcessingBatchAsync(AppDbContext ctx,
+        EntrustedProcessingOrder order, EntrustedInventoryStage stage, EntrustedInboundType? inboundType,
+        decimal weight, DateTime inboundDate, string spec = "219*8")
+    {
+        var batch = new EntrustedInventoryBatch
+        {
+            EntrustedBatchNo = "TT" + Guid.NewGuid().ToString("N")[..8],
+            Stage = stage,
+            InboundType = inboundType,
+            CustomerId = order.CustomerId,
+            CustomerName = order.CustomerName,
+            OrderNo = order.OrderNo,
+            Sequence = order.Sequence,
+            MaterialForm = MaterialForm.Finished,
+            Specification = spec,
+            InitialQuantity = 1,
+            InitialWeight = weight,
+            RemainingQuantity = 1,
+            RemainingWeight = weight,
+            InboundDate = inboundDate
+        };
+        ctx.EntrustedInventoryBatches.Add(batch);
+        await ctx.SaveChangesAsync();
+        return batch;
+    }
+
+    private static async Task AddProcessingOutboundAsync(AppDbContext ctx,
+        EntrustedInventoryBatch batch, EntrustedOutboundType outboundType, decimal weight, DateTime outboundDate)
+    {
+        ctx.EntrustedOutboundRecords.Add(new EntrustedOutboundRecord
+        {
+            EntrustedInventoryBatchId = batch.Id,
+            OutboundType = outboundType,
+            OrderNo = batch.OrderNo,
+            OutboundQuantity = 1,
+            OutboundWeight = weight,
+            OutboundDate = outboundDate
+        });
+        await ctx.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task GetPagedAsync_加工客户_无台账_接单累计当期待产整单未入库()
+    {
+        var ctx = CreateDbContext();
+        var year = DateTime.Now.Year;
+        await SeedCustomerAsync(ctx, code: "P001", unit: "加工客户A", salesman: "张三",
+            businessType: CustomerBusinessType.Processing);
+        var customerId = await ctx.CustomerProfiles.Where(c => c.CustomerCode == "P001").Select(c => c.Id).FirstAsync();
+        await SeedProcessingOrderAsync(ctx, customerId, "加工客户A", new DateTime(year, 2, 1), 1000m, 2m);
+        await SeedProcessingOrderAsync(ctx, customerId, "加工客户A", new DateTime(year - 1, 5, 1), 500m, 3m,
+            pricingUnit: PricingUnit.PerPiece, incomingQuantity: 10);
+        var svc = CreateService(ctx);
+
+        var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
+
+        var dto = result.Items.Single(c => c.CustomerCode == "P001");
+        // 按项次计：两行 = 2 单；重量 = 来料重量；金额 = 加工费估算（1000×2 + 10×3）
+        dto.TotalOrderCount.Should().Be(2);
+        dto.TotalOrderWeight.Should().Be(1500m);
+        dto.TotalOrderAmount.Should().Be(2030m);
+        dto.YearOrderCount.Should().Be(1);
+        dto.YearOrderWeight.Should().Be(1000m);
+        dto.YearOrderAmount.Should().Be(2000m);
+        // 无成品入库 → 未完成 → 整单未入库
+        dto.WipNoneCount.Should().Be(2);
+        dto.WipNoneWeight.Should().Be(1500m);
+        dto.WipNoneAmount.Should().Be(2030m);
+        dto.ShippedCompletedCount.Should().Be(0);
+        dto.ShippedOtherCount.Should().Be(0);
+        dto.StockCompletedCount.Should().Be(0);
+        dto.StockOtherCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task GetPagedAsync_加工客户_完成交付_发货整单与待发货结存()
+    {
+        var ctx = CreateDbContext();
+        var year = DateTime.Now.Year;
+        await SeedCustomerAsync(ctx, code: "P001", unit: "加工客户A", salesman: "张三",
+            businessType: CustomerBusinessType.Processing);
+        var customerId = await ctx.CustomerProfiles.Where(c => c.CustomerCode == "P001").Select(c => c.Id).FirstAsync();
+        var order = await SeedProcessingOrderAsync(ctx, customerId, "加工客户A", new DateTime(year, 1, 10), 1000m, 2m);
+        await AddProcessingBatchAsync(ctx, order, EntrustedInventoryStage.Raw, EntrustedInboundType.Incoming,
+            1000m, new DateTime(year, 1, 12));
+        var finished = await AddProcessingBatchAsync(ctx, order, EntrustedInventoryStage.Finished,
+            EntrustedInboundType.Production, 1000m, new DateTime(year, 2, 1));
+        await AddProcessingOutboundAsync(ctx, finished, EntrustedOutboundType.FinishedDeliver,
+            900m, new DateTime(year, 3, 1));
+        var svc = CreateService(ctx);
+
+        var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
+
+        var dto = result.Items.Single(c => c.CustomerCode == "P001");
+        // 入库率 100% ≥ 要求交付率 100% → 已完成 → 发货/待发货均落「整单」桶
+        dto.ShippedCompletedCount.Should().Be(1);
+        dto.ShippedCompletedWeight.Should().Be(900m);
+        dto.ShippedCompletedAmount.Should().Be(1800m);
+        dto.StockCompletedCount.Should().Be(1);
+        dto.StockCompletedWeight.Should().Be(100m);
+        dto.StockCompletedAmount.Should().Be(200m);
+        dto.WipNoneCount.Should().Be(0);
+        dto.WipPartialCount.Should().Be(0);
+        dto.ShippedOtherCount.Should().Be(0);
+        dto.StockOtherCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task GetPagedAsync_加工客户_部分入库未完成_在产扣除部分入库()
+    {
+        var ctx = CreateDbContext();
+        var year = DateTime.Now.Year;
+        await SeedCustomerAsync(ctx, code: "P001", unit: "加工客户A", salesman: "张三",
+            businessType: CustomerBusinessType.Processing);
+        var customerId = await ctx.CustomerProfiles.Where(c => c.CustomerCode == "P001").Select(c => c.Id).FirstAsync();
+        var order = await SeedProcessingOrderAsync(ctx, customerId, "加工客户A", new DateTime(year, 1, 10), 1000m, 2m);
+        await AddProcessingBatchAsync(ctx, order, EntrustedInventoryStage.Raw, EntrustedInboundType.Incoming,
+            1000m, new DateTime(year, 1, 12));
+        await AddProcessingBatchAsync(ctx, order, EntrustedInventoryStage.Finished,
+            EntrustedInboundType.Production, 500m, new DateTime(year, 2, 1));
+        var svc = CreateService(ctx);
+
+        var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
+
+        var dto = result.Items.Single(c => c.CustomerCode == "P001");
+        // 入库率 50% < 100% → 加工中（非整单）：成品结存 500 → 待发货(非整单)；在产 = 来料 1000 − 已入库 500
+        dto.StockOtherCount.Should().Be(1);
+        dto.StockOtherWeight.Should().Be(500m);
+        dto.StockOtherAmount.Should().Be(1000m);
+        dto.WipPartialCount.Should().Be(1);
+        dto.WipPartialWeight.Should().Be(500m);
+        dto.WipPartialAmount.Should().Be(1000m);
+        dto.WipNoneCount.Should().Be(0);
+        dto.StockCompletedCount.Should().Be(0);
+        dto.ShippedCompletedCount.Should().Be(0);
+        dto.ShippedOtherCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task GetPagedAsync_加工客户_接单区间_按登记日期行筛选()
+    {
+        var ctx = CreateDbContext();
+        await SeedCustomerAsync(ctx, code: "P001", unit: "加工客户A", salesman: "张三",
+            businessType: CustomerBusinessType.Processing);
+        var customerId = await ctx.CustomerProfiles.Where(c => c.CustomerCode == "P001").Select(c => c.Id).FirstAsync();
+        await SeedProcessingOrderAsync(ctx, customerId, "加工客户A", new DateTime(2024, 5, 1), 800m, 1.5m);
+        var svc = CreateService(ctx);
+
+        var hit = await svc.GetPagedAsync(new QueryParams
+        {
+            PageIndex = 1,
+            PageSize = 20,
+            SignDateFrom = new DateTime(2024, 1, 1),
+            SignDateTo = new DateTime(2024, 12, 31)
+        });
+        hit.Items.Should().ContainSingle(c => c.CustomerCode == "P001");
+        var dto = hit.Items[0];
+        dto.YearOrderCount.Should().Be(1);
+        dto.YearOrderWeight.Should().Be(800m);
+        dto.YearOrderAmount.Should().Be(1200m);
+        dto.TotalOrderCount.Should().Be(1);
+
+        var miss = await svc.GetPagedAsync(new QueryParams
+        {
+            PageIndex = 1,
+            PageSize = 20,
+            SignDateFrom = new DateTime(2025, 1, 1),
+            SignDateTo = new DateTime(2025, 12, 31)
+        });
+        miss.Items.Should().BeEmpty();
+        miss.TotalCount.Should().Be(0);
     }
 }

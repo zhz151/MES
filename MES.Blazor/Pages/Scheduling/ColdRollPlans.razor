@@ -387,12 +387,16 @@
             .ToList();
 
         <div class="mt-4 crp-summary-section">
+            @* 打印区：点「打印排程汇总」时整块克隆到新窗口（getElementHtml + printRawHtmlWithStyles）。
+               打印标题与页脚留在块内 —— 新窗口只带走本块 HTML。 *@
+            <div id="crp-summary-print-area">
+            <div class="crp-summary-print-title">排程汇总</div>
             <div class="d-flex align-center mb-3" style="gap: 12px;">
-                <MudText Typo="Typo.h6" Class="font-weight-bold">
+                <MudText Typo="Typo.h6" Class="font-weight-bold crp-print-hide">
                     <MudIcon Icon="@Icons.Material.Filled.Summarize" Class="mr-1" Color="Color.Primary" />
                     排程汇总
                 </MudText>
-                <div class="d-flex align-center" style="gap: 4px;">
+                <div class="d-flex align-center crp-print-hide" style="gap: 4px;">
                     @if (_summaryNearDays > 2)
                     {
                         <MudButton Variant="@(_summaryMaxDiff == 2 ? Variant.Filled : Variant.Outlined)"
@@ -416,7 +420,7 @@
                                Size="Size.Small"
                                Color="Color.Primary"
                                Title="打印排程汇总"
-                               Class="ml-2"
+                               Class="ml-2 crp-print-hide"
                                OnClick="@OnPrintSummary" />
             </div>
 
@@ -507,6 +511,8 @@
                     待料急：投料未齐（等待原料等非正常流转）。
                 </MudText>
             </div>
+            <div class="crp-summary-print-footer">打印日期：@_printDate.ToString("yyyy-MM-dd")</div>
+            </div>
         </div>
     }
 
@@ -514,7 +520,7 @@
         <MudCardContent>
             @{
                 var _groupHeaders = GetGroupHeaders();
-                var _totalTableWidth = _visibleColumns.Sum(c => int.TryParse(c.Width, out var w) ? w : 100);
+                var _totalTableWidth = _visibleColumns.Sum(c => int.TryParse(c.Width, out var w) ? w : 100) + 40;
             }
 
             @* 工具栏：列显隐 + 重置（左），与其它列表页风格统一 *@
@@ -531,15 +537,15 @@
                         重置
                     </MudButton>
                 </div>
-                <div class="d-flex align-center" style="margin-left:auto; gap: 8px;">
-                    <MudText Typo="Typo.body2">
+                <div class="d-flex align-center" style="margin-left:auto;">
+                    <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Info"
+                               StartIcon="@Icons.Material.Filled.Print"
+                               Disabled="@(!selectedRowKeys.Any())" OnClick="PrintSelected">
+                        打印选中 (@selectedRowKeys.Count)
+                    </MudButton>
+                    <MudText Typo="Typo.body2" Class="ml-2">
                         共 @_totalCount 条记录
                     </MudText>
-                    <MudIconButton Icon="@Icons.Material.Filled.Print"
-                                   Size="Size.Small"
-                                   Color="Color.Primary"
-                                   Title="打印冷轧排程计划"
-                                   OnClick="@OnPrint" />
                 </div>
             </div>
 
@@ -569,6 +575,9 @@
                     @{
                         int? _prevGk = null;
                     }
+                    <MudTh Class="col-selection-th" Style="width:40px;padding:0 4px;">
+                        <MudCheckBox T="bool" @bind-Value="allSelected" Dense="true" />
+                    </MudTh>
                     @foreach (var col in _visibleColumns)
                     {
                         var _isGroupStart = col.GroupKey.HasValue && col.GroupKey != _prevGk;
@@ -594,7 +603,14 @@
                 <RowTemplate Context="item">
                     @{
                         int? _prevGk2 = null;
+                        var _rowKey = _isSimplifiedView ? GetSimplifiedRowKey(item) : GetRowKey(item);
                     }
+                    <MudTd Class="col-selection-td" Style="width:40px;padding:0 4px;">
+                        <MudCheckBox T="bool"
+                                     Value="@selectedRowKeys.Contains(_rowKey)"
+                                     ValueChanged="@((v) => { if(v) selectedRowKeys.Add(_rowKey); else selectedRowKeys.Remove(_rowKey); StateHasChanged(); })"
+                                     Dense="true" />
+                    </MudTd>
                     @foreach (var col in _visibleColumns)
                     {
                         var _isGroupStart2 = col.GroupKey.HasValue && col.GroupKey != _prevGk2;
@@ -657,6 +673,7 @@
                     @{
                         int? _prevGk3 = null;
                     }
+                    <MudTd Class="col-selection-td col-footer-cell" Style="width:40px;padding:0 4px;"></MudTd>
                     @foreach (var col in _visibleColumns)
                     {
                         var _isGroupStart3 = col.GroupKey.HasValue && col.GroupKey != _prevGk3;
@@ -682,30 +699,36 @@
 </MudContainer>
 
 <style>
+    /* 排程汇总打印标题/页脚：屏幕隐藏，仅打印输出（printRawHtmlWithStyles 克隆区自带） */
+    .crp-summary-print-title,
+    .crp-summary-print-footer { display: none; }
+
     @@media print {
         @@page { size: landscape; margin: 10mm; }
         .crp-print-hide { display: none !important; }
-        /* 打印冷轧排程计划（默认）：隐藏排程汇总区 */
+        .crp-summary-print-title {
+            display: block !important;
+            font-size: 16px;
+            font-weight: 700;
+            margin-bottom: 8px;
+            color: #0d3b66;
+        }
+        .crp-summary-print-footer {
+            display: block !important;
+            margin-top: 10px;
+            padding-top: 6px;
+            border-top: 1px solid #999;
+            font-size: 14px;
+            color: #333;
+        }
+        body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        /* 就地 Ctrl+P（默认打印冷轧排程计划）：隐藏排程汇总区 */
         .crp-summary-section { display: none !important; }
-        /* 打印排程汇总（body.print-summary）：隐藏主计划区、仅显示汇总 */
-        body.print-summary .crp-plan-section { display: none !important; }
-        body.print-summary .crp-summary-section { display: block !important; }
-        /* 打印排程汇总：不显示页面标题「冷轧排程」 */
-        body.print-summary .crp-page-title { display: none !important; }
-        .col-group-header-scroll { overflow: visible !important; }
         .mud-card { box-shadow: none !important; border: none !important; }
         .auto-table { width: 100% !important; font-size: 0.75rem !important; }
-        /* 组标题与字段对齐：打印时表格按固定列宽总宽显示，不被拉伸为 100% */
-        #crp-list-table .mud-table-container { overflow: visible !important; }
-        #crp-list-table table.mud-table { width: auto !important; }
-        #crp-list-table table { table-layout: fixed !important; }
-        /* 关键：th 默认 content-box 时，fixed 布局下列宽 = 内联 width + padding，而组标题栏按 col.Width 累加
-           （不含 padding）→ 每列多出 padding 造成组标题与字段错位。统一 border-box 后打印列宽精确 = col.Width，
-           与组标题栏（syncGroupHeadersForPrint 按 col.Width 重算）同基准，逐列对齐。 */
-        #crp-list-table th { box-sizing: border-box !important; }
-        .mud-drawer { display: none !important; }
-        .mud-appbar { display: none !important; }
-        .mud-main-content { margin-left: 0 !important; }
+        .mud-drawer, .mud-appbar { display: none !important; }
+        .mud-layout { display: block !important; height: auto !important; min-height: 0 !important; overflow: visible !important; }
+        .mud-main-content { margin-left: 0 !important; padding-top: 0 !important; overflow: visible !important; height: auto !important; }
     }
     .urgent-cell {
         background-color: #fff0f0 !important;

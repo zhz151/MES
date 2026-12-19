@@ -643,7 +643,7 @@ public class InventoryServiceTests : TestBase
     [Fact]
     public async Task InboundAsync_生产批号为对外加工批次_被拦截()
     {
-        // 2026-11-29：对外加工批次的成品入库走对外台账（EntrustedInventoryBatch），
+        // 2026-11-29：对外加工批次的成品入库走受托加工库台账（EntrustedInventoryBatch），
         // 普通入库引用其生产批号时写入侧直接拦截。此处用「检验入库」（允许填生产批号、订单成品区放行）
         // 验证「对外加工批次不得进入」这一独立约束。
         var ctx = CreateDbContext();

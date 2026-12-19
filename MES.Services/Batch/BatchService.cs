@@ -262,6 +262,13 @@ public class BatchService : IBatchService
                     || (b.WorkOrderNo != NotWorkOrder && exec.Where(e => e.WorkOrderNo == b.WorkOrderNo && e.ScheduleStage == 1).Any() && b.Status != BatchStatus.Completed)
                         ? 0 : 1);
         }
+        else if (!needFlowSort && sortBy.Equals("manufacturingitem", StringComparison.OrdinalIgnoreCase))
+        {
+            // 制造物品（OrderMatch 存字符串）：按枚举展示顺序 备料(Stock)→订单成品(Order)→临界成品(Critical) 排序
+            queryable = query.IsDescending
+                ? queryable.OrderByDescending(b => b.ManufacturingItem == OrderMatch.Stock ? 0 : b.ManufacturingItem == OrderMatch.Order ? 1 : 2)
+                : queryable.OrderBy(b => b.ManufacturingItem == OrderMatch.Stock ? 0 : b.ManufacturingItem == OrderMatch.Order ? 1 : 2);
+        }
         else if (!needFlowSort)
         {
             queryable = queryable.ApplySort(query.SortBy, query.IsDescending);
@@ -496,7 +503,7 @@ public class BatchService : IBatchService
         // 生成生产批号
         var batchNo = await GenerateBatchNoAsync();
 
-        // 对外加工批次不走工单链路（来料来自对外加工台账，工单号按「非工单」口径维护）
+        // 对外加工批次不走工单链路（来料来自受托加工库台账，工单号按「非工单」口径维护）
         var isExternalProcessing = request.ProductionType == MES.Core.Enums.ProductionType.ExternalProcessing;
 
         // 工单号验证：非空；NotWorkOrder跳过；其他值必须在工单表中存在（对外加工批次跳过）
@@ -523,6 +530,9 @@ public class BatchService : IBatchService
             throw new BusinessException("生产类型不能为空");
         if (request.ManufacturingItem == null)
             throw new BusinessException("制造物品不能为空");
+        // 对外加工虽有「非工单」口径，但制造物品仅允许订单成品/临界成品（与前端 ValidManufacturingItems 一致）
+        if (isExternalProcessing && request.ManufacturingItem == OrderMatch.Stock)
+            throw new BusinessException("对外加工批次的制造物品不能为「备料」");
 
         // 工单规格必填
         if (string.IsNullOrWhiteSpace(request.PlantGrade))
@@ -619,7 +629,7 @@ public class BatchService : IBatchService
         // ========== 制造状态与制造物品业务规则（对外加工批次不校验） ==========
         // 订单成品：制造状态=交货状态 且 制态附录=交态附录
         // 临界成品：至少一个不等（制造状态≠交货状态 或 制态附录≠交态附录）
-        // 备料成品/余库料：不校验
+        // 备料：不校验
         if (!isExternalProcessing)
         {
             var effectiveDeliveryStateForRule = request.DeliveryState ?? workOrder?.DeliveryState;
@@ -873,6 +883,9 @@ public class BatchService : IBatchService
 
         // 对外加工批次：跳过工单/牌号/制造状态等关联校验（无工单、无订单牌号约束）
         var isExternalProcessing = request.ProductionType?.ToString() == ProductionTypeKeys.ExternalProcessing;
+        // 对外加工虽有「非工单」口径，但制造物品仅允许订单成品/临界成品（与前端 ValidManufacturingItems 一致）
+        if (isExternalProcessing && request.ManufacturingItem == OrderMatch.Stock)
+            throw new BusinessException("对外加工批次的制造物品不能为「备料」");
 
         // 批次头「投料信息」以仓库/出库为准（2026-11-08）：原料类型 / 炉号 / 工厂牌号取首条仓库投料行快照
         var headSource = request.SourceItems != null && request.SourceItems.Count > 0
@@ -1111,7 +1124,7 @@ public class BatchService : IBatchService
         // ========== 制造状态与制造物品业务规则 ==========
         // 订单成品：制造状态=交货状态 且 制态附录=交态附录
         // 临界成品：至少一个不等（制造状态≠交货状态 或 制态附录≠交态附录）
-        // 备料成品/余库料：不校验
+        // 备料：不校验
         var updateStatusEqual = entity.ManufacturingStatus == entity.DeliveryState;
         var updateAppendixEqual = string.Equals(NormalizeAppendix(entity.ManufacturingStatusAppendix), NormalizeAppendix(entity.DeliveryStateAppendix), StringComparison.Ordinal);
         if (!isExternalProcessing && entity.ManufacturingItem == OrderMatch.Order)
@@ -1388,6 +1401,9 @@ public class BatchService : IBatchService
 
         // 对外加工批次：跳过工单/制造状态等关联校验（无工单、无订单牌号约束）
         var isExternalProcessing = request.ProductionType?.ToString() == ProductionTypeKeys.ExternalProcessing;
+        // 对外加工虽有「非工单」口径，但制造物品仅允许订单成品/临界成品（与前端 ValidManufacturingItems 一致）
+        if (isExternalProcessing && request.ManufacturingItem == OrderMatch.Stock)
+            throw new BusinessException("对外加工批次的制造物品不能为「备料」");
 
         // 工单规格必填（取请求值，未传则用实体现有值）
         var effectivePlantGrade = request.PlantGrade ?? entity.PlantGrade;
@@ -1482,7 +1498,7 @@ public class BatchService : IBatchService
         // ========== 制造状态与制造物品业务规则 ==========
         // 订单成品：制造状态=交货状态 且 制态附录=交态附录
         // 临界成品：至少一个不等（制造状态≠交货状态 或 制态附录≠交态附录）
-        // 备料成品/余库料：不校验
+        // 备料：不校验
         var effectiveItem = request.ManufacturingItem ?? entity.ManufacturingItem;
         // 附录：SaveAllAsync 为整单快照保存，请求值即当前意图，直接以请求值为准（不做 ?? 实体兜底），
         // 否则用户把附录清空为「（无）」时会被复活成原值，使「临界成品」两维被误判为同时相等。
@@ -3434,6 +3450,7 @@ public class BatchService : IBatchService
             // 工单信息
             "WorkOrderNo" => b.WorkOrderNo,
             "SalesOrderNo" => b.SalesOrderNo,
+            "ProcessingOrderNo" => (object?)b.ProcessingOrderNo ?? "",
             "SignDate" => b.SignDate == default ? "" : b.SignDate.ToString("yyyy-MM-dd"),
             "Salesman" => b.Salesman,
             "CustomerShortName" => (object?)b.CustomerShortName ?? "",
@@ -3443,7 +3460,9 @@ public class BatchService : IBatchService
             "SettlementMethod" => TryGetEnumDisplay<SettlementMethod>(b.SettlementMethod),
             "StandardCode" => b.StandardCode,
             "DeliveryState" => TryGetEnumDisplay<DeliveryState>(b.DeliveryState),
+            "DeliveryStateAppendix" => (object?)b.DeliveryStateAppendix ?? "",
             "ManufacturingStatus" => TryGetEnumDisplay<DeliveryState>(b.ManufacturingStatus),
+            "ManufacturingStatusAppendix" => (object?)b.ManufacturingStatusAppendix ?? "",
             "PlantGrade" => b.PlantGrade,
             "Specification" => b.Specification,
             "LengthStatus" => TryGetEnumDisplay<Core.Enums.LengthStatus>(b.LengthStatus),
@@ -3485,8 +3504,12 @@ public class BatchService : IBatchService
             "InputWeight" => (object?)b.InputWeight ?? DBNull.Value,
             "SourceRemark" => (object?)b.SourceRemark ?? DBNull.Value,
             "TheoreticalOutputQty" => (object?)b.TheoreticalOutputQty ?? DBNull.Value,
+            "PreLossOutputQty" => b.PreLossOutputQty.HasValue ? b.PreLossOutputQty.Value.ToString() : "-",
             "TheoreticalOutputWeight" => (object?)b.TheoreticalOutputWeight ?? DBNull.Value,
             "TheoreticalUnitWeight" => (object?)b.TheoreticalUnitWeight ?? DBNull.Value,
+            "RealtimeTheoreticalOutputQty" => b.RealtimeTheoreticalOutputQty?.ToString() ?? "",
+            "RealtimePreLossOutputQty" => b.RealtimePreLossOutputQty.HasValue ? b.RealtimePreLossOutputQty.Value.ToString() : "-",
+            "RealtimeTheoreticalOutputWeight" => b.RealtimeTheoreticalOutputWeight?.ToString() ?? "",
             "RealtimeTheoreticalDefectQty" => (object?)b.RealtimeTheoreticalDefectQty ?? DBNull.Value,
             "RealtimeTheoreticalDefectWeight" => (object?)b.RealtimeTheoreticalDefectWeight ?? DBNull.Value,
             "QuantityBalance" => b.QuantityBalance.HasValue ? EnumHelper.GetDisplayName(b.QuantityBalance.Value) : "",
@@ -4086,7 +4109,7 @@ public class BatchService : IBatchService
                     throw new BusinessException($"第 {no} 行：仅「对外料投产」出库记录可作为来料");
                 var stage = recStages.FirstOrDefault(x => x.Id == rec.EntrustedInventoryBatchId)?.Stage;
                 if (stage != EntrustedInventoryStage.Raw)
-                    throw new BusinessException($"第 {no} 行：仅对外加工台账原料区出库记录可作为来料");
+                    throw new BusinessException($"第 {no} 行：仅受托加工库-来料区出库记录可作为来料");
                 if (linkedElsewhere.Contains(rec.Id))
                     throw new BusinessException($"第 {no} 行：该出库记录已被其它生产批次领用");
                 if (src.InputQuantity != rec.OutboundQuantity || src.InputWeight != rec.OutboundWeight)
@@ -4334,8 +4357,8 @@ public class BatchService : IBatchService
                     SnapshotMaterialForm = eb.MaterialForm.ToString(),
                     SnapshotQualityStatus = null,
                     SnapshotSourceName = eb.CustomerName,
-                    // 对外加工来料不属内部仓库，固定标注「对外加工原料区」，避免明细「仓库」列空白
-                    SnapshotWarehouseName = "对外加工原料区"
+                    // 对外加工来料不属内部仓库，固定标注「受托加工库-来料区」，避免明细「仓库」列空白
+                    SnapshotWarehouseName = "受托加工库-来料区"
                 });
             }
             else

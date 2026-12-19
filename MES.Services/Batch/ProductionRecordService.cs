@@ -2060,7 +2060,7 @@ public class ProductionRecordService : IProductionRecordService
             Math.Max(Math.Max(maxRecordSeq, maxOutsourceSeq), maxInspectionSeq), maxPackingSeq);
 
         // 普通入库完成判定（规格 ≡ 批次成品规格 + 进度收尾，2026-11-29 口径；无质量档门禁，报废也认）
-        // 对外加工批次只认对外台账（EntrustedInventoryBatch），普通入库台账不参与判定
+        // 对外加工批次只认受托加工库台账（EntrustedInventoryBatch），普通入库台账不参与判定
         var warehouseInboundCompletes = !WarehouseCompletionHelper.IsEntrustedProcessing(batch)
             && WarehouseCompletionHelper.IsWarehouseInboundCompletesBatch(
                 batch, currentMaxSeq, inventoryBatches.Select(ib => ib.Specification));
@@ -2640,7 +2640,7 @@ public class ProductionRecordService : IProductionRecordService
                 productionRecords.Select(r => (r.ProcessGroupId, (string?)r.SectionName)),
                 sectionOutsources.Select(s => (s.EndProcessGroupId, (string?)s.EndSectionName)),
                 inspections.Select(p => (p.ProcessGroupId, (string?)p.SectionName)));
-            // 对外加工批次只认对外台账，普通入库台账不参与判定
+            // 对外加工批次只认受托加工库台账，普通入库台账不参与判定
             bool hasWarehouse = !WarehouseCompletionHelper.IsEntrustedProcessing(batch)
                 && WarehouseCompletionHelper.IsWarehouseInboundCompletesBatch(
                     batch, progressSeq, inventoryBatches.Select(ib => ib.Specification));
@@ -3680,7 +3680,7 @@ public class ProductionRecordService : IProductionRecordService
                         && string.Equals(x.ProductionBatchNo, batch.ProductionBatchNo, StringComparison.OrdinalIgnoreCase))
                     .Select(x => (string?)x.Specification)
                     .ToList();
-            // 对外加工批次只认对外台账，普通入库台账不参与判定
+            // 对外加工批次只认受托加工库台账，普通入库台账不参与判定
             var hasWarehouse = !WarehouseCompletionHelper.IsEntrustedProcessing(batch)
                 && WarehouseCompletionHelper.IsWarehouseInboundCompletesBatch(
                     batch, progressSeq, batchInbounds);
@@ -4919,6 +4919,97 @@ public class ProductionRecordService : IProductionRecordService
             .ToList();
 
         return ProductionRecordPrintHelper.GenerateBatchPdf(items, columns, await _sectionNameDisplay.GetSectionNameMapAsync(), await _processDefService.GetProcessNameMapAsync());
+    }
+
+    /// <summary>批量打印定尺数据（勾选行，跨批次定尺明细平铺）</summary>
+    public async Task<byte[]> PrintCutLineBatchAsync(int[] ids, List<PrintColumnDef> columns)
+    {
+        if (ids.Length == 0)
+            throw new BusinessException("请先选择要打印的定尺数据");
+
+        var raw = await (from c in _context.ProductionRecordCutLines.AsNoTracking()
+                         join r in _context.ProductionRecords.AsNoTracking() on c.ProductionRecordId equals r.Id
+                         where ids.Contains(c.Id)
+                         select new
+                         {
+                             c.Id,
+                             c.ProductionBatchNo,
+                             c.ProcessName,
+                             c.ManufacturingSpec,
+                             c.FinishedCutLength,
+                             c.PostCutQuantity,
+                             c.IsPreCut,
+                             c.SortOrder,
+                             c.Remark,
+                             r.SectionName,
+                             r.SequenceNumber,
+                             r.ExecDate,
+                             r.Shift,
+                             r.EquipmentName,
+                             r.Operator,
+                             r.Quantity,
+                             r.Weight,
+                             r.ProductStatus,
+                             r.PlantGrade,
+                             r.TagNo,
+                             WorkOrderNo = r.ProductionBatch.WorkOrderNo,
+                             SalesOrderNo = r.ProductionBatch.SalesOrderNo
+                         })
+            .OrderByDescending(x => x.ExecDate).ThenBy(x => x.Id).ThenBy(x => x.SortOrder)
+            .ToListAsync();
+
+        if (raw.Count == 0)
+            throw new BusinessException("未找到选中的数据");
+
+        var sectionNameMap = await _sectionNameDisplay.GetSectionNameMapAsync();
+        var processNameMap = await _processDefService.GetProcessNameMapAsync();
+
+        var rows = raw.Select(x => new Dictionary<string, object>
+        {
+            ["ProductionBatchNo"] = x.ProductionBatchNo ?? "",
+            ["WorkOrderNo"] = x.WorkOrderNo ?? "",
+            ["SalesOrderNo"] = x.SalesOrderNo ?? "",
+            ["ProcessName"] = ProcessDisplayText(x.ProcessName, processNameMap),
+            ["ManufacturingSpec"] = FormatSpecification(x.ManufacturingSpec),
+            ["PlantGrade"] = x.PlantGrade ?? "",
+            ["TagNo"] = x.TagNo ?? "",
+            ["ProductStatus"] = DictValueDisplayHelper.GetText(DictValueDefaults.ProductStatus, x.ProductStatus) ?? "在制",
+            ["ExecDate"] = x.ExecDate.ToString("yyyy-MM-dd"),
+            ["Shift"] = EnumHelper.TryParse<ShiftType>(x.Shift) is { } sh ? EnumHelper.GetDisplayName(sh) : "",
+            ["Operator"] = x.Operator ?? "",
+            ["EquipmentName"] = x.EquipmentName ?? "",
+            ["SectionName"] = SectionDisplayText(x.SectionName, sectionNameMap),
+            ["SequenceNumber"] = x.SequenceNumber.ToString(),
+            ["Quantity"] = x.Quantity?.ToString() ?? "",
+            ["Weight"] = x.Weight?.ToString("G29") ?? "",
+            ["FinishedCutLength"] = x.FinishedCutLength.ToString("G29"),
+            ["PostCutQuantity"] = x.PostCutQuantity?.ToString() ?? "",
+            ["IsPreCut"] = x.IsPreCut.HasValue ? (x.IsPreCut.Value ? "是" : "否") : "",
+            ["Remark"] = x.Remark ?? "",
+            ["SortOrder"] = x.SortOrder.ToString()
+        }).ToList();
+
+        // 护栏：前端请求打印列必须已在打印投影中注册，缺列即抛提示，防漏列静默空白
+        if (rows.Count > 0 && columns is { Count: > 0 })
+        {
+            var available = rows[0].Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var missing = columns.Where(c => !available.Contains(c.Key)).Select(c => c.Key).ToList();
+            if (missing.Count > 0)
+                throw new BusinessException($"打印列 {string.Join("/", missing)} 未在服务端打印投影中注册，请同步补 key，否则打印该列将空白");
+        }
+
+        return TablePrintHelper.GeneratePdf("定尺数据列表", rows, columns ?? []);
+    }
+
+    /// <summary>规格去零显示（与前端 DisplayHelper.FormatSpecification 一致）</summary>
+    private static string FormatSpecification(string? specification)
+    {
+        if (string.IsNullOrEmpty(specification)) return "";
+        var parts = specification.Split('*');
+        if (parts.Length != 2) return specification;
+        var od = decimal.TryParse(parts[0], out var odValue) ? odValue.ToString("G29") : parts[0];
+        var wt = decimal.TryParse(parts[1], out var wtValue) ? wtValue.ToString("G29") : parts[1];
+        return $"{od}*{wt}";
     }
 
     // ========== 照片附件 ==========

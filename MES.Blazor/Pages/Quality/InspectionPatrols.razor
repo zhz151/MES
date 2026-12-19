@@ -11,6 +11,7 @@
 @inject IDialogService DialogService
 @inject ColumnPrefsService ColumnPrefs
 @inject PageStateService PageState
+@inject IJSRuntime JS
 @attribute [Authorize(Roles = Roles.Policies.QualityView)]
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4 pl-0">
@@ -74,7 +75,10 @@
                     </MudButton>
                 </div>
                 <div class="d-flex align-center" style="margin-left:auto;">
-                    <MudText Typo="Typo.body2">
+                    <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Info" StartIcon="@Icons.Material.Filled.Print" Disabled="@(!selectedIds.Any())" OnClick="PrintSelected">
+                        打印选中 (@selectedIds.Count)
+                    </MudButton>
+                    <MudText Typo="Typo.body2" Class="ml-2">
                         共 @_totalCount 条记录
                     </MudText>
                 </div>
@@ -89,6 +93,9 @@
                       RowsPerPage="@_pageSize"
                       RowsPerPageLabel="每页行数:">
                 <HeaderContent>
+                    <MudTh Class="col-selection-th" Style="width:40px;padding:0 4px;">
+                        <MudCheckBox T="bool" @bind-Value="allSelected" Dense="true" />
+                    </MudTh>
                     @foreach (var col in _visibleColumns)
                     {
                         <MudTh>
@@ -109,6 +116,12 @@
                     <MudTh Style="width: 150px;">操作</MudTh>
                 </HeaderContent>
                 <RowTemplate Context="item">
+                    <MudTd Class="col-selection-td" Style="width:40px;padding:0 4px;">
+                        <MudCheckBox T="bool"
+                                     Value="@selectedIds.Contains(item.Id)"
+                                     ValueChanged="@((v) => { if(v) selectedIds.Add(item.Id); else selectedIds.Remove(item.Id); StateHasChanged(); })"
+                                     Dense="true" />
+                    </MudTd>
                     @foreach (var col in _visibleColumns)
                     {
                         var _cellAlignClass = IsNumericColumn(col) ? "text-center" : "";

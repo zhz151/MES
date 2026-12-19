@@ -206,6 +206,38 @@ public partial class AppDbContext
                 .HasDatabaseName("UK_CPST_Key");
         });
     }
+    private static void ConfigureOrderPrintSetting(ModelBuilder builder)
+    {
+        builder.Entity<OrderPrintSetting>(entity =>
+        {
+            entity.ToTable("OrderPrintSettings");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Key).IsRequired().HasMaxLength(50);
+            entity.Property(e => e.Value).IsRequired().HasMaxLength(500);
+            entity.Property(e => e.DisplayName).IsRequired().HasMaxLength(50);
+            entity.Property(e => e.Remark).HasMaxLength(200);
+            entity.HasIndex(e => e.Key)
+                .IsUnique()
+                .HasDatabaseName("UK_OPST_Key");
+        });
+    }
+    private static void ConfigureOrderPrintColumnDefinition(ModelBuilder builder)
+    {
+        builder.Entity<OrderPrintColumnDefinition>(entity =>
+        {
+            entity.ToTable("OrderPrintColumnDefinitions");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.BlockKey).IsRequired().HasMaxLength(50);
+            entity.Property(e => e.FieldKey).IsRequired().HasMaxLength(50);
+            entity.Property(e => e.Label).IsRequired().HasMaxLength(50);
+            entity.Property(e => e.Visible).IsRequired();
+            entity.Property(e => e.ColumnIndex).IsRequired();
+            entity.Property(e => e.ColumnWeight).IsRequired();
+            entity.HasIndex(e => new { e.BlockKey, e.FieldKey })
+                .IsUnique()
+                .HasDatabaseName("UK_OPCD_BlockKey_FieldKey");
+        });
+    }
     private static void ConfigureConfigParameter(ModelBuilder builder)
     {
         builder.Entity<ConfigParameter>(entity =>

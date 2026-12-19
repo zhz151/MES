@@ -17,7 +17,7 @@ using System.Text.Json;
 namespace MES.Blazor.Pages.Warehouse;
 
 /// <summary>
-/// 对外加工出库历史（原料区=原料生产出库 RawIssue；成品区=成品交付出库 FinishedDeliver，共用组件，Stage 区分）。
+/// 受托加工库出库历史（来料区=原料生产出库 RawIssue；成品区=成品交付出库 FinishedDeliver，共用组件，Stage 区分）。
 /// 支持列显隐、排序、每列筛选、分页汇总与勾选打印，以及内联更正/删除出库记录（按 delta 回补台账结余）。
 /// </summary>
 public partial class EntrustedOutboundHistory
@@ -79,8 +79,8 @@ public partial class EntrustedOutboundHistory
 
     private bool IsFinished => Stage == EntrustedInventoryStage.Finished;
     private string StageSeg => IsFinished ? "finished" : "raw";
-    private string StagePath => $"/warehouse/entrusted-inventory/{StageSeg}";
-    private string StageName => IsFinished ? "对外加工成品区" : "对外加工原料区";
+    private string StagePath => $"/entrusted-warehouse/{StageSeg}";
+    private string StageName => IsFinished ? "受托加工库-成品区" : "受托加工库-来料区";
     private string Title => $"{StageName} - 出库历史记录查询";
     private string _prefsKey => $"entrusted_outbound_{StageSeg}_v2";
     private string _stateKey => $"entrustedoutbound{StageSeg}";
@@ -89,7 +89,7 @@ public partial class EntrustedOutboundHistory
     {
         new() { Key = "EntrustedBatchNo",  Label = "台账编号",   SortKey = "entrustedbatchno",  FilterType = "string", Width = "130" },
         new() { Key = "FullOrderNo",       Label = "加工单号",   SortKey = "fullorderno",       Width = "140" },
-        // 生产批号仅成品区台账有值（原料区来料无生产批次），原料区隐藏该列
+        // 生产批号仅成品区台账有值（来料区来料无生产批次），来料区隐藏该列
         new() { Key = "ProcessingBatchNo", Label = "生产批号",   SortKey = "processingbatchno", FilterType = "string", Width = "140", IsApplicable = IsFinished },
         new() { Key = "OutboundType",      Label = "出库类型",   SortKey = "outboundtype",      FilterType = "enum",   Width = "120",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<EntrustedOutboundType>() },

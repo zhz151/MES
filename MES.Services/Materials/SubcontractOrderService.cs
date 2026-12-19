@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using System.Reflection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -139,7 +140,47 @@ public class SubcontractOrderService : ISubcontractOrderService
             queryable = queryable.Where(s => s.OrderDate < to);
         }
 
+        // 标准牌号（只读派生列，一律按 OutPlantGrade 查对照表 国数→美数→欧数，兜底 OutPlantGrade）筛选
+        if (query.Filters != null)
+        {
+            var standardGradeFilter = query.Filters.FirstOrDefault(f => f.Field.Equals("StandardGrade", StringComparison.OrdinalIgnoreCase));
+            if (standardGradeFilter != null)
+            {
+                var sgValues = (standardGradeFilter.Values ?? new List<string>())
+                    .Where(v => !string.IsNullOrWhiteSpace(v))
+                    .ToList();
+                if (sgValues.Count > 0)
+                {
+                    queryable = queryable.Where(s => sgValues.Contains(
+                        (_context.StandardGradeMappings
+                            .Where(m => m.PlantGrade.Trim() == s.OutPlantGrade.Trim() && m.StandardGradeCategory == StandardGradeResolver.CategoryCn)
+                            .Select(m => m.StandardGrade).FirstOrDefault()
+                        ?? _context.StandardGradeMappings
+                            .Where(m => m.PlantGrade.Trim() == s.OutPlantGrade.Trim() && m.StandardGradeCategory == StandardGradeResolver.CategoryUs)
+                            .Select(m => m.StandardGrade).FirstOrDefault()
+                        ?? _context.StandardGradeMappings
+                            .Where(m => m.PlantGrade.Trim() == s.OutPlantGrade.Trim() && m.StandardGradeCategory == StandardGradeResolver.CategoryEu)
+                            .Select(m => m.StandardGrade).FirstOrDefault()
+                        ?? s.OutPlantGrade)!));
+                }
+                query.Filters.Remove(standardGradeFilter);
+            }
+        }
+
         queryable = queryable.ApplyFilters(query.Filters);
+
+        // 标准牌号排序表达式（只读派生列）
+        Expression<Func<SubcontractOrder, string?>> standardGradeSelector = s =>
+            _context.StandardGradeMappings
+                .Where(m => m.PlantGrade.Trim() == s.OutPlantGrade.Trim() && m.StandardGradeCategory == StandardGradeResolver.CategoryCn)
+                .Select(m => m.StandardGrade).FirstOrDefault()
+            ?? _context.StandardGradeMappings
+                .Where(m => m.PlantGrade.Trim() == s.OutPlantGrade.Trim() && m.StandardGradeCategory == StandardGradeResolver.CategoryUs)
+                .Select(m => m.StandardGrade).FirstOrDefault()
+            ?? _context.StandardGradeMappings
+                .Where(m => m.PlantGrade.Trim() == s.OutPlantGrade.Trim() && m.StandardGradeCategory == StandardGradeResolver.CategoryEu)
+                .Select(m => m.StandardGrade).FirstOrDefault()
+            ?? s.OutPlantGrade;
 
         // 排序
         queryable = query.SortBy?.ToLower() switch
@@ -159,6 +200,9 @@ public class SubcontractOrderService : ISubcontractOrderService
             "outplantgrade" => query.IsDescending
                 ? queryable.OrderByDescending(s => s.OutPlantGrade)
                 : queryable.OrderBy(s => s.OutPlantGrade),
+            "standardgrade" => query.IsDescending
+                ? queryable.OrderByDescending(standardGradeSelector)
+                : queryable.OrderBy(standardGradeSelector),
             "outspecification" => query.IsDescending
                 ? queryable.OrderByDescending(s => s.OutSpecification)
                 : queryable.OrderBy(s => s.OutSpecification),
@@ -208,6 +252,11 @@ public class SubcontractOrderService : ISubcontractOrderService
             .ToListAsync();
 
         var items = entityList.Select(ToDto).ToList();
+
+        // 标准牌号（只读计算字段，一律按 OutPlantGrade 查对照表）
+        var sgLookup = await StandardGradeResolver.LoadPlantGradeLookupAsync(_context);
+        foreach (var item in items)
+            item.StandardGrade = StandardGradeResolver.ResolveByPlantGrade(item.OutPlantGrade, sgLookup);
 
         // 批量查询实发量（仓库出库汇总）
         var orderNos = items.Select(i => i.OrderNo).ToList();
@@ -335,6 +384,10 @@ public class SubcontractOrderService : ISubcontractOrderService
         dto.ReturnQuantity = returnBySequence.Values.Sum(x => x.Quantity);
         dto.ReturnWeight = returnBySequence.Values.Sum(x => x.Weight);
 
+        // 标准牌号（只读计算字段，一律按工厂牌号查对照表）
+        var sgLookup = await StandardGradeResolver.LoadPlantGradeLookupAsync(_context);
+        dto.StandardGrade = StandardGradeResolver.ResolveByPlantGrade(dto.OutPlantGrade, sgLookup);
+
         dto.ReturnItems = entity.ReturnItems.Select(r =>
         {
             var itemDto = new SubcontractReturnItemDto
@@ -343,6 +396,7 @@ public class SubcontractOrderService : ISubcontractOrderService
                 SubcontractOrderId = r.SubcontractOrderId,
                 Sequence = r.Sequence,
                 MaterialCategory = r.MaterialCategory,
+                StandardGrade = StandardGradeResolver.ResolveByPlantGrade(r.PlantGrade, sgLookup),
                 PlantGrade = r.PlantGrade,
                 ProcessSpecification = r.ProcessSpecification,
                 UnitWeight = r.UnitWeight,
@@ -877,12 +931,22 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
 
             var all = await query.ToListAsync();
 
+            var sgLookup = await StandardGradeResolver.LoadPlantGradeLookupAsync(_context);
+            var standardGrades = all
+                .Select(x => StandardGradeResolver.ResolveByPlantGrade(x.OutPlantGrade, sgLookup))
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .Select(x => x!.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(x => x, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
             return new Dictionary<string, List<string>>
             {
                 ["OrderNo"] = all.Select(x => x.OrderNo).Distinct().OrderBy(x => x).ToList(),
                 ["OrderDate"] = all.Select(x => x.OrderDate.ToString("yyyy-MM-dd")).Distinct().OrderBy(x => x).ToList(),
                 ["ProcessType"] = all.Select(x => x.ProcessType).Distinct().OrderBy(x => x).ToList(),
                 ["OutMaterialCategory"] = all.Select(x => x.OutMaterialCategory.ToString()).Distinct().OrderBy(x => x).ToList(),
+                ["StandardGrade"] = standardGrades,
                 ["OutPlantGrade"] = all.Select(x => x.OutPlantGrade).Distinct().OrderBy(x => x).ToList(),
                 ["OutSpecification"] = all.Select(x => x.OutSpecification).Distinct().OrderBy(x => x).ToList(),
                 ["ReturnDeadline"] = all.Where(x => x.ReturnDeadline != null).Select(x => x.ReturnDeadline!.Value.ToString("yyyy-MM-dd")).Distinct().OrderBy(x => x).ToList(),
@@ -2006,6 +2070,7 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
         // 退货量补充：委外单号级（各序号求和）+ 序号级
         var orderNos = entities.Select(e => e.OrderNo).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var returnSummary = orderNos.Count > 0 ? await BuildReturnSummaryAsync(orderNos) : new Dictionary<string, (Dictionary<int, (int Quantity, decimal Weight)> BySequence, DateTime? LastDate)>(StringComparer.OrdinalIgnoreCase);
+        var sgLookup = await StandardGradeResolver.LoadPlantGradeLookupAsync(_context);
 
         return entities.Select(e =>
         {
@@ -2014,6 +2079,7 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
             var returnBySequence = returnSummary.TryGetValue(e.OrderNo, out var rs) ? rs.BySequence : new Dictionary<int, (int Quantity, decimal Weight)>();
             dto.ReturnQuantity = returnBySequence.Values.Sum(x => x.Quantity);
             dto.ReturnWeight = returnBySequence.Values.Sum(x => x.Weight);
+            dto.StandardGrade = StandardGradeResolver.ResolveByPlantGrade(dto.OutPlantGrade, sgLookup);
 
             dto.ReturnItems = e.ReturnItems.Select(r =>
             {
@@ -2023,6 +2089,7 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
                     SubcontractOrderId = r.SubcontractOrderId,
                     Sequence = r.Sequence,
                     MaterialCategory = r.MaterialCategory,
+                    StandardGrade = StandardGradeResolver.ResolveByPlantGrade(r.PlantGrade, sgLookup),
                     PlantGrade = r.PlantGrade,
                     ProcessSpecification = r.ProcessSpecification,
                     UnitWeight = r.UnitWeight,

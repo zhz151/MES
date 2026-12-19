@@ -213,11 +213,11 @@ window.printRawHtmlWithStyles = function (htmlContent, title, pageOrientation) {
 
 window.openPdfFromApi = function (apiUrl, jsonBody, skipColumnCheck) {
     // 列数前置校验：仅适用于「列表打印」（TablePrintHelper 单层平铺，列过多时各列被压到单字符放不下 → QuestPDF 布局冲突）。
-    // 阈值与后端 TablePrintHelper.MaxPrintColumns(35) 同步。下列两类请求必须跳过校验（由调用方传第三参 skipColumnCheck=true）：
-    //   1) 富布局/单据打印：请求也携带 Columns（如工艺卡的 ProcessCardColumnDef），但那些列只是"区块内字段布局参数"，分块/分行渲染不受 35 列限制；
+    // 阈值与后端 TablePrintHelper.MaxPrintColumns(32) 同步。下列两类请求必须跳过校验（由调用方传第三参 skipColumnCheck=true）：
+    //   1) 富布局/单据打印：请求也携带 Columns（如工艺卡的 ProcessCardColumnDef），但那些列只是"区块内字段布局参数"，分块/分行渲染不受 32 列限制；
     //   2) 不携带 Columns 的请求（单据/批量计划打印，json 为 "{}"）本就走不到此分支。
     if (!skipColumnCheck) {
-        var MAX_PRINT_COLUMNS = 35;
+        var MAX_PRINT_COLUMNS = 32;
         try {
             var reqBody = JSON.parse(jsonBody);
             var cols = reqBody.Columns || reqBody.columns;

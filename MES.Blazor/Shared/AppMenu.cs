@@ -73,12 +73,14 @@ public static class AppMenu
                 new() { Label = "备料成品区", Href = "/warehouse/fg_stock" },
                 new() { Label = "成品不合格区", Href = "/warehouse/defect" },
             ] },
-            // 2026-11-28：对外加工库（客户来料 + 本厂加工成品，与自有库存隔离；两区共用一张台账表按 Stage 过滤）
-            new() { Label = "对外加工库", Children =
-            [
-                new() { Label = "对外加工原料区", Href = "/warehouse/entrusted-inventory/raw" },
-                new() { Label = "对外加工成品区", Href = "/warehouse/entrusted-inventory/finished" },
-            ] },
+        ] },
+
+        // ─── 受托加工库（2026-12-19 用户决策：原「仓库管理」下的「对外加工库」三级分组升为一级独立菜单，
+        //     独立角色档 EntrustedWarehouse；客户来料 + 本厂加工成品，与自有库存隔离；两区共用一张台账表按 Stage 过滤）───
+        new() { Label = "受托加工库", Policy = Roles.Policies.EntrustedWarehouseView, Children =
+        [
+            new() { Label = "来料区", Href = "/entrusted-warehouse/raw" },
+            new() { Label = "成品区", Href = "/entrusted-warehouse/finished" },
         ] },
 
         // ─── 计划排程 ───

@@ -50,7 +50,8 @@ public partial class NdtInspectionReports
     private List<ColumnDef> _visibleColumns => _allColumns.Where(c => c.IsApplicable && c.Visible).ToList();
 
     // 列偏好版本号：v3（2026-12-16 字段分组：基础信息/批次及检验结果/参数信息，新增标准牌号/产品标准，key=col_prefs_ndt-inspection-report_v3）
-    private const string ColumnPrefsVersion = "v3";
+    // v4（2026-12-20）：标准牌号移至工厂牌号之前
+    private const string ColumnPrefsVersion = "v4";
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
@@ -66,8 +67,8 @@ public partial class NdtInspectionReports
         new() { Key = "ProductionBatchNo",     Label = "生产批号",         SortKey = "productionbatchno", FilterType = "string", Width = "110", GroupKey = 2, GroupName = "批次及检验结果" },
         new() { Key = "WorkOrderNo",           Label = "关联工单号",       SortKey = "workorderno", FilterType = "string", Width = "120", GroupKey = 2, GroupName = "批次及检验结果" },
         new() { Key = "FurnaceNo",             Label = "炉号",             SortKey = "furnaceno", FilterType = "string", Width = "100", GroupKey = 2, GroupName = "批次及检验结果" },
-        new() { Key = "PlantGrade",            Label = "工厂牌号",         SortKey = "plantgrade", FilterType = "string", Width = "100", GroupKey = 2, GroupName = "批次及检验结果" },
         new() { Key = "StandardGrade",         Label = "标准牌号",         SortKey = "standardgrade", FilterType = "string", Width = "100", GroupKey = 2, GroupName = "批次及检验结果" },
+        new() { Key = "PlantGrade",            Label = "工厂牌号",         SortKey = "plantgrade", FilterType = "string", Width = "100", GroupKey = 2, GroupName = "批次及检验结果" },
         new() { Key = "ProductStatus",         Label = "产类",             SortKey = "productstatus", FilterType = "enum", Width = "80", GroupKey = 2, GroupName = "批次及检验结果" },
         new() { Key = "ManufacturingSpec",     Label = "制造规格",         SortKey = "manufacturingspec", FilterType = "string", Width = "100", GroupKey = 2, GroupName = "批次及检验结果" },
         new() { Key = "IsFixedLength",         Label = "定尺",             SortKey = "isfixedlength", FilterType = "boolean", Width = "70", BoolTrueLabel = "是", BoolFalseLabel = "否", GroupKey = 2, GroupName = "批次及检验结果" },

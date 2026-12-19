@@ -29,6 +29,7 @@ public static class FinishedPackagingPrintHelper
                 ["Meters"] = r.Meters?.ToString("G29") ?? "",
                 ["TheoreticalWeight"] = r.TheoreticalWeight?.ToString("G29") ?? "",
                 ["PackageRemark"] = r.PackageRemark ?? "",
+                ["AttachmentCount"] = r.AttachmentCount.ToString(),
                 ["HeatNo"] = r.HeatNo ?? "",
                 ["WorkOrderNo"] = r.WorkOrderNo ?? "",
                 ["PlantGrade"] = r.PlantGrade ?? "",
@@ -39,6 +40,7 @@ public static class FinishedPackagingPrintHelper
                 ["LengthStatus"] = EnumHelper.GetDisplayName<LengthStatus>(r.LengthStatus),
                 ["CutLines"] = FormatCutLines(r),
                 ["CutLineCount"] = r.CutLines.Count.ToString(),
+                ["DataSource"] = string.IsNullOrWhiteSpace(r.DataSource) ? "手动" : StringEnumDisplayHelper.GetDataSourceText(r.DataSource),
                 ["CreatedTime"] = r.CreatedTime.ToString("yyyy-MM-dd HH:mm"),
                 ["UpdatedTime"] = r.UpdatedTime.ToString("yyyy-MM-dd HH:mm")
             };

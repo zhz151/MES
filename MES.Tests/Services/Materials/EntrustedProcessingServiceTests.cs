@@ -53,8 +53,6 @@ public class EntrustedProcessingServiceTests : TestBase
         IncomingWeight = 1000m,
         DeliveryMaterialForm = MaterialForm.Finished,
         DeliverySpecification = "Φ89×5",
-        DeliveryQuantity = 100,
-        DeliveryWeight = 980m,
         RequiredDeliveryRate = 98m,
         PricingUnit = PricingUnit.PerKg,
         UnitPrice = 10m
@@ -122,7 +120,7 @@ public class EntrustedProcessingServiceTests : TestBase
         result[0].IncomingPlantGrade.Should().Be("手工牌号");
     }
 
-    // ========== 派生字段（实收/目标品/非目标品/实时入库率/状态） ==========
+    // ========== 派生字段（实收/加工品/余次料/实时入库率/状态） ==========
 
     private static EntrustedProcessingQueryParams BuildQuery() => new() { PageIndex = 1, PageSize = 100 };
 
@@ -160,7 +158,7 @@ public class EntrustedProcessingServiceTests : TestBase
     };
 
     [Fact]
-    public async Task GetPagedAsync_实收抵扣退货_成品按四要素拆目标与非目标_命中已完成()
+    public async Task GetPagedAsync_未加工退货不扣减实收来料_成品按四要素拆加工品与余次料()
     {
         using var ctx = CreateDbContext();
         var service = CreateService(ctx);
@@ -176,7 +174,7 @@ public class EntrustedProcessingServiceTests : TestBase
         ctx.EntrustedInventoryBatches.Add(raw);
         await ctx.SaveChangesAsync();
 
-        // 退未加工：10 支/100kg → 实收 90 支/1000kg
+        // 出库：来料 10 支/100kg 未加工退货 → 不扣减实收来料（实收仍 100 支/1100kg），单记未加工退货累计
         ctx.EntrustedOutboundRecords.Add(new EntrustedOutboundRecord
         {
             EntrustedInventoryBatchId = raw.Id,
@@ -187,7 +185,8 @@ public class EntrustedProcessingServiceTests : TestBase
             OutboundDate = DateTime.Today
         });
 
-        // 成品：目标品（制造状态=固溶矫直 与交付一致）90 支/900kg；非目标品（制造状态=光亮 不一致）10 支/110kg
+        // 成品：加工品（制造状态=固溶矫直 与交付一致）90 支/900kg；
+        // 余次料（制造状态=光亮 不匹配交付；形态=成品 也不匹配来料=半成品）10 支/110kg
         ctx.EntrustedInventoryBatches.Add(BuildLedgerBatch(orderNo, EntrustedInventoryStage.Finished, MaterialForm.Finished, DeliveryState.SolidSolutionStraightening, 90, 900m));
         ctx.EntrustedInventoryBatches.Add(BuildLedgerBatch(orderNo, EntrustedInventoryStage.Finished, MaterialForm.Finished, DeliveryState.Bright, 10, 110m));
         await ctx.SaveChangesAsync();
@@ -195,16 +194,19 @@ public class EntrustedProcessingServiceTests : TestBase
         var result = await service.GetPagedAsync(BuildQuery());
         var dto = result.Items.Single();
 
-        dto.ReceivedIncomingQuantity.Should().Be(90);
-        dto.ReceivedIncomingWeight.Should().Be(1000m);
+        dto.ReceivedIncomingQuantity.Should().Be(100);
+        dto.ReceivedIncomingWeight.Should().Be(1100m);
         dto.TargetFinishedQuantity.Should().Be(90);
         dto.TargetFinishedWeight.Should().Be(900m);
         dto.NonTargetFinishedQuantity.Should().Be(10);
         dto.NonTargetFinishedWeight.Should().Be(110m);
-        // (900 + 110) / 1000 × 100 = 101.0
-        dto.RealtimeInboundRate.Should().Be(101.0m);
-        // 98 ≤ 101 ≤ 105 → 已完成
-        dto.Status.Should().Be(EntrustedProcessingStatus.Completed);
+        dto.PendingReturnQuantity.Should().Be(0);
+        dto.UnprocessedReturnQuantity.Should().Be(10);
+        dto.UnprocessedReturnWeight.Should().Be(100m);
+        // (900 + 110) / 1100 × 100 = 91.818… → 91.8
+        dto.RealtimeInboundRate.Should().Be(91.8m);
+        // 91.8 < 98 → 加工中
+        dto.Status.Should().Be(EntrustedProcessingStatus.Processing);
     }
 
     [Fact]
@@ -264,7 +266,7 @@ public class EntrustedProcessingServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetPagedAsync_交付要求要素为空_视为通配全计入目标品()
+    public async Task GetPagedAsync_交付要求要素为空_视为通配全计入加工品()
     {
         using var ctx = CreateDbContext();
         var service = CreateService(ctx);
@@ -285,7 +287,7 @@ public class EntrustedProcessingServiceTests : TestBase
         var orderNo = created[0].OrderNo;
 
         ctx.EntrustedInventoryBatches.Add(BuildLedgerBatch(orderNo, EntrustedInventoryStage.Raw, MaterialForm.SemiFinished, null, 100, 1000m));
-        // 成品制造状态=光亮，但交付要求为空=通配，应计入目标品而非非目标品
+        // 成品制造状态=光亮，但交付要求为空=通配，应计入加工品而非余次料
         ctx.EntrustedInventoryBatches.Add(BuildLedgerBatch(orderNo, EntrustedInventoryStage.Finished, MaterialForm.Finished, DeliveryState.Bright, 100, 1000m));
         await ctx.SaveChangesAsync();
 

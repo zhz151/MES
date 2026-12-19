@@ -16,7 +16,7 @@ public enum BatchInputType
     SplitFromNumber = 1,
 
     /// <summary>
-    /// 对外加工（来料来源=对外加工台账原料区，出库为对外加工原料生产出库）
+    /// 对外加工（来料来源=受托加工库台账来料区，出库为「对外料投产」）
     /// </summary>
     EntrustedProcessing = 2
 }

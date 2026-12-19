@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 using MudBlazor;
 using MES.Blazor.Components;
@@ -793,8 +792,8 @@ public partial class WorkOrders : IAsyncDisposable
             return;
         }
 
-        // 列过多时各列被压缩到单字符放不下的宽度 → QuestPDF 布局冲突；A4 可显示列数上限 35 列（与后端 TablePrintHelper.MaxPrintColumns 同步），超限提前拦截并页面内警示
-        const int MaxPrintColumns = 35;
+        // 列过多时各列被压缩到单字符放不下的宽度 → QuestPDF 布局冲突；A4 可显示列数上限 32 列（与后端 TablePrintHelper.MaxPrintColumns 同步），超限提前拦截并页面内警示
+        const int MaxPrintColumns = 32;
         if (_visibleColumns.Count > MaxPrintColumns)
         {
             Snackbar.Add($"当前可见列过多（{_visibleColumns.Count} 列，打印上限 {MaxPrintColumns} 列），请通过列显隐精简后再打印", Severity.Warning);
@@ -846,6 +845,7 @@ public partial class WorkOrders : IAsyncDisposable
         "DeliveryDate" => item.DeliveryDate.ToString("yyyy-MM-dd"),
         "DelayPenalty" => DisplayHelper.GetYesNoText(item.DelayPenalty),
         "SettlementMethod" => DisplayHelper.GetSettlementMethodText(item.SettlementMethod),
+        "StandardGrade" => string.IsNullOrWhiteSpace(item.StandardGrade) ? "-" : item.StandardGrade,
         "PlantGrade" => item.PlantGrade,
         "MaterialName" => DisplayHelper.GetPipeManufacturingTypeText(item.PipeManufacturingType),
         "Specification" => item.Specification,
@@ -855,6 +855,8 @@ public partial class WorkOrders : IAsyncDisposable
         "TotalQuantity" => item.TotalQuantity.ToString(),
         "TotalWeight" => ((int)item.TotalWeight).ToString(),
         "DeliveryState" => DisplayHelper.GetDeliveryStateText(item.DeliveryState),
+        "DeliveryStateAppendix" => string.IsNullOrWhiteSpace(item.DeliveryStateAppendix) ? "-" : item.DeliveryStateAppendix,
+        "WallThicknessType" => DisplayHelper.GetWallThicknessTypeText(item.WallThicknessType),
         "TotalItemCount" => item.TotalItemCount.ToString(),
         "Status" => DisplayHelper.GetWorkOrderStatusText(item.Status),
         "CreatedBy" => string.IsNullOrEmpty(item.CreatedBy) ? "-" : item.CreatedBy,

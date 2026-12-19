@@ -235,19 +235,20 @@ public class OrderService
         }
     }
 
-    /// <summary>获取投料产出总况（按订单完成月聚合；scope 为生产类型范围：All/Pure/单一生产类型）。日期区间两端皆空 = 默认最近 12 个月</summary>
+    /// <summary>获取生产投料产出（按订单完成月聚合，口径对齐订单进度树简化版）。日期区间两端皆空 = 默认最近 12 个月</summary>
     public async Task<ApiResponse<OrderThroughputSummaryDto>> GetThroughputSummaryAsync(
-        string scope, DateTime? dateFrom = null, DateTime? dateTo = null)
+        DateTime? dateFrom = null, DateTime? dateTo = null)
     {
         try
         {
-            var url = $"{ApiEndpoints.OrderThroughputSummary}?scope={Uri.EscapeDataString(scope)}";
+            var parts = new List<string>();
             if (dateFrom.HasValue)
-                url += $"&dateFrom={dateFrom.Value:yyyy-MM-dd}";
+                parts.Add($"dateFrom={dateFrom.Value:yyyy-MM-dd}");
             if (dateTo.HasValue)
-                url += $"&dateTo={dateTo.Value:yyyy-MM-dd}";
+                parts.Add($"dateTo={dateTo.Value:yyyy-MM-dd}");
+            var url = $"{ApiEndpoints.OrderThroughputSummary}?{string.Join("&", parts)}";
             var response = await _http.GetFromJsonAsync<ApiResponse<OrderThroughputSummaryDto>>(url);
-            return response ?? ApiResponse<OrderThroughputSummaryDto>.Fail("获取投料产出总况失败");
+            return response ?? ApiResponse<OrderThroughputSummaryDto>.Fail("获取生产投料产出失败");
         }
         catch (Exception ex)
         {
@@ -256,23 +257,24 @@ public class OrderService
     }
 
     /// <summary>
-    /// 「订单数」单元格下钻明细（与月度行同口径）。默认模式传 month（yyyy-MM）；日期区间模式传 dateFrom/dateTo
+    /// 「工单数」单元格下钻明细（与月度行同口径）。默认模式传 month（yyyy-MM）；日期区间模式传 dateFrom/dateTo
     /// （任一端有值即生效、此时忽略 month）。
     /// </summary>
     public async Task<ApiResponse<List<OrderThroughputOrderDto>>> GetThroughputOrderDetailsAsync(
-        string scope, string? month = null, DateTime? dateFrom = null, DateTime? dateTo = null)
+        string? month = null, DateTime? dateFrom = null, DateTime? dateTo = null)
     {
         try
         {
-            var url = $"{ApiEndpoints.OrderThroughputSummary}/orders?scope={Uri.EscapeDataString(scope)}";
+            var parts = new List<string>();
             if (!string.IsNullOrWhiteSpace(month))
-                url += $"&month={Uri.EscapeDataString(month)}";
+                parts.Add($"month={Uri.EscapeDataString(month)}");
             if (dateFrom.HasValue)
-                url += $"&dateFrom={dateFrom.Value:yyyy-MM-dd}";
+                parts.Add($"dateFrom={dateFrom.Value:yyyy-MM-dd}");
             if (dateTo.HasValue)
-                url += $"&dateTo={dateTo.Value:yyyy-MM-dd}";
+                parts.Add($"dateTo={dateTo.Value:yyyy-MM-dd}");
+            var url = $"{ApiEndpoints.OrderThroughputSummary}/orders?{string.Join("&", parts)}";
             var response = await _http.GetFromJsonAsync<ApiResponse<List<OrderThroughputOrderDto>>>(url);
-            return response ?? ApiResponse<List<OrderThroughputOrderDto>>.Fail("获取投料产出订单明细失败");
+            return response ?? ApiResponse<List<OrderThroughputOrderDto>>.Fail("获取生产投料产出明细失败");
         }
         catch (Exception ex)
         {

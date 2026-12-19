@@ -19,7 +19,7 @@
             <MudText Typo="Typo.caption" Class="mb-2 text-hint">
                 @if (IsFinished)
                 {
-                    @:「包装编号」（选填）选后自动带出生产批号/加工单号与物料字段并按整包回填支数重量；也可直接输入「生产批号」（本厂产检带出加工单号）或「加工单号」（其它）。每条只需核对「支数 + 重量 + 备注」。
+                    @:「包装编号」（选填）选后自动带出生产批号/加工单号与物料字段并按整包回填支数重量；也可直接输入「生产批号」（本厂产检带出加工单号）或「加工单号」（未加工转入）。每条只需核对「支数 + 重量 + 备注」。
                 }
                 else
                 {
@@ -35,7 +35,7 @@
                         <MudTh style="min-width:130px;">入库日期 *</MudTh>
                         <MudTh style="min-width:120px;">入库类型</MudTh>
                         <MudTh style="min-width:170px;">包装编号</MudTh>
-                        <MudTh style="min-width:150px;">生产批号 *</MudTh>
+                        <MudTh style="min-width:150px;">生产批号</MudTh>
                         <MudTh style="min-width:160px;">加工单号 *</MudTh>
                         <MudTh style="min-width:130px;">委托客户</MudTh>
                         <MudTh style="min-width:120px;">来料形态</MudTh>
@@ -59,7 +59,7 @@
                                        ValueChanged="@((EntrustedInboundType v) => OnInboundTypeChangedAsync(row, v))"
                                        Clearable="false" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
                                 <MudSelectItem T="EntrustedInboundType" Value="@EntrustedInboundType.Production">@DisplayHelper.GetEntrustedInboundTypeText(EntrustedInboundType.Production)</MudSelectItem>
-                                <MudSelectItem T="EntrustedInboundType" Value="@EntrustedInboundType.Other">@DisplayHelper.GetEntrustedInboundTypeText(EntrustedInboundType.Other)</MudSelectItem>
+                                <MudSelectItem T="EntrustedInboundType" Value="@EntrustedInboundType.UnprocessedTransfer">@DisplayHelper.GetEntrustedInboundTypeText(EntrustedInboundType.UnprocessedTransfer)</MudSelectItem>
                             </MudSelect>
                         </MudTd>
                         <MudTd>

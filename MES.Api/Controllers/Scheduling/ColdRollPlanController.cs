@@ -1,3 +1,4 @@
+using MES.Core.DTOs.Order;
 using MES.Core.DTOs.Scheduling;
 using MES.Core.Interfaces.Scheduling;
 using MES.Core.Models;
@@ -64,6 +65,19 @@ public class ColdRollPlanController : ControllerBase
     {
         var data = await _coldRollPlanService.GetScheduleSuggestionAsync();
         return Ok(ApiResponse<List<ColdRollScheduleSuggestionDto>>.Ok(data));
+    }
+
+    /// <summary>
+    /// 打印冷轧排程列表（打印选中：前端按当前可见列组装 Items，直接返回 PDF 文件）
+    /// </summary>
+    [HttpPost("print-list-file")]
+    [Authorize(Roles = Roles.Policies.SchedulingView)]
+    public async Task<IActionResult> PrintListFile([FromBody] OrderPrintListRequest request)
+    {
+        if (!ModelState.IsValid)
+            return BadRequest(ApiResponse<string>.Fail("请求参数无效"));
+        var pdfBytes = await _coldRollPlanService.PrintColdRollPlanListAsync(request.Title, request.Items, request.Columns);
+        return File(pdfBytes, "application/pdf", "冷轧排程.pdf");
     }
 
 }

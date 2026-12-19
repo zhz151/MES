@@ -263,11 +263,6 @@
             ? overridden.Trim()
             : item.SuggestedCombinedItemNos;
 
-    /// <summary>当前合项次是否仍等于原工单合项次（分组未改动）</summary>
-    private bool IsInOriginalGroup(OrderItemForWorkOrderDto item)
-        => !string.IsNullOrEmpty(item.OriginalCombinedItemNos)
-           && string.Equals(GetGroupKey(item), item.OriginalCombinedItemNos, StringComparison.Ordinal);
-
     /// <summary>合项次显示值：人工覆盖值优先，否则按合并字段分组自动派生</summary>
     private string GetCombinedItemNosDisplay(OrderItemForWorkOrderDto item)
         => _combinedItemNosOverrides.TryGetValue(item.Id, out var overridden)

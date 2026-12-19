@@ -207,13 +207,13 @@
                 </MudPaper>
             }
 
-            <!-- 待投料-对外加工（来料原料区） -->
+            <!-- 待投料-对外加工（来料来料区） -->
             @if (showEntrustedPanel)
             {
                 <MudPaper Class="pa-3 mb-4 form-card" Elevation="1">
                     <MudText Typo="Typo.subtitle2" Class="mb-2">
                         <MudIcon Icon="@Icons.Material.Filled.SwapHoriz" Class="mr-1" Size="Size.Small" />
-                        待投料-对外加工来料（原料区）
+                        待投料-对外加工来料（来料区）
                     </MudText>
                     <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
                         <MudTextField T="string" @bind-Value="entrustedSearchText" Label="筛选" Dense="true" Variant="Variant.Outlined" Size="Size.Small" Immediate="true" DebounceInterval="500" Style="max-width:320px;" />
@@ -225,7 +225,7 @@
                     else if (sortedEntrustedBatches.Count == 0)
                     {
                         <MudText Typo="Typo.body2" Color="Color.Info" Class="mt-2">
-                            暂无可领用的「对外料投产」出库记录（请先在原料区完成「原料出库(对外料投产)」）
+                            暂无可领用的「对外料投产」出库记录（请先在来料区完成「原料出库(对外料投产)」）
                         </MudText>
                     }
                     else
@@ -959,9 +959,6 @@
         }
     }
 
-    private string? warehouseName;
-    private string? sourceWorkOrderNo;
-
     // ========== 合并投料 - 已选来源批次 ==========
 
     public class SelectedSourceItem
@@ -988,7 +985,7 @@
         public string? WorkOrderNo { get; set; }
         /// <summary>加工单号（对外加工来料行有值，= 台账 {OrderNo}-{Sequence:D2}，仅供工单信息区只读展示）</summary>
         public string? ProcessingOrderNo { get; set; }
-        /// <summary>来源对外加工台账批次 Id（「对外加工来料」行有值）</summary>
+        /// <summary>来源受托加工库台账批次 Id（「对外加工来料」行有值）</summary>
         public int? EntrustedInventoryBatchId { get; set; }
         /// <summary>关联对外加工出库记录 Id（「对外加工来料」行有值：领用的「对外料投产」出库记录，整笔一对一）</summary>
         public int? EntrustedOutboundRecordId { get; set; }
@@ -998,7 +995,7 @@
 
     private List<SelectedSourceItem> _selectedSources = new();
 
-    // ========== 待投料-对外加工来料（原料区） ==========
+    // ========== 待投料-对外加工来料（来料区） ==========
     private List<AvailableEntrustedRawIssueDto> entrustedBatches = new();
     private bool entrustedLoading;
     private bool showEntrustedPanel;
@@ -1194,7 +1191,7 @@
             Specification = eb.Specification,
             LengthStatus = null,
             UnitWeight = null,
-            WarehouseName = "对外加工原料区",
+            WarehouseName = "受托加工库-来料区",
             WorkOrderNo = null,
             ProcessingOrderNo = eb.FullOrderNo,
             InputQuantity = eb.OutboundQuantity,
@@ -1284,8 +1281,6 @@
         request.SourceSpecification = first.Specification;
         request.SourceLengthStatus = string.IsNullOrEmpty(first.LengthStatus) ? LengthStatus.NonFixed : Enum.Parse<LengthStatus>(first.LengthStatus);
         request.SourceUnitWeight = first.UnitWeight;
-        warehouseName = first.WarehouseName;
-        sourceWorkOrderNo = first.WorkOrderNo;
     }
 
     private void SyncRequestFromSources()
@@ -1311,8 +1306,6 @@
         request.InputWeight = null;
         request.CurrentValidQty = null;
         request.CurrentValidWeight = null;
-        warehouseName = null;
-        sourceWorkOrderNo = null;
     }
 
     // ========== 日期字符串绑定 ==========
@@ -1373,7 +1366,7 @@
     }
 
     /// <summary>
-    /// 根据工单号筛选可选的制造物品类型：非工单→备料成品，
+    /// 根据工单号筛选可选的制造物品类型：非工单→备料，
     /// 其他→订单成品/临界成品；对外加工（即使非工单）→订单成品/临界成品。
     /// </summary>
     private List<OrderMatch> ValidManufacturingItems
@@ -1407,7 +1400,7 @@
     }
 
     /// <summary>
-    /// 制造物品 = 订单成品（OrderFinished）时，制造状态/制态附录默认等于交货状态/交态附录。
+    /// 制造物品 = 订单成品（OrderMatch.Order）时，制造状态/制态附录默认等于交货状态/交态附录。
     /// 仅作默认值填充，用户可手工再修改；其余制造物品不干预。
     /// </summary>
     private void ApplyManufacturingStatusDefault()
@@ -1593,36 +1586,6 @@
         }
     }
 
-    private async Task FillFromAvailableBatch(AvailableBatchDto batch)
-    {
-        request.SourceInventoryBatchNo = batch.InventoryBatchNo;
-        request.SourceMaterialType = batch.MaterialType;
-        request.SourceName = batch.SourceName;
-        request.SourceHeatNo = batch.HeatNo;
-        request.SourcePlantGrade = batch.PlantGrade;
-        request.SourceSpecification = batch.Specification;
-        request.SourceLengthStatus = batch.LengthStatus;
-        request.SourceUnitWeight = batch.UnitWeight;
-        request.InputQuantity = batch.OutboundQuantity;
-        request.InputWeight = batch.OutboundWeight;
-        request.CurrentValidQty = batch.OutboundQuantity;
-        request.CurrentValidWeight = (int?)batch.OutboundWeight;
-        warehouseName = batch.WarehouseName;
-        sourceWorkOrderNo = batch.WorkOrderNo;
-
-        if (!string.IsNullOrWhiteSpace(batch.WorkOrderNo) && string.IsNullOrWhiteSpace(request.WorkOrderNo))
-        {
-            request.WorkOrderNo = batch.WorkOrderNo;
-            Snackbar.Add($"已自动填充工单号 {batch.WorkOrderNo}，正在加载工单字段...", Severity.Info);
-            await ConfirmWorkOrder();
-        }
-        else
-        {
-            RecalcProductionRatio();
-            Snackbar.Add($"已填充批次 {batch.InventoryBatchNo} 的仓库信息", Severity.Success);
-        }
-    }
-
     private async Task ConfirmWorkOrder()
     {
         // 切换工单（含非工单）时重新按工单信息自动填充，清除手动标记
@@ -1658,7 +1621,7 @@
 
             // 交货状态默认"固溶酸洗"
             request.DeliveryState = DeliveryState.SolutionAnnealedAndPickled;
-            // 制造物品默认"备料成品"
+            // 制造物品默认"备料"
             request.ManufacturingItem = OrderMatch.Stock;
             // 非工单无工单来源单重，制几率默认 1（可手工修改）
             request.ProductionRatio = 1;
@@ -2461,7 +2424,7 @@
         // ========== 制造状态与制造物品业务规则 ==========
         // 订单成品：制造状态=交货状态 且 制态附录=交态附录
         // 临界成品：至少一个不等（制造状态≠交货状态 或 制态附录≠交态附录）
-        // 备料成品/余库料：不校验
+        // 备料：不校验
         var mfgAppendix = NormalizeAppendix(request.ManufacturingStatusAppendix);
         var deliveryAppendix = NormalizeAppendix(request.DeliveryStateAppendix);
         var statusEqual = request.ManufacturingStatus == request.DeliveryState;

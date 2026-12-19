@@ -6,7 +6,7 @@ using MES.Core.DTOs.Materials;
 namespace MES.Blazor.Services;
 
 /// <summary>
-/// 对外加工台账（一张表，Stage 区分原料区/成品区）。
+/// 受托加工库台账（一张表，Stage 区分来料区/成品区）。
 /// </summary>
 public class EntrustedInventoryService
 {
@@ -44,7 +44,7 @@ public class EntrustedInventoryService
         catch (Exception ex) { return ApiResponse<PagedResult<EntrustedInventoryDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
-    /// <summary>出库历史分页（原料生产出库 / 成品交付出库）。</summary>
+    /// <summary>出库历史分页（来料区出库 / 成品区出库）。</summary>
     public async Task<ApiResponse<PagedResult<EntrustedOutboundRecordDto>>> GetOutboundPagedAsync(
         EntrustedOutboundQueryParams query,
         string? stage = null,
@@ -81,7 +81,7 @@ public class EntrustedInventoryService
         catch (Exception ex) { return ApiResponse<EntrustedOrderLineDto?>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
-    /// <summary>按「生产批号」查询对外加工成品入库所需信息（加工单号 / 普通入库日期 / 是否含普通入库工段；未命中 Data=null）。</summary>
+    /// <summary>按「生产批号」查询受托加工库成品区入库所需信息（加工单号 / 普通入库日期 / 是否含普通入库工段；未命中 Data=null）。</summary>
     public async Task<ApiResponse<EntrustedProductionBatchDto?>> LookupProductionBatchAsync(string productionBatchNo)
     {
         try
@@ -108,68 +108,68 @@ public class EntrustedInventoryService
         catch (Exception ex) { return ApiResponse<List<AvailableEntrustedRawIssueDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
-    /// <summary>对外原料进库（Stage=Raw）。</summary>
+    /// <summary>受托加工库-来料区进库（Stage=Raw）。</summary>
     public async Task<ApiResponse<EntrustedInventoryDto>> CreateRawInboundAsync(CreateEntrustedRawInboundRequest request)
     {
         try
         {
             return await _http.PostAsJsonAsync<CreateEntrustedRawInboundRequest, ApiResponse<EntrustedInventoryDto>>($"{BaseUrl}/raw-inbound", request)
-                   ?? ApiResponse<EntrustedInventoryDto>.Fail("对外原料进库失败");
+                   ?? ApiResponse<EntrustedInventoryDto>.Fail("来料区进库失败");
         }
         catch (Exception ex) { return ApiResponse<EntrustedInventoryDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
-    /// <summary>对外原料进库-批量（列表输入一次性提交）。</summary>
+    /// <summary>受托加工库-来料区进库-批量（列表输入一次性提交）。</summary>
     public async Task<ApiResponse<List<EntrustedInventoryDto>>> CreateRawInboundBatchAsync(List<CreateEntrustedRawInboundRequest> requests)
     {
         try
         {
             return await _http.PostAsJsonAsync<List<CreateEntrustedRawInboundRequest>, ApiResponse<List<EntrustedInventoryDto>>>($"{BaseUrl}/raw-inbound-batch", requests)
-                   ?? ApiResponse<List<EntrustedInventoryDto>>.Fail("对外原料批量进库失败");
+                   ?? ApiResponse<List<EntrustedInventoryDto>>.Fail("来料区批量进库失败");
         }
         catch (Exception ex) { return ApiResponse<List<EntrustedInventoryDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
-    /// <summary>对外加工成品入库-批量（列表输入一次性提交）。</summary>
+    /// <summary>受托加工库-成品区入库-批量（列表输入一次性提交）。</summary>
     public async Task<ApiResponse<List<EntrustedInventoryDto>>> CreateFinishedInboundBatchAsync(List<CreateEntrustedFinishedInboundRequest> requests)
     {
         try
         {
             return await _http.PostAsJsonAsync<List<CreateEntrustedFinishedInboundRequest>, ApiResponse<List<EntrustedInventoryDto>>>($"{BaseUrl}/finished-inbound-batch", requests)
-                   ?? ApiResponse<List<EntrustedInventoryDto>>.Fail("对外加工成品批量入库失败");
+                   ?? ApiResponse<List<EntrustedInventoryDto>>.Fail("成品区批量入库失败");
         }
         catch (Exception ex) { return ApiResponse<List<EntrustedInventoryDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
-    /// <summary>对外加工成品入库（Stage=Finished）。</summary>
+    /// <summary>受托加工库-成品区入库（Stage=Finished）。</summary>
     public async Task<ApiResponse<EntrustedInventoryDto>> CreateFinishedInboundAsync(CreateEntrustedFinishedInboundRequest request)
     {
         try
         {
             return await _http.PostAsJsonAsync<CreateEntrustedFinishedInboundRequest, ApiResponse<EntrustedInventoryDto>>($"{BaseUrl}/finished-inbound", request)
-                   ?? ApiResponse<EntrustedInventoryDto>.Fail("对外加工成品入库失败");
+                   ?? ApiResponse<EntrustedInventoryDto>.Fail("成品区入库失败");
         }
         catch (Exception ex) { return ApiResponse<EntrustedInventoryDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
-    /// <summary>对外成品交付出库。</summary>
+    /// <summary>成品区交付出库。</summary>
     public async Task<ApiResponse<EntrustedInventoryDto>> CreateFinishedDeliveryAsync(CreateEntrustedDeliveryRequest request)
     {
         try
         {
             return await _http.PostAsJsonAsync<CreateEntrustedDeliveryRequest, ApiResponse<EntrustedInventoryDto>>($"{BaseUrl}/finished-delivery", request)
-                   ?? ApiResponse<EntrustedInventoryDto>.Fail("对外成品交付出库失败");
+                   ?? ApiResponse<EntrustedInventoryDto>.Fail("成品区交付出库失败");
         }
         catch (Exception ex) { return ApiResponse<EntrustedInventoryDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
-    /// <summary>对外原料出库（库存列表批量出库）。</summary>
+    /// <summary>来料区出库（库存列表批量出库）。</summary>
     public async Task<ApiResponse<EntrustedInventoryDto>> CreateRawIssueAsync(CreateEntrustedRawIssueRequest request)
     {
         try
         {
             return await _http.PostAsJsonAsync<CreateEntrustedRawIssueRequest, ApiResponse<EntrustedInventoryDto>>($"{BaseUrl}/raw-issue", request)
-                   ?? ApiResponse<EntrustedInventoryDto>.Fail("对外原料出库失败");
+                   ?? ApiResponse<EntrustedInventoryDto>.Fail("来料区出库失败");
         }
         catch (Exception ex) { return ApiResponse<EntrustedInventoryDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }

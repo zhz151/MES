@@ -7,8 +7,10 @@ using MES.Blazor.Components;
 using MES.Blazor.Services;
 using MES.Blazor.Shared;
 using MES.Core.Constants;
+using MES.Core.DTOs.Order;
 using MES.Core.DTOs.Scheduling;
 using MES.Core.DTOs.Configuration;
+using MES.Shared.Constants;
 using System.Text.Json;
 
 namespace MES.Blazor.Pages.Scheduling;
@@ -203,6 +205,7 @@ public partial class ColdRollPlans
     [Inject] private IDialogService DialogService { get; set; } = default!;
     [Inject] private PageStateService PageState { get; set; } = default!;
     [Inject] private ConfigParameterService ConfigSvc { get; set; } = default!;
+    [Inject] private NavigationManager Navigation { get; set; } = default!;
     protected override async Task OnInitializedAsync()
     {
         RebuildColumnDefs();
@@ -276,31 +279,97 @@ public partial class ColdRollPlans
         await JS.InvokeVoidAsync("initGroupHeaders", "#crp-list-table");
     }
 
-    // ========== 打印 ==========
-    private async Task OnPrint()
+    // ========== 打印选中 ==========
+    private readonly HashSet<string> selectedRowKeys = new();
+
+    private bool allSelected
     {
-        // 打印冷轧排程计划：确保非汇总打印模式（隐藏排程汇总区）
-        await JS.InvokeVoidAsync("eval", "document.body.classList.remove('print-summary')");
-        // 打印前按 th 内联 col.Width 重算组标题栏宽度，保证与打印表格（table-layout:fixed）列宽对齐。
-        // 浏览器仍缓存旧版 table-nav.js（无 syncGroupHeadersForPrint）时降级：跳过对齐、直接打印（不中断）。
+        get => _pageItems.Any() && _pageItems.All(i => selectedRowKeys.Contains(CurRowKey(i)));
+        set
+        {
+            if (value)
+            {
+                foreach (var item in _pageItems) selectedRowKeys.Add(CurRowKey(item));
+            }
+            else
+            {
+                selectedRowKeys.Clear();
+            }
+            StateHasChanged();
+        }
+    }
+
+    private string CurRowKey(ColdRollPlanRowDto row)
+        => _isSimplifiedView ? GetSimplifiedRowKey(row) : GetRowKey(row);
+
+    private async Task PrintSelected()
+    {
+        var rows = _pageItems.Where(i => selectedRowKeys.Contains(CurRowKey(i))).ToList();
+        if (rows.Count == 0)
+        {
+            Snackbar.Add("请先选择要打印的冷轧排程", Severity.Warning);
+            return;
+        }
         try
         {
-            await JS.InvokeVoidAsync("syncGroupHeadersForPrint", "#crp-list-table");
+            Snackbar.Add("正在生成PDF...", Severity.Info);
+            var cols = _visibleColumns;
+            var items = new List<Dictionary<string, object>>();
+            foreach (var item in rows)
+            {
+                var edit = _isSchedulingMode ? GetEdit(item) : null;
+                var dict = new Dictionary<string, object>();
+                foreach (var col in cols)
+                {
+                    if (_isSchedulingMode && edit != null && col.Key == "CompletionType")
+                        dict[col.Key] = GetCompletionTypeEditDisplay(edit.CompletionType);
+                    else if (_isSchedulingMode && edit != null && col.Key == "RollType")
+                        dict[col.Key] = GetRollTypeEditDisplay(edit.RollType);
+                    else if (_isSchedulingMode && edit != null && col.Key == "SchedMachineNo")
+                        dict[col.Key] = edit.MachineNo ?? "";
+                    else if (_isSchedulingMode && edit != null && col.Key == "DailyOutput")
+                        dict[col.Key] = edit.DailyOutput?.ToString("G29") ?? "";
+                    else
+                        dict[col.Key] = RenderCell(item, col) ?? "";
+                }
+                items.Add(dict);
+            }
+            var request = new OrderPrintListRequest
+            {
+                Title = "冷轧排程计划",
+                Items = items,
+                Columns = cols.Select(c => c.ToPrintColumnDef()).ToList(),
+            };
+            var apiUrl = $"{Navigation.BaseUri}{ApiEndpoints.ColdRollPlan}/print-list-file";
+            var json = JsonSerializer.Serialize(request);
+            await JS.InvokeVoidAsync("openPdfFromApi", apiUrl, json);
         }
-        catch (JSException)
+        catch (Exception ex)
         {
-            // 旧缓存 JS 无此函数：组标题按既有宽度打印，待硬刷新后恢复对齐
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
-        await JS.InvokeVoidAsync("window.print");
-        // afterprint 事件内已恢复屏幕测量对齐（见 table-nav.js syncGroupHeadersForPrint）
     }
+
+    /// <summary>打印页脚日期（仅打印可见，点「打印排程汇总」时刷新为当天）</summary>
+    private DateTime _printDate = DateTime.Today;
 
     private async Task OnPrintSummary()
     {
-        // 打印排程汇总：隐藏主计划区，仅打印汇总
-        await JS.InvokeVoidAsync("eval", "document.body.classList.add('print-summary')");
-        await JS.InvokeVoidAsync("window.print");
-        await JS.InvokeVoidAsync("eval", "document.body.classList.remove('print-summary')");
+        // 打印排程汇总：克隆 #crp-summary-print-area → 另开纯 HTML 窗口打印（所见即所得、横版）
+        // ⚠️ 2026-12-19 由就地 window.print() 迁移：Edge × Debug WASM 下就地打印会触发 media_size 缺陷
+        try
+        {
+            _printDate = DateTime.Today;
+            StateHasChanged();
+            await Task.Yield();   // 让页脚日期先落到 DOM，再取 HTML
+            var html = await JS.InvokeAsync<string>("getElementHtml", "#crp-summary-print-area");
+            if (string.IsNullOrWhiteSpace(html)) return;
+            await JS.InvokeVoidAsync("printRawHtmlWithStyles", html, "冷轧排程汇总", "landscape");
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
+        }
     }
 
     // ========== 排机估算 ==========
@@ -1225,6 +1294,7 @@ public partial class ColdRollPlans
             var pageData = _pageItems.Skip(skip).Take(state.PageSize).ToList();
             _pageItems = pageData;
             _currentPageIndex = state.Page + 1;
+            selectedRowKeys.Clear();
 
             // 计算页脚小计（当前页）
             ComputePageSums();
@@ -1439,6 +1509,8 @@ public partial class ColdRollPlans
     private List<(string GroupName, int TotalWidth, string CssClass)> GetGroupHeaders()
     {
         var groups = new List<(string GroupName, int TotalWidth, string CssClass)>();
+        // 选择列占位（40px），对齐表格最左侧的 checkbox 列（打印选中引入；参照 ProductionRecords）
+        groups.Add(("", 40, ""));
         var currentGroup = (Name: "", Width: 0, GroupKey: (int?)null);
 
         foreach (var col in _visibleColumns)

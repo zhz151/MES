@@ -1,5 +1,6 @@
 
 using MES.Core.DTOs.Scheduling;
+using MES.Core.DTOs.Shared;
 namespace MES.Core.Interfaces.Scheduling;
 
 /// <summary>
@@ -31,5 +32,10 @@ public interface IColdRollPlanService
     /// 只读不写，矛盾（A/A'/B）标注交人；一键采用由前端走既有 save-all 通道回填小表。
     /// </summary>
     Task<List<ColdRollScheduleSuggestionDto>> GetScheduleSuggestionAsync();
+
+    /// <summary>
+    /// 打印冷轧排程列表（打印选中：前端按当前可见列组装 Items，直接返回 PDF 文件）
+    /// </summary>
+    Task<byte[]> PrintColdRollPlanListAsync(string title, List<Dictionary<string, object>> items, List<PrintColumnDef> columns);
 
 }

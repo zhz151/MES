@@ -24,7 +24,7 @@ namespace MES.Blazor.Pages.Reports;
 public partial class ReportOverview
 {
     [Inject] private OrderService OrderService { get; set; } = null!;
-    /// <summary>「投料产出总况-订单数」下钻卡片内「查看进度树」用（api/order/progress 已为仅需登录）</summary>
+    /// <summary>「生产投料产出-工单数」下钻卡片内「查看进度树」用（api/order/progress 已为仅需登录）</summary>
     [Inject] private OrderProgressService OrderProgressSvc { get; set; } = null!;
     [Inject] private PurchaseOrderService PurchaseService { get; set; } = null!;
     [Inject] private SubcontractOrderService SubcontractService { get; set; } = null!;
@@ -68,7 +68,7 @@ public partial class ReportOverview
 
     // ========== 汇总卡折叠状态（localStorage 持久化） ==========
     // 方案B（业务总况/物料执行/生产执行/质量管理）：默认折叠「月度/历史」类低频卡，核心实时卡展开
-    // 业务总况（2026-09-14）：全卡可折叠（客户往来/投料产出总况属历史类默认折叠，订单接单出库及现库存 / 当前负荷 为实时卡默认展开）
+    // 业务总况（2026-09-14）：全卡可折叠（客户往来/生产投料产出属历史类默认折叠，订单接单出库及现库存 / 当前负荷 为实时卡默认展开）
     // 业务总况（2026-09-16 拆分）：原「订单接单·出库及现负荷汇总」拆为「订单接单·出库及现库存」(report:inout-summary) + 「当前负荷」(report:current-load)，两卡各一个打印按钮
     // 原料需求 为单区域大表 Tab（非多卡），不参与折叠
     // 仓库报表 为嵌入组件 Tab，无可打印汇总卡，不参与折叠
@@ -82,7 +82,7 @@ public partial class ReportOverview
     private static readonly HashSet<string> DefaultCollapsedCards = new(StringComparer.OrdinalIgnoreCase)
     {
         // 三张「往来数据」卡（批二十二）：默认折叠，展开显 10 行
-        "report:throughput",        // 投料产出总况（2026-09-14）：12 个月趋势/历史类，默认折叠
+        "report:throughput",        // 生产投料产出（2026-09-14）：月度趋势/历史类，默认折叠
         "report:customer-trade",
         "report:supplier-trade",
         "report:outsource-trade",
@@ -583,54 +583,30 @@ public partial class ReportOverview
         return OrderOverviewFormatter.RenderTradeMarkup(c, w, a, true, _showAmountCustomerTrade);
     }
 
-    // ========== Tab1 业务总况·投料产出总况（行=订单完成月；同源订单列表页卡片） ==========
+    // ========== Tab1 业务总况·生产投料产出（2026-12 改版：对齐订单进度树简化口径；行=订单完成月） ==========
 
-    /// <summary>投料产出总况（口径随 <see cref="_throughputScope"/>、日期范围随 <see cref="_throughputDateFrom"/>/<see cref="_throughputDateTo"/> 切换）</summary>
+    /// <summary>生产投料产出（日期范围随 <see cref="_throughputDateFrom"/>/<see cref="_throughputDateTo"/> 切换）</summary>
     private OrderThroughputSummaryDto? _throughput;
-    /// <summary>生产类型范围口径（默认「全部六种」：荒管 + 半成品 + 库料改制 + 库料成检 + 外购成检 + 委外成检，排除对外加工）</summary>
-    private string _throughputScope = ProductionScopeKeys.All;
     /// <summary>完成日期范围-起（yyyy-MM-dd；与止同时为空 = 默认最近 12 个月）</summary>
     private string _throughputDateFrom = string.Empty;
     /// <summary>完成日期范围-止（yyyy-MM-dd；含当天）</summary>
     private string _throughputDateTo = string.Empty;
 
-    /// <summary>
-    /// 口径下拉选项（合计 2 档 + 单一生产类型 6 档；同源订单列表页）。
-    /// ⚠️ 单一档标签须与 <see cref="EnumHelper"/> 中 ProductionType 的注册显示名保持一致。
-    /// </summary>
-    private static readonly (string Key, string Label)[] _throughputScopeOptions =
-    [
-        (ProductionScopeKeys.All, "全部（除对外加工）"),
-        (ProductionScopeKeys.Pure, "纯生产（荒管+半成品+库料改制）"),
-        (ProductionTypeKeys.RoughTube, "荒管生产"),
-        (ProductionTypeKeys.SemiFinished, "半成品生产"),
-        (ProductionTypeKeys.InProcess, "库料改制"),
-        (ProductionTypeKeys.Inventory, "库料成检"),
-        (ProductionTypeKeys.OutsourcedPurchased, "外购成检"),
-        (ProductionTypeKeys.Subcontract, "委外成检"),
-    ];
-
     /// <summary>是否处于完成日期区间模式（任一端有值）</summary>
     private bool _throughputRangeMode =>
         !string.IsNullOrWhiteSpace(_throughputDateFrom) || !string.IsNullOrWhiteSpace(_throughputDateTo);
 
-    /// <summary>加载投料产出总况（随 Tab1 一并加载 / 口径或日期区间变更）；失败不阻断主表，保留 null 显示「暂无数据」</summary>
+    /// <summary>加载生产投料产出（随 Tab1 一并加载 / 日期区间变更）；失败不阻断主表，保留 null 显示「暂无数据」</summary>
     private async Task LoadThroughputAsync()
     {
         try
         {
             var result = await OrderService.GetThroughputSummaryAsync(
-                _throughputScope, ParseThroughputDate(_throughputDateFrom), ParseThroughputDate(_throughputDateTo));
+                ParseThroughputDate(_throughputDateFrom), ParseThroughputDate(_throughputDateTo));
             if (result.Success && result.Data != null)
                 _throughput = result.Data;
         }
         catch { /* 不阻断业务总况主表 */ }
-    }
-
-    private async Task OnThroughputScopeChangedAsync(string scope)
-    {
-        _throughputScope = ProductionScopeKeys.Resolve(scope);
-        await LoadThroughputAsync();
     }
 
     /// <summary>应用完成日期区间（重新取数，服务端按「订单真实完成日落入区间」过滤）</summary>
@@ -651,32 +627,34 @@ public partial class ReportOverview
 
     /// <summary>卡头口径说明（随日期区间模式切换文案）</summary>
     private string ThroughputRangeCaption()
-        => _throughputRangeMode ? "同源「订单列表页」卡片｜按完成日落入所选区间，整区间聚合为 1 行"
-                                : "同源「订单列表页」卡片｜行 = 订单完成月（近 12 个月）";
+        => _throughputRangeMode ? "口径对齐订单进度树（仅荒管/半成品/库料改制三类）｜按完成日落入所选区间，整区间聚合为 1 行"
+                                : "口径对齐订单进度树（仅荒管/半成品/库料改制三类）｜行 = 订单完成月（默认近 12 个月）";
 
     /// <summary>
     /// 卡内脚注（随日期区间模式切换）：区间模式须显式提示「按真实完成日过滤」与
-    /// 「各列为命中订单的全生命周期合计（含区间外投料/入库量）」，避免被误读为区间内发生量。
+    /// 「各列为命中订单的全生命周期合计（含区间外投料/产出量）」，避免被误读为区间内发生量。
     /// </summary>
     private string ThroughputFootnote()
         => _throughputRangeMode
             ? "注：行 = 所选完成日期范围（按订单真实完成日落入该区间过滤，起止当日均含；整区间聚合为 1 行）。"
-              + "各列为命中订单的全生命周期合计、与完成日不相关——生产投料 = 各批次工艺卡领料重之和，入库列为各批次入库量之和，"
-              + "故区间之外发生的投料/入库量也会计入本行。重量 kg 四舍五入取整，比率 0~1（分母 ≤0 显示 —）。"
-              + "生产投料、次品入库已扣退货，退货单列供核对。订单数 = 本口径内有生产批次的订单数（非区间内完成订单总数）。"
-              + ThroughputFinishedColumnsNote
-            : "注：行 = 订单完成月（该订单全部工单最终入库完成日所在月；固定近 12 个月，无完成订单的月不显示）；"
-              + "重量 kg 四舍五入取整，比率 0~1（分母 ≤0 显示 —）。生产投料、次品入库已扣退货，退货单列供核对。"
-              + "订单数 = 该完成月中在本口径内有生产批次的订单数（非该月完成订单总数）。"
-              + ThroughputFinishedColumnsNote;
+              + "各列为命中订单的全生命周期合计、与完成日不相关——投料量 = 三类生产批次领料重之和，产出按库存批批号归属工单，"
+              + "故区间之外发生的投料/产出量也会计入本行。重量 kg 四舍五入取整，比率 0~1（分母 ≤0 显示 —）。"
+              + "工单数 = 区间内完成订单中拥有三类生产批次的工单数（非区间内完成工单总数）。"
+              + ThroughputNote
+            : "注：行 = 订单完成月（该订单全部工单最终入库完成日所在月；默认近 12 个月，无工单的月不显示）；"
+              + "重量 kg 四舍五入取整，比率 0~1（分母 ≤0 显示 —）。"
+              + "工单数 = 该完成月中完成订单里拥有三类生产批次的工单数（非该月完成工单总数）。"
+              + ThroughputNote;
 
-    /// <summary>成品入库四列（归属 × 入库来源）口径说明，两模式共用</summary>
-    private const string ThroughputFinishedColumnsNote =
-        "「临界成品」= 订单成品区中成品合格但制造状态/制态附录与工单交货状态/交态附录不一致（或未绑工单）的入库量，尚非正式交付态；"
-        + "「订单成品」= 与工单完全一致的正式交付态。每类按入库来源二分：入库来源 = 免检转入 → 「免检转入入库」，其余 → 「检验入库」。"
-        + "四列之和 = 原「订单成品入库」合计，比率（产出成品比）按四者之和计算。";
+    /// <summary>口径说明（两模式共用，对齐订单进度树简化版）</summary>
+    private const string ThroughputNote =
+        "口径（对齐订单进度树）：仅统计「荒管生产 / 半成品生产 / 库料改制」三类生产批次；投料量 = 批次侧领料重（不扣退货）；"
+        + "产出成品 = 订单成品区合格成品（订单成品+临界成品合计）、备料 = 备料成品区合格成品、余料 = 余料库合格、"
+        + "次品/废品 = 相关库房次品/报废合计（不扣退货）。"
+        + "总产出率 =（产出成品+备料+余料+次品+废品）÷ 投料量；正品率 = 产出成品 ÷ 投料量；"
+        + "余备率 =（余料+备料）÷ 投料量；次废率 =（次品+废品）÷ 投料量。";
 
-    /// <summary>当前口径下由服务端返回的月度行（日期过滤已在服务端完成）</summary>
+    /// <summary>服务端返回的月度行（日期过滤已在服务端完成）</summary>
     private List<OrderThroughputMonthDto> _throughputRows => _throughput?.Months ?? new List<OrderThroughputMonthDto>();
 
     /// <summary>重量显示：四舍五入取整（本报表口径，不用 DisplayHelper.FormatDecimalAsInt 的截断）</summary>
@@ -687,50 +665,38 @@ public partial class ReportOverview
     private static string FormatThroughputRate(decimal? ratio)
         => ratio.HasValue ? (ratio.Value * 100m).ToString("0.0") + "%" : "—";
 
-    /// <summary>口径中文标签（打印标题用）</summary>
-    private static string ThroughputScopeLabel(string scope)
-    {
-        var key = ProductionScopeKeys.Resolve(scope);
-        foreach (var opt in _throughputScopeOptions)
-        {
-            if (opt.Key == key) return opt.Label;
-        }
-        return key;
-    }
-
-    // ========== Tab1 投料产出总况·「订单数」单元格下钻（2026-09-16） ==========
+    // ========== Tab1 生产投料产出·「工单数」单元格下钻 ==========
 
     /// <summary>
-    /// 点「订单数」格 → 弹该行口径内的订单明细（一单一块卡片 + 可展开工单明细 + 「查看进度树」）。
+    /// 点「工单数」格 → 弹该行口径内的工单平铺列表（点击工单号可查看所属订单进度树）。
     /// ⚠️ 先取后弹（弹窗只渲染）：默认模式传月度行键 month；区间模式整区间聚合为 1 行、由 dateFrom/dateTo 界定
-    ///    （month 传的是范围文本，服务端会忽略，故此处传 null）。
+    ///    （row.Month 此时是范围文本、仅供弹窗副标题展示，传 null 由服务端按日期取全部订单）。
     /// </summary>
     private async Task ShowThroughputOrdersAsync(OrderThroughputMonthDto row)
     {
         var resp = await OrderService.GetThroughputOrderDetailsAsync(
-            _throughputScope,
             _throughputRangeMode ? null : row.Month,
             ParseThroughputDate(_throughputDateFrom),
             ParseThroughputDate(_throughputDateTo));
         if (!resp.Success)
         {
-            Snackbar.Add(string.IsNullOrWhiteSpace(resp.Message) ? "获取订单明细失败" : resp.Message, Severity.Error);
+            Snackbar.Add(string.IsNullOrWhiteSpace(resp.Message) ? "获取生产投料产出明细失败" : resp.Message, Severity.Error);
             return;
         }
 
         var parameters = new DialogParameters
         {
-            { nameof(ThroughputOrdersDialog.Title), "投料产出订单明细" },
-            { nameof(ThroughputOrdersDialog.ScopeText), $"{row.Month} · {ThroughputScopeLabel(_throughputScope)}" },
+            { nameof(ThroughputOrdersDialog.Title), "生产投料产出明细" },
+            { nameof(ThroughputOrdersDialog.PeriodText), row.Month },
             { nameof(ThroughputOrdersDialog.Items), resp.Data ?? new List<OrderThroughputOrderDto>() },
             { nameof(ThroughputOrdersDialog.OnViewProgressTree),
                 EventCallback.Factory.Create<string>(this, ShowOrderProgressTreeAsync) }
         };
-        await DialogService.ShowAsync<ThroughputOrdersDialog>("投料产出订单明细", parameters,
+        await DialogService.ShowAsync<ThroughputOrdersDialog>("生产投料产出明细", parameters,
             new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true, CloseButton = true });
     }
 
-    /// <summary>下钻卡片内「查看进度树」：取该订单进度树后**在报表页内就地弹窗**（不跳转订单进度页）</summary>
+    /// <summary>下钻列表内「查看进度树」：取该订单进度树后**在报表页内就地弹窗**（不跳转订单进度页）</summary>
     private async Task ShowOrderProgressTreeAsync(string salesOrderNo)
     {
         var resp = await OrderProgressSvc.GetAsync(salesOrderNo);
@@ -1788,6 +1754,35 @@ public partial class ReportOverview
 
     private Task PrintTableAsync(string tableId, string title, string? cardKey = null)
         => PrintMultiTablesAsync(title, cardKey, tableId);
+
+    /// <summary>
+    /// 原料需求「待投料量汇总」打印：待投原料矩阵 + 成购（外购成品）矩阵两张表合成一份打印稿。
+    /// ⚠️ 两张表同在一个容器内 → getTableHtml 只取首张表会把成购矩阵丢掉，故分别取 HTML 再拼接
+    ///    （与工单用料页 MaterialPlanOverview.PrintSummaryTable 同口径）；无成购数据时不输出成购段。
+    /// </summary>
+    private async Task PrintPendingSummaryAsync()
+    {
+        try
+        {
+            var pending = await JS.InvokeAsync<string>("getTableHtml", "#report-pending-summary-pending");
+            var purchase = await JS.InvokeAsync<string>("getTableHtml", "#report-pending-summary-purchase");
+            if (string.IsNullOrEmpty(pending) && string.IsNullOrEmpty(purchase))
+            {
+                Snackbar.Add("未找到可打印的汇总表格", Severity.Warning);
+                return;
+            }
+            var html = "";
+            if (!string.IsNullOrEmpty(pending))
+                html += "<div style=\"font-weight:600; margin-bottom:4px;\">待投原料</div>" + pending;
+            if (!string.IsNullOrEmpty(purchase))
+                html += "<div style=\"font-weight:600; margin:10px 0 4px;\">成购（外购成品）</div>" + purchase;
+            await JS.InvokeVoidAsync("printRawHtml", html, "原料需求-待投料量汇总");
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
+        }
+    }
 
     /// <summary>
     /// 「当前负荷」卡单按钮打印：负荷量小表 + 两张交期预估小表合成一份打印稿。

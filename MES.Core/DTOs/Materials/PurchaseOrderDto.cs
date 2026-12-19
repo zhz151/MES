@@ -12,6 +12,8 @@ public class PurchaseOrderDto
     public PurchaseOrderStatus Status { get; set; }
     public bool IsForceCompleted { get; set; }
     public MaterialForm MaterialCategory { get; set; }
+    /// <summary>标准牌号（只读计算字段，不落库）</summary>
+    public string? StandardGrade { get; set; }
     public string PlantGrade { get; set; } = null!;
     public string Specification { get; set; } = null!;
     public decimal? UnitWeight { get; set; }

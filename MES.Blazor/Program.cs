@@ -167,5 +167,7 @@ builder.Services.AddScoped<ProcessCardColumnDefinitionService>();
 builder.Services.AddScoped<ProcessCardStyleDefinitionService>();
 builder.Services.AddScoped<CertificatePrintSettingService>();
 builder.Services.AddScoped<CertificatePrintColumnDefinitionService>();
+builder.Services.AddScoped<OrderPrintSettingService>();
+builder.Services.AddScoped<OrderPrintColumnDefinitionService>();
 
 await builder.Build().RunAsync();

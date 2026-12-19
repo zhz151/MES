@@ -37,17 +37,126 @@ public partial class EntrustedProcessingCreate
     /// <summary>标准牌号 → 工厂牌号 对照（标准牌号下拉 + 选中后自动带出工厂牌号）</summary>
     private List<StandardGradeMappingDto> _gradeMappings = new();
 
-    // 分组表头宽度（与下方 MudTh 的 min-width 逐列同值，改列宽须同步；渲染后由 initGroupHeaders 实测覆盖）
+    // ========== 列定义 ==========
+
+    private List<ColumnDef> _allColumns = new();
+    private List<ColumnDef> _visibleColumns =>
+        _allColumns.Where(c => c.IsApplicable && c.Visible).ToList();
+
+    // 分组键：1 来料 / 2 交付要求 / 3 计价
+    private static List<ColumnDef> GetAllColumnDefs() => new()
+    {
+        // ① 来料
+        new() { Key = "IncomingMaterialForm", Label = "物料形态", Width = "90", IsRequired = true, GroupKey = 1, GroupName = "① 来料" },
+        new() { Key = "IncomingStandardGrade", Label = "标准牌号", Width = "120", IsRequired = true, GroupKey = 1, GroupName = "① 来料" },
+        new() { Key = "IncomingPlantGrade", Label = "工厂牌号", Width = "100", GroupKey = 1, GroupName = "① 来料" },
+        new() { Key = "IncomingSpecification", Label = "规格", Width = "120", IsRequired = true, GroupKey = 1, GroupName = "① 来料" },
+        new() { Key = "IncomingManufacturingStatus", Label = "制造状态", Width = "90", GroupKey = 1, GroupName = "① 来料" },
+        new() { Key = "IncomingManufacturingStatusAppendix", Label = "制态附录", Width = "100", GroupKey = 1, GroupName = "① 来料" },
+        new() { Key = "IncomingQuantityStr", Label = "单据来料支数", Width = "80", HeaderLines = new[] { "单据来料", "支数" }, GroupKey = 1, GroupName = "① 来料" },
+        new() { Key = "IncomingWeightStr", Label = "单据来料重量(kg)", Width = "100", HeaderLines = new[] { "单据来料", "重量(kg)" }, IsRequired = true, GroupKey = 1, GroupName = "① 来料" },
+        new() { Key = "ProcessContent", Label = "加工内容", Width = "140", GroupKey = 1, GroupName = "① 来料" },
+        new() { Key = "Remark", Label = "备注", Width = "140", GroupKey = 1, GroupName = "① 来料" },
+
+        // ② 交付要求
+        new() { Key = "DeliveryMaterialForm", Label = "物料形态", Width = "90", GroupKey = 2, GroupName = "② 交付要求" },
+        new() { Key = "DeliverySpecification", Label = "交付规格", Width = "120", GroupKey = 2, GroupName = "② 交付要求" },
+        new() { Key = "DeliveryManufacturingStatus", Label = "制造状态", Width = "90", GroupKey = 2, GroupName = "② 交付要求" },
+        new() { Key = "DeliveryManufacturingStatusAppendix", Label = "制态附录", Width = "100", GroupKey = 2, GroupName = "② 交付要求" },
+        new() { Key = "RequiredDeliveryRateStr", Label = "交付率(%)", Width = "80", GroupKey = 2, GroupName = "② 交付要求" },
+        new() { Key = "RequireDeliveryDateStr", Label = "要求交付日期", Width = "110", HeaderLines = new[] { "要求", "交付日期" }, GroupKey = 2, GroupName = "② 交付要求" },
+
+        // ③ 计价
+        new() { Key = "PricingUnit", Label = "计价单位", Width = "80", GroupKey = 3, GroupName = "③ 计价" },
+        new() { Key = "UnitPriceStr", Label = "单价", Width = "90", GroupKey = 3, GroupName = "③ 计价" },
+        new() { Key = "TotalAmount", Label = "估算总价", Width = "100", HeaderLines = new[] { "估算", "总价" }, GroupKey = 3, GroupName = "③ 计价" },
+    };
+
+    private const string ColumnPrefsKey = "entrusted_processing_create_v1";
+
+    private async Task OnColumnToggle(ColumnDef col) => await SaveColumnPrefs();
+
+    private async Task SaveColumnPrefs() => await ColumnPrefs.SaveAsync(ColumnPrefsKey, null, _allColumns);
+
+    private async Task ResetColumnDisplay()
+    {
+        _allColumns = GetAllColumnDefs();
+        await SaveColumnPrefs();
+    }
+
+    private async Task MoveColumnUp(ColumnDef col) => await SaveColumnPrefs();
+
+    private async Task MoveColumnDown(ColumnDef col) => await SaveColumnPrefs();
+
+    // ========== 分组表头 ==========
+
     private const int RowNoWidth = 50;
-    private const int Group1Width = 1190;  // ① 来料 90+120+100+120+90+100+80+100+140+140+110
-    private const int Group2Width = 660;   // ② 交付 90+120+90+100+80+80+100
-    private const int Group3Width = 270;   // ③ 计价 80+90+100
     private const int ActionWidth = 60;
 
-    private int TotalTableWidth => RowNoWidth + Group1Width + Group2Width + Group3Width + ActionWidth;
+    private static readonly (int Key, string CssClass, string Title)[] Groups =
+    {
+        (1, "col-g3", "① 来料"),
+        (2, "col-g4", "② 交付要求"),
+        (3, "col-g5", "③ 计价"),
+    };
+
+    private static int ParseWidth(string? width) => int.TryParse(width, out var w) ? w : 100;
+
+    private List<(string CssClass, int Width, string Title)> GetGroupHeaderItems()
+    {
+        var items = new List<(string, int, string)> { ("", RowNoWidth, "") };
+        foreach (var g in Groups)
+        {
+            var w = _visibleColumns.Where(c => c.GroupKey == g.Key).Sum(c => ParseWidth(c.Width));
+            if (w > 0) items.Add((g.CssClass, w, g.Title));
+        }
+        items.Add(("", ActionWidth, ""));
+        return items;
+    }
+
+    private int TotalTableWidth => GetGroupHeaderItems().Sum(i => i.Width);
+
+    private static string GetHeaderGroupCss(int? groupKey, bool isGroupStart)
+    {
+        var css = groupKey switch { 1 => "col-g3", 2 => "col-g4", 3 => "col-g5", _ => "" };
+        if (isGroupStart && groupKey.HasValue && groupKey.Value > 1) css += " col-group-start";
+        return css;
+    }
+
+    private static string GetCellGroupCss(int? groupKey, bool isGroupStart)
+    {
+        var css = groupKey switch { 1 => "col-g3-cell", 2 => "col-g4-cell", 3 => "col-g5-cell", _ => "" };
+        if (isGroupStart && groupKey.HasValue && groupKey.Value > 1) css += " col-group-start-cell";
+        return css;
+    }
 
     protected override async Task OnInitializedAsync()
     {
+        _allColumns = GetAllColumnDefs();
+        var saved = await ColumnPrefs.LoadAsync(ColumnPrefsKey, null);
+        if (saved.Count > 0)
+        {
+            foreach (var s in saved)
+            {
+                var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (match != null)
+                    match.Visible = s.Visible;
+            }
+            var reordered = new List<ColumnDef>();
+            foreach (var s in saved)
+            {
+                var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (match != null && !reordered.Contains(match))
+                    reordered.Add(match);
+            }
+            foreach (var c in _allColumns)
+            {
+                if (!reordered.Contains(c))
+                    reordered.Add(c);
+            }
+            _allColumns = reordered;
+        }
+
         _allCustomers = await CustomerService.GetAllAsync() ?? new();
         _gradeMappings = await GradeMappingService.GetAllAsync() ?? new();
 
@@ -101,8 +210,6 @@ public partial class EntrustedProcessingCreate
         DeliverySpecification = d.DeliverySpecification ?? string.Empty,
         DeliveryManufacturingStatus = d.DeliveryManufacturingStatus,
         DeliveryManufacturingStatusAppendix = d.DeliveryManufacturingStatusAppendix,
-        DeliveryQuantityStr = d.DeliveryQuantity.ToString(),
-        DeliveryWeightStr = d.DeliveryWeight.ToString("G29"),
         RequiredDeliveryRateStr = d.RequiredDeliveryRate.ToString("G29"),
         PricingUnit = d.PricingUnit,
         UnitPriceStr = d.UnitPrice?.ToString("G29") ?? string.Empty,
@@ -250,20 +357,12 @@ public partial class EntrustedProcessingCreate
             errors.Add($"{prefix}来料规格必填");
 
         if (!string.IsNullOrWhiteSpace(row.IncomingQuantityStr) && !int.TryParse(row.IncomingQuantityStr, out _))
-            errors.Add($"{prefix}来料支数必须为整数");
+            errors.Add($"{prefix}单据来料支数必须为整数");
         var incomingQuantity = int.TryParse(row.IncomingQuantityStr, out var iq) ? iq : 0;
-        if (incomingQuantity < 0) errors.Add($"{prefix}来料支数不能为负数");
+        if (incomingQuantity < 0) errors.Add($"{prefix}单据来料支数不能为负数");
 
         if (!decimal.TryParse(row.IncomingWeightStr, out var incomingWeight) || incomingWeight <= 0)
-            errors.Add($"{prefix}来料重量必须大于 0");
-
-        if (!string.IsNullOrWhiteSpace(row.DeliveryQuantityStr) && !int.TryParse(row.DeliveryQuantityStr, out _))
-            errors.Add($"{prefix}交付支数必须为整数");
-        var deliveryQuantity = int.TryParse(row.DeliveryQuantityStr, out var dq) ? dq : 0;
-        if (deliveryQuantity < 0) errors.Add($"{prefix}交付支数不能为负数");
-
-        var deliveryWeight = decimal.TryParse(row.DeliveryWeightStr, out var dw) ? dw : 0m;
-        if (deliveryWeight < 0) errors.Add($"{prefix}交付重量不能为负数");
+            errors.Add($"{prefix}单据来料重量必须大于 0");
 
         if (!decimal.TryParse(row.RequiredDeliveryRateStr, out var rate) || rate <= 0m || rate > 100m)
             errors.Add($"{prefix}要求交付率必须大于 0 且不超过 100");
@@ -302,8 +401,6 @@ public partial class EntrustedProcessingCreate
             DeliverySpecification = Nz(row.DeliverySpecification),
             DeliveryManufacturingStatus = row.DeliveryManufacturingStatus,
             DeliveryManufacturingStatusAppendix = row.DeliveryManufacturingStatusAppendix,
-            DeliveryQuantity = deliveryQuantity,
-            DeliveryWeight = deliveryWeight,
             RequiredDeliveryRate = rate,
             PricingUnit = row.PricingUnit,
             UnitPrice = unitPrice
@@ -335,8 +432,6 @@ public partial class EntrustedProcessingCreate
         public string DeliverySpecification { get; set; } = string.Empty;
         public DeliveryState? DeliveryManufacturingStatus { get; set; }
         public string? DeliveryManufacturingStatusAppendix { get; set; }
-        public string DeliveryQuantityStr { get; set; } = string.Empty;
-        public string DeliveryWeightStr { get; set; } = string.Empty;
         public string RequiredDeliveryRateStr { get; set; } = string.Empty;
         public PricingUnit? PricingUnit { get; set; }
         public string UnitPriceStr { get; set; } = string.Empty;

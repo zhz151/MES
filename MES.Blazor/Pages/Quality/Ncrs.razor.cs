@@ -56,7 +56,7 @@ public partial class Ncrs
     private async Task PrintSelected()
     {
         if (!selectedIds.Any()) { Snackbar.Add("请先选择要打印的记录", Severity.Warning); return; }
-        // 富布局单据打印（后端 NcrPrintHelper 忽略 columns）：只发 ids，不携带 Columns → print.js 35 列校验自动跳过；
+        // 富布局单据打印（后端 NcrPrintHelper 忽略 columns）：只发 ids，不携带 Columns → print.js 32 列校验自动跳过；
         // 第三参 true 显式声明富布局语义，防未来误加 columns 被列表打印列数上限误拦
         var apiUrl = $"{Http.BaseAddress}{ApiEndpoints.Ncr}/print-selected-file";
         var json = JsonSerializer.Serialize(new { ids = selectedIds.ToArray() });
@@ -73,8 +73,8 @@ public partial class Ncrs
         }
         try
         {
-            // 列过多时各列被压缩到单字符放不下的宽度 → QuestPDF 布局冲突；A4 可显示列数上限 35 列（与后端 TablePrintHelper.MaxPrintColumns 同步），超限提前拦截并页面内警示
-            const int MaxPrintColumns = 35;
+            // 列过多时各列被压缩到单字符放不下的宽度 → QuestPDF 布局冲突；A4 可显示列数上限 32 列（与后端 TablePrintHelper.MaxPrintColumns 同步），超限提前拦截并页面内警示
+            const int MaxPrintColumns = 32;
             // 「照片」为交互列（按钮），不参与列表 PDF 打印
             var visible = _visibleColumns.Where(c => c.Key != "Photos").ToList();
             if (visible.Count > MaxPrintColumns)
@@ -180,7 +180,8 @@ public partial class Ncrs
     // v4（2026-12-12）：删除 操作日期/追责完结/结果判定 三列，来源→来源类型等列名调整
     // v5（2026-12-12）：G2/G4 各新增「确认人」列，G1/G2/G4 列顺序按新建页对齐，完结日期去前缀
     // v6（2026-12-12）：G1「问题描述」后新增「照片」列（来源记录照片只读查看）
-    private const string ColumnPrefsVersion = "v6";
+    // v7（2026-12-20）：G1「工厂牌号」前新增「标准牌号」列（只读计算字段）
+    private const string ColumnPrefsVersion = "v7";
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
@@ -197,6 +198,8 @@ public partial class Ncrs
         new() { Key = "ProductionBatchNo",    Label = "生产批号",    SortKey = "productionbatchno", FilterType = "string", Width = "120",
                GroupKey = 1, GroupName = "G1 问题反馈" },
         new() { Key = "WorkOrderNo",          Label = "工单号",      SortKey = "workorderno",       FilterType = "string", Width = "120",
+               GroupKey = 1, GroupName = "G1 问题反馈" },
+        new() { Key = "StandardGrade",        Label = "标准牌号",    SortKey = "standardgrade",     FilterType = "string", Width = "80",
                GroupKey = 1, GroupName = "G1 问题反馈" },
         new() { Key = "PlantGrade",           Label = "工厂牌号",    SortKey = "plantgrade",        FilterType = "string", Width = "80",
                GroupKey = 1, GroupName = "G1 问题反馈" },

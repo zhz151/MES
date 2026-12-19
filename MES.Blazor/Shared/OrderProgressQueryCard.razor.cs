@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.JSInterop;
 using MudBlazor;
 using MES.Core.DTOs.Order;
 using MES.Blazor.Services;
@@ -10,6 +11,7 @@ namespace MES.Blazor.Shared;
 /// 首页「订单进度查询」卡：卡内输入订单号 → 就地渲染订单进度树（非链接跳转）。
 /// 数据源 <c>GET api/order/progress?salesOrderNo=</c>，该端点自 2026-09-14 起仅需登录（不带 OrderView 档），
 /// 以满足「首页人人可查」（首页本身只有 [Authorize]，若挂角色档会让无订单权限的用户一查就 403）。
+/// 打印（2026-12-19）：所见即所得 —— 克隆 #opq-print-area → printRawHtmlWithStyles 另开窗口（横版）。
 /// </summary>
 public partial class OrderProgressQueryCard
 {
@@ -18,11 +20,15 @@ public partial class OrderProgressQueryCard
     private bool IsMobile { get; set; }
 
     [Inject] private OrderProgressService Service { get; set; } = null!;
+    [Inject] private IJSRuntime JS { get; set; } = default!;
 
     private string? _orderNo;
     private OrderProgressTreeDto? _tree;
     private bool _loading;
     private bool _searched;
+
+    /// <summary>打印页脚日期（仅打印可见，点「打印」时刷新为当天）</summary>
+    private DateTime _printDate = DateTime.Today;
 
     private string CardClass => IsMobile ? "mh-card pa-3" : "pa-4 home-stack-card";
     private int CardElevation => IsMobile ? 0 : 1;
@@ -46,6 +52,26 @@ public partial class OrderProgressQueryCard
         _orderNo = null;
         _tree = null;
         _searched = false;
+    }
+
+    /// <summary>
+    /// 打印当前所见（2026-12-19）：克隆 #opq-print-area → printRawHtmlWithStyles 另开纯 HTML 窗口（横版）；
+    /// 折叠工单的展开区本就不在 DOM 中，打印自然不会出现。
+    /// </summary>
+    private async Task OnPrintAsync()
+    {
+        _printDate = DateTime.Today;
+        StateHasChanged();
+        await Task.Yield();   // 让页脚日期先落到 DOM，再取 HTML
+
+        var html = await JS.InvokeAsync<string>("getElementHtml", "#opq-print-area");
+        if (string.IsNullOrWhiteSpace(html))
+            return;
+
+        var title = string.IsNullOrWhiteSpace(_tree?.SalesOrderNo)
+            ? "订单进度树"
+            : $"订单进度树 {_tree!.SalesOrderNo}";
+        await JS.InvokeVoidAsync("printRawHtmlWithStyles", html, title, "landscape");
     }
 
     private async Task QueryAsync()

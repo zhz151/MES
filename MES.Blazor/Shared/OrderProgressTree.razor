@@ -38,14 +38,23 @@
                 <span class="op-kv"><span class="op-kv-l">含项次数</span><span class="op-kv-v">@tree.ItemCount</span></span>
             </MudText>
 
-            @* ===== 订单级「总投料产出」（仅该订单下工单全部已完结时渲染，各工单聚合） ===== *@
+            @* ===== 批次开卡投料（不等完结；无投料不显示；分类为 0 不显示）：共xKg--【荒产…；半产…；…】 ===== *@
+            @if (OrderOpenBatchInput() is { } orderOpenInput)
+            {
+                <div class="op-root-line3">
+                    <span>批次开卡投料：</span>
+                    <span>@orderOpenInput</span>
+                </div>
+            }
+
+            @* ===== 订单级「生产投料产出」（仅该订单下工单全部已完结时渲染，各工单聚合） ===== *@
             @if (OrderCompletion() is { } orderSegments)
             {
                 <div class="op-root-line3">
-                    <span>总投料产出：</span>
+                    <span>生产投料产出：</span>
                     @for (var i = 0; i < orderSegments.Count; i++)
                     {
-                        <span class="@(orderSegments[i].Highlight ? "op-sum-hl" : null)">@orderSegments[i].Text</span>
+                        <span class="@orderSegments[i].CssClass">@orderSegments[i].Text</span>
                         @if (i < orderSegments.Count - 1)
                         {
                             <span>；</span>
@@ -159,14 +168,23 @@
                         }
                     </div>
 
-                    @* ===== 已完结工单「投料产出」汇总行（投料/订单成品入库/余次备产出入库 + 两比率，比率高亮） ===== *@
+                    @* ===== 批次开卡投料（不等完结；无投料不显示；分类为 0 不显示）：共xKg--【荒产…；半产…；…】 ===== *@
+                    @if (WorkOrderOpenBatchInput(wo) is { } woOpenInput)
+                    {
+                        <div class="op-main-line3">
+                            <span>批次开卡投料：</span>
+                            <span>@woOpenInput</span>
+                        </div>
+                    }
+
+                    @* ===== 已完结工单「生产投料产出」汇总行（投料/产出成品/备料余料/次品废品 + 四比率高亮） ===== *@
                     @if (wo.IsCompleted && WorkOrderCompletion(wo) is { } woSegments)
                     {
                         <div class="op-main-line3">
-                            <span>投料产出：</span>
+                            <span>生产投料产出：</span>
                             @for (var i = 0; i < woSegments.Count; i++)
                             {
-                                <span class="@(woSegments[i].Highlight ? "op-sum-hl" : null)">@woSegments[i].Text</span>
+                                <span class="@woSegments[i].CssClass">@woSegments[i].Text</span>
                                 @if (i < woSegments.Count - 1)
                                 {
                                     <span>；</span>

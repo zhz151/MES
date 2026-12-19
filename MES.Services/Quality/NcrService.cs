@@ -113,6 +113,22 @@ public class NcrService : INcrService
             if (string.IsNullOrWhiteSpace(item.PlantGrade)) item.PlantGrade = snap.PlantGrade;
             if (string.IsNullOrWhiteSpace(item.Specification)) item.Specification = snap.Specification;
         }
+
+        await FillStandardGradeAsync(list);
+    }
+
+    /// <summary>
+    /// 填充只读计算字段「标准牌号」（不落库）：
+    /// 有工单号 → 取工单 StandardGrade；工单不存在或为空 → 按最终「工厂牌号」查对照表（国数→美数→欧数）→ 兜底工厂牌号。
+    /// 须在 <see cref="FillBatchInfoAsync"/> 的批次快照回退之后执行，确保用的是最终工单号/工厂牌号。
+    /// </summary>
+    private async Task FillStandardGradeAsync(List<NcrDto> items)
+    {
+        if (items.Count == 0) return;
+        var lookup = await StandardGradeResolver.LoadPlantGradeLookupAsync(_context);
+        var woGrades = await StandardGradeResolver.LoadWorkOrderGradesAsync(_context, items.Select(i => i.WorkOrderNo));
+        foreach (var item in items)
+            item.StandardGrade = StandardGradeResolver.Resolve(item.WorkOrderNo, item.PlantGrade, woGrades, lookup);
     }
 
     /// <summary>
@@ -259,12 +275,67 @@ public class NcrService : INcrService
         if (query.ReportDateTo.HasValue)
             queryable = queryable.Where(r => r.ReportDate < query.ReportDateTo.Value.AddDays(1));
 
+        // 「标准牌号」为只读计算字段（实体无此列），筛选/排序按实体快照列（WorkOrderNo/PlantGrade）走 SQL 同口径解析：
+        // 有工单号取工单 StandardGrade → 否则按 PlantGrade 查对照表（国数→美数→欧数）→ 兜底 PlantGrade。
+        // ⚠️ 筛选/排序基于库内快照列；展示值在 FillBatchInfoAsync 里按最终（含批次快照回退）值解析。
+        if (query.Filters != null && query.Filters.Count > 0)
+        {
+            var standardGradeFilter = query.Filters.FirstOrDefault(f => string.Equals(f.Field, "StandardGrade", StringComparison.OrdinalIgnoreCase));
+            if (standardGradeFilter != null)
+            {
+                var sgValues = (standardGradeFilter.Values ?? new List<string>())
+                    .Where(v => !string.IsNullOrWhiteSpace(v))
+                    .ToList();
+                if (sgValues.Count > 0)
+                {
+                    queryable = queryable.Where(r => sgValues.Contains(
+                        (_context.WorkOrders
+                            .Where(w => r.WorkOrderNo != null && r.WorkOrderNo != "" && w.WorkOrderNo == r.WorkOrderNo && w.StandardGrade != null && w.StandardGrade != "")
+                            .Select(w => w.StandardGrade).FirstOrDefault()
+                        ?? _context.StandardGradeMappings
+                            .Where(m => r.PlantGrade != null && m.PlantGrade.Trim() == r.PlantGrade.Trim() && m.StandardGradeCategory == StandardGradeResolver.CategoryCn)
+                            .Select(m => m.StandardGrade).FirstOrDefault()
+                        ?? _context.StandardGradeMappings
+                            .Where(m => r.PlantGrade != null && m.PlantGrade.Trim() == r.PlantGrade.Trim() && m.StandardGradeCategory == StandardGradeResolver.CategoryUs)
+                            .Select(m => m.StandardGrade).FirstOrDefault()
+                        ?? _context.StandardGradeMappings
+                            .Where(m => r.PlantGrade != null && m.PlantGrade.Trim() == r.PlantGrade.Trim() && m.StandardGradeCategory == StandardGradeResolver.CategoryEu)
+                            .Select(m => m.StandardGrade).FirstOrDefault()
+                        ?? r.PlantGrade)!));
+                }
+                query.Filters.Remove(standardGradeFilter);
+            }
+        }
+
         // 工单号/牌号/规格已落库为快照列，直接走通用反射筛选
         queryable = queryable.ApplyFilters(query.Filters);
 
         var totalCount = await queryable.CountAsync();
 
-        queryable = queryable.ApplySort(query.SortBy ?? "reportdate", query.IsDescending);
+        if (string.Equals(query.SortBy, "standardgrade", StringComparison.OrdinalIgnoreCase))
+        {
+            System.Linq.Expressions.Expression<Func<Ncr, string?>> standardGradeSelector = r =>
+                _context.WorkOrders
+                    .Where(w => r.WorkOrderNo != null && r.WorkOrderNo != "" && w.WorkOrderNo == r.WorkOrderNo && w.StandardGrade != null && w.StandardGrade != "")
+                    .Select(w => w.StandardGrade).FirstOrDefault()
+                ?? _context.StandardGradeMappings
+                    .Where(m => r.PlantGrade != null && m.PlantGrade.Trim() == r.PlantGrade.Trim() && m.StandardGradeCategory == StandardGradeResolver.CategoryCn)
+                    .Select(m => m.StandardGrade).FirstOrDefault()
+                ?? _context.StandardGradeMappings
+                    .Where(m => r.PlantGrade != null && m.PlantGrade.Trim() == r.PlantGrade.Trim() && m.StandardGradeCategory == StandardGradeResolver.CategoryUs)
+                    .Select(m => m.StandardGrade).FirstOrDefault()
+                ?? _context.StandardGradeMappings
+                    .Where(m => r.PlantGrade != null && m.PlantGrade.Trim() == r.PlantGrade.Trim() && m.StandardGradeCategory == StandardGradeResolver.CategoryEu)
+                    .Select(m => m.StandardGrade).FirstOrDefault()
+                ?? r.PlantGrade;
+            queryable = query.IsDescending
+                ? queryable.OrderByDescending(standardGradeSelector)
+                : queryable.OrderBy(standardGradeSelector);
+        }
+        else
+        {
+            queryable = queryable.ApplySort(query.SortBy ?? "reportdate", query.IsDescending);
+        }
 
         var items = await queryable
             .Skip(query.Skip)
@@ -653,6 +724,17 @@ public class NcrService : INcrService
                 })
                 .ToListAsync();
 
+            // 标准牌号筛选候选值（只读计算字段：按实体快照工单号/工厂牌号解析）
+            var sgLookup = await StandardGradeResolver.LoadPlantGradeLookupAsync(_context);
+            var sgWorkOrders = await StandardGradeResolver.LoadWorkOrderGradesAsync(_context, results.Select(x => x.WorkOrderNo));
+            var standardGrades = results
+                .Select(x => StandardGradeResolver.Resolve(x.WorkOrderNo, x.PlantGrade, sgWorkOrders, sgLookup))
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .Select(x => x!.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(x => x, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
             return new Dictionary<string, List<string>>
             {
                 ["SectionName"] = results.Select(x => x.SectionName).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
@@ -660,6 +742,7 @@ public class NcrService : INcrService
                 ["ProductionBatchNo"] = results.Select(x => x.ProductionBatchNo).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["WorkOrderNo"] = results.Select(x => x.WorkOrderNo).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["PlantGrade"] = results.Select(x => x.PlantGrade).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
+                ["StandardGrade"] = standardGrades,
                 ["Specification"] = results.Select(x => x.Specification).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["ProblemDescription"] = results.Select(x => x.ProblemDescription).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["DisposalRemark"] = results.Select(x => x.DisposalRemark).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,

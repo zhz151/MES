@@ -42,8 +42,10 @@ public class EntrustedProcessingDto
 
     public string IncomingSpecification { get; set; } = null!;
 
+    /// <summary>单据来料支数（对方送货单数量，仅登记参考）</summary>
     public int IncomingQuantity { get; set; }
 
+    /// <summary>单据来料重量(kg)（对方送货单数量，仅登记参考）</summary>
     public decimal IncomingWeight { get; set; }
 
     [JsonConverter(typeof(JsonStringEnumConverter))]
@@ -64,10 +66,6 @@ public class EntrustedProcessingDto
     public DeliveryState? DeliveryManufacturingStatus { get; set; }
 
     public string? DeliveryManufacturingStatusAppendix { get; set; }
-
-    public int DeliveryQuantity { get; set; }
-
-    public decimal DeliveryWeight { get; set; }
 
     /// <summary>要求交付率（百分比，1 位小数）</summary>
     public decimal RequiredDeliveryRate { get; set; }
@@ -98,26 +96,59 @@ public class EntrustedProcessingDto
 
     // ========== 派生量（实时聚合，非存储字段） ==========
 
-    /// <summary>实收来料支数（原料区初始入库支数 − 未加工退货支数）</summary>
+    /// <summary>入原料库截止日（来料区入库日期最近一笔）</summary>
+    public DateTime? LastRawInboundDate { get; set; }
+
+    /// <summary>实收来料支数（来料区初始入库支数累计，不扣减未加工退货）</summary>
     public int ReceivedIncomingQuantity { get; set; }
 
-    /// <summary>实收来料重量(kg)（原料区初始入库重量 − 未加工退货重量；实时入库率分母）</summary>
+    /// <summary>实收来料重量(kg)（来料区初始入库重量累计，不扣减未加工退货；实时入库率分母）</summary>
     public decimal ReceivedIncomingWeight { get; set; }
 
-    /// <summary>入库目标品支数（成品区入库中「形态+规格+制造状态+制态附录」四要素与交付要求全等的支数）</summary>
+    /// <summary>入成库截止日（成品区入库日期最近一笔，含未加工转入）</summary>
+    public DateTime? LastFinishedInboundDate { get; set; }
+
+    /// <summary>加工品支数（成品区入库中交付四要素匹配的支数）</summary>
     public int TargetFinishedQuantity { get; set; }
 
-    /// <summary>入库目标品重量(kg)</summary>
+    /// <summary>加工品重量(kg)</summary>
     public decimal TargetFinishedWeight { get; set; }
 
-    /// <summary>入库非目标品支数（成品区入库中与交付要求不全等的支数）</summary>
+    /// <summary>余次料支数（成品区入库中既不符合加工品也不符合来料四要素的支数）</summary>
     public int NonTargetFinishedQuantity { get; set; }
 
-    /// <summary>入库非目标品重量(kg)</summary>
+    /// <summary>余次料重量(kg)</summary>
     public decimal NonTargetFinishedWeight { get; set; }
 
-    /// <summary>实时入库率(%) =（目标品重量 + 非目标品重量）÷ 实收来料重量 × 100；无实收来料时为 null</summary>
+    /// <summary>待退货料支数（未加工转入累计 + 本厂产检中来料四要素匹配的待退货原料）</summary>
+    public int PendingReturnQuantity { get; set; }
+
+    /// <summary>待退货料重量(kg)</summary>
+    public decimal PendingReturnWeight { get; set; }
+
+    /// <summary>实时入库率(%) =（加工品重量 + 余次料重量 + 待退货料重量）÷ 实收来料重量 × 100；无实收来料时为 null</summary>
     public decimal? RealtimeInboundRate { get; set; }
+
+    /// <summary>出成库截止日（成品区出库日期最近一笔，含三种出库类型）</summary>
+    public DateTime? LastFinishedOutboundDate { get; set; }
+
+    /// <summary>交付加工品支数（成品区「交付加工品」出库累计）</summary>
+    public int DeliveredFinishedQuantity { get; set; }
+
+    /// <summary>交付加工品重量(kg)</summary>
+    public decimal DeliveredFinishedWeight { get; set; }
+
+    /// <summary>余次料出库支数（成品区「余次料出库」累计）</summary>
+    public int RemainderOutboundQuantity { get; set; }
+
+    /// <summary>余次料出库重量(kg)</summary>
+    public decimal RemainderOutboundWeight { get; set; }
+
+    /// <summary>未加工退货支数（「未加工退货」出库累计）</summary>
+    public int UnprocessedReturnQuantity { get; set; }
+
+    /// <summary>未加工退货重量(kg)</summary>
+    public decimal UnprocessedReturnWeight { get; set; }
 
     // ========== 状态 ==========
 
@@ -165,8 +196,10 @@ public class CreateEntrustedProcessingItemRequest
 
     public string IncomingSpecification { get; set; } = null!;
 
+    /// <summary>单据来料支数（对方送货单数量，仅登记参考）</summary>
     public int IncomingQuantity { get; set; }
 
+    /// <summary>单据来料重量(kg)（对方送货单数量，仅登记参考）</summary>
     public decimal IncomingWeight { get; set; }
 
     [JsonConverter(typeof(JsonStringEnumConverter))]
@@ -191,10 +224,6 @@ public class CreateEntrustedProcessingItemRequest
     public DeliveryState? DeliveryManufacturingStatus { get; set; }
 
     public string? DeliveryManufacturingStatusAppendix { get; set; }
-
-    public int DeliveryQuantity { get; set; }
-
-    public decimal DeliveryWeight { get; set; }
 
     /// <summary>要求交付率（百分比，1 位小数）</summary>
     public decimal RequiredDeliveryRate { get; set; }

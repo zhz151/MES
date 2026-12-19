@@ -76,8 +76,8 @@ public partial class PurchaseOrders : IAsyncDisposable
     // 空值筛选哨兵（与 ExcelFilter 组件/后端 Service 的 "__EXCEL_FILTER_NULL__" 一致）
     private const string FilterNull = "__EXCEL_FILTER_NULL__";
 
-    // 列偏好版本（v2：计价单位/单价/总价 三列默认隐藏；变更默认显隐后需 bump 使存量偏好失效）
-    private const string ColumnPrefsVersion = "v4";
+    // 列偏好版本（v2：计价单位/单价/总价 三列默认隐藏；v5：客户简称默认隐藏；v6：加标准牌号列；变更默认显隐后需 bump 使存量偏好失效）
+    private const string ColumnPrefsVersion = "v6";
 
     // ========== 采购状态 & 关联异常 ==========
     private List<ProcurementStatusDto> procurementItems = new();
@@ -130,6 +130,7 @@ public partial class PurchaseOrders : IAsyncDisposable
             new() { Key = "OrderDate",           Label = "下单日期",     SortKey = "orderdate", FilterType = "date", Width = "120", GroupKey = 1, GroupName = "采购信息" },
             new() { Key = "SourceWorkOrderNo",   Label = "来源工单号",   SortKey = "sourceworkorderno", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "采购信息" },
             new() { Key = "MaterialCategory",    Label = "物料分类",     SortKey = "materialcategory", FilterType = "enum", Width = "120", GroupKey = 1, GroupName = "采购信息", EnumOptions = GetMaterialCategoryOptions() },
+            new() { Key = "StandardGrade",       Label = "标准牌号",     SortKey = "standardgrade", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "采购信息" },
             new() { Key = "PlantGrade",          Label = "工厂牌号",     SortKey = "plantgrade", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "采购信息" },
             new() { Key = "Specification",       Label = "规格",         SortKey = "specification", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "采购信息" },
             new() { Key = "UnitWeight",          Label = "单支重量",     SortKey = "unitweight", Width = "80", GroupKey = 1, GroupName = "采购信息" },
@@ -171,7 +172,7 @@ public partial class PurchaseOrders : IAsyncDisposable
             new() { Key = "WoSalesOrderNo",      Label = "订单号",       SortKey = "wosalesorderno", FilterType = "string", Width = "120", GroupKey = 4, GroupName = "工单信息", Visible = false },
             new() { Key = "WoSignDate",          Label = "签订日期",     SortKey = "wosigndate", FilterType = "date", Width = "120", GroupKey = 4, GroupName = "工单信息", Visible = false },
             new() { Key = "WoSalesman",          Label = "业务员",       SortKey = "wosalesman", FilterType = "string", Width = "120", GroupKey = 4, GroupName = "工单信息", Visible = false },
-            new() { Key = "CustomerShortName",   Label = "客户简称",     SortKey = "customershortname", FilterType = "string", Width = "120", GroupKey = 4, GroupName = "工单信息", Visible = true },
+            new() { Key = "CustomerShortName",   Label = "客户简称",     SortKey = "customershortname", FilterType = "string", Width = "120", GroupKey = 4, GroupName = "工单信息", Visible = false },
             new() { Key = "WoDeliveryDate",      Label = "交货日期",     SortKey = "wodeliverydate", FilterType = "date", Width = "120", GroupKey = 4, GroupName = "工单信息", Visible = false },
             new() { Key = "WoDelayPenalty",      Label = "延期罚款",     SortKey = "wodelaypenalty", FilterType = "enum", Width = "120", GroupKey = 4, GroupName = "工单信息", Visible = false,
                 EnumOptions = DisplayHelper.GetBoolOptions() },
@@ -688,6 +689,9 @@ public partial class PurchaseOrders : IAsyncDisposable
                 break;
             case "MaterialCategory":
                 builder.AddContent(0, DisplayHelper.GetMaterialFormText(item.MaterialCategory));
+                break;
+            case "StandardGrade":
+                builder.AddContent(0, item.StandardGrade ?? "");
                 break;
             case "PlantGrade":
                 builder.AddContent(0, item.PlantGrade);

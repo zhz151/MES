@@ -78,7 +78,7 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<SubcontractFinishedOrder> SubcontractFinishedOrders { get; set; } = null!;
     public DbSet<EntrustedProcessingOrder> EntrustedProcessingOrders { get; set; } = null!;
 
-    // 对外加工专用库存台账（独立于内部仓库，按 Stage 分原料区/成品区）
+    // 受托加工库台账（独立于内部仓库，按 Stage 分来料区/成品区）
     public DbSet<EntrustedInventoryBatch> EntrustedInventoryBatches { get; set; } = null!;
     public DbSet<EntrustedOutboundRecord> EntrustedOutboundRecords { get; set; } = null!;
 
@@ -171,6 +171,8 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<ProcessCardStyleDefinition> ProcessCardStyleDefinitions { get; set; } = null!;
     public DbSet<CertificatePrintSetting> CertificatePrintSettings { get; set; } = null!;
     public DbSet<CertificatePrintColumnDefinition> CertificatePrintColumnDefinitions { get; set; } = null!;
+    public DbSet<OrderPrintSetting> OrderPrintSettings { get; set; } = null!;
+    public DbSet<OrderPrintColumnDefinition> OrderPrintColumnDefinitions { get; set; } = null!;
     public DbSet<DailyOutputEstimate> DailyOutputEstimates { get; set; } = null!;
     public DbSet<Workstation> Workstations { get; set; } = null!;
     public DbSet<Employee> Employees { get; set; } = null!;
@@ -303,6 +305,8 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
         ConfigureProcessCardStyleDefinition(builder);
         ConfigureCertificatePrintSetting(builder);
         ConfigureCertificatePrintColumnDefinition(builder);
+        ConfigureOrderPrintSetting(builder);
+        ConfigureOrderPrintColumnDefinition(builder);
         ConfigureDailyOutputEstimate(builder);
         ConfigureEmployee(builder);
         ConfigureWorkstation(builder);

@@ -38,7 +38,7 @@ public class ProductionBatch : BaseEntity
     public string? ProductionType { get; set; }
 
     /// <summary>
-    /// 制造物品（OrderMatch 枚举名：Stock=备料成品/余库料，Order=订单成品，Critical=临界成品）
+    /// 制造物品（OrderMatch 枚举名：Stock=备料，Order=订单成品，Critical=临界成品）
     /// <para>2026-11-16 由 MaterialType 改为 OrderMatch：订单/临界区分保留，备料成品与余库料合并为 Stock。</para>
     /// </summary>
     public OrderMatch ManufacturingItem { get; set; }
@@ -79,7 +79,7 @@ public class ProductionBatch : BaseEntity
 
     /// <summary>
     /// 加工单号（对外加工批次专用，与工单号并列：内部生产→工单号，对外加工→加工单号）。
-    /// 由投料（对外加工原料区出库记录）自动带出，取值 = {EntrustedProcessingOrder.OrderNo}-{Sequence:D2}；
+    /// 由投料（受托加工库来料区出库记录）自动带出，取值 = {EntrustedProcessingOrder.OrderNo}-{Sequence:D2}；
     /// 同批次多笔投料须来自同一加工单号。非对外加工批次为空。
     /// </summary>
     public string? ProcessingOrderNo { get; set; }

@@ -208,10 +208,6 @@
     }
 
     private void GoBack() => Navigation.NavigateTo("/workorders");
-    private Color GetStatusColor(int status)
-    {
-        return DisplayHelper.GetWorkOrderStatusColor((WorkOrderStatus)status);
-    }
 
     private async Task PrintAsync()
     {

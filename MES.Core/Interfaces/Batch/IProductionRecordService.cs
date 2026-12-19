@@ -118,6 +118,11 @@ public interface IProductionRecordService
     /// </summary>
     Task<byte[]> PrintProductionRecordBatchAsync(int[] ids, List<PrintColumnDef> columns);
 
+    /// <summary>
+    /// 批量打印定尺数据（勾选行，跨批次定尺明细平铺）
+    /// </summary>
+    Task<byte[]> PrintCutLineBatchAsync(int[] ids, List<PrintColumnDef> columns);
+
     // ========== 照片附件 ==========
 
     /// <summary>附件张数上限（前端预校验用）</summary>

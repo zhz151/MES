@@ -32,6 +32,9 @@ public class NcrDto
     /// <summary>订单号（服务端按生产批号实时带出，供工单进度树链接；无匹配为空）</summary>
     public string? SalesOrderNo { get; set; }
 
+    /// <summary>标准牌号（只读计算字段，不落库）</summary>
+    public string? StandardGrade { get; set; }
+
     public string? PlantGrade { get; set; }
     public string? Specification { get; set; }
     public int? DefectiveQuantity { get; set; }

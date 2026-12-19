@@ -69,7 +69,7 @@ public class DataExchangeServiceTests : TestBase
         // 2026-12-02：冷轧排程重构 —— 删「结构-冷轧机台组」「排程-重点工段日产」→ 79 → 77
         // 2026-12-09：新增「周期-工作日历」（WorkCalendarDay）→ 77 → 78
         // 2026-12-11：巡检平铺化 —— 删「质量-巡检明细」（InspectionPatrolItem）→ 78 → 77
-        // 2026-12-18：漏登记复查补齐 11 个实体（受托加工登记 / 对外加工台账+出库记录 / 工单计划 / 批次计划 / 冷轧规格排程 / 无损检验参数 / 工艺卡与质保书打印配置 4 件；定尺工单 FixedLengthWorkOrder 属读模型，不注册）→ 77 → 88
+        // 2026-12-18：漏登记复查补齐 11 个实体（受托加工登记 / 受托加工库台账+出库记录 / 工单计划 / 批次计划 / 冷轧规格排程 / 无损检验参数 / 工艺卡与质保书打印配置 4 件；定尺工单 FixedLengthWorkOrder 属读模型，不注册）→ 77 → 88
         DataExchangeRegistry.Registry.Should().HaveCount(88);
     }
 
@@ -259,7 +259,7 @@ public class DataExchangeServiceTests : TestBase
         entrustedCustomer.FkLookupProperty.Should().Be("CustomerShortName");
         entrustedCustomer.FkTargetProperty.Should().Be("CustomerId");
 
-        // 对外加工台账：唯一业务键 EntrustedBatchNo
+        // 受托加工库台账：唯一业务键 EntrustedBatchNo
         DataExchangeRegistry.Registry["EntrustedInventoryBatch"].KeyColumn.Should().Be("EntrustedBatchNo");
 
         // 对外加工出库记录：单列 FK 指向台账（EntrustedBatchNo → EntrustedInventoryBatchId）
@@ -303,6 +303,31 @@ public class DataExchangeServiceTests : TestBase
         // ContextOrder 同步：新增「基础资料」组；「扫码」组已无任何注册实体 → 死前缀一并移除
         DataExchangeRegistry.ContextOrder.Should().Contain("基础资料");
         DataExchangeRegistry.ContextOrder.Should().NotContain("扫码");
+    }
+
+    [Fact]
+    public void Registry_受托加工库_独立上下文_显示名与分组同步()
+    {
+        // 2026-12-19：受托加工库自仓库管理独立为一级菜单 → 两实体前缀由「仓库-」改「受托加工库-」，
+        // ContextOrder 新增「受托加工库」并排在「仓库」之后；实体 Key / 列 / FK / EntityOrder 内容不变。
+        var ledger = DataExchangeRegistry.Registry["EntrustedInventoryBatch"];
+        var outbound = DataExchangeRegistry.Registry["EntrustedOutboundRecord"];
+        ledger.DisplayName.Should().Be("受托加工库-台账");
+        outbound.DisplayName.Should().Be("受托加工库-出库记录");
+        DataExchangeRegistry.GetContext(ledger.DisplayName).Should().Be("受托加工库");
+        DataExchangeRegistry.GetContext(outbound.DisplayName).Should().Be("受托加工库");
+
+        var warehouseIdx = DataExchangeRegistry.ContextOrder.IndexOf("仓库");
+        var entrustedIdx = DataExchangeRegistry.ContextOrder.IndexOf("受托加工库");
+        entrustedIdx.Should().Be(warehouseIdx + 1);
+
+        var entities = DataExchangeRegistry.GetEntities();
+        entities.Where(e => e.Key == "EntrustedInventoryBatch" || e.Key == "EntrustedOutboundRecord")
+            .Select(e => e.Context).Should().OnlyContain(c => c == "受托加工库");
+
+        // 下拉分组顺序：受托加工库组紧跟在仓库组之后出现
+        var contexts = entities.Select(e => e.Context).Distinct().ToList();
+        contexts.IndexOf("受托加工库").Should().Be(contexts.IndexOf("仓库") + 1);
     }
 
     [Fact]

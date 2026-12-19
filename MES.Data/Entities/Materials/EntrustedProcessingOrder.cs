@@ -46,10 +46,10 @@ public class EntrustedProcessingOrder : BaseEntity
     /// <summary>来料规格</summary>
     public string IncomingSpecification { get; set; } = null!;
 
-    /// <summary>来料支数</summary>
+    /// <summary>单据来料支数（对方送货单数量，仅登记参考；实收以仓库来料区初始入库为准）</summary>
     public int IncomingQuantity { get; set; }
 
-    /// <summary>来料重量(kg)</summary>
+    /// <summary>单据来料重量(kg)（对方送货单数量，仅登记参考；实收以仓库来料区初始入库为准）</summary>
     public decimal IncomingWeight { get; set; }
 
     /// <summary>来料制造状态（DeliveryState 枚举名，可空）</summary>
@@ -74,12 +74,6 @@ public class EntrustedProcessingOrder : BaseEntity
 
     /// <summary>交付制态附录（自由文本）</summary>
     public string? DeliveryManufacturingStatusAppendix { get; set; }
-
-    /// <summary>交付目标支数</summary>
-    public int DeliveryQuantity { get; set; }
-
-    /// <summary>交付目标重量(kg)</summary>
-    public decimal DeliveryWeight { get; set; }
 
     /// <summary>
     /// 要求交付率（百分比，1 位小数；如 98.0 表示 98%）。

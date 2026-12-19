@@ -1,4 +1,5 @@
 using MES.Core.DTOs.Batch;
+using MES.Core.DTOs.Shared;
 using MES.Core.Interfaces.Quality;
 using MES.Core.Models;
 
@@ -65,4 +66,7 @@ public interface IBatchWeighingService
 
     /// <summary>删除照片（同时删除磁盘文件）</summary>
     Task DeleteAttachmentAsync(int id, int attachmentId);
+
+    /// <summary>按称重记录 Id 批量打印（生成 PDF 字节流）</summary>
+    Task<byte[]> PrintBatchAsync(int[] ids, List<PrintColumnDef>? columns = null);
 }

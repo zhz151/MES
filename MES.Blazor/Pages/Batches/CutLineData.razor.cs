@@ -7,6 +7,8 @@ using MES.Blazor.Models;
 using MES.Blazor.Services;
 using MES.Core.Models;
 using MES.Core.DTOs.Batch;
+using MES.Core.DTOs.Order;
+using MES.Shared.Constants;
 using System.Text.Json;
 
 namespace MES.Blazor.Pages.Batches;
@@ -18,6 +20,26 @@ public partial class CutLineData
 {
     private MudTable<ProductionRecordCutLineListDto>? table;
     private List<ProductionRecordCutLineListDto> _pageItems = new();
+
+    // 选中状态（批量打印）
+    private bool allSelected
+    {
+        get => _pageItems.Any() && _pageItems.All(i => selectedIds.Contains(i.Id));
+        set
+        {
+            if (value)
+            {
+                foreach (var item in _pageItems)
+                    selectedIds.Add(item.Id);
+            }
+            else
+            {
+                selectedIds.Clear();
+            }
+            StateHasChanged();
+        }
+    }
+    private HashSet<int> selectedIds = new();
     private int _totalCount;
     private bool _isArrowNavSetup;
 
@@ -528,6 +550,16 @@ public partial class CutLineData
     {
         var result = new List<GroupHeaderInfo>();
 
+        // 选择列占位（40px），对齐表格最左侧的 checkbox 列（打印选中引入；参照 ProductionRecords）
+        result.Add(new GroupHeaderInfo
+        {
+            GroupKey = 0,
+            GroupName = "",
+            TotalWidth = 40,
+            ColumnCount = 0,
+            CssClass = ""
+        });
+
         int? lastKey = null;
         int totalWidth = 0;
         var groupKey = 0;
@@ -607,6 +639,30 @@ public partial class CutLineData
         "FinishedCutLength" or "PostCutQuantity" or "SortOrder" => "text-center",
         _ => ""
     };
+
+    // ========== 打印 ==========
+
+    private async Task PrintSelected()
+    {
+        if (!selectedIds.Any())
+        {
+            Snackbar.Add("请先选择要打印的定尺数据", Severity.Warning);
+            return;
+        }
+        try
+        {
+            Snackbar.Add("正在生成PDF...", Severity.Info);
+            var request = new OrderPrintBatchRequest
+            {
+                Ids = selectedIds.ToArray(),
+                Columns = _visibleColumns.Select(c => c.ToPrintColumnDef()).ToList()
+            };
+            var apiUrl = $"{Navigation.BaseUri}{ApiEndpoints.ProductionRecord}/print-cut-line-batch-file";
+            var json = JsonSerializer.Serialize(request);
+            await JS.InvokeVoidAsync("openPdfFromApi", apiUrl, json);
+        }
+        catch (Exception ex) { Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error); }
+    }
 
     // ========== 持久化 ==========
 

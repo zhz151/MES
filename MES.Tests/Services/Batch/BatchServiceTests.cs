@@ -3640,6 +3640,59 @@ public class BatchServiceTests : TestBase
         result.TotalCount.Should().Be(0);
     }
 
+    [Fact]
+    public async Task GetPagedAsync_Filters_ManufacturingItem_In_返回匹配()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        await SeedBatchViaDirectAsync(ctx, batchNo: "B001", manufacturingItem: OrderMatch.Stock);
+        await SeedBatchViaDirectAsync(ctx, batchNo: "B002", manufacturingItem: OrderMatch.Order);
+        await SeedBatchViaDirectAsync(ctx, batchNo: "B003", manufacturingItem: OrderMatch.Critical);
+
+        var result = await svc.GetPagedAsync(new BatchQueryParams
+        {
+            PageIndex = 1,
+            PageSize = 20,
+            Filters = new List<FilterDescriptor>
+            {
+                new() { Field = "ManufacturingItem", Operator = "in", Values = new List<string> { "Stock", "Critical" } }
+            }
+        });
+
+        result.Items.Should().HaveCount(2);
+        result.Items.Select(x => x.ProductionBatchNo).Should().BeEquivalentTo(new[] { "B001", "B003" });
+    }
+
+    [Fact]
+    public async Task GetPagedAsync_排序_ManufacturingItem_按展示顺序()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        await SeedBatchViaDirectAsync(ctx, batchNo: "B001", manufacturingItem: OrderMatch.Critical);
+        await SeedBatchViaDirectAsync(ctx, batchNo: "B002", manufacturingItem: OrderMatch.Order);
+        await SeedBatchViaDirectAsync(ctx, batchNo: "B003", manufacturingItem: OrderMatch.Stock);
+
+        var asc = await svc.GetPagedAsync(new BatchQueryParams
+        {
+            PageIndex = 1,
+            PageSize = 20,
+            SortBy = "manufacturingitem",
+            IsDescending = false
+        });
+        asc.Items.Select(x => x.ProductionBatchNo).Should().Equal("B003", "B002", "B001");
+
+        var desc = await svc.GetPagedAsync(new BatchQueryParams
+        {
+            PageIndex = 1,
+            PageSize = 20,
+            SortBy = "manufacturingitem",
+            IsDescending = true
+        });
+        desc.Items.Select(x => x.ProductionBatchNo).Should().Equal("B001", "B002", "B003");
+    }
+
     // ========== GetFilterContextsAsync ==========
 
     [Fact]
@@ -4621,10 +4674,10 @@ public class BatchServiceTests : TestBase
         item.InputQuantity.Should().Be(5);
     }
 
-    // ========== P4 对外加工投料（两段式：原料区先「对外料投产」出库，建批反向引用出库记录，整笔一对一） ==========
+    // ========== P4 对外加工投料（两段式：来料区先「对外料投产」出库，建批反向引用出库记录，整笔一对一） ==========
 
     /// <summary>
-    /// 种一条对外加工台账「原料区」来料 + 一条已手工开出的「对外料投产」出库记录（结余按出库量扣减）。
+    /// 种一条受托加工库台账「来料区」来料 + 一条已手工开出的「对外料投产」出库记录（结余按出库量扣减）。
     /// 建批时反向引用该出库记录，不再二次扣减/新建。
     /// </summary>
     private static async Task<(int BatchId, int RecordId)> SeedEntrustedRawIssueAsync(
@@ -4719,8 +4772,8 @@ public class BatchServiceTests : TestBase
         item.Specification.Should().Be("219*8");
         item.InputQuantity.Should().Be(10);
         item.InputWeight.Should().Be(1000m);
-        // 对外加工来料不属内部仓库，明细「仓库」列固定标注「对外加工原料区」（不落空）
-        item.WarehouseName.Should().Be("对外加工原料区");
+        // 对外加工来料不属内部仓库，明细「仓库」列固定标注「受托加工库-来料区」（不落空）
+        item.WarehouseName.Should().Be("受托加工库-来料区");
 
         // 两段式：建批只引用出库记录，不再二次扣减结余（结余停在手工出库后的 40/4000）
         var freshEb = await ctx.EntrustedInventoryBatches.AsNoTracking().FirstAsync(x => x.Id == batchId);
@@ -4735,6 +4788,22 @@ public class BatchServiceTests : TestBase
         issues[0].Id.Should().Be(recordId);
         issues[0].OutboundQuantity.Should().Be(10);
         issues[0].OutboundWeight.Should().Be(1000m);
+    }
+
+    [Fact]
+    public async Task CreateAsync_对外加工批次_制造物品为备料_抛业务异常()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var (_, recordId) = await SeedEntrustedRawIssueAsync(ctx, "DW-RAW-1", 50, 5000m, 10, 1000m);
+        var request = CreateExternalProcessingRequest(recordId, 10, 1000m);
+        request.ManufacturingItem = OrderMatch.Stock;
+
+        var act = () => svc.CreateAsync(request);
+
+        await act.Should().ThrowAsync<BusinessException>()
+            .WithMessage("*备料*");
     }
 
     [Fact]
@@ -5177,19 +5246,7 @@ public class BatchServiceTests : TestBase
     }
 
     [Fact]
-    public async Task CreateAsync_备料成品_状态与附录均相等_不校验_通过()
-    {
-        var ctx = CreateDbContext();
-        var svc = CreateService(ctx);
-
-        var result = await svc.CreateAsync(
-            BuildRuleCheckRequest(OrderMatch.Order, DeliveryState.Hard, "U型管", "U型管"));
-
-        result.Should().NotBeNull();
-    }
-
-    [Fact]
-    public async Task CreateAsync_余库料_状态与附录均不等_不校验_通过()
+    public async Task CreateAsync_备料_状态与附录均不等_不校验_通过()
     {
         var ctx = CreateDbContext();
         var svc = CreateService(ctx);

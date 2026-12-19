@@ -189,7 +189,7 @@ public static class SubcontractOrderPrintHelper
             {
                 columns.ConstantColumn(28);   // 序号
                 columns.ConstantColumn(55);   // 物料分类
-                columns.ConstantColumn(55);   // 加工牌号
+                columns.ConstantColumn(55);   // 标准牌号
                 columns.ConstantColumn(72);   // 加工规格
                 columns.ConstantColumn(42);   // 单重
                 columns.ConstantColumn(42);   // 需求支数
@@ -203,7 +203,7 @@ public static class SubcontractOrderPrintHelper
             });
 
             // 表头
-            string[] headers = { "序号", "物料分类", "加工牌号", "加工规格", "单重", "需求支数", "需求重量",
+            string[] headers = { "序号", "物料分类", "标准牌号", "加工规格", "单重", "需求支数", "需求重量",
                 "退货量", "加工状态", "加工单价", "加工金额", "来源工单号", "备注" };
             foreach (var h in headers)
                 table.Cell().Element(CellHeaderStyle).Text(h).FontSize(7).AlignCenter();
@@ -213,7 +213,7 @@ public static class SubcontractOrderPrintHelper
             {
                 table.Cell().Element(CellStyle).Text(item.Sequence.ToString()).FontSize(7).AlignCenter();
                 table.Cell().Element(CellStyle).Text(EnumHelper.GetDisplayName(item.MaterialCategory)).FontSize(7);
-                table.Cell().Element(CellStyle).Text(item.PlantGrade ?? "-").FontSize(7);
+                table.Cell().Element(CellStyle).Text(item.StandardGrade ?? item.PlantGrade ?? "-").FontSize(7);
                 table.Cell().Element(CellStyle).Text(item.ProcessSpecification).FontSize(7);
                 table.Cell().Element(CellStyle).Text(FormatNullableDecimal(item.UnitWeight)).FontSize(7).AlignCenter();
                 table.Cell().Element(CellStyle).Text(item.RequiredQuantity?.ToString("G29") ?? "-").FontSize(7).AlignCenter();

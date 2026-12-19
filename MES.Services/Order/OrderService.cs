@@ -26,8 +26,10 @@ public class OrderService : IOrderService
     private readonly IOperationLogService _operationLogService;
     private readonly IMemoryCache _cache;
     private readonly IServiceScopeFactory? _scopeFactory;
+    private readonly IOrderPrintSettingService? _orderPrintSettingService;
+    private readonly IOrderPrintColumnDefinitionService? _orderPrintColumnService;
 
-    public OrderService(AppDbContext context, ILogger<OrderService> logger, INotificationService notificationService, IConfigParameterService configService, IOperationLogService operationLogService, IMemoryCache cache, IWorkOrderService? workOrderService = null, IWorkOrderListSummaryRefreshService? listSummaryService = null, IServiceScopeFactory? scopeFactory = null)
+    public OrderService(AppDbContext context, ILogger<OrderService> logger, INotificationService notificationService, IConfigParameterService configService, IOperationLogService operationLogService, IMemoryCache cache, IWorkOrderService? workOrderService = null, IWorkOrderListSummaryRefreshService? listSummaryService = null, IServiceScopeFactory? scopeFactory = null, IOrderPrintSettingService? orderPrintSettingService = null, IOrderPrintColumnDefinitionService? orderPrintColumnService = null)
     {
         _context = context;
         _logger = logger;
@@ -38,6 +40,31 @@ public class OrderService : IOrderService
         _operationLogService = operationLogService;
         _cache = cache;
         _scopeFactory = scopeFactory;
+        _orderPrintSettingService = orderPrintSettingService;
+        _orderPrintColumnService = orderPrintColumnService;
+    }
+
+    /// <summary>加载订单打印配置（版式 + 列布局）；未注入配置服务或读取失败时返回 (null, null) 走模板内置默认值</summary>
+    private async Task<(Dictionary<string, string>? StyleMap, Dictionary<string, OrderPrintColumnDefinitionDto>? ColumnMap)> LoadOrderPrintConfigAsync()
+    {
+        if (_orderPrintSettingService == null && _orderPrintColumnService == null)
+            return (null, null);
+
+        try
+        {
+            var styleMap = _orderPrintSettingService != null
+                ? await _orderPrintSettingService.GetSettingMapAsync()
+                : null;
+            var columnMap = _orderPrintColumnService != null
+                ? await _orderPrintColumnService.GetConfigMapAsync()
+                : null;
+            return (styleMap, columnMap);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "加载订单打印配置失败，回退内置默认版式");
+            return (null, null);
+        }
     }
 
     private async Task<decimal> GetConfigAsync(string category, string key, decimal defaultValue)
@@ -2359,16 +2386,11 @@ public class OrderService : IOrderService
         }).ToList();
     }
 
-    public async Task<byte[]> PrintOrderAsync(int id, bool includeAmounts = true)
-    {
-        var order = await GetByIdForPrintAsync(id);
-        return SalesOrderPrintHelper.GenerateOrderPdf(order, includeAmounts);
-    }
-
     public async Task<byte[]> PrintOrderBatchAsync(int[] ids, bool includeAmounts = true)
     {
         var orders = await GetByIdsForPrintAsync(ids);
-        return SalesOrderPrintHelper.GenerateBatchOrderPdf(orders, includeAmounts);
+        var (styleMap, columnMap) = await LoadOrderPrintConfigAsync();
+        return SalesOrderPrintHelper.GenerateBatchOrderPdf(orders, includeAmounts, styleMap, columnMap);
     }
 
     /// <summary>打印选中列表（按当前可见列渲染列表 PDF，Mode A 前端已准备数据）</summary>
@@ -2441,7 +2463,8 @@ public class OrderService : IOrderService
             UpdatedTime = pr.UpdatedTime
         }).OrderBy(r => r.Sequence).ToList();
 
-        return SalesOrderPrintHelper.GenerateRequirementsPdf(order, requirements);
+        var (styleMap, columnMap) = await LoadOrderPrintConfigAsync();
+        return SalesOrderPrintHelper.GenerateRequirementsPdf(order, requirements, styleMap, columnMap);
     }
 
     private static IQueryable<OrderListSummary> ApplyComputedFieldFilters(IQueryable<OrderListSummary> queryable, List<FilterDescriptor>? filters)

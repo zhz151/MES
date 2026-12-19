@@ -38,8 +38,12 @@ public class DataFixReport
     /// <summary>用料计划系统派生字段修复条数（荒管采购计划 + 圆棒穿孔计划：密度/成品单重/原料单重）</summary>
     public int MaterialPlanDerivedFixed { get; set; }
 
+    /// <summary>受托加工库台账结余/出库单号修复条数（剩余量按入库量减出库记录重算 + 出库单号快照对齐台账）</summary>
+    public int EntrustedInventoryFixed { get; set; }
+
     /// <summary>总修复条数</summary>
     public int Total => SequenceNumbersFixed + ProcessGroupSectionNumbersFixed + OutsourceStatusFixed + BatchTrackingFixed
                         + EquipmentFixed + SalesOrderSnapshotFixed + OrderItemDerivedFixed + WorkOrderDerivedFixed
-                        + SubcontractFinishedStatusFixed + InventoryCutLengthMatchFixed + MaterialPlanDerivedFixed;
+                        + SubcontractFinishedStatusFixed + InventoryCutLengthMatchFixed + MaterialPlanDerivedFixed
+                        + EntrustedInventoryFixed;
 }

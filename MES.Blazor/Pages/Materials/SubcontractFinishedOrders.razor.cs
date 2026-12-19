@@ -105,6 +105,7 @@ public partial class SubcontractFinishedOrders
         // ===== ② 发出物料 =====
         new() { Key = "OutMaterialForm",      Label = "物料形态",       SortKey = "OutMaterialForm",      FilterType = "enum",   IsRequired = true, Width = "100", GroupKey = 2, GroupName = "② 发出物料",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<MaterialForm>() },
+        new() { Key = "StandardGrade",        Label = "标准牌号",       SortKey = "StandardGrade",        FilterType = "string", Width = "100", GroupKey = 2, GroupName = "② 发出物料" },
         new() { Key = "OutPlantGrade",        Label = "工厂牌号",       SortKey = "OutPlantGrade",        FilterType = "string", IsRequired = true, Width = "100", GroupKey = 2, GroupName = "② 发出物料" },
         new() { Key = "OutSpecification",     Label = "规格",           SortKey = "OutSpecification",     FilterType = "string", IsRequired = true, Width = "120", GroupKey = 2, GroupName = "② 发出物料" },
         new() { Key = "OutManufacturingStatus", Label = "制造状态",     SortKey = "OutManufacturingStatus", FilterType = "enum", Width = "110", GroupKey = 2, GroupName = "② 发出物料",
@@ -153,7 +154,7 @@ public partial class SubcontractFinishedOrders
 
     private async Task OnColumnToggle(ColumnDef col) => await SaveColumnPrefs();
 
-    private async Task SaveColumnPrefs() => await ColumnPrefs.SaveAsync("subcontract_finished_orders_v4", null, _allColumns);
+    private async Task SaveColumnPrefs() => await ColumnPrefs.SaveAsync("subcontract_finished_orders_v5", null, _allColumns);
 
     private async Task ResetColumnDisplay()
     {
@@ -442,6 +443,9 @@ public partial class SubcontractFinishedOrders
             case "OutMaterialForm":
                 builder.AddContent(0, DisplayHelper.GetMaterialFormText(item.OutMaterialForm));
                 break;
+            case "StandardGrade":
+                builder.AddContent(0, item.StandardGrade ?? "");
+                break;
             case "OutPlantGrade":
                 builder.AddContent(0, item.OutPlantGrade);
                 break;
@@ -550,6 +554,7 @@ public partial class SubcontractFinishedOrders
         "WorkOrderNo" => string.IsNullOrWhiteSpace(item.WorkOrderNo) ? "-" : item.WorkOrderNo,
         "SupplierName" => item.SupplierName,
         "OutMaterialForm" => DisplayHelper.GetMaterialFormText(item.OutMaterialForm),
+        "StandardGrade" => item.StandardGrade ?? "",
         "OutPlantGrade" => item.OutPlantGrade,
         "OutSpecification" => item.OutSpecification,
         "OutManufacturingStatusAppendix" => item.OutManufacturingStatusAppendix,
@@ -716,7 +721,7 @@ public partial class SubcontractFinishedOrders
     protected override async Task OnInitializedAsync()
     {
         _allColumns = GetAllColumnDefs();
-        var saved = await ColumnPrefs.LoadAsync("subcontract_finished_orders_v4", null);
+        var saved = await ColumnPrefs.LoadAsync("subcontract_finished_orders_v5", null);
         if (saved.Count > 0)
         {
             foreach (var s in saved)

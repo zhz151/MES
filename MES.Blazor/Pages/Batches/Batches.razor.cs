@@ -114,7 +114,7 @@ public partial class Batches
         new() { Key = "SourceInventoryBatchNo", Label = "来源入库号", SortKey = "sourceinventorybatchno", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
         new() { Key = "SourceProductionNo", Label = "源生产批号", SortKey = "sourceproductionno", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
         new() { Key = "SourceMaterialType",  Label = "原料类型", SortKey = "sourcematerialtype", FilterType = "enum", Width = "120", GroupKey = 1, GroupName = "批次基本信息",
-            EnumOptions = new() { new("OrderFinished", "订单成品"), new("Finished", "备料成品"), new("Surplus", "余库料"), new("CriticalFinished", "临界成品") } },
+            EnumOptions = DisplayHelper.GetEnumFilterOptions<MaterialForm>() },
         new() { Key = "SourcePlantGrade",  Label = "来源工厂牌号", SortKey = "sourceplantgrade", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息" },
         new() { Key = "SourceName",        Label = "来料单位", SortKey = "sourcename", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
         new() { Key = "SourceHeatNo",      Label = "炉号",     SortKey = "sourceheatno", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
@@ -126,8 +126,7 @@ public partial class Batches
         new() { Key = "ProductionType",     Label = "生产类型", SortKey = "productiontype", FilterType = "enum", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false,
             EnumOptions = DisplayHelper.GetEnumFilterOptions<ProductionType>() },
         new() { Key = "ManufacturingItem",  Label = "制造物品", SortKey = "manufacturingitem", FilterType = "enum", Width = "120", GroupKey = 1, GroupName = "批次基本信息",
-            EnumOptions = new() { new("OrderFinished", "订单成品"), new("Finished", "备料成品"),
-                new("Surplus", "余库料"), new("CriticalFinished", "临界成品") } },
+            EnumOptions = DisplayHelper.GetEnumFilterOptions<OrderMatch>() },
         new() { Key = "ManufacturingStatus", Label = "制造状态", SortKey = "manufacturingstatus", FilterType = "enum", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false,
             EnumOptions = DisplayHelper.GetEnumFilterOptions<DeliveryState>() },
         new() { Key = "ManufacturingStatusAppendix", Label = "制态附录", SortKey = "manufacturingstatusappendix", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
@@ -1111,8 +1110,8 @@ public partial class Batches
             return;
         }
 
-        // 列过多时各列被压缩到单字符放不下的宽度 → QuestPDF 布局冲突；A4 可显示列数上限 35 列（与后端 TablePrintHelper.MaxPrintColumns 同步），超限提前拦截并页面内警示
-        const int MaxPrintColumns = 35;
+        // 列过多时各列被压缩到单字符放不下的宽度 → QuestPDF 布局冲突；A4 可显示列数上限 32 列（与后端 TablePrintHelper.MaxPrintColumns 同步），超限提前拦截并页面内警示
+        const int MaxPrintColumns = 32;
         if (_visibleColumns.Count > MaxPrintColumns)
         {
             Snackbar.Add($"当前可见列过多（{_visibleColumns.Count} 列，打印上限 {MaxPrintColumns} 列），请通过列显隐精简后再打印", Severity.Warning);

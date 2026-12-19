@@ -186,7 +186,7 @@
     margin-left: 26px;
 }
 
-/* 行3：已完结工单「投料产出」汇总（置于「执行阶段：已完结」下方，工单折叠时亦可见）
+/* 行3：已完结工单「生产投料产出」汇总（置于「执行阶段：已完结」下方，工单折叠时亦可见）
    用 flex 承载分段，段间不产生换行空白；自动在段边界折行 */
 .op-main-line3 {
     display: flex;
@@ -198,7 +198,7 @@
     line-height: 1.6;
 }
 
-/* 订单级「总投料产出」行（订单号块第三行，工单全完结时才出现） */
+/* 订单级「生产投料产出」行（订单号块第三行，工单全完结时才出现） */
 .op-root-line3 {
     display: flex;
     flex-wrap: wrap;
@@ -209,8 +209,20 @@
     line-height: 1.6;
 }
 
-/* 汇总中的两项比率（投料产出率 / 产出成品比）高亮 */
-.op-sum-hl {
+/* 汇总中的四项比率高亮（颜色区分：总产出率蓝 / 正品率绿 / 余备率橙 / 次废率红） */
+.op-sum-rate-1 {
+    color: #1565c0;
+    font-weight: 700;
+}
+.op-sum-rate-2 {
+    color: #2e7d32;
+    font-weight: 700;
+}
+.op-sum-rate-3 {
+    color: #ef6c00;
+    font-weight: 700;
+}
+.op-sum-rate-4 {
     color: #c62828;
     font-weight: 700;
 }

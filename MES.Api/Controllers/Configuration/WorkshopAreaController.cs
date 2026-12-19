@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MES.Core.DTOs.Configuration;
+using MES.Core.DTOs.Order;
 using MES.Core.Interfaces.Configuration;
 using MES.Core.Models;
 using MES.Shared.Constants;
@@ -85,5 +86,17 @@ public class WorkshopAreaController : ControllerBase
     {
         var result = await _workshopAreaService.DeleteAsync(id);
         return Ok(ApiResponse<bool>.Ok(result));
+    }
+
+    /// <summary>批量打印（勾选行）</summary>
+    [HttpPost("print-batch-file")]
+    [Authorize(Roles = Roles.Policies.BasicDataView)]
+    public async Task<IActionResult> PrintBatchFile([FromBody] OrderPrintBatchRequest request)
+    {
+        if (!ModelState.IsValid)
+            return BadRequest(ApiResponse<string>.Fail("请求参数无效"));
+
+        var pdfBytes = await _workshopAreaService.PrintBatchAsync(request.Ids, request.Columns);
+        return File(pdfBytes, "application/pdf", "区域车间.pdf");
     }
 }

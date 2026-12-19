@@ -9,10 +9,17 @@ namespace MES.Core.DTOs.Order;
 ///   A 临界成品（FG 中判 Critical，不能直接发货、需再加工；检验入库/免检转入入库二分）/
 ///   B 订单成品（检验入库=FG 且来源≠免检转入；免检转入入库=FG 且来源=免检转入；两者均需 OrderMatch=Order）/
 ///   C 备料成品 / D 余料 / E 次品·报废（形态×质量 8 叶）/ F 已完工未入成品（入备料区·失联）。
-/// 两处「投料产出」汇总行（工单级 / 订单全完结级）改由四个标量在服务端拼装：
-///   投料量 = Σ 生产批次工艺卡领料重 InputWeight（排除委外成检/对外加工）+ 非批次投料
-///          （委外制成品-生产侧实发 + 免检转入入库重）；
-///   订单成品入库量 Y = B 检验入库 + B 免检转入入库；备余次入库量 Z = C + D + E；比率 = (Y+Z)/投料量、Y/(Y+Z)。
+/// 两处「生产投料产出」汇总行（工单级 / 订单全完结级）由下列标量在服务端拼装（仅完结工单有值）：
+///   投料量 = Σ「荒管生产 + 半成品生产 + 库料改制」三类生产批次的批次侧领料重 InputWeight（null/其它类型排除）；
+///   产出归属按库存批主批号（或附加批号）命中三类生产批次判定，整包归其工单，不扣除源批来自成品区/余料库部分；
+///   产出成品 = 订单成品区合格成品（OrderMatch=Order → 订，其余 → 临）；备料 = 备料成品区合格成品；
+///   余料 = 余料库合格；次品/报废 = 荒管/半成品/余料/成品四库中质量等级 Defect/Scrap 的重量（分 4 叶 × 2 质量）；
+///   比率（4 项）= 总产出率（成品+备料+余料+次品+报废）÷ 投料量、正品率 = 成品 ÷ 投料量、
+///                  余备率 =（余料+备料）÷ 投料量、次废率 =（次品+报废）÷ 投料量。
+/// 另在「生产投料产出」上方新增「批次开卡投料」行（工单级 / 订单级恒显，**不等完结**）：
+///   合计 = 该工单下全部生产批次 InputWeight 合计（不限生产类型、null 计 0）；
+///   按生产类型分 7 类：荒产 RoughTube / 半产 SemiFinished / 改产 InProcess / 库检 Inventory /
+///   购检 OutsourcedPurchased / 委检 Subcontract / 其它（对外加工 ExternalProcessing + 空/未知类型）。
 /// 四级=叶子（重量 kg / 非重量文本 ValueText）。零值叶省略、空分支为 null（前端不显示该分支）。
 /// 非完结工单的原料锁定取自 WorkOrderExecutionSummary 快照，产检执行/成品入库为实时口径
 /// （生产执行由 ProductionPendingNodeHelper 实时重算，不再取快照 PendingSection*；叶下另带批次名单，
@@ -183,17 +190,77 @@ public class OrderWorkOrderProgressDto
     /// </summary>
     public ProgressBranchDto? FinishedGoods { get; set; }
 
-    /// <summary>投料量(kg) = Σ 生产批次 InputWeight（排除委外成检/对外加工）+ 非批次投料（委外生产侧实发 + 免检转入入库重）。仅完结工单有值</summary>
+    /// <summary>批次开卡投料 · 合计(kg) = 该工单下全部生产批次 InputWeight 合计（不限类型、null 计 0；所有工单均填，不等完结）</summary>
+    public decimal BatchOpenInputWeightKg { get; set; }
+
+    /// <summary>批次开卡投料 · 荒产(kg)（ProductionType=RoughTube）</summary>
+    public decimal BatchOpenInputRoughWeightKg { get; set; }
+
+    /// <summary>批次开卡投料 · 半产(kg)（ProductionType=SemiFinished）</summary>
+    public decimal BatchOpenInputSemiFinishedWeightKg { get; set; }
+
+    /// <summary>批次开卡投料 · 改产(kg)（ProductionType=InProcess）</summary>
+    public decimal BatchOpenInputInProcessWeightKg { get; set; }
+
+    /// <summary>批次开卡投料 · 库检(kg)（ProductionType=Inventory）</summary>
+    public decimal BatchOpenInputInventoryWeightKg { get; set; }
+
+    /// <summary>批次开卡投料 · 购检(kg)（ProductionType=OutsourcedPurchased）</summary>
+    public decimal BatchOpenInputOutsourcedPurchasedWeightKg { get; set; }
+
+    /// <summary>批次开卡投料 · 委检(kg)（ProductionType=Subcontract）</summary>
+    public decimal BatchOpenInputSubcontractWeightKg { get; set; }
+
+    /// <summary>批次开卡投料 · 其它(kg)（对外加工 ExternalProcessing + 空/未知类型）</summary>
+    public decimal BatchOpenInputOtherWeightKg { get; set; }
+
+    /// <summary>投料总量(kg) = 荒管生产 + 半成品生产 + 库料改制 三类生产批次 InputWeight 合计（null/其它类型排除）。仅完结工单有值</summary>
     public decimal InputWeightKg { get; set; }
 
-    /// <summary>投料生产类型文本后缀（如「库料改制」；多类型/无类型为 null）。仅完结工单有值</summary>
-    public string? InputTypeText { get; set; }
+    /// <summary>投料 · 荒管生产(kg)</summary>
+    public decimal InputRoughTubeWeightKg { get; set; }
 
-    /// <summary>订单成品入库量 Y(kg) = B 检验入库（FG 来源非免检转入）+ B 免检转入入库（FG 来源=免检转入），均需 OrderMatch=Order。仅完结工单有值</summary>
-    public decimal OrderFinishedInKg { get; set; }
+    /// <summary>投料 · 半成品生产(kg)</summary>
+    public decimal InputSemiFinishedWeightKg { get; set; }
 
-    /// <summary>备余次入库量 Z(kg) = C 备料成品 + D 余料 + E 次品·报废（入库累计，不减退货）。仅完结工单有值</summary>
-    public decimal OtherInboundInKg { get; set; }
+    /// <summary>投料 · 库料改制(kg)</summary>
+    public decimal InputInProcessWeightKg { get; set; }
+
+    /// <summary>产出成品 · 订单成品(kg)（订单成品区合格成品，OrderMatch=Order）</summary>
+    public decimal FinishedOrderWeightKg { get; set; }
+
+    /// <summary>产出成品 · 临界成品(kg)（订单成品区合格成品，OrderMatch≠Order）</summary>
+    public decimal FinishedCriticalWeightKg { get; set; }
+
+    /// <summary>产出备料(kg)（备料成品区合格成品）</summary>
+    public decimal StockWeightKg { get; set; }
+
+    /// <summary>产出余料(kg)（余料库合格）</summary>
+    public decimal SurplusWeightKg { get; set; }
+
+    /// <summary>次品 · 荒管(kg)（荒管库 Defect）</summary>
+    public decimal DefectRawWeightKg { get; set; }
+
+    /// <summary>次品 · 半成品(kg)（半成品库 Defect）</summary>
+    public decimal DefectSemiFinishedWeightKg { get; set; }
+
+    /// <summary>次品 · 余料(kg)（余料库 Defect）</summary>
+    public decimal DefectWipWeightKg { get; set; }
+
+    /// <summary>次品 · 成品(kg)（成品相关库 Defect）</summary>
+    public decimal DefectFinishedWeightKg { get; set; }
+
+    /// <summary>报废 · 荒管(kg)（荒管库 Scrap）</summary>
+    public decimal ScrapRawWeightKg { get; set; }
+
+    /// <summary>报废 · 半成品(kg)（半成品库 Scrap）</summary>
+    public decimal ScrapSemiFinishedWeightKg { get; set; }
+
+    /// <summary>报废 · 余料(kg)（余料库 Scrap）</summary>
+    public decimal ScrapWipWeightKg { get; set; }
+
+    /// <summary>报废 · 成品(kg)（成品相关库 Scrap）</summary>
+    public decimal ScrapFinishedWeightKg { get; set; }
 
     /// <summary>订单成品收发存（工单级，口径同 <see cref="OrderFinishedGoodsStatsDto"/>；无数据为全 0）</summary>
     public OrderFinishedGoodsStatsDto OrderFinishedGoods { get; set; } = new();

@@ -765,11 +765,6 @@
             .ToList();
     }
 
-    private void ToggleColumn(bool v, ProcessCardColumnDef col)
-    {
-        col.Visible = v;
-    }
-
     /// <summary>区块内上移/下移列顺序（交换 ColumnIndex 后归一化连续）</summary>
     private void MoveFormatColumn(ProcessCardColumnDef col, int delta)
     {
@@ -1115,7 +1110,7 @@
             var apiUrl = $"{Http.BaseAddress}{ApiEndpoints.Batch}/print-process-card-file";
             var json = JsonSerializer.Serialize(request);
             Snackbar.Add("正在生成PDF...", Severity.Info);
-            // 富布局（分区块字段）打印：Columns 为区块字段布局参数，非列表打印列，跳过 print.js 35 列校验
+            // 富布局（分区块字段）打印：Columns 为区块字段布局参数，非列表打印列，跳过 print.js 32 列校验
             await JS.InvokeVoidAsync("openPdfFromApi", apiUrl, json, true);
         }
         catch (Exception ex)

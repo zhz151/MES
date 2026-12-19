@@ -266,6 +266,45 @@ else
     }
 }
 
+@* ===== 批次执行进度卡打印样式（2026-12-19）=====
+   宿主三处共用：批次详情区块三 / BatchProgressDialog 弹窗 / 首页 BatchProgressQueryCard。
+   非 scoped 普通 <style>：printRawHtmlWithStyles 会把页面内所有 <style> 一并搬入打印窗口
+   （其中 @media print 规则在新窗口生效）。 *@
+<style>
+    @@media print {
+        /* 进度卡滚动容器解锁、节卡自动换行（Blazor 相邻 inline-flex 无空白文本 → 需 flex-wrap） */
+        .detail-section-scroll {
+            display: flex !important;
+            flex-wrap: wrap !important;
+            gap: 6px 0;
+            overflow: visible !important;
+            white-space: normal !important;
+        }
+
+        /* 炉号化学成分宽表在横版纸上铺满、允许文字折行 */
+        .detail-heat-table-wrap { overflow: visible !important; }
+        .detail-heat-table {
+            width: 100% !important;
+            min-width: 0 !important;
+            font-size: 9px !important;
+        }
+        .detail-heat-table th,
+        .detail-heat-table td {
+            white-space: normal !important;
+            padding: 2px 3px !important;
+            line-height: 1.25 !important;
+        }
+        .detail-heat-table thead { display: table-header-group; }
+        .detail-heat-table tr { break-inside: avoid; }
+
+        /* 尽量不跨页撕开的小块 */
+        .detail-group-card,
+        .detail-section-item,
+        .detail-basics-block,
+        .detail-lab-block { break-inside: avoid; }
+    }
+</style>
+
 @code {
     /// <summary>批次主键（BatchDetail 传 batch.Id；两个计划页传行的批次 Id）。</summary>
     [Parameter] public int BatchId { get; set; }

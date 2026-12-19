@@ -299,15 +299,18 @@ public static class EnumHelper
                                  ("SplitFromNumber", "编号拆分"),
                                  ("EntrustedProcessing", "对外加工"));
 
-        Register<EntrustedInventoryStage>(("Raw", "原料区"),
+        Register<EntrustedInventoryStage>(("Raw", "来料区"),
                                           ("Finished", "成品区"));
 
         Register<EntrustedOutboundType>(("RawIssue", "对外料投产"),
                                         ("RawReturn", "未加工退货"),
-                                        ("FinishedDeliver", "对外品交付"));
+                                        ("FinishedDeliver", "交付加工品"),
+                                        ("UnprocessedTransferOut", "未加工转库"),
+                                        ("RemainderMaterialOut", "余次料出库"));
 
         Register<EntrustedInboundType>(("Incoming", "客户来料"),
                                        ("Production", "本厂产检"),
+                                       ("UnprocessedTransfer", "未加工转入"),
                                        ("Other", "其它"));
 
         Register<CutDoubtType>(("QuantityMismatch", "疑问-支数"),

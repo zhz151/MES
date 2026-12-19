@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using MES.Core.Constants;
 using MES.Core.Exceptions;
+using MES.Core.Helpers;
 using MES.Core.Models;
 using MES.Data;
 using MES.Data.Entities.Batch;
@@ -33,6 +34,7 @@ public class BatchWeighingService : IBatchWeighingService
     private readonly IProductionRecordService _productionRecordService;
     private readonly IConfigParameterService _configService;
     private readonly IOperatorNameValidator _operatorNameValidator;
+    private readonly IProcessDefinitionService? _processDefService;
     private readonly Dictionary<string, Dictionary<string, decimal>> _configMaps = new();
     private readonly ILogger<BatchWeighingService> _logger;
 
@@ -42,7 +44,8 @@ public class BatchWeighingService : IBatchWeighingService
         IProductionRecordService productionRecordService,
         IConfigParameterService configService,
         IOperatorNameValidator operatorNameValidator,
-        ILogger<BatchWeighingService> logger)
+        ILogger<BatchWeighingService> logger,
+        IProcessDefinitionService? processDefService = null)
     {
         _context = context;
         _storage = storage;
@@ -50,6 +53,7 @@ public class BatchWeighingService : IBatchWeighingService
         _configService = configService;
         _operatorNameValidator = operatorNameValidator;
         _logger = logger;
+        _processDefService = processDefService;
     }
 
     private async Task<decimal> GetConfigAsync(string category, string key, decimal defaultValue)
@@ -709,6 +713,88 @@ public class BatchWeighingService : IBatchWeighingService
         _context.BatchWeighingAttachments.Remove(att);
         await _context.SaveChangesAsync();
         await _storage.DeleteAsync(att.StoredName);
+    }
+
+    // ========== 打印 ==========
+
+    public async Task<byte[]> PrintBatchAsync(int[] ids, List<PrintColumnDef>? columns = null)
+    {
+        if (ids.Length == 0)
+            throw new BusinessException("请先选择要打印的称重记录");
+
+        var entities = await _context.BatchWeighings
+            .AsNoTracking()
+            .Include(w => w.ProductionBatch)
+            .Include(w => w.ProcessGroup)
+            .Where(w => ids.Contains(w.Id))
+            .OrderBy(w => w.WeighDate).ThenBy(w => w.Id)
+            .ToListAsync();
+
+        if (entities.Count == 0)
+            throw new BusinessException("未找到选中的称重数据");
+
+        var attachmentCounts = await GetAttachmentCountsAsync(entities.Select(e => e.Id).ToList());
+        var processNameMap = _processDefService != null
+            ? await _processDefService.GetProcessNameMapAsync()
+            : null;
+        var rows = entities
+            .Select(e => ToPrintDict(MapToDto(e, attachmentCounts.GetValueOrDefault(e.Id)), processNameMap))
+            .ToList();
+
+        // 护栏：前端请求打印列必须已在 ToPrintDict 注册，缺列即抛提示，防漏列静默空白
+        if (rows.Count > 0 && columns is { Count: > 0 })
+        {
+            var available = rows[0].Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var missing = columns.Where(c => !available.Contains(c.Key)).Select(c => c.Key).ToList();
+            if (missing.Count > 0)
+                throw new BusinessException($"打印列 {string.Join("/", missing)} 未在服务端打印投影(ToPrintDict)中注册，请同步补 key，否则打印该列将空白");
+        }
+
+        return TablePrintHelper.GeneratePdf("轧拉坯称重列表", rows, columns ?? []);
+    }
+
+    /// <summary>打印投影（与前端列表 RenderCell 显示口径保持一致）</summary>
+    private static Dictionary<string, object> ToPrintDict(BatchWeighingDto dto, IReadOnlyDictionary<string, string>? processNameMap) => new()
+    {
+        ["WeighDate"] = dto.WeighDate.ToString("yyyy-MM-dd"),
+        ["WeighMan"] = dto.WeighMan ?? "",
+        ["ProductionBatchNo"] = dto.ProductionBatchNo,
+        ["TagNo"] = dto.TagNo ?? "",
+        ["WorkOrderNo"] = dto.WorkOrderNo ?? "",
+        ["SalesOrderNo"] = dto.SalesOrderNo ?? "",
+        ["WeighProcessName"] = ProcessDisplayText(dto.WeighProcessName, processNameMap),
+        ["PlantGrade"] = dto.PlantGrade ?? "",
+        ["WeighProcessSpec"] = FormatSpecification(dto.WeighProcessSpec),
+        ["Quantity"] = dto.Quantity,
+        ["Weight"] = WeightRoundingHelper.Round(dto.Weight).ToString("G29"),
+        ["UnitWeight"] = dto.UnitWeight.HasValue ? WeightRoundingHelper.Round(dto.UnitWeight.Value).ToString("G29") : "",
+        ["Remark"] = dto.Remark ?? "",
+        ["AttachmentCount"] = dto.AttachmentCount > 0 ? dto.AttachmentCount.ToString() : "",
+        ["ProcessName"] = ProcessDisplayText(dto.ProcessName, processNameMap),
+        ["ManufacturingSpec"] = FormatSpecification(dto.ManufacturingSpec),
+        ["DeformationSections"] = string.Join("、", dto.DeformationSections),
+        ["SequenceNumber"] = dto.SequenceNumber,
+        ["DataSource"] = string.IsNullOrWhiteSpace(dto.DataSource) ? "手动" : StringEnumDisplayHelper.GetDataSourceText(dto.DataSource),
+        ["UpdatedTime"] = dto.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm"),
+    };
+
+    /// <summary>生产模式 Key/中文 → 打印显示中文（配置表优先，ProcessKeys 兜底）</summary>
+    private static string ProcessDisplayText(string? keyOrName, IReadOnlyDictionary<string, string>? processNameMap)
+    {
+        if (!string.IsNullOrEmpty(keyOrName) && processNameMap != null && processNameMap.TryGetValue(keyOrName, out var cn))
+            return cn;
+        return ProcessKeys.ToChinese(keyOrName) ?? "";
+    }
+
+    /// <summary>规格去零显示（与前端 DisplayHelper.FormatSpecification 一致）</summary>
+    private static string FormatSpecification(string? specification)
+    {
+        if (string.IsNullOrEmpty(specification)) return "";
+        var parts = specification.Split('*');
+        if (parts.Length != 2) return specification;
+        var od = decimal.TryParse(parts[0], out var odValue) ? odValue.ToString("G29") : parts[0];
+        var wt = decimal.TryParse(parts[1], out var wtValue) ? wtValue.ToString("G29") : parts[1];
+        return $"{od}*{wt}";
     }
 
     // ========== 映射 ==========

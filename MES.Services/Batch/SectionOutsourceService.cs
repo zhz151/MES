@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using MES.Core.Exceptions;
@@ -356,12 +357,65 @@ public class SectionOutsourceService : ISectionOutsourceService
             }
         }
 
+        // 标准牌号（只读派生列）筛选：与列表展示同口径（工单号优先 → 工厂牌号查对照表 国数/美数/欧数 → 兜底工厂牌号）
+        if (query.Filters != null)
+        {
+            var standardGradeFilter = query.Filters.FirstOrDefault(f => f.Field.Equals("StandardGrade", StringComparison.OrdinalIgnoreCase));
+            if (standardGradeFilter != null)
+            {
+                var sgValues = (standardGradeFilter.Values ?? new List<string>())
+                    .Where(v => !string.IsNullOrWhiteSpace(v))
+                    .ToList();
+                if (sgValues.Count > 0)
+                {
+                    queryable = queryable.Where(s => sgValues.Contains(
+                        (_context.WorkOrders
+                            .Where(w => s.ProductionBatch.WorkOrderNo != null && w.WorkOrderNo == s.ProductionBatch.WorkOrderNo && w.StandardGrade != null && w.StandardGrade != "")
+                            .Select(w => w.StandardGrade).FirstOrDefault()
+                        ?? _context.StandardGradeMappings
+                            .Where(m => m.PlantGrade == s.PlantGrade && m.StandardGradeCategory == StandardGradeResolver.CategoryCn)
+                            .Select(m => m.StandardGrade).FirstOrDefault()
+                        ?? _context.StandardGradeMappings
+                            .Where(m => m.PlantGrade == s.PlantGrade && m.StandardGradeCategory == StandardGradeResolver.CategoryUs)
+                            .Select(m => m.StandardGrade).FirstOrDefault()
+                        ?? _context.StandardGradeMappings
+                            .Where(m => m.PlantGrade == s.PlantGrade && m.StandardGradeCategory == StandardGradeResolver.CategoryEu)
+                            .Select(m => m.StandardGrade).FirstOrDefault()
+                        ?? s.PlantGrade)!));
+                }
+                query.Filters.Remove(standardGradeFilter);
+            }
+        }
+
         queryable = queryable.ApplyFilters(query.Filters);
 
         var totalCount = await queryable.CountAsync();
 
         // 排序
-        queryable = ApplyOutsourceSort(queryable, query.SortBy, query.IsDescending);
+        if (string.Equals(query.SortBy, "standardgrade", StringComparison.OrdinalIgnoreCase))
+        {
+            Expression<Func<SectionOutsource, string?>> standardGradeSelector = s =>
+                _context.WorkOrders
+                    .Where(w => s.ProductionBatch.WorkOrderNo != null && w.WorkOrderNo == s.ProductionBatch.WorkOrderNo && w.StandardGrade != null && w.StandardGrade != "")
+                    .Select(w => w.StandardGrade).FirstOrDefault()
+                ?? _context.StandardGradeMappings
+                    .Where(m => m.PlantGrade == s.PlantGrade && m.StandardGradeCategory == StandardGradeResolver.CategoryCn)
+                    .Select(m => m.StandardGrade).FirstOrDefault()
+                ?? _context.StandardGradeMappings
+                    .Where(m => m.PlantGrade == s.PlantGrade && m.StandardGradeCategory == StandardGradeResolver.CategoryUs)
+                    .Select(m => m.StandardGrade).FirstOrDefault()
+                ?? _context.StandardGradeMappings
+                    .Where(m => m.PlantGrade == s.PlantGrade && m.StandardGradeCategory == StandardGradeResolver.CategoryEu)
+                    .Select(m => m.StandardGrade).FirstOrDefault()
+                ?? s.PlantGrade;
+            queryable = query.IsDescending
+                ? queryable.OrderByDescending(standardGradeSelector)
+                : queryable.OrderBy(standardGradeSelector);
+        }
+        else
+        {
+            queryable = ApplyOutsourceSort(queryable, query.SortBy, query.IsDescending);
+        }
 
         var items = await queryable
             .Skip(query.Skip)
@@ -413,6 +467,12 @@ public class SectionOutsourceService : ISectionOutsourceService
                 ProductStatus = s.ProductStatus
             })
             .ToListAsync();
+
+        // 标准牌号（只读计算字段）：分页后内存解析，与筛选/排序同口径
+        var sgLookup = await StandardGradeResolver.LoadPlantGradeLookupAsync(_context);
+        var sgWorkOrders = await StandardGradeResolver.LoadWorkOrderGradesAsync(_context, items.Select(i => i.WorkOrderNo));
+        foreach (var item in items)
+            item.StandardGrade = StandardGradeResolver.Resolve(item.WorkOrderNo, item.PlantGrade, sgWorkOrders, sgLookup);
 
         return new PagedResult<SectionOutsourceDto>
         {
@@ -1905,16 +1965,24 @@ public class SectionOutsourceService : ISectionOutsourceService
 
         var sectionNameMap = await _sectionNameDisplay.GetSectionNameMapAsync();
         var processNameMap = await _processDefService.GetProcessNameMapAsync();
+        var sgLookup = await StandardGradeResolver.LoadPlantGradeLookupAsync(_context);
+        var sgWorkOrders = await StandardGradeResolver.LoadWorkOrderGradesAsync(_context, items.Select(s => s.ProductionBatch.WorkOrderNo));
+        var sgByItemId = items.ToDictionary(
+            s => s.Id,
+            s => StandardGradeResolver.Resolve(s.ProductionBatch.WorkOrderNo, s.PlantGrade, sgWorkOrders, sgLookup) ?? "");
         var data = items.Select(s => new Dictionary<string, object>
         {
             ["ProductionBatchNo"] = s.ProductionBatch.ProductionBatchNo,
             ["WorkOrderNo"] = s.ProductionBatch.WorkOrderNo ?? "",
             ["SalesOrderNo"] = s.ProductionBatch.SalesOrderNo ?? "",
             ["ProcessName"] = ProcessDisplayText(s.EndProcessName, processNameMap),
+            ["EndProcessName"] = IsMultiSection(s) ? ProcessDisplayText(s.EndProcessName, processNameMap) : "",
             ["ManufacturingSpec"] = s.ManufacturingSpec ?? "",
             ["SectionName"] = SectionRangeTextOf(s, sectionNameMap),
+            ["EndSectionName"] = IsMultiSection(s) ? SectionDisplayText(s.EndSectionName, sectionNameMap) : "",
             ["SequenceNumber"] = s.SequenceNumber,
             ["OutsourceVendor"] = s.OutsourceVendor,
+            ["OperatorName"] = s.OperatorName ?? "",
             ["IsInternal"] = s.IsInternal ? "是" : "否",
             ["SendOutDate"] = s.SendOutDate.ToString("yyyy-MM-dd"),
             ["SendQuantity"] = (object)(s.SendQuantity ?? (object?)DBNull.Value)!,
@@ -1924,6 +1992,7 @@ public class SectionOutsourceService : ISectionOutsourceService
             ["TotalAmount"] = (object)(s.TotalAmount ?? (object?)DBNull.Value)!,
             ["Status"] = EnumHelper.GetDisplayName(s.Status),
             ["TagNo"] = s.TagNo ?? "",
+            ["StandardGrade"] = sgByItemId[s.Id],
             ["PlantGrade"] = s.PlantGrade ?? "",
             ["OutsourceSpec"] = s.OutsourceSpec ?? "",
             ["ExpectedReturnDate"] = s.ExpectedReturnDate?.ToString("yyyy-MM-dd") ?? "",
@@ -1977,6 +2046,7 @@ public class SectionOutsourceService : ISectionOutsourceService
             ["RecoveryWeight"] = r.RecoveryWeight ?? 0,
             ["UnprocessedQuantity"] = r.UnprocessedQuantity ?? 0,
             ["UnprocessedWeight"] = r.UnprocessedWeight ?? 0,
+            ["OperatorName"] = r.OperatorName ?? "",
             ["Remark"] = r.Remark ?? "",
             ["DataSource"] = r.DataSource ?? "",
             ["UpdatedTime"] = r.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")
@@ -2092,6 +2162,16 @@ public class SectionOutsourceService : ISectionOutsourceService
                     .FirstOrDefault()
             }).ToListAsync();
 
+            var sgLookup = await StandardGradeResolver.LoadPlantGradeLookupAsync(_context);
+            var sgWorkOrders = await StandardGradeResolver.LoadWorkOrderGradesAsync(_context, results.Select(x => x.WorkOrderNo));
+            var standardGrades = results
+                .Select(x => StandardGradeResolver.Resolve(x.WorkOrderNo, x.PlantGrade, sgWorkOrders, sgLookup))
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .Select(x => x!.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(x => x, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
             return new Dictionary<string, List<string>>
             {
                 ["ProductionBatchNo"] = results.Select(x => x.ProductionBatchNo).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
@@ -2104,6 +2184,7 @@ public class SectionOutsourceService : ISectionOutsourceService
                 ["EndSectionName"] = results.Select(x => x.EndSectionName).Distinct().OrderBy(x => x).ToList(),
                 ["OutsourceVendor"] = results.Select(x => x.OutsourceVendor).Distinct().OrderBy(x => x).ToList(),
                 ["TagNo"] = results.Select(x => x.TagNo).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
+                ["StandardGrade"] = standardGrades,
                 ["PlantGrade"] = results.Select(x => x.PlantGrade).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["OutsourceSpec"] = results.Select(x => x.OutsourceSpec).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["ProductStatus"] = results.Where(x => x.ProductStatus != null).Select(x => x.ProductStatus!).Distinct().OrderBy(x => x).ToList()!,

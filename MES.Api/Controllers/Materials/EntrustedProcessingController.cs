@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MES.Core.DTOs.Materials;
+using MES.Core.DTOs.Order;
 using MES.Core.Interfaces.Materials;
 using MES.Core.Models;
 using MES.Shared.Constants;
@@ -89,5 +90,18 @@ public class EntrustedProcessingController : ControllerBase
     {
         await _service.DeleteAsync(id);
         return Ok(ApiResponse.Ok("删除成功"));
+    }
+
+    // ========== 打印 ==========
+
+    [HttpPost("print-batch-file")]
+    [Authorize(Roles = Roles.Policies.OrderView)]
+    public async Task<IActionResult> PrintBatchFile([FromBody] OrderPrintBatchRequest request)
+    {
+        if (!ModelState.IsValid)
+            return BadRequest(ApiResponse<string>.Fail("请求参数无效"));
+
+        var pdfBytes = await _service.PrintBatchAsync(request.Ids, request.Columns);
+        return File(pdfBytes, "application/pdf", "受托加工登记列表.pdf");
     }
 }

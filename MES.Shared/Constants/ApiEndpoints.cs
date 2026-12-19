@@ -25,7 +25,7 @@ public static class ApiEndpoints
     public const string Order = "api/order";
     public const string Customer = "api/customer";
     public const string OrderProgress = "api/order/progress";
-    // 投料产出总况（订单列表页卡片：按订单完成月聚合的投料/产出/退货）
+    // 生产投料产出（报表总览「业务总况」卡：按订单完成月聚合的投料/产出）
     public const string OrderThroughputSummary = "api/order/throughput-summary";
 
     // ===== WorkOrder 工单 =====
@@ -118,6 +118,8 @@ public static class ApiEndpoints
     public const string ProcessCardStyleDefinition = "api/process-card-style-definition";
     public const string CertificatePrintSetting = "api/certificate-print-setting";
     public const string CertificatePrintColumnDefinition = "api/certificate-print-column-definition";
+    public const string OrderPrintSetting = "api/order-print-setting";
+    public const string OrderPrintColumnDefinition = "api/order-print-column-definition";
     public const string DailyOutputEstimate = "api/daily-output-estimate";
     public const string SectionParagraphConfigSettings = "api/section-paragraph-config-settings";
     public const string Workstation = "api/workstation";

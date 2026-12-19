@@ -439,25 +439,6 @@
         return $"{ProcessDisplayHelper.GetProcessNameText(pg.ProcessName)}（{pg.ManufacturingSpec ?? ""}）";
     }
 
-    /// <summary>批次变更后重解析生产模式：已选生产模式仍有效则保持；否则按生产模式名称唯一匹配自动绑定，同名多规格/无匹配则清空让用户下拉重选</summary>
-    private void ResolveProcessGroupAfterBatchChange(EditRow row, List<ProcessGroupDto>? pgs)
-    {
-        var list = pgs ?? new List<ProcessGroupDto>();
-        if (row.ProcessGroupId.HasValue && list.Any(p => p.Id == row.ProcessGroupId.Value))
-            return;
-        var sameName = list.Where(p => p.ProcessName == row.ProcessName).ToList();
-        if (sameName.Count == 1)
-        {
-            row.ProcessGroupId = sameName[0].Id;
-            row.ManufacturingSpec = sameName[0].ManufacturingSpec;
-        }
-        else
-        {
-            row.ProcessGroupId = null;
-            row.ManufacturingSpec = null;
-        }
-    }
-
     /// <summary>
     /// 制造规格 = 产出规格：多工段取「截止生产模式」的制造规格（跨模式时区间末端的产出规格），
     /// 单工段或截止未选则取起始生产模式。委外规格/支数/重量仍按起始侧（发出物料）填充。

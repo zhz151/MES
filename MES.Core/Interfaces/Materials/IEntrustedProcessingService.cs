@@ -1,4 +1,5 @@
 using MES.Core.DTOs.Materials;
+using MES.Core.DTOs.Shared;
 using MES.Core.Models;
 
 namespace MES.Core.Interfaces.Materials;
@@ -23,4 +24,7 @@ public interface IEntrustedProcessingService
     Task<List<EntrustedProcessingDto>> UpdateBatchAsync(UpdateEntrustedProcessingBatchRequest request);
 
     Task DeleteAsync(int id);
+
+    /// <summary>按项次 Id 批量打印（生成 PDF 字节流）。</summary>
+    Task<byte[]> PrintBatchAsync(int[] ids, List<PrintColumnDef>? columns = null);
 }

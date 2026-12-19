@@ -5,10 +5,10 @@ using MES.Shared.Constants;
 namespace MES.Tests;
 
 /// <summary>
-/// 角色权限模型（纯一级：16 菜单 × 3 档 + Admin，共 49 角色）策略一致性测试：
+/// 角色权限模型（纯一级：17 菜单 × 3 档 + Admin，共 52 角色）策略一致性测试：
 ///  1) 每个策略常量尾部均含 Admin（隐式全权）
 ///  2) 每菜单三档包含关系：View ⊇ {Viewer,Editor,Full}；Edit ⊇ {Editor,Full,Admin}；Delete ⊇ {Full,Admin}
-///  3) GetAllRoles = Admin + 16 菜单 × 3 档 = 49，且唯一
+///  3) GetAllRoles = Admin + 17 菜单 × 3 档 = 52，且唯一
 /// </summary>
 public class RolesPoliciesTests
 {
@@ -47,6 +47,7 @@ public class RolesPoliciesTests
     [InlineData("Quality")]
     [InlineData("Material")]
     [InlineData("Warehouse")]
+    [InlineData("EntrustedWarehouse")]
     [InlineData("Equipment")]
     [InlineData("Standard")]
     [InlineData("Report")]
@@ -84,12 +85,13 @@ public class RolesPoliciesTests
     public void GetAllRoles_ReturnsAllMenuTierRolesAndAdmin()
     {
         var all = Roles.GetAllRoles();
-        // Admin + 16 菜单 × 3 档 = 1 + 48 = 49
-        all.Should().HaveCount(49);
+        // Admin + 17 菜单 × 3 档 = 1 + 51 = 52
+        all.Should().HaveCount(52);
         all.Should().Contain(Roles.Admin);
         foreach (var prefix in new[]
                  {
                      "Order", "WorkOrder", "Scheduling", "Batch", "Quality", "Material", "Warehouse",
+                     "EntrustedWarehouse",
                      "Equipment", "Standard", "Report", "DataTool", "Scan", "BasicData",
                      "Configuration", "ProductionParam", "User"
                  })

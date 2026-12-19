@@ -161,6 +161,41 @@ public class WorkshopAreaService : IWorkshopAreaService
         };
     }
 
+    // ========== 打印 ==========
+
+    public async Task<byte[]> PrintBatchAsync(int[] ids, List<PrintColumnDef>? columns = null)
+    {
+        if (ids.Length == 0)
+            throw new BusinessException("请先选择要打印的区域车间");
+
+        var entities = await _context.DictValueDefinitions
+            .AsNoTracking()
+            .Where(d => d.DictKey == WorkshopAreaKeys.DictKey && ids.Contains(d.Id))
+            .OrderBy(d => d.DisplayOrder).ThenBy(d => d.DisplayName)
+            .ToListAsync();
+
+        if (entities.Count == 0)
+            throw new BusinessException("未找到选中的数据");
+
+        var rows = entities.Select(d => new Dictionary<string, object>
+        {
+            ["Name"] = d.DisplayName ?? "",
+            ["Remark"] = d.Remark ?? "",
+            ["IsEnabled"] = d.IsEnabled ? "启用" : "停用"
+        }).ToList();
+
+        // 护栏：前端请求打印列必须已在打印投影中注册，缺列即抛提示，防漏列静默空白
+        if (rows.Count > 0 && columns is { Count: > 0 })
+        {
+            var available = rows[0].Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var missing = columns.Where(c => !available.Contains(c.Key)).Select(c => c.Key).ToList();
+            if (missing.Count > 0)
+                throw new BusinessException($"打印列 {string.Join("/", missing)} 未在服务端打印投影中注册，请同步补 key，否则打印该列将空白");
+        }
+
+        return TablePrintHelper.GeneratePdf("区域车间列表", rows, columns ?? []);
+    }
+
     /// <summary>生成内部英文键：WA001、WA002 …</summary>
     private async Task<string> GenerateValueAsync()
     {
