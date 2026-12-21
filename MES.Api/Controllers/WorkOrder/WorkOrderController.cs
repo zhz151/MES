@@ -271,7 +271,7 @@ public class WorkOrderController : ControllerBase
     public async Task<IActionResult> PrintWorkOrderListFile([FromBody] WorkOrderPrintListRequest request)
     {
         var bytes = await _workOrderService.PrintWorkOrderListAsync(request.Title, request.Items, request.Columns);
-        return File(bytes, "application/pdf", "工单列表.pdf");
+        return File(bytes, "application/pdf", "工单.pdf");
     }
 
     #endregion

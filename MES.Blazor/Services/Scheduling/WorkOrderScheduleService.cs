@@ -52,6 +52,20 @@ public class WorkOrderScheduleService
         }
     }
 
+    /// <summary>产检急单（工单排程页卡片 + 产检急单看板共用）</summary>
+    public async Task<ApiResponse<List<UrgentInspectionOrderDto>>> GetUrgentInspectionOrdersAsync()
+    {
+        try
+        {
+            var response = await _http.GetFromJsonAsync<ApiResponse<List<UrgentInspectionOrderDto>>>($"{BaseUrl}/urgent-inspection-board");
+            return response ?? ApiResponse<List<UrgentInspectionOrderDto>>.Fail("获取产检急单失败");
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<List<UrgentInspectionOrderDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
+        }
+    }
+
     public async Task<ApiResponse<bool>> SavePlanAsync(SaveWorkOrderPlanRequest request)
     {
         try

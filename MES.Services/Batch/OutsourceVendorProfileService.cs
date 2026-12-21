@@ -16,28 +16,15 @@ namespace MES.Services.Batch;
 /// </summary>
 public class OutsourceVendorProfileService : IOutsourceVendorProfileService
 {
-    private const string VendorPrefix = "WV";
-
     private readonly AppDbContext _context;
     private readonly IMemoryCache _cache;
-    private readonly IConfigParameterService? _configService;
+    private readonly INumberingRuleConfigService? _numberingRuleService;
 
-    public OutsourceVendorProfileService(AppDbContext context, IMemoryCache cache, IConfigParameterService? configService = null)
+    public OutsourceVendorProfileService(AppDbContext context, IMemoryCache cache, INumberingRuleConfigService? numberingRuleService = null)
     {
         _context = context;
         _cache = cache;
-        _configService = configService;
-    }
-
-    private async Task<int> ResolveArchiveSeqDigitsAsync()
-    {
-        decimal? configured = null;
-        if (_configService != null)
-        {
-            var map = await _configService.GetConfigMapAsync(NumberingRuleKeys.Category);
-            if (map.TryGetValue(NumberingRuleKeys.ArchiveSeqDigitsKey, out var v)) configured = v;
-        }
-        return DocumentNumberHelper.ResolveDigits(configured, NumberingRuleKeys.ArchiveSeqDigitsDefault);
+        _numberingRuleService = numberingRuleService;
     }
 
     public async Task<PagedResult<OutsourceVendorProfileDto>> GetPagedAsync(QueryParams query)
@@ -486,8 +473,8 @@ public class OutsourceVendorProfileService : IOutsourceVendorProfileService
         EnsureWorkshopAllSectionsInterlock(name, section, request.IsWorkshop);
         await EnsureUniqueAsync(name, section, excludeId: 0);
 
-        var code = await CodeGenerator.GenerateNextAsync(
-            _context.OutsourceVendorProfiles.Select(v => v.VendorCode), VendorPrefix, await ResolveArchiveSeqDigitsAsync());
+        var code = await NumberingHelper.GenerateNextAsync(
+            _context.OutsourceVendorProfiles.Select(v => v.VendorCode), _numberingRuleService, NumberingRuleKeys.OutsourceVendor, DateTime.Now);
 
         var entity = new OutsourceVendorProfile
         {
@@ -514,12 +501,14 @@ public class OutsourceVendorProfileService : IOutsourceVendorProfileService
         if (requests.Count == 0) return new List<OutsourceVendorProfileDto>();
 
         // 预生成编码起始流水
-        var seqDigits = await ResolveArchiveSeqDigitsAsync();
+        var rule = await NumberingHelper.ResolveRuleAsync(_numberingRuleService, NumberingRuleKeys.OutsourceVendor);
+        var prefix = rule.BuildPrefix(DateTime.Now);
+        var seqDigits = rule.SeqDigits;
         var existingCodes = await _context.OutsourceVendorProfiles
-            .Where(v => v.VendorCode.StartsWith(VendorPrefix) && v.VendorCode.Length == VendorPrefix.Length + seqDigits)
+            .Where(v => v.VendorCode.StartsWith(prefix) && v.VendorCode.Length == prefix.Length + seqDigits)
             .Select(v => v.VendorCode)
             .ToListAsync();
-        var sequence = DocumentNumberHelper.ComputeMaxSequence(existingCodes, VendorPrefix, seqDigits) + 1;
+        var sequence = DocumentNumberHelper.ComputeMaxSequence(existingCodes, prefix, seqDigits) + 1;
 
         var entities = new List<OutsourceVendorProfile>(requests.Count);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -534,7 +523,7 @@ public class OutsourceVendorProfileService : IOutsourceVendorProfileService
 
             entities.Add(new OutsourceVendorProfile
             {
-                VendorCode = DocumentNumberHelper.FormatSequence(VendorPrefix, sequence + i, seqDigits),
+                VendorCode = DocumentNumberHelper.FormatSequence(prefix, sequence + i, seqDigits),
                 VendorName = name,
                 VendorFullName = string.IsNullOrWhiteSpace(requests[i].VendorFullName)
                     ? BuildFullName(name, requests[i].IsWorkshop)
@@ -618,7 +607,7 @@ public class OutsourceVendorProfileService : IOutsourceVendorProfileService
     {
         // 与供应商/客户/订单列表打印同款：自适应列宽 + 单元格居中 + 表头自动换行
         return Task.FromResult(TablePrintHelper.GeneratePdf(
-            string.IsNullOrWhiteSpace(title) ? "委外单位列表" : title,
+            string.IsNullOrWhiteSpace(title) ? "委外单位" : title,
             items,
             columns ?? [],
             autoWidth: true,

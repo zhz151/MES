@@ -49,8 +49,9 @@ public class BatchPlanDto
     public string? NextProcess { get; set; }
     public string? CorrespondingSpec { get; set; }
 
-    /// <summary>执行序（实时：当前生产模式中当前工段的「全局工位号」，跨生产模式连续计数，与 TargetSequence/AttentionProcessSectionSequence 同尺度）</summary>
-    public int? ExecutionSequence { get; set; }
+    /// <summary>执行序（实时：当前生产模式中当前工段的「全局工位号」，跨生产模式连续计数，与 TargetSequence/AttentionProcessSectionSequence 同尺度；
+    /// 半档：工段完工=是→N，=否→N-0.5；未产/无当前生产模式保持 null）</summary>
+    public decimal? ExecutionSequence { get; set; }
 
     // ===== G4：工单计划（COALESCE：工单计划薄表优先，无覆盖则回退系统值） =====
     public string? UrgencyLevel { get; set; }
@@ -179,9 +180,10 @@ public class BatchPlanDto
     /// 待轧要求=Urgent → true 仅当 优先急/顺位急(正常流转)；待轧要求=Partial2 → true 仅当 A+急/A急
     /// 待轧要求=Partial3 → true 仅当 A+急/A急/B顺
     /// 重点兜底（V5.35）：重点生产批次且冷轧排程未命中 → 按关注生产模式兜底流转（IsFlow=true）
+    /// G11 薄表（BatchColdRollPlan）有行 → 优先取快照值，无行实时算兜底（2026-12-21）。
     /// </summary>
     [JsonIgnore]
-    public bool IsFlow => _trigger != FlowTrigger.None || KeyBatchFallback;
+    public bool IsFlow => ColdPlanHasSnapshot ? ColdPlanIsFlow : (_trigger != FlowTrigger.None || KeyBatchFallback);
 
     /// <summary>重点兜底判定（V5.35 用户决策：实时也加重点兜底，与薄表规则(2) 一致）：重点生产批次且冷轧排程未命中 → 按关注生产模式兜底流转</summary>
     [JsonIgnore]
@@ -208,6 +210,7 @@ public class BatchPlanDto
     {
         get
         {
+            if (ColdPlanHasSnapshot) return ColdPlanScheduleTier;
             if (!IsFlow) return 6;
             var isUrgent = UrgencyLevelKeys.IsUrgent(UrgencyLevel);
             var isNormal = ProductionFlowProperty == ProductionFlowKeys.Normal;
@@ -309,23 +312,58 @@ public class BatchPlanDto
     };
 
     /// <summary>外径跨度 — 坯料外径-轧制外径，如"110-89"（重点兜底无外径跨度，与薄表规则(2) planOuterDiameterSpan=null 一致）</summary>
-    public string? OuterDiameterSpan => _trigger switch
-    {
-        FlowTrigger.CompletionType => GetShortDisplay(CurrentCR_BilletSpec, CurrentCR_RollingSpec),
-        FlowTrigger.RollType => GetShortDisplay(_rollTypeBilletSpec, _rollTypeRollingSpec),
-        _ => null,
-    };
+    public string? OuterDiameterSpan => ColdPlanHasSnapshot
+        ? ColdPlanOuterDiameterSpan
+        : _trigger switch
+        {
+            FlowTrigger.CompletionType => GetShortDisplay(CurrentCR_BilletSpec, CurrentCR_RollingSpec),
+            FlowTrigger.RollType => GetShortDisplay(_rollTypeBilletSpec, _rollTypeRollingSpec),
+            _ => null,
+        };
 
-    /// <summary>目标序（实时：根据 FlowTarget 从 ProcessGroups 推导；展示层目标生产模式/工段/执行规格均由它反套）</summary>
-    public int? TargetSequence { get; set; }
+    /// <summary>目标序（实时：根据 FlowTarget 从 ProcessGroups 推导；展示层目标生产模式/工段/执行规格均由它反套；
+    /// 半档：完工目标=完工→N，=生产中→N-0.5）</summary>
+    public decimal? TargetSequence { get; set; }
 
     /// <summary>
     /// 完工目标（实时，G11，2026-12-03 新增）：待轧（RollType）→ 生产中(false)；
     /// 完工冷轧（CompletionType）/ 重点兜底（KeyBatchFallback）→ 完工(true)；不流转 → null。
     /// 与批次「工段完工」同型 bool?（true=完工 / false=生产中 / null=不适用）。
+    /// G11 薄表有行 → 优先取快照值。
     /// </summary>
     [JsonIgnore]
-    public bool? CompletionGoal => !IsFlow ? null : (KeyBatchFallback || _trigger == FlowTrigger.CompletionType);
+    public bool? CompletionGoal => ColdPlanHasSnapshot
+        ? ColdPlanCompletionGoal
+        : (!IsFlow ? null : (KeyBatchFallback || _trigger == FlowTrigger.CompletionType));
+
+    // ===== G11「关联冷轧排程」薄表快照（BatchColdRollPlan，2026-12-21） =====
+    // 列表加载时若薄表有行 → ColdPlanHasSnapshot=true，G11 展示字段优先取快照（无行实时算兜底）。
+    // 须可序列化：GetAllByTabsAsync 下发给 Blazor WASM 后由原始字段本地重算 [JsonIgnore] getter。
+    /// <summary>G11 薄表是否有快照行（有 → 优先取快照，无 → 实时计算兜底）</summary>
+    public bool ColdPlanHasSnapshot { get; set; }
+    /// <summary>G11 薄表快照：流转</summary>
+    public bool ColdPlanIsFlow { get; set; }
+    /// <summary>G11 薄表快照：排程档位（1 优先急 ~ 6 略）</summary>
+    public int ColdPlanScheduleTier { get; set; }
+    /// <summary>G11 薄表快照：目标生产模式</summary>
+    public string? ColdPlanTargetProcessType { get; set; }
+    /// <summary>G11 薄表快照：目标工段</summary>
+    public string? ColdPlanTargetSection { get; set; }
+    /// <summary>G11 薄表快照：执行规格</summary>
+    public string? ColdPlanTargetExecSpec { get; set; }
+    /// <summary>G11 薄表快照：目标序</summary>
+    public decimal? ColdPlanTargetSequence { get; set; }
+    /// <summary>G11 薄表快照：完工目标</summary>
+    public bool? ColdPlanCompletionGoal { get; set; }
+    /// <summary>G11 薄表快照：外径跨度</summary>
+    public string? ColdPlanOuterDiameterSpan { get; set; }
+    /// <summary>G11 薄表投影是否命中（加载期用；派生后再置 ColdPlanHasSnapshot，避免实时推导读快照）</summary>
+    [JsonIgnore]
+    public bool ColdPlanRowLoaded { get; set; }
+
+    /// <summary>G13「生产计划」薄表（BatchPlanSchedule）投影是否命中（加载期用；无行 → 实时兜底填充 Plan* 字段）</summary>
+    [JsonIgnore]
+    public bool PlanHasRecord { get; set; }
 
     /// <summary>目标生产模式（Service 由 <see cref="TargetSequence"/> 反套：命中的生产模式名）</summary>
     public string? TargetProcessType { get; set; }
@@ -390,8 +428,8 @@ public class BatchPlanDto
     public string? PlanFlowCRType { get; set; }
     public string? PlanOuterDiameterSpan { get; set; }
     public string? PlanFlowExecSpec { get; set; }
-    public int? PlanExecutionSequence { get; set; }
-    public int? PlanTargetSequence { get; set; }
+    public decimal? PlanExecutionSequence { get; set; }
+    public decimal? PlanTargetSequence { get; set; }
 
     /// <summary>薄表完工目标（G13 快照，2026-12-03 新增）：true=完工目标 / false=生产中目标 / null=不流转。</summary>
     public bool? PlanCompletionGoal { get; set; }
@@ -399,30 +437,52 @@ public class BatchPlanDto
     public bool IsGrabOrder { get; set; }
     public string? PlanRemark { get; set; }
 
+    /// <summary>手工调整标记：目标道次/目标工段/完工目标/暂停/抢单 与系统自动值比对得出（备注不计入）</summary>
+    public bool PlanIsManualAdjusted { get; set; }
+
+    /// <summary>目标道次下拉候选（该批次生产模式 ProcessName，按 SequenceNumber 顺序去重；仅列表加载时填充）</summary>
+    public List<string> PlanTargetProcessOptions { get; set; } = new();
+
+    /// <summary>目标工段下拉候选（Key=生产模式 ProcessName，Value=该模式非空工段 Key 列表；仅列表加载时填充）</summary>
+    public Dictionary<string, List<string>> PlanTargetSectionOptionsByProcess { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
     // ===== 执行反馈（达标：基于薄表计划快照 vs 实际推进） =====
 
     /// <summary>
-    /// 达标状态（2026-12-03 改版，基于「生产计划」薄表快照对比实际推进）：
-    /// 计划不流转 / 无计划目标 / 旧数据未含完工目标 → null("-")；
-    /// 实际执行序越过计划目标序 → 达标；尚未到达 → 未达标；
-    /// 恰到达计划目标序 → 看完工目标：生产中目标(false) 到达即达标；完工目标(true) 须当前工段完工
-    /// （<see cref="CurrentSectionCompleted"/>，含冷轧重量/委外回收口径）。
+    /// 达标状态（基于「生产计划」薄表快照对比实际推进）：
+    /// 计划不流转 / 无计划目标（含降级 0）/ 暂停（PlanTargetSequence 读时置空） → null("-")；
+    /// 执行序（未产按 0）>= 目标序 → 达标；否则未达标。
     /// </summary>
     public string? IsCompliant
     {
         get
         {
             if (!PlanIsFlow) return null;
-            if (PlanTargetSequence is not int target) return null;
-            if (PlanCompletionGoal is not bool goal) return null;
-            if (ExecutionSequence is not int exec) return "未达标";
-            if (exec > target) return "达标";
-            if (exec < target) return "未达标";
-            return goal
-                ? (CurrentSectionCompleted == true ? "达标" : "未达标")
-                : "达标";
+            if (PlanTargetSequence is not decimal target || target <= 0) return null;
+            var exec = ExecutionSequence ?? 0m;
+            return exec >= target ? "达标" : "未达标";
         }
     }
+
+    /// <summary>
+    /// 序位差：计划目标序（G13 薄表快照 PlanTargetSequence）− 实时执行序（ExecutionSequence，未产按 0）。
+    /// 计划不流转 / 无计划目标（含降级 0）/ 暂停 → null("-")。
+    /// </summary>
+    public decimal? SequenceDiff
+    {
+        get
+        {
+            if (!PlanIsFlow) return null;
+            if (PlanTargetSequence is not decimal target || target <= 0) return null;
+            return target - (ExecutionSequence ?? 0m);
+        }
+    }
+
+    /// <summary>
+    /// 延迟时间基准：4 表（生产记录 ExecDate / 工段委外 SendOutDate / 检验记录 InspectionDate / 称重 WeighDate）
+    /// 中与该批次相关记录的最大时间；无记录为 null（列表页与急批跟踪看板「延迟时间」共用）。
+    /// </summary>
+    public DateTime? LastRecordTime { get; set; }
 
     /// <summary>
     /// 外径跨度计算：坯料规格外径-轧制规格外径，如"110-89"

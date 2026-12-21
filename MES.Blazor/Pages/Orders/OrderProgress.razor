@@ -1,9 +1,8 @@
-@using MudBlazor
-@using MES.Shared.Constants
 
 @page "/orders/progress"
 @attribute [Authorize(Roles = Roles.Policies.OrderView)]
 @inject IJSRuntime JS
+@using MES.Blazor.Helpers
 
 @* 树本体已抽为 Shared/OrderProgressTree.razor（与首页「订单进度查询」卡共用）：
    本页只负责取数、页头（打印/返回）与打印样式；工单节点一律默认折叠。 *@
@@ -53,8 +52,11 @@
                 <div id="op-print-area">
                     <OrderProgressTree Tree="_tree" />
 
-                    @* 打印页脚（屏幕隐藏、仅打印可见；与项目其它打印同款「打印日期：yyyy-MM-dd」） *@
-                    <div class="op-print-footer">打印日期：@_printDate.ToString("yyyy-MM-dd")</div>
+                    @* 打印页脚（屏幕隐藏、仅打印可见；文案由「系统-打印配置」统一页脚开关决定） *@
+                    @if (!string.IsNullOrWhiteSpace(PrintFooterDisplayHelper.BuildText(_printDate)))
+                    {
+                        <div class="op-print-footer">@PrintFooterDisplayHelper.BuildText(_printDate)</div>
+                    }
                 </div>
             }
         </MudCardContent>

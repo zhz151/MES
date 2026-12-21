@@ -84,7 +84,6 @@ public partial class AppDbContext
             entity.Property(e => e.OrderDate).IsRequired().HasColumnType("date");
             entity.Property(e => e.Status).IsRequired().HasConversion<string>().HasMaxLength(20).HasDefaultValue(SubcontractOrderStatus.Sent);
             entity.Property(e => e.IsForceCompleted).IsRequired().HasDefaultValue(false);
-            entity.Property(e => e.FurnaceNumber).HasMaxLength(50);
             entity.Property(e => e.ProcessType).IsRequired().HasMaxLength(30);
             entity.Property(e => e.OutMaterialCategory).IsRequired().HasConversion<string>().HasMaxLength(30);
             entity.Property(e => e.OutPlantGrade).IsRequired().HasMaxLength(50);

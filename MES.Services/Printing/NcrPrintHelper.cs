@@ -52,31 +52,13 @@ public static class NcrPrintHelper
     {
         container.Column(col =>
         {
-            col.Item().PaddingBottom(5).AlignCenter().Text("不 合 格 报 告")
+            col.Item().PaddingBottom(5).AlignCenter().Text(PrintTitleResolver.ResolveByKey("doc.ncr", "不合格报告"))
                 .FontSize(22).Bold().FontColor(Colors.Red.Darken3);
         });
     }
 
     private static void ComposeDocFooter(IContainer container)
-    {
-        container.Column(col =>
-        {
-            col.Item().PaddingVertical(4)
-                .LineHorizontal(1).LineColor(Colors.Black);
-            col.Item().PaddingTop(5).Row(row =>
-            {
-                row.RelativeItem().Text($"打印日期：{DateTime.Now:yyyy-MM-dd}").FontSize(8);
-                row.RelativeItem().AlignRight().Text(t =>
-                {
-                    t.Span("第 ").FontSize(8);
-                    t.CurrentPageNumber().FontSize(8);
-                    t.Span(" 页 / 共 ").FontSize(8);
-                    t.TotalPages().FontSize(8);
-                    t.Span(" 页").FontSize(8);
-                });
-            });
-        });
-    }
+        => PrintFooterHelper.Compose(container, linePaddingVertical: 4f);
 
     private static void ComposeContent(IContainer container, List<NcrDto> entities,
         IReadOnlyDictionary<int, IReadOnlyList<PrintImage>>? imagesByNcr)

@@ -1,6 +1,6 @@
 @* 生产记录「定尺子表」只读弹窗：成品长度 / 切后支数 / 预成切 / 备注。 *@
 @namespace MES.Blazor.Shared
-@using MES.Core.DTOs.Batch
+@using MES.Blazor.Helpers
 
 <MudDialog>
     <TitleContent>
@@ -46,7 +46,10 @@
                     </MudSimpleTable>
                 }
             </div>
-            <div class="pr-cutlines-print-footer">打印日期：@_printDate.ToString("yyyy-MM-dd")</div>
+            @if (!string.IsNullOrWhiteSpace(PrintFooterDisplayHelper.BuildText(_printDate)))
+            {
+                <div class="pr-cutlines-print-footer">@PrintFooterDisplayHelper.BuildText(_printDate)</div>
+            }
         </div>
     </DialogContent>
     <DialogActions>

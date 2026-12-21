@@ -814,7 +814,7 @@ public partial class WorkOrders : IAsyncDisposable
 
             var request = new WorkOrderPrintListRequest
             {
-                Title = "工单列表",
+                Title = "工单",
                 Items = selectedItems,
                 Columns = GetPrintColumnDefs()
             };

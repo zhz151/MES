@@ -7,6 +7,7 @@ using MES.Core.DTOs.Scheduling;
 using MES.Core.Enums;
 using MES.Core.Interfaces.Configuration;
 using MES.Data;
+using MES.Data.Entities.Configuration;
 using MES.Services.Batch;
 using MES.Services.Scheduling;
 using MES.Tests.Tests;
@@ -114,7 +115,7 @@ public class BatchPlanServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetAllByTabsAsync_工单暂停批次排除()
+    public async Task GetAllByTabsAsync_工单暂停批次纳入列表并标记暂停()
     {
         using var ctx = CreateDbContext();
         CreateBatch(ctx, "B001", "WO001", BatchStatus.InProgress);
@@ -122,7 +123,7 @@ public class BatchPlanServiceTests : TestBase
         CreateBatch(ctx, "B002", "WO002", BatchStatus.InProgress);
         SeedSummary(ctx, "WO002");
         await ctx.SaveChangesAsync();
-        // 工单暂停：读模型 IsPaused=true → 其批次不参与批次计划
+        // 工单暂停：读模型 IsPaused=true → 批次照常显示，需求调整组暂停字段=是
         var pausedSummary = ctx.Set<WorkOrderExecutionSummary>().Single(s => s.WorkOrderNo == "WO002");
         pausedSummary.IsPaused = true;
         await ctx.SaveChangesAsync();
@@ -130,8 +131,9 @@ public class BatchPlanServiceTests : TestBase
         var svc = CreateService(ctx);
         var result = await svc.GetAllByTabsAsync(null);
 
-        result.Should().HaveCount(1);
-        result.Single().ProductionBatchNo.Should().Be("B001");
+        result.Should().HaveCount(2);
+        result.Single(x => x.ProductionBatchNo == "B001").IsPaused.Should().BeFalse();
+        result.Single(x => x.ProductionBatchNo == "B002").IsPaused.Should().BeTrue();
     }
 
     [Fact]
@@ -799,7 +801,7 @@ public class BatchPlanServiceTests : TestBase
         item.IsFlow.Should().BeTrue();
         item.FlowTarget.Should().Be(FlowTargetKeys.ColdRoll);
         item.FlowCRType.Should().Be(ProcessKeys.ColdRoll60);
-        item.TargetSequence.Should().Be(1);
+        item.TargetSequence.Should().Be(0.5m); // 半档：待轧（生产中目标）→ 1 - 0.5
     }
 
     [Fact]
@@ -871,6 +873,66 @@ public class BatchPlanServiceTests : TestBase
         item.FlowCRType.Should().Be(ProcessKeys.ColdRoll30);
         item.TargetExecSpec.Should().Be("25*2.5");
         item.OuterDiameterSpan.Should().Be("38-25");
+    }
+
+    [Fact]
+    public async Task GetAllByTabsAsync_冷轧生产模式为显示名_归一为稳定Key并命中排程()
+    {
+        using var ctx = CreateDbContext();
+        // 生产模式名存显示名（真库配置表为 LG50/LG30 等自定义显示名）→ 冷轧排程四维键仍须以稳定 Key 命中
+        var batch = CreateBatch(ctx, "B001", "WO001",
+            currentGroupName: "50冷轧",
+            currentSectionName: SectionKeys.ColdRolling,
+            currentSectionCompleted: true,
+            nextProcess: "50冷轧",
+            nextSectionName: SectionKeys.ColdRolling);
+        ctx.ProcessGroups.Add(new ProcessGroup
+        {
+            ProductionBatchId = batch.Id,
+            ProcessName = ProcessKeys.RoughTubeProcessing,
+            SequenceNumber = 1,
+            ColdRolling = 2,
+            ManufacturingSpec = "67*5.5",
+        });
+        ctx.ProcessGroups.Add(new ProcessGroup
+        {
+            ProductionBatchId = batch.Id,
+            ProcessName = "50冷轧",
+            SequenceNumber = 2,
+            ColdRolling = 2,
+            ManufacturingSpec = "38*3.2",
+        });
+        ctx.ProcessGroups.Add(new ProcessGroup
+        {
+            ProductionBatchId = batch.Id,
+            ProcessName = "30冷轧",
+            SequenceNumber = 3,
+            ColdRolling = 2,
+            ManufacturingSpec = "25*2.5",
+        });
+        SeedSummary(ctx, "WO001", scheduleStage: 3, urgencyLevel: UrgencyLevelKeys.APlusUrgent);
+        await ctx.SaveChangesAsync();
+
+        // 本层冷轧拔已完工 → 待轧匹配下层 ColdRoll30；排程表以稳定 Key 为键（与本层显示名不同）
+        ctx.ColdRollSpecSchedules.Add(new ColdRollSpecSchedule
+        {
+            ProcessType = ProcessKeys.ColdRoll30,
+            BilletSpec = "38*3.2",
+            RollingSpec = "25*2.5",
+            ProductStatus = ProductStatuses.InProgress,
+            CompletionType = "None",
+            RollType = "All",
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var result = await svc.GetAllByTabsAsync(null);
+
+        var item = result.Single();
+        item.CurrentCR_ProcessType.Should().Be(ProcessKeys.ColdRoll50);
+        item.NextCR_ProcessType.Should().Be(ProcessKeys.ColdRoll30);
+        item.CR_RollType.Should().Be("All");
+        item.IsFlow.Should().BeTrue();
     }
 
     [Fact]
@@ -1162,7 +1224,7 @@ public class BatchPlanServiceTests : TestBase
         item.TargetExecSpec.Should().Be("38*3.2");
         item.OuterDiameterSpan.Should().BeNull();             // 本层为第一道冷轧（无来料规格），跨度空
         item.FlowTarget.Should().Be(FlowTargetKeys.ColdRoll);
-        item.TargetSequence.Should().Be(2);                   // 本层冷轧拔工段序
+        item.TargetSequence.Should().Be(1.5m);                // 本层冷轧拔工段序 2 - 0.5（待轧 → 生产中目标半档）
         // 变形序完成=否（当前在酸洗、冷轧拔之前）→ 冷轧排程(实时)取本层的规格信息
         item.CurrentCR_DeformedSeqCompleted.Should().BeFalse();
         item.RealTimeCR_ProcessType.Should().Be(ProcessKeys.ColdRoll50);
@@ -1230,7 +1292,7 @@ public class BatchPlanServiceTests : TestBase
         item.TargetExecSpec.Should().Be("38*3.2");
         item.OuterDiameterSpan.Should().BeNull();             // 本层为第一道冷轧（无来料规格），跨度空
         item.FlowTarget.Should().Be(FlowTargetKeys.ColdRoll);
-        item.TargetSequence.Should().Be(2);                   // 本层冷轧拔工段序
+        item.TargetSequence.Should().Be(1.5m);                // 本层冷轧拔工段序 2 - 0.5（待轧 → 生产中目标半档）
         // 变形序完成=否（当前在酸洗、冷轧拔之前）→ 冷轧排程(实时)取本层的规格信息
         item.CurrentCR_DeformedSeqCompleted.Should().BeFalse();
         item.RealTimeCR_ProcessType.Should().Be(ProcessKeys.ColdRoll50);
@@ -1349,9 +1411,9 @@ public class BatchPlanServiceTests : TestBase
         var svc = CreateService(ctx);
         var result = await svc.GetAllByTabsAsync(null);
 
-        // 在产冷轧：执行序 1 < 相应工段序 1+1 → 重点（验证 ExecutionSequence 已提前计算，非变形完成也判定）
+        // 在产冷轧：执行序 0.5（工段未完工半档）< 相应工段序 1+1 → 重点（验证 ExecutionSequence 已提前计算，非变形完成也判定）
         var item = result.Single();
-        item.ExecutionSequence.Should().Be(1);
+        item.ExecutionSequence.Should().Be(0.5m);
         item.AttentionProcessSectionSequence.Should().Be(1);
         item.IsKeyBatch.Should().BeTrue();
     }
@@ -1360,11 +1422,12 @@ public class BatchPlanServiceTests : TestBase
     public async Task GetAllByTabsAsync_在产冷轧批次_序号不满足_非重点生产批次()
     {
         using var ctx = CreateDbContext();
-        // 在产冷轧执行序 2（定尺工段），关注生产模式仍为冷轧60（相应工段序 1）：2 < 1+1 不成立 → 非重点
+        // 在产冷轧执行序 2（定尺工段已完工整档），关注生产模式仍为冷轧60（相应工段序 1）：2 < 1+1 不成立 → 非重点
+        // （2026-12-21 半档：未完工时执行序 1.5 < 2 会判重点，故此处须取已完工整档验证非重点边界）
         var batch = CreateBatch(ctx, "B001", "WO001", BatchStatus.InProgress,
             currentGroupName: ProcessKeys.ColdRoll60,
             currentSectionName: SectionKeys.CutToLength,
-            currentSectionCompleted: false);
+            currentSectionCompleted: true);
         ctx.ProcessGroups.Add(new ProcessGroup
         {
             ProductionBatchId = batch.Id,
@@ -1384,7 +1447,7 @@ public class BatchPlanServiceTests : TestBase
         var result = await svc.GetAllByTabsAsync(null);
 
         var item = result.Single();
-        item.ExecutionSequence.Should().Be(2);
+        item.ExecutionSequence.Should().Be(2m);
         item.AttentionProcessSectionSequence.Should().Be(1);
         item.IsKeyBatch.Should().BeFalse();
     }
@@ -1872,7 +1935,7 @@ public class BatchPlanServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetAllAsync_暂停批次_读时覆盖为非流转_非流转字段保留()
+    public async Task GetAllAsync_暂停批次_照常显示三规则流转与目标()
     {
         using var ctx = CreateDbContext();
         var b = CreateBatch(ctx, "B001", "WO001");
@@ -1908,29 +1971,21 @@ public class BatchPlanServiceTests : TestBase
         normal.PlanTargetSequence.Should().Be(5);
         normal.IsGrabOrder.Should().BeTrue();
 
-        // 暂停=是：读时覆盖为非流转（DB 原流转保留）
+        // 暂停=是：照常显示薄表真实流转/目标（不做读时覆盖），仅暂停标记=是
         ctx.Set<BatchPlanSchedule>().Single(x => x.BatchId == b.Id).IsPaused = true;
         await ctx.SaveChangesAsync();
 
         var paused = (await svc.GetAllAsync(null)).Single(x => x.BatchId == b.Id);
         paused.PlanIsPaused.Should().BeTrue();
-        paused.PlanIsFlow.Should().BeFalse();
-        paused.PlanFlowLevel.Should().Be(5);
-        paused.PlanFlowSection.Should().BeNull();
-        paused.PlanFlowCRType.Should().BeNull();
-        paused.PlanOuterDiameterSpan.Should().BeNull();
-        paused.PlanFlowExecSpec.Should().BeNull();
-        paused.PlanExecutionSequence.Should().BeNull();
-        paused.PlanTargetSequence.Should().BeNull();
-        paused.IsGrabOrder.Should().BeTrue(); // 非流转字段不受影响
-
-        // DB 原流转仍在（读时覆盖语义）
-        var db = ctx.Set<BatchPlanSchedule>().AsNoTracking().Single(x => x.BatchId == b.Id);
-        db.IsPaused.Should().BeTrue();
-        db.IsFlow.Should().BeTrue();
-        db.FlowLevel.Should().Be(1);
-        db.FlowSection.Should().Be("F");
-        db.PlanOuterDiameterSpan.Should().Be("span");
+        paused.PlanIsFlow.Should().BeTrue();
+        paused.PlanFlowLevel.Should().Be(1);
+        paused.PlanFlowSection.Should().Be("F");
+        paused.PlanFlowCRType.Should().Be(ProcessKeys.ColdRoll60);
+        paused.PlanOuterDiameterSpan.Should().Be("span");
+        paused.PlanFlowExecSpec.Should().Be("spec");
+        paused.PlanExecutionSequence.Should().Be(3);
+        paused.PlanTargetSequence.Should().Be(5);
+        paused.IsGrabOrder.Should().BeTrue();
     }
 
     // ==================== 工段 Tab 多选并集 / Tab 计数（2026-12-10） ====================
@@ -2051,44 +2106,21 @@ public class BatchPlanServiceTests : TestBase
     }
 
     [Fact]
-    public void IsCompliant_完工目标_须到达目标序且当前工段完工()
+    public void IsCompliant_执行序大于等于目标序_达标()
     {
-        // 到达计划目标序 + 当前工段完工 → 达标
+        // 执行序 == 目标序 → 达标
         new BatchPlanDto
         {
             PlanIsFlow = true,
             PlanTargetSequence = 1,
-            PlanCompletionGoal = true,
             ExecutionSequence = 1,
-            CurrentSectionCompleted = true,
         }.IsCompliant.Should().Be("达标");
 
-        // 到达计划目标序但当前工段未完工 → 未达标
+        // 执行序越过目标序 → 达标
         new BatchPlanDto
         {
             PlanIsFlow = true,
             PlanTargetSequence = 1,
-            PlanCompletionGoal = true,
-            ExecutionSequence = 1,
-            CurrentSectionCompleted = false,
-        }.IsCompliant.Should().Be("未达标");
-
-        // 当前工段完工标志未知（null）→ 未达标
-        new BatchPlanDto
-        {
-            PlanIsFlow = true,
-            PlanTargetSequence = 1,
-            PlanCompletionGoal = true,
-            ExecutionSequence = 1,
-            CurrentSectionCompleted = null,
-        }.IsCompliant.Should().Be("未达标");
-
-        // 执行序已越过目标序 → 达标（无需再判完工）
-        new BatchPlanDto
-        {
-            PlanIsFlow = true,
-            PlanTargetSequence = 1,
-            PlanCompletionGoal = true,
             ExecutionSequence = 2,
         }.IsCompliant.Should().Be("达标");
 
@@ -2097,41 +2129,54 @@ public class BatchPlanServiceTests : TestBase
         {
             PlanIsFlow = true,
             PlanTargetSequence = 3,
-            PlanCompletionGoal = true,
             ExecutionSequence = 2,
+        }.IsCompliant.Should().Be("未达标");
+
+        // 执行序为 null（未产 / 无当前生产模式）按 0 比较
+        new BatchPlanDto
+        {
+            PlanIsFlow = true,
+            PlanTargetSequence = 1,
+            ExecutionSequence = null,
         }.IsCompliant.Should().Be("未达标");
     }
 
     [Fact]
-    public void IsCompliant_生产中目标_到达目标序即达标()
+    public void IsCompliant_半档边界_数字比较()
     {
-        // 到达计划目标序即达标（生产中目标不看当前工段完工）
+        // 目标序 3.5（完工目标=生产中），执行序 3.5（工段完工=是）→ 达标
         new BatchPlanDto
         {
             PlanIsFlow = true,
-            PlanTargetSequence = 3,
-            PlanCompletionGoal = false,
-            ExecutionSequence = 3,
+            PlanTargetSequence = 3.5m,
+            ExecutionSequence = 3.5m,
         }.IsCompliant.Should().Be("达标");
 
+        // 目标序 3.5，执行序 3（工段已完工整档）→ 未达标
         new BatchPlanDto
         {
             PlanIsFlow = true,
-            PlanTargetSequence = 3,
-            PlanCompletionGoal = false,
-            ExecutionSequence = 2,
+            PlanTargetSequence = 3.5m,
+            ExecutionSequence = 3m,
         }.IsCompliant.Should().Be("未达标");
+
+        // 目标序 3（完工目标=完工），执行序 3.5（生产中半档）→ 达标
+        new BatchPlanDto
+        {
+            PlanIsFlow = true,
+            PlanTargetSequence = 3m,
+            ExecutionSequence = 3.5m,
+        }.IsCompliant.Should().Be("达标");
     }
 
     [Fact]
-    public void IsCompliant_旧数据或计划不流转_返回空()
+    public void IsCompliant_计划不流转或无有效目标序_返回空()
     {
         // 流转=否 → 不判（显示"-"）
         new BatchPlanDto
         {
             PlanIsFlow = false,
             PlanTargetSequence = 3,
-            PlanCompletionGoal = false,
             ExecutionSequence = 3,
         }.IsCompliant.Should().BeNull();
 
@@ -2139,16 +2184,218 @@ public class BatchPlanServiceTests : TestBase
         new BatchPlanDto
         {
             PlanIsFlow = true,
-            PlanCompletionGoal = false,
             ExecutionSequence = 3,
         }.IsCompliant.Should().BeNull();
 
-        // 旧数据未含完工目标快照（PlanCompletionGoal=null）→ 不判
+        // 降级目标序=0 → 不判
         new BatchPlanDto
         {
             PlanIsFlow = true,
-            PlanTargetSequence = 3,
+            PlanTargetSequence = 0,
             ExecutionSequence = 3,
         }.IsCompliant.Should().BeNull();
+    }
+
+    [Fact]
+    public void SequenceDiff_计划目标序减实时执行序()
+    {
+        // 目标 3.5 − 执行 2.5 = 1
+        new BatchPlanDto
+        {
+            PlanIsFlow = true,
+            PlanTargetSequence = 3.5m,
+            ExecutionSequence = 2.5m,
+        }.SequenceDiff.Should().Be(1m);
+
+        // 执行序为 null 按 0 → 目标 3 − 0 = 3
+        new BatchPlanDto
+        {
+            PlanIsFlow = true,
+            PlanTargetSequence = 3m,
+            ExecutionSequence = null,
+        }.SequenceDiff.Should().Be(3m);
+
+        // 执行序超过目标序 → 负值
+        new BatchPlanDto
+        {
+            PlanIsFlow = true,
+            PlanTargetSequence = 1m,
+            ExecutionSequence = 2m,
+        }.SequenceDiff.Should().Be(-1m);
+
+        // 目标序为 null / 降级 0 / 不流转 → null
+        new BatchPlanDto
+        {
+            PlanIsFlow = true,
+            ExecutionSequence = 2m,
+        }.SequenceDiff.Should().BeNull();
+        new BatchPlanDto
+        {
+            PlanIsFlow = true,
+            PlanTargetSequence = 0m,
+            ExecutionSequence = 2m,
+        }.SequenceDiff.Should().BeNull();
+        new BatchPlanDto
+        {
+            PlanIsFlow = false,
+            PlanTargetSequence = 3m,
+            ExecutionSequence = 2m,
+        }.SequenceDiff.Should().BeNull();
+    }
+
+    // ==================== GetUrgentBatchBoardAsync 急批跟踪看板 ====================
+
+    private static void SeedGrabPlan(AppDbContext ctx, int batchId, bool isGrabOrder = true, bool isPaused = false)
+    {
+        ctx.Set<BatchPlanSchedule>().Add(new BatchPlanSchedule
+        {
+            BatchId = batchId,
+            IsFlow = true,
+            FlowLevel = 1,
+            FlowSection = "F",
+            FlowCRType = ProcessKeys.ColdRoll60,
+            TargetSequence = 5,
+            ExecutionSequence = 3,
+            IsGrabOrder = isGrabOrder,
+            IsPaused = isPaused,
+        });
+    }
+
+    [Fact]
+    public async Task GetUrgentBatchBoardAsync_仅返回抢单批次_排除已完成与工单暂停()
+    {
+        using var ctx = CreateDbContext();
+        var grab = CreateBatch(ctx, "B001", "WO001");
+        var normal = CreateBatch(ctx, "B002", "WO002");
+        var completed = CreateBatch(ctx, "B003", "WO003", BatchStatus.Completed);
+        var paused = CreateBatch(ctx, "B004", "WO004");
+        await ctx.SaveChangesAsync();
+
+        SeedGrabPlan(ctx, grab.Id, isGrabOrder: true);
+        SeedGrabPlan(ctx, normal.Id, isGrabOrder: false);
+        SeedGrabPlan(ctx, completed.Id, isGrabOrder: true);
+        SeedGrabPlan(ctx, paused.Id, isGrabOrder: true);
+        SeedSummary(ctx, "WO004");
+        await ctx.SaveChangesAsync();
+        // 工单暂停：读模型 IsPaused=true → 该批次不参与看板
+        ctx.Set<WorkOrderExecutionSummary>().Single(s => s.WorkOrderNo == "WO004").IsPaused = true;
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var result = await svc.GetUrgentBatchBoardAsync();
+
+        result.Should().ContainSingle();
+        result.Single().ProductionBatchNo.Should().Be("B001");
+        result.Single().WorkOrderNo.Should().Be("WO001");
+    }
+
+    [Fact]
+    public async Task GetUrgentBatchBoardAsync_排序_按结构工段显示顺序_同序按当前道次_工单号_无下一工段排最后()
+    {
+        using var ctx = CreateDbContext();
+        // 「系统参数 → 结构-工段」显示顺序：酸洗 1 < 冷轧 5（与 SectionKeys.All 规范序相反，验证按配置显示顺序）
+        ctx.StandardWorkDays.AddRange(
+            new StandardWorkDay { SectionName = "酸洗", SectionKey = SectionKeys.Pickle, DisplayOrder = 1, IsEnabled = true },
+            new StandardWorkDay { SectionName = "冷轧", SectionKey = SectionKeys.ColdRolling, DisplayOrder = 5, IsEnabled = true });
+        // 下一工段 = 冷轧（显示顺序 5）：同工段 → 当前道次相同 → 按关联工单号排：WO001 < WO002
+        var first = CreateBatch(ctx, "B011", "WO002", currentGroupName: ProcessKeys.ColdRoll60,
+            nextSectionName: SectionKeys.ColdRolling);
+        var first2 = CreateBatch(ctx, "B013", "WO001", currentGroupName: ProcessKeys.ColdRoll60,
+            nextSectionName: SectionKeys.ColdRolling);
+        // 下一工段 = 酸洗（显示顺序 1）→ 排最前
+        var later = CreateBatch(ctx, "B012", "WO009", currentGroupName: ProcessKeys.ColdRoll30,
+            nextSectionName: SectionKeys.Pickle);
+        // 下一工段 = 冷拔（未配置显示顺序 → 按规范序兜底，排在已配置项之后）
+        var fallback = CreateBatch(ctx, "B014", "WO008", nextSectionName: SectionKeys.ColdDraw);
+        // 下一工段 = 哨兵"-"（无下一工段）→ 排最后
+        var none = CreateBatch(ctx, "B010", "WO000", nextSectionName: "-");
+        await ctx.SaveChangesAsync();
+
+        SeedGrabPlan(ctx, first.Id);
+        SeedGrabPlan(ctx, first2.Id);
+        SeedGrabPlan(ctx, later.Id);
+        SeedGrabPlan(ctx, fallback.Id);
+        SeedGrabPlan(ctx, none.Id);
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var result = await svc.GetUrgentBatchBoardAsync();
+
+        result.Select(x => x.ProductionBatchNo).Should().Equal("B012", "B013", "B011", "B014", "B010");
+    }
+
+    [Fact]
+    public async Task GetUrgentBatchBoardAsync_延迟时间基准_取四表最大时间_无记录为null()
+    {
+        using var ctx = CreateDbContext();
+        var grabbed = CreateBatch(ctx, "B021", "WO021");
+        var empty = CreateBatch(ctx, "B022", "WO022");
+        await ctx.SaveChangesAsync();
+
+        SeedGrabPlan(ctx, grabbed.Id);
+        SeedGrabPlan(ctx, empty.Id);
+
+        var t1 = new DateTime(2026, 12, 1, 8, 0, 0);
+        var t2 = new DateTime(2026, 12, 5, 9, 30, 0); // 最大：工段委外发出时间
+        var t3 = new DateTime(2026, 12, 3, 10, 0, 0);
+        var t4 = new DateTime(2026, 12, 2, 11, 0, 0);
+
+        ctx.ProductionRecords.Add(new ProductionRecord
+        {
+            ProductionBatchId = grabbed.Id,
+            ProcessName = ProcessKeys.ColdRoll60,
+            SectionName = SectionKeys.ColdRolling,
+            SequenceNumber = 1,
+            ExecDate = t1,
+        });
+        ctx.SectionOutsources.Add(new SectionOutsource
+        {
+            ProductionBatchId = grabbed.Id,
+            ProcessName = ProcessKeys.ColdRoll60,
+            SectionName = SectionKeys.ColdRolling,
+            EndProcessName = ProcessKeys.ColdRoll60,
+            EndSectionName = SectionKeys.ColdRolling,
+            OutsourceVendor = "委外单位",
+            SendOutDate = t2,
+        });
+        ctx.QualityInspectionRecords.Add(new QualityInspectionRecord
+        {
+            ProductionBatchId = grabbed.Id,
+            SectionName = SectionKeys.Inspection,
+            InspectionDate = t3,
+        });
+        ctx.BatchWeighings.Add(new BatchWeighing
+        {
+            ProductionBatchId = grabbed.Id,
+            ProcessName = ProcessKeys.ColdRoll60,
+            Quantity = 1,
+            Weight = 100m,
+            WeighDate = t4,
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var result = await svc.GetUrgentBatchBoardAsync();
+
+        result.Single(x => x.ProductionBatchNo == "B021").LastRecordTime.Should().Be(t2);
+        result.Single(x => x.ProductionBatchNo == "B022").LastRecordTime.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task GetUrgentBatchBoardAsync_投影包含当前设备()
+    {
+        using var ctx = CreateDbContext();
+        var batch = CreateBatch(ctx, "B031", "WO031");
+        batch.CurrentEquipmentName = "冷轧机1#";
+        await ctx.SaveChangesAsync();
+
+        SeedGrabPlan(ctx, batch.Id);
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var result = await svc.GetUrgentBatchBoardAsync();
+
+        result.Should().ContainSingle();
+        result.Single().CurrentEquipmentName.Should().Be("冷轧机1#");
     }
 }

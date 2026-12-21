@@ -167,10 +167,11 @@ public class AppMenuTests
     }
 
     [Fact]
-    public void 计划排程_三项并列二级_生产执行计划取代批次计划()
+    public void 计划排程_三项并列二级_产检执行计划取代批次计划()
     {
         // 2026-09-15 用户决策：计划排程下「批次计划」更名「生产计划」（避免与一级「生产执行」两处都叫「批次」；
         // 2026-12-03 成检计划并入后「生产计划」再更名「生产执行计划」并删除「成检计划」叶子；
+        // 2026-12-21 更名「产检执行计划」（页面已含检验数据/产检负荷，名称更贴合）；
         // 2026-12-09 删除「订单负荷总量」菜单及其页面；
         // 页面路由 /batch-plans、接口 api/batch-plan/*、实体 BatchPlanSchedule 全部不变）
         var scheduling = Node("计划排程");
@@ -179,7 +180,7 @@ public class AppMenuTests
         scheduling.Children.Select(n => (n.Label, n.Href)).Should().Equal(
             ("工单排程", "/scheduling-plans"),
             ("冷轧排程", "/cold-roll-plans"),
-            ("生产执行计划", "/batch-plans"));
+            ("产检执行计划", "/batch-plans"));
 
         // 已删除的「订单负荷总量」不得复活
         AppMenu.Find("订单负荷总量").Should().BeNull();
@@ -221,20 +222,28 @@ public class AppMenuTests
     [Fact]
     public void 扫码组_整组仅登录_纯扫码作业入口()
     {
-        // 2026-09-16 用户决策：组名「扫码管理」→「扫码操作」（组内 4 项全是一线操作入口、无管理功能），
-        // 并下沉至「系统参数」之后（桌面端低频，现场岗走手机端菜单 + 首页常用入口磁贴直达）。
-        // ⚠️ 仅组名与位置：`Scan*` 角色代码 / 组 `Policy=null` / 4 个叶子名与路由一律不变。
+        // 2026-09-16 用户决策：组名「扫码管理」→「扫码操作」（组内 4 项全是一线操作入口、无管理功能）；
+        // 2026-12-21：组内新增「急批跟踪看板」后更名「扫码及看板」并上移至「计划排程」之后。
+        // ⚠️ 仅组名与位置：`Scan*` 角色代码 / 组 `Policy=null` / 3 个叶子名与路由一律不变。
         AppMenu.Find("扫码管理").Should().BeNull();   // 旧组名不得残留
-        var scan = Node("扫码操作");
+        AppMenu.Find("扫码操作").Should().BeNull();   // 2026-12-21 旧组名不得残留
+        var scan = Node("扫码及看板");
         scan.Policy.Should().BeNull(); // 整组仅需登录
-        scan.Children.Should().Contain(n => n.Label == "报工扫码" && n.Href == "/mobile-report" && n.Policy == null);
-        scan.Children.Should().Contain(n => n.Label == "设备扫码报维修" && n.Href == "/repair-execute" && n.Policy == null);
-
-        // 2026-12-11：巡检/自检统一并入「报工扫码」，原「巡检扫码」「自检反馈扫码」页下线
+        scan.Children.Should().Contain(n => n.Label == "扫码报工" && n.Href == "/mobile-report" && n.Policy == null);
+        scan.Children.Should().Contain(n => n.Label == "扫码报维修" && n.Href == "/repair-execute" && n.Policy == null);
         scan.Children.Should().NotContain(n => n.Href == "/mobile-quality/patrol" || n.Href == "/mobile-quality/feedback");
 
-        // 2026-09-16：工位/员工管理已迁至「基础资料」组；本组回归纯扫码入口，2 项全部仅需登录
-        scan.Children.Should().HaveCount(2);
+        // 2026-12-11：巡检/自检统一并入「扫码报工」（原「巡检扫码」「自检反馈扫码」页下线）
+        scan.Children.Should().NotContain(n => n.Href == "/mobile-quality/patrol" || n.Href == "/mobile-quality/feedback");
+
+        // 2026-09-16：工位/员工管理已迁至「基础资料」组；本组回归纯扫码入口
+        // 2026-12-21：追加「急批跟踪看板」（生产执行计划抢单=是且未完成，全屏自动翻页，仅需登录）
+        // 2026-12-22：追加「产检急单看板」（位于「急批跟踪看板」上方）
+        scan.Children.Should().HaveCount(4);
+        scan.Children.Should().Contain(n => n.Label == "急批跟踪看板" && n.Href == "/urgent-batch-board" && n.Policy == null);
+        scan.Children.Should().Contain(n => n.Label == "产检急单看板" && n.Href == "/urgent-inspection-board" && n.Policy == null);
+        var labels = scan.Children.Select(n => n.Label).ToList();
+        labels.IndexOf("产检急单看板").Should().Be(labels.IndexOf("急批跟踪看板") - 1);
         scan.Children.Should().OnlyContain(n => n.Policy == null && n.IsLeaf);
         scan.Children.Should().NotContain(n => n.Href == "/workstations" || n.Href == "/employees");
     }
@@ -242,7 +251,7 @@ public class AppMenuTests
     [Fact]
     public void 基础资料组_三项_工位员工与区域车间()
     {
-        // 2026-09-16 用户决策：新建一级菜单「基础资料」，工位/员工档案自「扫码操作」迁入；
+        // 2026-09-16 用户决策：新建一级菜单「基础资料」，工位/员工档案自「扫码操作」（2026-12-21 更名「扫码及看板」）迁入；
         // 定位为「可持续维护的主数据」（与倾向定型后不再改动的「系统参数」分工）。
         // 2026-11-02：工资结算上下文整体移除；2026-12-10：新增「区域车间」字典（巡检/设备台账/委外本厂车间共用）。
         var basic = Node("基础资料");
@@ -278,13 +287,15 @@ public class AppMenuTests
     }
 
     [Fact]
-    public void 系统参数组_按授权归属重排_六项两类前缀()
+    public void 系统参数组_按授权归属重排_七项两类前缀()
     {
         // 2026-11-04：按授权归属分组 —— 结构/身份类仅管理员维护（Configuration），
         // 周期类拆往「生产参数」（现场可配）。
         // 同日晚：「系统-附件保留期」自全局参数 AttachmentRetention 类目拆为独立页。
         // 2026-12：冷轧排程重构 —— 删除「结构-冷轧机台组」页，「重点工段日产」并入段落配置。
         // 2026-12-17：排程类 3 项（冷轧产能档案 / 冷轧机台数 / 产能均衡）并迁往「生产参数」组。
+        // 2026-12-20：新增「系统-打印配置」/print-config（统一标题前缀 + 细类标题覆盖）。
+        // 2026-12-21：新增「系统-单据编号规则」/numbering-rules（独立配置表 NumberingRuleConfigs）。
         var config = Node("系统参数");
         config.Children.Select(n => (n.Label, n.Href)).Should().Equal(
             ("结构-生产模式", "/process-definitions"),
@@ -292,7 +303,9 @@ public class AppMenuTests
             ("系统-字典", "/dict-value-definitions"),
             ("系统-枚举", "/enum-display-definitions"),
             ("系统-全局参数", "/config-parameters"),
-            ("系统-附件保留期", "/attachment-retention"));
+            ("系统-附件保留期", "/attachment-retention"),
+            ("系统-打印配置", "/print-config"),
+            ("系统-单据编号规则", "/numbering-rules"));
     }
 
     [Fact]
@@ -365,10 +378,11 @@ public class AppMenuTests
         // 2026-12：物料管理 + 仓库管理整体上移至「计划排程」之前
         // 2026-12-18：生产参数上移至系统参数上方
         // 2026-12-19：受托加工库（原三级分组）升为一级菜单，位于仓库管理下方
+        // 2026-12-21：扫码操作更名「扫码及看板」，上移至「计划排程」之后
         AppMenu.Root.Select(n => n.Label).Should().Equal(
-            "首页", "报表总览", "订单管理", "工单管理", "物料管理", "仓库管理", "受托加工库", "计划排程", "生产执行", "质量管理",
+            "首页", "报表中心", "订单管理", "工单管理", "物料管理", "仓库管理", "受托加工库", "计划排程", "扫码及看板", "生产执行", "质量管理",
             "设备管理", "产品标准",
-            "基础资料", "生产参数", "系统参数", "扫码操作", "数据工具", "用户管理");
+            "基础资料", "生产参数", "系统参数", "数据工具", "用户管理");
     }
 
     [Fact]

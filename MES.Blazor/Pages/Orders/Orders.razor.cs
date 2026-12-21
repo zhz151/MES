@@ -860,7 +860,7 @@ public partial class Orders
 
             var request = new OrderPrintListRequest
             {
-                Title = "订单列表",
+                Title = "订单",
                 Items = selectedItems,
                 Columns = GetPrintColumnDefs()
             };

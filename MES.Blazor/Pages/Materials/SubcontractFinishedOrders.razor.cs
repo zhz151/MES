@@ -92,33 +92,33 @@ public partial class SubcontractFinishedOrders
         // ===== ① 基本信息 =====
         new() { Key = "OrderNo",              Label = "委外单号",       SortKey = "OrderNo",              FilterType = "string", Width = "160", GroupKey = 1, GroupName = "① 基本信息" },
         new() { Key = "WorkOrderNo",          Label = "工单号",         SortKey = "WorkOrderNo",          FilterType = "string", Width = "150", GroupKey = 1, GroupName = "① 基本信息" },
-        new() { Key = "UrgencyLevel",         Label = "紧急性",                                                               Width = "90",  GroupKey = 1, GroupName = "① 基本信息" },
+        new() { Key = "UrgencyLevel",         Label = "紧急性",                                                               Width = "90",  Visible = false, GroupKey = 1, GroupName = "① 基本信息" },
         new() { Key = "OrderDate",            Label = "下单日期",       SortKey = "OrderDate",            IsRequired = true,     Width = "110", GroupKey = 1, GroupName = "① 基本信息" },
         new() { Key = "SupplierName",         Label = "委外单位",       SortKey = "SupplierName",         FilterType = "string", IsRequired = true, Width = "150", GroupKey = 1, GroupName = "① 基本信息" },
         new() { Key = "ProcessContent",       Label = "加工内容",       SortKey = "ProcessContent",       FilterType = "string", Width = "140", GroupKey = 1, GroupName = "① 基本信息" },
-        new() { Key = "RequiredRecoveryRate", Label = "回收率(%)",      SortKey = "RequiredRecoveryRate", IsRequired = true,     Width = "120", GroupKey = 1, GroupName = "① 基本信息" },
-        new() { Key = "RequireRecoveryDate",  Label = "回收日期",       SortKey = "RequireRecoveryDate",  IsRequired = true,      Width = "120", GroupKey = 1, GroupName = "① 基本信息" },
-        new() { Key = "Remark",               Label = "备注",           SortKey = "Remark",               FilterType = "string", Width = "140", GroupKey = 1, GroupName = "① 基本信息" },
-        new() { Key = "TargetForm",           Label = "目标形态",                                                              Width = "100", GroupKey = 1, GroupName = "① 基本信息" },
-        new() { Key = "MadeCategory",         Label = "委外制成类",                                                             Width = "110", GroupKey = 1, GroupName = "① 基本信息" },
+        new() { Key = "RequiredRecoveryRate", Label = "回收率(%)",      SortKey = "RequiredRecoveryRate", IsRequired = true,     Width = "120", Visible = false, GroupKey = 1, GroupName = "① 基本信息" },
+        new() { Key = "RequireRecoveryDate",  Label = "要求回收日",     SortKey = "RequireRecoveryDate",  IsRequired = true,      Width = "120", GroupKey = 1, GroupName = "① 基本信息" },
+        new() { Key = "Remark",               Label = "加工备注",       SortKey = "Remark",               FilterType = "string", Visible = false, Width = "140", GroupKey = 1, GroupName = "① 基本信息" },
+        new() { Key = "TargetForm",           Label = "目标形态",                                                              Width = "100", Visible = false, GroupKey = 1, GroupName = "① 基本信息" },
+        new() { Key = "MadeCategory",         Label = "委外制成类",                                                             Width = "110", Visible = false, GroupKey = 1, GroupName = "① 基本信息" },
 
         // ===== ② 发出物料 =====
-        new() { Key = "OutMaterialForm",      Label = "物料形态",       SortKey = "OutMaterialForm",      FilterType = "enum",   IsRequired = true, Width = "100", GroupKey = 2, GroupName = "② 发出物料",
+        new() { Key = "OutMaterialForm",      Label = "委外物料",       SortKey = "OutMaterialForm",      FilterType = "enum",   IsRequired = true, Width = "100", GroupKey = 2, GroupName = "② 发出物料",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<MaterialForm>() },
         new() { Key = "StandardGrade",        Label = "标准牌号",       SortKey = "StandardGrade",        FilterType = "string", Width = "100", GroupKey = 2, GroupName = "② 发出物料" },
-        new() { Key = "OutPlantGrade",        Label = "工厂牌号",       SortKey = "OutPlantGrade",        FilterType = "string", IsRequired = true, Width = "100", GroupKey = 2, GroupName = "② 发出物料" },
+        new() { Key = "OutPlantGrade",        Label = "工厂牌号",       SortKey = "OutPlantGrade",        FilterType = "string", IsRequired = true, Width = "100", Visible = false, GroupKey = 2, GroupName = "② 发出物料" },
         new() { Key = "OutSpecification",     Label = "规格",           SortKey = "OutSpecification",     FilterType = "string", IsRequired = true, Width = "120", GroupKey = 2, GroupName = "② 发出物料" },
         new() { Key = "OutManufacturingStatus", Label = "制造状态",     SortKey = "OutManufacturingStatus", FilterType = "enum", Width = "110", GroupKey = 2, GroupName = "② 发出物料",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<DeliveryState>() },
-        new() { Key = "OutManufacturingStatusAppendix", Label = "制态附录", SortKey = "OutManufacturingStatusAppendix", FilterType = "string", Width = "120", GroupKey = 2, GroupName = "② 发出物料" },
-        new() { Key = "OutQuantity",          Label = "计划支数",       SortKey = "OutQuantity",                                Width = "100", GroupKey = 2, GroupName = "② 发出物料",
+        new() { Key = "OutManufacturingStatusAppendix", Label = "制态附录", SortKey = "OutManufacturingStatusAppendix", FilterType = "string", Width = "120", Visible = false, GroupKey = 2, GroupName = "② 发出物料" },
+        new() { Key = "OutQuantity",          Label = "计划支数",       SortKey = "OutQuantity",                                Width = "100", Visible = false, GroupKey = 2, GroupName = "② 发出物料",
             HeaderLines = new[] { "计划", "支数" } },
-        new() { Key = "OutWeight",            Label = "计划重量(kg)",   SortKey = "OutWeight",            IsRequired = true,     Width = "110", GroupKey = 2, GroupName = "② 发出物料",
+        new() { Key = "OutWeight",            Label = "计划重量(kg)",   SortKey = "OutWeight",            IsRequired = true,     Width = "110", Visible = false, GroupKey = 2, GroupName = "② 发出物料",
             HeaderLines = new[] { "计划", "重量(kg)" } },
-        new() { Key = "PricingUnit",          Label = "计价单位",       SortKey = "PricingUnit",          FilterType = "enum",   Width = "100", GroupKey = 2, GroupName = "② 发出物料",
+        new() { Key = "PricingUnit",          Label = "计价单位",       SortKey = "PricingUnit",          FilterType = "enum",   Width = "100", Visible = false, GroupKey = 2, GroupName = "② 发出物料",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<PricingUnit>() },
-        new() { Key = "UnitPrice",            Label = "单价",           SortKey = "UnitPrice",                                  Width = "100", GroupKey = 2, GroupName = "② 发出物料" },
-        new() { Key = "TotalAmount",          Label = "估算总价",                                                               Width = "110", GroupKey = 2, GroupName = "② 发出物料",
+        new() { Key = "UnitPrice",            Label = "单价",           SortKey = "UnitPrice",                                  Width = "100", Visible = false, GroupKey = 2, GroupName = "② 发出物料" },
+        new() { Key = "TotalAmount",          Label = "估算总价",                                                               Width = "110", Visible = false, GroupKey = 2, GroupName = "② 发出物料",
             HeaderLines = new[] { "估算", "总价" } },
         new() { Key = "ActualOut",            Label = "实发(支/kg)",                                                          Width = "120", GroupKey = 2, GroupName = "② 发出物料",
             HeaderLines = new[] { "实发", "支/kg" } },
@@ -154,7 +154,7 @@ public partial class SubcontractFinishedOrders
 
     private async Task OnColumnToggle(ColumnDef col) => await SaveColumnPrefs();
 
-    private async Task SaveColumnPrefs() => await ColumnPrefs.SaveAsync("subcontract_finished_orders_v5", null, _allColumns);
+    private async Task SaveColumnPrefs() => await ColumnPrefs.SaveAsync("subcontract_finished_orders_v7", null, _allColumns);
 
     private async Task ResetColumnDisplay()
     {
@@ -721,7 +721,7 @@ public partial class SubcontractFinishedOrders
     protected override async Task OnInitializedAsync()
     {
         _allColumns = GetAllColumnDefs();
-        var saved = await ColumnPrefs.LoadAsync("subcontract_finished_orders_v5", null);
+        var saved = await ColumnPrefs.LoadAsync("subcontract_finished_orders_v7", null);
         if (saved.Count > 0)
         {
             foreach (var s in saved)

@@ -40,4 +40,10 @@ public interface IBatchPlanService
 
     /// <summary>打印选中行（Mode A：前端已准备数据）</summary>
     Task<byte[]> PrintFileAsync(string title, List<Dictionary<string, object>> items, List<MES.Core.DTOs.Shared.PrintColumnDef> columns);
+
+    /// <summary>
+    /// 急批跟踪看板数据：生产执行计划中「抢单=是」且未完成的批次（已完成与工单暂停已排除），
+    /// 按 下一工段显示顺序（结构-工段 DisplayOrder，无下一工段排最后）→ 当前道次（文本）→ 关联工单号 → 生产批号 排序。
+    /// </summary>
+    Task<List<UrgentBatchBoardDto>> GetUrgentBatchBoardAsync();
 }

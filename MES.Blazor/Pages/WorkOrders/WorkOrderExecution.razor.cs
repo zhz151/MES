@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 using MudBlazor;
@@ -1567,15 +1568,15 @@ public partial class WorkOrderExecution
                 builder.AddContent(0, item.MaxBatchRemainingWorkDays.HasValue ? $"{item.MaxBatchRemainingWorkDays}天" : "-");
                 break;
 
-            // ========== G2: 工单需求调整 ==========
+            // ========== G2: 工单需求调整（催单/分批交货/暂停 值为「是」时蓝底）==========
             case "IsUrging":
-                builder.AddContent(0, item.IsUrging ? "是" : "否");
+                AppendBoolWithBlueBg(builder, item.IsUrging);
                 break;
             case "IsBatchDelivery":
-                builder.AddContent(0, item.IsBatchDelivery ? "是" : "否");
+                AppendBoolWithBlueBg(builder, item.IsBatchDelivery);
                 break;
             case "IsPaused":
-                builder.AddContent(0, item.IsPaused ? "是" : "否");
+                AppendBoolWithBlueBg(builder, item.IsPaused);
                 break;
             case "IsForceCompleted":
                 builder.AddContent(0, item.IsForceCompleted ? "是" : "否");
@@ -1607,6 +1608,24 @@ public partial class WorkOrderExecution
                 break;
         }
     };
+
+    // ========== 文本辅助 ==========
+
+    /// <summary>布尔单元格：值为 true 时显示蓝底白字加粗「是」标签（醒目提示），false 显示「否」</summary>
+    private static void AppendBoolWithBlueBg(RenderTreeBuilder builder, bool value)
+    {
+        if (value)
+        {
+            builder.OpenElement(0, "span");
+            builder.AddAttribute(1, "style", "display:inline-block;background-color:#1976d2;color:#fff;font-weight:600;border-radius:10px;padding:1px 10px;line-height:18px;");
+            builder.AddContent(2, "是");
+            builder.CloseElement();
+        }
+        else
+        {
+            builder.AddContent(0, "否");
+        }
+    }
 
     // ========== 分组标题栏 ==========
 

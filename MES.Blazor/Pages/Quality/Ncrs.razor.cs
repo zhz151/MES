@@ -95,7 +95,7 @@ public partial class Ncrs
 
             var request = new NcrPrintListRequest
             {
-                Title = "不合格报告列表",
+                Title = "不合格报告",
                 Items = selectedItems,
                 Columns = GetPrintColumnDefs()
             };

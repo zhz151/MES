@@ -730,7 +730,9 @@ public partial class EntrustedInventoryList
                 Columns = columns
             };
             Snackbar.Add("正在生成PDF...", Severity.Info);
-            var apiUrl = $"{Http.BaseAddress}{ApiEndpoints.EntrustedInventory}/print-inbound-selected-file";
+            // 入库历史与库存列表分别走独立打印端点（标题不同：受托加工库-入库 / 受托加工库-库存）
+            var printEndpoint = HistoryMode ? "print-inbound-selected-file" : "print-stock-selected-file";
+            var apiUrl = $"{Http.BaseAddress}{ApiEndpoints.EntrustedInventory}/{printEndpoint}";
             var json = JsonSerializer.Serialize(request);
             await JS.InvokeVoidAsync("openPdfFromApi", apiUrl, json);
         }

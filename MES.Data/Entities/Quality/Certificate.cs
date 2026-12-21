@@ -5,7 +5,7 @@ namespace MES.Data.Entities.Quality;
 /// </summary>
 public class Certificate : BaseEntity
 {
-    /// <summary>证明书编号 = 订单号 + "-01"/"-02"...</summary>
+    /// <summary>证明书编号 = ZBS-{yyMM}-流水（如 ZBS-2612-01）</summary>
     public string CertificateNo { get; set; } = null!;
 
     /// <summary>签发日期</summary>

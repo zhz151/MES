@@ -28,6 +28,6 @@ public static class InspectionRecordPrintHelper
             return dict;
         }).ToList();
 
-        return TablePrintHelper.GeneratePdf("点检记录列表", items, columns);
+        return TablePrintHelper.GeneratePdf("点检记录", items, columns);
     }
 }

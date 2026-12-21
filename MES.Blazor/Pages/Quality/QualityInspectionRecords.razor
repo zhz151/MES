@@ -1,16 +1,10 @@
 @page "/quality/inspection-records"
-@using MES.Blazor.Services
 @using MES.Core.Models
-@using MES.Blazor.Models
-@using Microsoft.AspNetCore.Authorization
-@using MES.Blazor.Shared
-@using MES.Core.DTOs.Quality
 @inject QualityInspectionRecordService QualityInspectionRecordService
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
 @inject IJSRuntime JS
-@inject AuthenticationStateProvider AuthProvider
 @inject ColumnPrefsService ColumnPrefs
 @inject PageStateService PageState
 @inject HttpClient Http

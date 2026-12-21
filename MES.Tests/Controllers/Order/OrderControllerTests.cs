@@ -185,7 +185,7 @@ public class OrderControllerTests : ControllerTestBase
         // Arrange
         var request = new OrderPrintListRequest
         {
-            Title = "订单列表",
+            Title = "订单",
             Items = new List<Dictionary<string, object>>
             {
                 new() { ["ordernumber"] = "SO001", ["customershortname"] = "客户A" }

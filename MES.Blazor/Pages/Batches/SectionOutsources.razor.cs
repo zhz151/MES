@@ -156,8 +156,8 @@ public partial class SectionOutsources
 
     // ========== 列定义 ==========
 
-    /// <summary>列偏好版本键：改默认列显隐后 +1，使旧 localStorage 偏好失效一次以应用新默认（2026-09-09 收敛升 v3 加计价三列；同日二调 v4 计价三列默认隐藏；多工段 v5 加截止生产模式/截止工段；v6 加发出人；v7 重排列序与默认显隐；v8 加标准牌号列）</summary>
-    private const string ColumnPrefsVersion = "v8";
+    /// <summary>列偏好版本键：改默认列显隐后 +1，使旧 localStorage 偏好失效一次以应用新默认（2026-09-09 收敛升 v3 加计价三列；同日二调 v4 计价三列默认隐藏；多工段 v5 加截止生产模式/截止工段；v6 加发出人；v7 重排列序与默认显隐；v8 加标准牌号列；v9 重排委外信息列序与默认显隐）</summary>
+    private const string ColumnPrefsVersion = "v9";
 
     private List<ColumnDef> _allColumns = new();
     private List<ColumnDef> _visibleColumns =>
@@ -165,38 +165,37 @@ public partial class SectionOutsources
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "ProductionBatchNo",             Label = "生产批号",     SortKey = "productionbatchno",             FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
+        new() { Key = "SendOutDate",         Label = "发出日期",     SortKey = "sendoutdate",         FilterType = "date", Width = "120", GroupKey = 1, GroupName = "委外信息" },
+        new() { Key = "OperatorName",        Label = "发出人",       SortKey = "operatorname",        FilterType = "string", Width = "90", GroupKey = 1, GroupName = "委外信息", Visible = false },
+        new() { Key = "ProductionBatchNo",   Label = "生产批号",     SortKey = "productionbatchno",   FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
         new() { Key = "TagNo",               Label = "挂牌号",       SortKey = "tagno",               FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息", Visible = false },
         new() { Key = "WorkOrderNo",         Label = "工单号",       SortKey = "workorderno",         FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
         new() { Key = "SalesOrderNo",        Label = "订单号",       SortKey = "salesorderno",        FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息", Visible = false },
-        new() { Key = "ProcessName",         Label = "生产模式",     SortKey = "processname",         FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
-        new() { Key = "SectionName",         Label = "工段名称",     SortKey = "sectionname",         FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
-        new() { Key = "EndProcessName",      Label = "截止生模",     SortKey = "endprocessname",      FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
-        new() { Key = "EndSectionName",      Label = "截止工段",     SortKey = "endsectionname",      FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
         new() { Key = "StandardGrade",       Label = "标准牌号",     SortKey = "standardgrade",       FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
-        new() { Key = "PlantGrade",          Label = "工厂牌号",     SortKey = "plantgrade",          FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
-        new() { Key = "ManufacturingSpec",   Label = "制造规格",     SortKey = "manufacturingspec",   FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
-        new() { Key = "SequenceNumber",      Label = "执行序号",     SortKey = "sequencenumber", Width = "45", GroupKey = 1, GroupName = "委外信息", Visible = false },
-        new() { Key = "SendOutDate",         Label = "发出日期",     SortKey = "sendoutdate",         FilterType = "date", Width = "120", GroupKey = 1, GroupName = "委外信息" },
-        new() { Key = "OperatorName",        Label = "发出人",       SortKey = "operatorname",        FilterType = "string", Width = "90", GroupKey = 1, GroupName = "委外信息", Visible = false },
-        new() { Key = "ProductStatus",       Label = "产类",         SortKey = "productstatus",       FilterType = "string", Width = "80", GroupKey = 1, GroupName = "委外信息" },
+        new() { Key = "PlantGrade",          Label = "工厂牌号",     SortKey = "plantgrade",          FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息", Visible = false },
+        new() { Key = "OutsourceSpec",       Label = "委外规格",     SortKey = "outsourcespec",       FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
+        new() { Key = "SendQuantity",        Label = "发出支数",     SortKey = "sendquantity",        Width = "80", GroupKey = 1, GroupName = "委外信息" },
+        new() { Key = "SendWeight",          Label = "发出重量",     SortKey = "sendweight",          Width = "80", GroupKey = 1, GroupName = "委外信息" },
         new() { Key = "Status",              Label = "状态",         SortKey = "status",              FilterType = "enum", Width = "120", GroupKey = 1, GroupName = "委外信息",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<SectionOutsourceStatus>() },
         new() { Key = "OutsourceVendor",     Label = "委外单位",     SortKey = "outsourcevendor",     FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
         new() { Key = "IsInternal",          Label = "厂内",         SortKey = "isinternal",          FilterType = "boolean", BoolTrueLabel = "是", BoolFalseLabel = "否", Width = "60", GroupKey = 1, GroupName = "委外信息", Visible = false },
-        new() { Key = "OutsourceSpec",       Label = "委外规格",     SortKey = "outsourcespec",       FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
-        new() { Key = "SendQuantity",        Label = "发出支数",     SortKey = "sendquantity", Width = "80", GroupKey = 1, GroupName = "委外信息" },
-        new() { Key = "SendWeight",          Label = "发出重量",     SortKey = "sendweight", Width = "80", GroupKey = 1, GroupName = "委外信息" },
+        new() { Key = "ManufacturingSpec",   Label = "制造规格",     SortKey = "manufacturingspec",   FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
+        new() { Key = "ProductStatus",       Label = "产类",         SortKey = "productstatus",       FilterType = "string", Width = "80", GroupKey = 1, GroupName = "委外信息", Visible = false },
+        new() { Key = "SequenceNumber",      Label = "执行序号",     SortKey = "sequencenumber",      Width = "45", GroupKey = 1, GroupName = "委外信息", Visible = false },
+        new() { Key = "ProcessName",         Label = "生产模式",     SortKey = "processname",         FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
+        new() { Key = "SectionName",         Label = "工段名称",     SortKey = "sectionname",         FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
+        new() { Key = "EndProcessName",      Label = "截止生模",     SortKey = "endprocessname",      FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息", Visible = false },
+        new() { Key = "EndSectionName",      Label = "截止工段",     SortKey = "endsectionname",      FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息", Visible = false },
         new() { Key = "ExpectedReturnDate",  Label = "要求回期",     SortKey = "expectedreturndate",  FilterType = "date", Width = "120", GroupKey = 1, GroupName = "委外信息" },
         new() { Key = "IsUrgent",            Label = "紧急",         SortKey = "isurgent",            FilterType = "boolean", BoolTrueLabel = "是", BoolFalseLabel = "否", Width = "60", GroupKey = 1, GroupName = "委外信息", Visible = false },
-        new() { Key = "PricingUnit",         Label = "计价单位",     SortKey = "pricingunit",   Width = "90", GroupKey = 1, GroupName = "委外信息", Visible = false },
-        new() { Key = "UnitPrice",           Label = "单价(元)",     SortKey = "unitprice",     Width = "100", GroupKey = 1, GroupName = "委外信息", Visible = false },
-        new() { Key = "TotalAmount",         Label = "估算总价(元)", SortKey = "totalamount",   Width = "110", GroupKey = 1, GroupName = "委外信息", Visible = false },
-        // ----- 元信息（归属委外记录） -----
-        new() { Key = "Remark",              Label = "备注",         SortKey = "remark",              FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息", Visible = false },
+        new() { Key = "PricingUnit",         Label = "计价单位",     SortKey = "pricingunit",         Width = "90", GroupKey = 1, GroupName = "委外信息", Visible = false },
+        new() { Key = "UnitPrice",           Label = "单价(元)",     SortKey = "unitprice",           Width = "100", GroupKey = 1, GroupName = "委外信息", Visible = false },
+        new() { Key = "TotalAmount",         Label = "估算总价(元)", SortKey = "totalamount",         Width = "110", GroupKey = 1, GroupName = "委外信息", Visible = false },
+        new() { Key = "Remark",              Label = "备注",         SortKey = "remark",              FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
         new() { Key = "DataSource",          Label = "数据来源",     SortKey = "datasource",          FilterType = "enum", Width = "80", GroupKey = 1, GroupName = "委外信息",
             EnumOptions = DisplayHelper.GetDataSourceOptions(), Visible = false },
-        new() { Key = "UpdatedTime",         Label = "更新时间",     SortKey = "updatedtime", Width = "120", GroupKey = 1, GroupName = "委外信息", Visible = false },
+        new() { Key = "UpdatedTime",         Label = "更新时间",     SortKey = "updatedtime",         Width = "120", GroupKey = 1, GroupName = "委外信息", Visible = false },
         // ===== 回收信息 =====
         new() { Key = "ActualRecoveryDate",  Label = "实际回收日期", SortKey = "actualrecoverydate",  FilterType = "date", Width = "120", GroupKey = 2, GroupName = "回收信息" },
         new() { Key = "TotalRecoveredQuantity",     Label = "正常回收(支)",  SortKey = "totalrecoveredquantity", Width = "80", GroupKey = 2, GroupName = "回收信息" },

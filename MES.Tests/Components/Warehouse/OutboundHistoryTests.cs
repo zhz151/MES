@@ -36,8 +36,8 @@ public class OutboundHistoryTests : TestBase
     {
         ConfigureListResponse();
         var cut = RenderPage<OutboundHistory>();
-        cut.WaitForState(() => cut.Markup.Contains("BATCH-OB-001"));
-        cut.Markup.Should().Contain("BATCH-OB-001");
+        cut.WaitForState(() => cut.Markup.Contains("WO-OB-001"));
+        cut.Markup.Should().Contain("WO-OB-001");
     }
 
     private void ConfigureListResponse()
@@ -53,6 +53,7 @@ public class OutboundHistoryTests : TestBase
                     Id = 1,
                     InventoryBatchId = 1,
                     InventoryBatchNo = "BATCH-OB-001",
+                    WorkOrderNo = "WO-OB-001",
                     OutboundType = OutboundType.ProductionPick,
                     OutboundQuantity = 50,
                     OutboundWeight = 2500m,

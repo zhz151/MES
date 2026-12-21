@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.JSInterop;
 using MudBlazor;
 using MES.Blazor.Components;
@@ -118,15 +119,15 @@ public partial class WorkOrderSchedules
     private const string FilterNotNull = "__NOT_NULL__";
     private const string FilterNull = "__EXCEL_FILTER_NULL__";
 
-    // Plan 字段键名（G15 工单计划），用于空值筛选
+    // Plan 字段键名（G15 工单计划），用于空值筛选（工单状态只读系统值恒非空，不列入）
     private static readonly HashSet<string> _planFieldKeys = new()
     {
-        "PlanScheduleStage", "PlanUrgencyLevel",
+        "PlanUrgencyLevel",
         "PlanProductionAttentionProcess", "PlanProductionFlowProperty"
     };
 
     // 列显隐默认布局版本：调整默认显隐后须递增，使已持久化列偏好失效、新默认立即生效（2026-09-08）
-    private const string ColumnPrefsVersion = "v5";
+    private const string ColumnPrefsVersion = "v6";
 
     private static List<ColumnDef> GetAllColumnDefs()
     {
@@ -176,12 +177,12 @@ public partial class WorkOrderSchedules
             new() { Key = "RawMaterialLockRemark",   Label = "原锁类型",        SortKey = "RawMaterialLockRemark",   FilterType = "string", Width = "120", Visible = false, GroupKey = 3, GroupName = "实时关注" },
         };
 
-        // G2: 工单需求调整（整组默认隐藏，对齐工单执行状况）
+        // G2: 工单需求调整（催单/分批交货/暂停 默认显示，值为「是」时蓝底；备注默认隐藏）
         var g13 = new List<ColumnDef>
         {
-            new() { Key = "IsUrging",      Label = "催单",  SortKey = "IsUrging",      FilterType = "boolean", Width = "80", BoolTrueLabel = "是", BoolFalseLabel = "否", Visible = false, GroupKey = 2, GroupName = "工单需求调整" },
-            new() { Key = "IsBatchDelivery",          Label = "分批交货",      SortKey = "IsBatchDelivery",          FilterType = "boolean", Width = "80", BoolTrueLabel = "是", BoolFalseLabel = "否", Visible = false, GroupKey = 2, GroupName = "工单需求调整" },
-            new() { Key = "IsPaused",                  Label = "暂停",          SortKey = "IsPaused",                  FilterType = "boolean", Width = "80", BoolTrueLabel = "是", BoolFalseLabel = "否", Visible = false, GroupKey = 2, GroupName = "工单需求调整" },
+            new() { Key = "IsUrging",      Label = "催单",  SortKey = "IsUrging",      FilterType = "boolean", Width = "80", BoolTrueLabel = "是", BoolFalseLabel = "否", GroupKey = 2, GroupName = "工单需求调整" },
+            new() { Key = "IsBatchDelivery",          Label = "分批交货",      SortKey = "IsBatchDelivery",          FilterType = "boolean", Width = "80", BoolTrueLabel = "是", BoolFalseLabel = "否", GroupKey = 2, GroupName = "工单需求调整" },
+            new() { Key = "IsPaused",                  Label = "暂停",          SortKey = "IsPaused",                  FilterType = "boolean", Width = "80", BoolTrueLabel = "是", BoolFalseLabel = "否", GroupKey = 2, GroupName = "工单需求调整" },
             new() { Key = "AdjustmentRemark",         Label = "调整备注",      SortKey = "AdjustmentRemark",         FilterType = "string", Width = "120", Visible = false, GroupKey = 2, GroupName = "工单需求调整" },
         };
 
@@ -213,7 +214,7 @@ public partial class WorkOrderSchedules
         // G15: 工单计划（薄表 — 手工可编辑）
         var g15 = new List<ColumnDef>
         {
-            new() { Key = "ConsistencyStatus",              Label = "实时一致性",  SortKey = "ConsistencyStatus",          FilterType = "enum", Width = "100", EnumOptions = new() { new("一致","一致"), new("进度调整","进度调整"), new("错误","错误") }, GroupKey = 15, GroupName = "工单计划" },
+            new() { Key = "ConsistencyStatus",              Label = "实时一致性",  SortKey = "ConsistencyStatus",          FilterType = "enum", Width = "100", EnumOptions = new() { new("一致","一致"), new("进度调整","进度调整") }, GroupKey = 15, GroupName = "工单计划" },
             new() { Key = "PlanScheduleStage",               Label = "工单状态",     SortKey = "PlanScheduleStage",          FilterType = "enum", Width = "100", EnumOptions = DisplayHelper.GetPlanScheduleStageOptions(), GroupKey = 15, GroupName = "工单计划" },
             new() { Key = "PlanUrgencyLevel",                Label = "紧急性",       SortKey = "PlanUrgencyLevel",           FilterType = "string", Width = "100", GroupKey = 15, GroupName = "工单计划" },
             new() { Key = "PlanProductionAttentionProcess",  Label = "生产关注",     SortKey = "PlanProductionAttentionProcess", FilterType = "string", Width = "120", GroupKey = 15, GroupName = "工单计划" },
@@ -1014,15 +1015,15 @@ public partial class WorkOrderSchedules
                 builder.AddContent(0, DictValueDisplayHelper.GetText(DictValueDefaults.RawMaterialLockRemarkKey, item.RawMaterialLockRemark) ?? "-");
                 break;
 
-            // G13
+            // G13（需求调整 3 字段：值为「是」时蓝底）
             case "IsUrging":
-                builder.AddContent(0, item.UrgingText);
+                AppendBoolWithBlueBg(builder, item.IsUrging);
                 break;
             case "IsBatchDelivery":
-                builder.AddContent(0, item.IsBatchDelivery ? "是" : "否");
+                AppendBoolWithBlueBg(builder, item.IsBatchDelivery);
                 break;
             case "IsPaused":
-                builder.AddContent(0, item.IsPaused ? "是" : "否");
+                AppendBoolWithBlueBg(builder, item.IsPaused);
                 break;
             case "AdjustmentRemark":
                 builder.AddContent(0, item.AdjustmentRemark ?? "-");
@@ -1074,7 +1075,6 @@ public partial class WorkOrderSchedules
                 {
                     "一致" => Color.Success,
                     "进度调整" => Color.Info,
-                    "错误" => Color.Error,
                     _ => Color.Default
                 };
                 builder.OpenComponent<MudChip>(0);
@@ -1085,32 +1085,10 @@ public partial class WorkOrderSchedules
                 break;
 
             case "PlanScheduleStage":
-                builder.OpenComponent<MudSelect<string>>(0);
-                builder.AddAttribute(1, "Value", item.PlanScheduleStage?.ToString() ?? "");
-                builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<string>(this, async v =>
-                {
-                    item.PlanScheduleStage = string.IsNullOrEmpty(v) ? null : int.Parse(v);
-                    await SavePlanAsync(item);
-                }));
-                builder.AddAttribute(3, "Dense", true);
-                builder.AddAttribute(4, "Variant", Variant.Text);
-                builder.AddAttribute(5, "Class", "compact-select");
-                builder.AddAttribute(6, "ChildContent", (RenderFragment)(b2 =>
-                {
-                    b2.OpenComponent<MudSelectItem<string>>(0);
-                    b2.AddAttribute(1, "Value", "");
-                    b2.AddAttribute(2, "ChildContent", (RenderFragment)(b3 => b3.AddContent(0, "-")));
-                    b2.CloseComponent();
-                    foreach (var opt in DisplayHelper.GetPlanScheduleStageOptions())
-                    {
-                        b2.OpenComponent<MudSelectItem<string>>(0);
-                        b2.AddAttribute(1, "Value", opt.Value);
-                        b2.AddAttribute(2, "Text", opt.Display);
-                        b2.AddAttribute(3, "ChildContent", (RenderFragment)(b3 => b3.AddContent(0, opt.Display)));
-                        b2.CloseComponent();
-                    }
-                }));
-                builder.CloseComponent();
+                // 工单状态只读：显示系统值映射后的 4 档
+                builder.AddContent(0, item.PlanScheduleStage.HasValue
+                    ? DisplayHelper.GetPlanScheduleStageText(item.PlanScheduleStage.Value)
+                    : "-");
                 break;
 
             case "PlanUrgencyLevel":
@@ -1214,6 +1192,22 @@ public partial class WorkOrderSchedules
 
     // ========== 文本辅助 ==========
 
+    /// <summary>布尔单元格：值为 true 时显示蓝底白字加粗「是」标签（醒目提示），false 显示「否」</summary>
+    private static void AppendBoolWithBlueBg(RenderTreeBuilder builder, bool value)
+    {
+        if (value)
+        {
+            builder.OpenElement(0, "span");
+            builder.AddAttribute(1, "style", "display:inline-block;background-color:#1976d2;color:#fff;font-weight:600;border-radius:10px;padding:1px 10px;line-height:18px;");
+            builder.AddContent(2, "是");
+            builder.CloseElement();
+        }
+        else
+        {
+            builder.AddContent(0, "否");
+        }
+    }
+
     private static string GetFlowStatusText(int status) =>
         DisplayHelper.GetFlowStatusText(status);
 
@@ -1267,7 +1261,7 @@ public partial class WorkOrderSchedules
     {
         var confirmed = await DialogService.ShowMessageBox(
             "进度调整保留计划",
-            "确认将当前查询范围内所有工单的工单计划值设为系统值（工单状态/紧急性/流转性），并删除不匹配的 Plan 行？\n实时一致性为「进度调整」的工单，其薄表「生产关注」字段将保留不覆盖。",
+            "确认将当前查询范围内所有工单的工单计划值设为系统值（工单状态自动取系统值，紧急性/生产关注/流转性重置为系统值），并删除不匹配的 Plan 行？\n实时一致性为「进度调整」的工单，其薄表「生产关注」字段将保留不覆盖。",
             yesText: "确认",
             cancelText: "取消");
         if (confirmed != true) return;
@@ -1371,7 +1365,8 @@ public partial class WorkOrderSchedules
         var request = new SaveWorkOrderPlanRequest
         {
             WorkOrderId = item.WorkOrderId,
-            ScheduleStage = item.PlanScheduleStage,
+            // 工单状态只读，由服务端按系统值写入
+            ScheduleStage = null,
             UrgencyLevel = item.PlanUrgencyLevel,
             ProductionAttentionProcess = item.PlanProductionAttentionProcess,
             ProductionFlowProperty = item.PlanProductionFlowProperty,

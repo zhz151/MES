@@ -1,10 +1,5 @@
-@using MES.Core.Enums
-@using MES.Core.DTOs.Materials
 @using MES.Core.Models
 @using MES.Blazor.Helpers
-@using MES.Blazor.Models
-@using MES.Blazor.Services
-@using MES.Blazor.Shared
 @inject EntrustedInventoryService InventoryService
 @inject EntrustedOutboundStateService OutboundState
 @inject NavigationManager Navigation
@@ -151,14 +146,18 @@
             new() { Key = "CustomerName",     Label = "委托客户", Width = "140" },
         };
         if (IsFinished)
+        {
+            cols.Add(new() { Key = "InboundType", Label = "入库类型", Width = "110" });
             cols.Add(new() { Key = "ProcessingBatchNo", Label = "生产批号", Width = "140" });
-        cols.Add(new() { Key = "OutboundType", Label = "出库类型", Width = "130" });
-        cols.Add(new() { Key = "MaterialForm",   Label = "来料形态", Width = "90" });
-        cols.Add(new() { Key = "StandardGrade",  Label = "标准牌号", Width = "110" });
-        cols.Add(new() { Key = "PlantGrade",     Label = "工厂牌号", Width = "100" });
-        cols.Add(new() { Key = "Specification",  Label = "规格", Width = "120" });
+        }
+        cols.Add(new() { Key = "MaterialForm",        Label = "来料形态", Width = "90" });
+        cols.Add(new() { Key = "StandardGrade",       Label = "标准牌号", Width = "110" });
+        cols.Add(new() { Key = "PlantGrade",          Label = "工厂牌号", Width = "100", Visible = false });
+        cols.Add(new() { Key = "Specification",       Label = "规格", Width = "120" });
+        cols.Add(new() { Key = "ManufacturingStatus", Label = "制造状态", Width = "100" });
         cols.Add(new() { Key = "RemainingQuantity", Label = "剩余支数", Width = "90" });
         cols.Add(new() { Key = "RemainingWeight",   Label = "剩余重量(kg)", Width = "110" });
+        cols.Add(new() { Key = "OutboundType", Label = "出库类型", Width = "130" });
         cols.Add(new() { Key = "OutboundDate",     Label = "出库日期", IsRequired = true, Width = "120" });
         cols.Add(new() { Key = "OutboundQuantity", Label = "出库支数", IsRequired = true, Width = "100" });
         cols.Add(new() { Key = "OutboundWeight",   Label = "出库重量(kg)", IsRequired = true, Width = "110" });
@@ -228,6 +227,8 @@
                 builder.OpenElement(0, "small"); builder.AddContent(1, b.FullOrderNo); builder.CloseElement(); break;
             case "CustomerName":
                 builder.OpenElement(0, "small"); builder.AddContent(1, b.CustomerName); builder.CloseElement(); break;
+            case "InboundType":
+                builder.OpenElement(0, "small"); builder.AddContent(1, DisplayHelper.GetEntrustedInboundTypeText(b.InboundType)); builder.CloseElement(); break;
             case "ProcessingBatchNo":
                 builder.OpenElement(0, "small");
                 builder.AddContent(1, string.IsNullOrWhiteSpace(b.ProcessingBatchNo) ? "-" : b.ProcessingBatchNo);
@@ -265,6 +266,8 @@
                 builder.OpenElement(0, "small"); builder.AddContent(1, string.IsNullOrWhiteSpace(b.PlantGrade) ? "-" : b.PlantGrade); builder.CloseElement(); break;
             case "Specification":
                 builder.OpenElement(0, "small"); builder.AddContent(1, b.Specification); builder.CloseElement(); break;
+            case "ManufacturingStatus":
+                builder.OpenElement(0, "small"); builder.AddContent(1, DisplayHelper.GetDeliveryStateText(b.ManufacturingStatus)); builder.CloseElement(); break;
             case "RemainingQuantity":
                 builder.OpenComponent<MudChip>(0);
                 builder.AddAttribute(1, "Size", Size.Small);

@@ -405,6 +405,8 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
 
         // 在产节点待量节点集：配置驱动（启用生产模式，含「成检」）
         var pendingNodeDefs = ProductionPendingNodeHelper.BuildNodeDefs(await _processDefinitionService.GetEnabledProcessesAsync());
+        // 流程名归一映射（ProcessGroup.ProcessName / CurrentGroupName 混存英文 Key 与显示名）
+        var processAliasMap = await _processDefinitionService.GetProcessKeyAliasMapAsync();
 
         var workOrders = await _context.WorkOrders
             .AsNoTracking()
@@ -585,7 +587,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             // G15 次品总量：过程检/成检次品聚合（仅订单成品批次）
             piByWoNo.TryGetValue(wo.WorkOrderNo, out var woPiList);
 
-            var summary = ComputeSummary(wo, customerShortNameByWo.TryGetValue(wo.Id, out var csn) ? csn : "", customerSalesmanByWo.TryGetValue(wo.Id, out var sm) ? sm : "", woBatches, supplySatisfiedRate, fixedSatisfied, nonFixedSatisfied, woPiList, woFiList, pendingNodeDefs, chainInnerBatchIds);
+            var summary = ComputeSummary(wo, customerShortNameByWo.TryGetValue(wo.Id, out var csn) ? csn : "", customerSalesmanByWo.TryGetValue(wo.Id, out var sm) ? sm : "", woBatches, supplySatisfiedRate, fixedSatisfied, nonFixedSatisfied, woPiList, woFiList, pendingNodeDefs, chainInnerBatchIds, processAliasMap);
 
             // G3: 从用料计划总览读预计算值（避免重算 4 张原始计划表）
             if (execSummaryByWoId.TryGetValue(wo.Id, out var listSummary))
@@ -799,13 +801,13 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         }
 
         // ========== G16: 计算执行关注（0=暂停/1=完成/2=原料锁定/3=生产执行/4=成品检验，均工单级） ==========
-        // 档3/4 交集判定：批次侧「无活动批次（未产/在产/暂停）」= 已结束；
+        // 档3/4 交集判定：批次侧「无活动批次」= 已结束；
         //   委外侧「无委外单 / 回收状态=完成或超额」= 已结束；两侧都结束 → 4，否则 → 3（无交集侧按单侧判定）。
         // ⚠️ 2026-11-26：原料锁定（2）前提追加「已投料比 < 100%」——工单流转比 + 有效委外制成比 + 免检转入工单比 ≥ 100% 即脱离原料锁定。
+        // ⚠️ 2026-12-21：「未产(None)批次」纯粹只有「成检」生产模式 → 属成品检验，不计入生产活动；其余未产批次仍计入（见 IsActiveProductionBatch）。
         var producingByWo = batchesByWo.ToDictionary(
             kv => kv.Key,
-            kv => kv.Value.Any(b =>
-                b.Status == BatchStatus.None || b.Status == BatchStatus.InProgress || b.Status == BatchStatus.Suspended),
+            kv => kv.Value.Any(b => IsActiveProductionBatch(b, processAliasMap)),
             StringComparer.OrdinalIgnoreCase);
         var rawMaterialLockInputRatio = await GetConfigAsync("ProductionThreshold", "RawMaterialLockInputRatio", 100m);
         foreach (var summary in summaries)
@@ -856,7 +858,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         decimal CalcBatchEffectiveOutput(ProductionBatch batch)
         {
             var inputWeight = batch.CurrentValidWeight ?? 0m;
-            var effectiveGroups = batch.ProcessGroups?.Count(pg => HasAnySection(pg)) ?? 0;
+            var effectiveGroups = batch.ProcessGroups?.Count(pg => HasAnySection(pg, processAliasMap)) ?? 0;
             var discount = 1.0m - effectiveGroups * groupDiscountRate;
             if (discount < 0) discount = 0;
             return Math.Round(inputWeight * discount, 3);
@@ -1099,6 +1101,8 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
 
         // 在产节点待量节点集：配置驱动（启用生产模式，含「成检」）
         var pendingNodeDefs = ProductionPendingNodeHelper.BuildNodeDefs(await _processDefinitionService.GetEnabledProcessesAsync());
+        // 流程名归一映射（ProcessGroup.ProcessName / CurrentGroupName 混存英文 Key 与显示名）
+        var processAliasMap = await _processDefinitionService.GetProcessKeyAliasMapAsync();
 
         // 1. 查找目标工单及同订单的家族工单（用于工单级计算）
         var targetWoList = await _context.WorkOrders
@@ -1276,7 +1280,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 woBatches,
                 supplySatisfiedRate, fixedSatisfied, nonFixedSatisfied,
                 woPiList, woFiList,
-                pendingNodeDefs, chainInnerBatchIds);
+                pendingNodeDefs, chainInnerBatchIds, processAliasMap);
 
             // G3: 从用料计划读模型取值
             if (execSummaryByWoId.TryGetValue(wo.Id, out var ls))
@@ -1464,13 +1468,13 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         // G16: 关注（0=暂停/1=完成/2=原料锁定/3=生产执行/4=成品检验；原主号级聚合已取消，改按工单号独立判定）
         // 暂停：该工单 IsPaused（工单需求调整，原「同主号联动」已取消）
         // 完成：该工单入库=完结/超额（真正闭环），或该工单 IsForceCompleted（强制完成，与暂停互斥）
-        // 档3/4 交集判定：批次侧「无活动批次（未产/在产/临时暂停 Suspended）」= 已结束；
+        // 档3/4 交集判定：批次侧「无活动批次」= 已结束；
         //   委外侧「无委外单 / 回收状态=完成或超额」= 已结束；两侧都结束 → 4，否则 → 3（无交集侧按单侧判定）。
         // ⚠️ 2026-11-26：原料锁定（2）前提追加「已投料比 < 100%」——工单流转比 + 有效委外制成比 + 免检转入工单比 ≥ 100% 即脱离原料锁定。
+        // ⚠️ 2026-12-21：「未产(None)批次」纯粹只有「成检」生产模式 → 属成品检验，不计入生产活动；其余未产批次仍计入（见 IsActiveProductionBatch）。
         var producingByWo = batchesByWo.ToDictionary(
             kv => kv.Key,
-            kv => kv.Value.Any(b =>
-                b.Status == BatchStatus.None || b.Status == BatchStatus.InProgress || b.Status == BatchStatus.Suspended),
+            kv => kv.Value.Any(b => IsActiveProductionBatch(b, processAliasMap)),
             StringComparer.OrdinalIgnoreCase);
         var rawMaterialLockInputRatio = await GetConfigAsync("ProductionThreshold", "RawMaterialLockInputRatio", 100m);
         foreach (var summary in summaries)
@@ -1512,7 +1516,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         decimal CalcBatchEffectiveOutput(ProductionBatch batch)
         {
             var inputWeight = batch.CurrentValidWeight ?? 0m;
-            var effectiveGroups = batch.ProcessGroups?.Count(pg => HasAnySection(pg)) ?? 0;
+            var effectiveGroups = batch.ProcessGroups?.Count(pg => HasAnySection(pg, processAliasMap)) ?? 0;
             var discount = 1.0m - effectiveGroups * groupDiscountRate;
             if (discount < 0) discount = 0;
             return Math.Round(inputWeight * discount, 3);
@@ -1699,7 +1703,8 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         List<QualityInspectionRecord>? processInspections = null,
         List<QualityInspectionRecord>? finalInspections = null,
         IReadOnlyList<ProductionPendingNodeHelper.PendingNodeDef>? pendingNodeDefs = null,
-        HashSet<int>? chainInnerBatchIds = null)
+        HashSet<int>? chainInnerBatchIds = null,
+        IReadOnlyDictionary<string, string>? processAliasMap = null)
     {
         // Group 1: 直接从工单复制（Salesman 从 SalesOrder 快照字段读取，已由调用方传入）
         var summary = new WorkOrderExecutionSummary
@@ -1832,8 +1837,19 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         // 使用所有非完成批次（成检在产批次计入待量）
         var group14Batches = ProductionPendingNodeHelper.ActiveBatches(batches);
 
+        // 流程名归一：ProcessGroup.ProcessName / CurrentGroupName 混存英文 Key 与显示名（如 ColdRoll60 / LG60），
+        // 统一经配置别名映射归一为稳定 ProcessKey 后再比较
+        string NormProcess(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return string.Empty;
+            var v = value.Trim();
+            if (processAliasMap != null && processAliasMap.TryGetValue(v, out var key) && !string.IsNullOrEmpty(key))
+                return key;
+            return ProcessKeys.ToKey(v) ?? v;
+        }
+
         // 待量计算（批次粒度，顺带产出各节点在产/在途名单）
-        var pendingNodes = ProductionPendingNodeHelper.Compute(group14Batches, nodeDefs);
+        var pendingNodes = ProductionPendingNodeHelper.Compute(group14Batches, nodeDefs, processAliasMap);
         var pendingValues = ProductionPendingNodeHelper.Totals(pendingNodes, nodeDefs);
 
         // 将待量赋值到 summary 的 PendingSections 16 个成员
@@ -1853,12 +1869,12 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 .Where(b => b.ProcessGroups != null && b.ProcessGroups.Count > 0)
                 .SelectMany(b => b.ProcessGroups)
                 .Where(pg => !string.IsNullOrEmpty(pg.ProcessName))
-                .GroupBy(pg => pg.ProcessName, StringComparer.OrdinalIgnoreCase)
+                .GroupBy(pg => NormProcess(pg.ProcessName), StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(g => g.Key, g => g.Min(pg => pg.SequenceNumber), StringComparer.OrdinalIgnoreCase);
 
             summary.ProductionAttentionProcess = nodeDefs
-                .Where(n => pendingValues[n.Key] > 0 && refPgMap.ContainsKey(n.Key))
-                .OrderBy(n => refPgMap[n.Key])
+                .Where(n => pendingValues[n.Key] > 0 && refPgMap.ContainsKey(NormProcess(n.Key)))
+                .OrderBy(n => refPgMap[NormProcess(n.Key)])
                 .Select(n => n.Key)
                 .FirstOrDefault();
         }
@@ -1889,7 +1905,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         {
             summary.CurrentProcess = processRefBatch.CurrentGroupName;
             var currentPg = processRefBatch.ProcessGroups?
-                .FirstOrDefault(pg => string.Equals(pg.ProcessName, processRefBatch.CurrentGroupName, StringComparison.OrdinalIgnoreCase));
+                .FirstOrDefault(pg => string.Equals(NormProcess(pg.ProcessName), NormProcess(processRefBatch.CurrentGroupName), StringComparison.OrdinalIgnoreCase));
             summary.NextProcess = currentPg == null
                 ? null
                 : processRefBatch.ProcessGroups?
@@ -2011,10 +2027,38 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
     private static bool IsExternalOrStockBatch(ProductionBatch b)
         => b.ProductionType == ProductionTypeKeys.OutsourcedPurchased || b.ProductionType == ProductionTypeKeys.Inventory;
 
-    private static bool HasAnySection(ProcessGroup pg)
+    /// <summary>流程名归一：经配置别名映射归一为稳定 ProcessKey（未知值按 ProcessKeys.ToKey 兜底）</summary>
+    private static string NormalizeProcessName(string? value, IReadOnlyDictionary<string, string>? processAliasMap)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return string.Empty;
+        var v = value.Trim();
+        if (processAliasMap != null && processAliasMap.TryGetValue(v, out var key) && !string.IsNullOrEmpty(key))
+            return key;
+        return ProcessKeys.ToKey(v) ?? v;
+    }
+
+    /// <summary>
+    /// 是否计入「生产活动批次」（决定工单执行阶段落 3 生产执行 / 4 成品检验）。
+    /// 2026-12-21：未产(None) 批次若纯粹只有「成检」生产模式 → 属成品检验部门工作，不计入生产活动；
+    /// 其余未产（含无生产模式）与在产/暂停仍计入。流程名经别名映射归一后与英文 Key 比较。
+    /// </summary>
+    private static bool IsActiveProductionBatch(ProductionBatch b, IReadOnlyDictionary<string, string>? processAliasMap)
+    {
+        if (b.Status == BatchStatus.InProgress || b.Status == BatchStatus.Suspended) return true;
+        if (b.Status != BatchStatus.None) return false;
+        var pgs = b.ProcessGroups;
+        if (pgs == null || pgs.Count == 0) return true;
+        var allFinalInspection = pgs.All(pg =>
+            string.Equals(NormalizeProcessName(pg.ProcessName, processAliasMap), ProcessKeys.AdditionalFinalInspection, StringComparison.OrdinalIgnoreCase));
+        return !allFinalInspection;
+    }
+
+    private static bool HasAnySection(ProcessGroup pg, IReadOnlyDictionary<string, string>? processAliasMap = null)
     {
         // "在制检"和"附加成检"不计入有效生产模式，不参与理论重量扣除
-        if (pg.ProcessName == ProcessKeys.InProcessRepair || pg.ProcessName == ProcessKeys.AdditionalFinalInspection)
+        var processKey = NormalizeProcessName(pg.ProcessName, processAliasMap);
+        if (string.Equals(processKey, ProcessKeys.InProcessRepair, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(processKey, ProcessKeys.AdditionalFinalInspection, StringComparison.OrdinalIgnoreCase))
             return false;
 
         return pg.ColdRolling.HasValue

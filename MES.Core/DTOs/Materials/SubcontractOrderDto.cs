@@ -12,7 +12,6 @@ public class SubcontractOrderDto
     public string ProcessType { get; set; } = "Piercing";
     public SubcontractOrderStatus Status { get; set; }
     public bool IsForceCompleted { get; set; }
-    public string? FurnaceNumber { get; set; }
     public MaterialForm OutMaterialCategory { get; set; }
     /// <summary>标准牌号（只读计算字段，不落库；一律按 OutPlantGrade 查对照表）</summary>
     public string? StandardGrade { get; set; }
@@ -142,7 +141,6 @@ public class CreateSubcontractOrderRequest
     public int SupplierId { get; set; }
     public DateTime OrderDate { get; set; }
     public string ProcessType { get; set; } = "Piercing";
-    public string? FurnaceNumber { get; set; }
     public MaterialForm OutMaterialCategory { get; set; }
     public string OutPlantGrade { get; set; } = null!;
     public string OutSpecification { get; set; } = null!;
@@ -177,7 +175,6 @@ public class UpdateSubcontractOrderRequest
 {
     public int SupplierId { get; set; }
     public string ProcessType { get; set; } = "Piercing";
-    public string? FurnaceNumber { get; set; }
     public MaterialForm OutMaterialCategory { get; set; }
     public string OutPlantGrade { get; set; } = null!;
     public string OutSpecification { get; set; } = null!;

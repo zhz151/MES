@@ -155,14 +155,21 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<ColdRollCapacity> ColdRollCapacities { get; set; } = null!;
     public DbSet<ColdRollMachineConfig> ColdRollMachineConfigs { get; set; } = null!;
     public DbSet<BatchPlanSchedule> BatchPlanSchedules { get; set; } = null!;
+    public DbSet<BatchColdRollPlan> BatchColdRollPlans { get; set; } = null!;
 
     // ========== Configuration 上下文 ==========
     public DbSet<StandardWorkDay> StandardWorkDays { get; set; } = null!;
     public DbSet<SectionStandardDay> SectionStandardDays { get; set; } = null!;
+    /// <summary>单据编号规则配置（2026-12-21，每类单据一行）</summary>
+    public DbSet<NumberingRuleConfig> NumberingRuleConfigs { get; set; } = null!;
     public DbSet<ProcessCycleDefault> ProcessCycleDefaults { get; set; } = null!;
     /// <summary>工作日历（2026-12-09）：逐日是否工作日，供工期按工作日折算</summary>
     public DbSet<WorkCalendarDay> WorkCalendarDays { get; set; } = null!;
     public DbSet<AttachmentRetentionConfig> AttachmentRetentionConfigs { get; set; } = null!;
+    /// <summary>打印标题全局配置（「系统-打印配置」单行：统一前缀）</summary>
+    public DbSet<PrintTitleGlobalConfig> PrintTitleGlobalConfigs { get; set; } = null!;
+    /// <summary>打印标题细类覆盖（「系统-打印配置」明细）</summary>
+    public DbSet<PrintTitleConfig> PrintTitleConfigs { get; set; } = null!;
     public DbSet<ProcessDefinition> ProcessDefinitions { get; set; } = null!;
     public DbSet<EnumDisplayDefinition> EnumDisplayDefinitions { get; set; } = null!;
     public DbSet<DictValueDefinition> DictValueDefinitions { get; set; } = null!;
@@ -289,14 +296,18 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
         ConfigureColdRollCapacity(builder);
         ConfigureColdRollMachineConfig(builder);
         ConfigureBatchPlanSchedule(builder);
+        ConfigureBatchColdRollPlan(builder);
 
         // ========== Configuration 上下文 ==========
         ConfigureSectionParagraphConfig(builder);
         ConfigureStandardWorkDay(builder);
         ConfigureSectionStandardDay(builder);
+        ConfigureNumberingRuleConfig(builder);
         ConfigureProcessCycleDefault(builder);
         ConfigureWorkCalendarDay(builder);
         ConfigureAttachmentRetentionConfig(builder);
+        ConfigurePrintTitleGlobalConfig(builder);
+        ConfigurePrintTitleConfig(builder);
         ConfigureProcessDefinition(builder);
         ConfigureEnumDisplayDefinition(builder);
         ConfigureDictValueDefinition(builder);

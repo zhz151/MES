@@ -85,21 +85,45 @@ public partial class EntrustedOutboundHistory
     private string _prefsKey => $"entrusted_outbound_{StageSeg}_v2";
     private string _stateKey => $"entrustedoutbound{StageSeg}";
 
-    private List<ColumnDef> BuildColumnDefs() => new()
+    private List<ColumnDef> BuildColumnDefs()
     {
-        new() { Key = "EntrustedBatchNo",  Label = "台账编号",   SortKey = "entrustedbatchno",  FilterType = "string", Width = "130" },
-        new() { Key = "FullOrderNo",       Label = "加工单号",   SortKey = "fullorderno",       Width = "140" },
+        var cols = new List<ColumnDef>
+        {
+            new() { Key = "EntrustedBatchNo",  Label = "台账编号",   SortKey = "entrustedbatchno",  FilterType = "string", Width = "130" },
+            new() { Key = "FullOrderNo",       Label = "加工单号",   SortKey = "fullorderno",       Width = "140" },
+            new() { Key = "CustomerName",      Label = "委托客户",   SortKey = "customername",      FilterType = "string", Width = "110" },
+        };
+
+        // 成品区：加工单号后追加「入库类型」，生产批号后再接来料形态等 4 列
+        if (IsFinished)
+        {
+            cols.Add(new() { Key = "InboundType", Label = "入库类型", SortKey = "inboundtype", FilterType = "enum", Width = "110",
+                EnumOptions = DisplayHelper.GetEnumFilterOptions<EntrustedInboundType>() });
+        }
+
         // 生产批号仅成品区台账有值（来料区来料无生产批次），来料区隐藏该列
-        new() { Key = "ProcessingBatchNo", Label = "生产批号",   SortKey = "processingbatchno", FilterType = "string", Width = "140", IsApplicable = IsFinished },
-        new() { Key = "OutboundType",      Label = "出库类型",   SortKey = "outboundtype",      FilterType = "enum",   Width = "120",
-            EnumOptions = DisplayHelper.GetEnumFilterOptions<EntrustedOutboundType>() },
-        new() { Key = "OutboundQuantity",  Label = "出库支数",   SortKey = "outboundquantity",  Width = "90" },
-        new() { Key = "OutboundWeight",    Label = "出库重量(kg)", SortKey = "outboundweight",  Width = "120" },
-        new() { Key = "OutboundDate",      Label = "出库日期",   SortKey = "outbounddate",      Width = "110" },
-        new() { Key = "Remark",            Label = "备注",       SortKey = "remark",            FilterType = "string", Width = "140" },
-        new() { Key = "CreatedBy",         Label = "创建人",     SortKey = "createdby",         FilterType = "string", Width = "100", Visible = false },
-        new() { Key = "CreatedTime",       Label = "创建时间",   SortKey = "createdtime",       FilterType = "string", Width = "130", Visible = false },
-    };
+        cols.Add(new() { Key = "ProcessingBatchNo", Label = "生产批号", SortKey = "processingbatchno", FilterType = "string", Width = "140", IsApplicable = IsFinished });
+
+        cols.AddRange(new ColumnDef[]
+        {
+            new() { Key = "MaterialForm",        Label = "来料形态", SortKey = "materialform",        FilterType = "enum",   Width = "100",
+                EnumOptions = DisplayHelper.GetEnumFilterOptions<MaterialForm>() },
+            new() { Key = "StandardGrade",       Label = "标准牌号", SortKey = "standardgrade",       FilterType = "string", Width = "100" },
+            new() { Key = "Specification",       Label = "规格",     SortKey = "specification",       FilterType = "string", Width = "120" },
+            new() { Key = "ManufacturingStatus", Label = "制造状态", SortKey = "manufacturingstatus", FilterType = "enum",   Width = "100",
+                EnumOptions = DisplayHelper.GetEnumFilterOptions<DeliveryState>() },
+            new() { Key = "OutboundType",      Label = "出库类型",   SortKey = "outboundtype",      FilterType = "enum",   Width = "120",
+                EnumOptions = DisplayHelper.GetEnumFilterOptions<EntrustedOutboundType>() },
+            new() { Key = "OutboundQuantity",  Label = "出库支数",   SortKey = "outboundquantity",  Width = "90" },
+            new() { Key = "OutboundWeight",    Label = "出库重量(kg)", SortKey = "outboundweight",  Width = "120" },
+            new() { Key = "OutboundDate",      Label = "出库日期",   SortKey = "outbounddate",      Width = "110" },
+            new() { Key = "Remark",            Label = "备注",       SortKey = "remark",            FilterType = "string", Width = "140" },
+            new() { Key = "CreatedBy",         Label = "创建人",     SortKey = "createdby",         FilterType = "string", Width = "100", Visible = false },
+            new() { Key = "CreatedTime",       Label = "创建时间",   SortKey = "createdtime",       FilterType = "string", Width = "130", Visible = false },
+        });
+
+        return cols;
+    }
 
     private void GoBack() => Navigation.NavigateTo(StagePath);
 
@@ -373,6 +397,24 @@ public partial class EntrustedOutboundHistory
             case "FullOrderNo":
                 builder.AddContent(0, string.IsNullOrWhiteSpace(item.FullOrderNo) ? "-" : item.FullOrderNo);
                 break;
+            case "CustomerName":
+                builder.AddContent(0, string.IsNullOrWhiteSpace(item.CustomerName) ? "-" : item.CustomerName);
+                break;
+            case "InboundType":
+                builder.AddContent(0, DisplayHelper.GetEntrustedInboundTypeText(item.InboundType));
+                break;
+            case "MaterialForm":
+                builder.AddContent(0, DisplayHelper.GetMaterialFormText(item.MaterialForm));
+                break;
+            case "StandardGrade":
+                builder.AddContent(0, string.IsNullOrWhiteSpace(item.StandardGrade) ? "-" : item.StandardGrade);
+                break;
+            case "Specification":
+                builder.AddContent(0, string.IsNullOrWhiteSpace(item.Specification) ? "-" : item.Specification);
+                break;
+            case "ManufacturingStatus":
+                builder.AddContent(0, DisplayHelper.GetDeliveryStateText(item.ManufacturingStatus));
+                break;
             case "ProcessingBatchNo":
                 builder.AddContent(0, string.IsNullOrWhiteSpace(item.ProcessingBatchNo) ? "-" : item.ProcessingBatchNo);
                 break;
@@ -404,6 +446,9 @@ public partial class EntrustedOutboundHistory
     private static string? GetCellDisplayText(EntrustedOutboundRecordDto item, string key) => key switch
     {
         "EntrustedBatchNo" => item.EntrustedBatchNo,
+        "CustomerName" => item.CustomerName,
+        "StandardGrade" => item.StandardGrade,
+        "Specification" => item.Specification,
         "ProcessingBatchNo" => item.ProcessingBatchNo,
         "Remark" => item.Remark,
         "CreatedBy" => string.IsNullOrEmpty(item.CreatedBy) ? null : item.CreatedBy,

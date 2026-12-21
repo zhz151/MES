@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using MudBlazor;
 using MES.Core.DTOs.Quality;
+using MES.Blazor.Helpers;
 
 namespace MES.Blazor.Shared;
 
@@ -28,17 +29,24 @@ public partial class FinishedPackagingCutLinesDialog
     /// <summary>行内入口的批号标签</summary>
     [Parameter] public string? BatchLabel { get; set; }
 
-    private DateTime _printDate = DateTime.Today;
+    private DateTime _printDate = DateTime.Now;
 
-    private string PrintTitle => !ShowRecordInfo && !string.IsNullOrWhiteSpace(BatchLabel)
-        ? $"{Title} {BatchLabel}"
-        : Title;
+    private string PrintTitle
+    {
+        get
+        {
+            var baseTitle = PrintTitleDisplayHelper.Resolve(Title);
+            return !ShowRecordInfo && !string.IsNullOrWhiteSpace(BatchLabel)
+                ? $"{baseTitle} {BatchLabel}"
+                : baseTitle;
+        }
+    }
 
     private async Task PrintAsync()
     {
         try
         {
-            _printDate = DateTime.Today;
+            _printDate = DateTime.Now;
             StateHasChanged();
             await Task.Yield();
             var html = await JS.InvokeAsync<string>("getElementHtml", "#fp-cutlines-print-area");

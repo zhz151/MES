@@ -4,6 +4,6 @@ public static class FlaringTestPrintHelper
 {
     public static byte[] GenerateBatchPdf(List<FlaringTestDto> items, List<PrintColumnDef> columns)
     {
-        return TablePrintHelper.GeneratePdf("扩口检验列表", items, columns, null);
+        return TablePrintHelper.GeneratePdf("扩口检验", items, columns, null);
     }
 }

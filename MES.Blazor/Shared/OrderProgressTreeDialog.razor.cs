@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using MES.Core.DTOs.Order;
+using MES.Blazor.Helpers;
 using MudBlazor;
 
 namespace MES.Blazor.Shared;
@@ -24,7 +25,7 @@ public partial class OrderProgressTreeDialog
     [Parameter] public string? WorkOrderNo { get; set; }
 
     /// <summary>打印页脚日期（仅打印可见，点「打印」时刷新为当天）</summary>
-    private DateTime _printDate = DateTime.Today;
+    private DateTime _printDate = DateTime.Now;
 
     /// <summary>是否有可打印/可展示的数据（树为空或指定工单不存在时无数据）</summary>
     private bool HasData => Tree != null
@@ -33,15 +34,15 @@ public partial class OrderProgressTreeDialog
 
     /// <summary>打印标题（屏幕隐藏、打印显示；工单模式只渲染该工单，须在标题带上订单号/工单号）</summary>
     private string PrintTitle => string.IsNullOrEmpty(WorkOrderNo)
-        ? $"订单进度树 {Tree?.SalesOrderNo}"
-        : $"工单进度树 {WorkOrderNo}（订单 {Tree?.SalesOrderNo}）";
+        ? $"{PrintTitleDisplayHelper.Resolve("订单进度树")} {Tree?.SalesOrderNo}"
+        : $"{PrintTitleDisplayHelper.Resolve("工单进度树")} {WorkOrderNo}（订单 {Tree?.SalesOrderNo}）";
 
     private void Close() => MudDialog.Close();
 
     /// <summary>打印当前所见（折叠工单的展开区本就不在 DOM 中，打印自然不会出现）</summary>
     private async Task OnPrintAsync()
     {
-        _printDate = DateTime.Today;
+        _printDate = DateTime.Now;
         StateHasChanged();
         await Task.Yield();   // 让页脚日期先落到 DOM，再取 HTML
 

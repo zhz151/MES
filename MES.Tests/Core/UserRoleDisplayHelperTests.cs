@@ -61,13 +61,14 @@ public class UserRoleDisplayHelperTests
         UserRoleDisplayHelper.MenuTiers.Single(m => m.Prefix == "Standard").DisplayName.Should().Be("产品标准"); // 2026-09-15 原「生产标准」
         UserRoleDisplayHelper.MenuTiers.Single(m => m.Prefix == "Batch").DisplayName.Should().Be("生产执行");    // 2026-09-15 原「批次管理」
         UserRoleDisplayHelper.MenuTiers.Single(m => m.Prefix == "Configuration").DisplayName.Should().Be("系统参数"); // 2026-09-16 原「参数表」
-        UserRoleDisplayHelper.MenuTiers.Single(m => m.Prefix == "Scan").DisplayName.Should().Be("扫码操作");      // 2026-09-16 原「扫码管理」
+        UserRoleDisplayHelper.MenuTiers.Single(m => m.Prefix == "Scan").DisplayName.Should().Be("扫码及看板");    // 2026-09-16 原「扫码管理」；2026-12-21「扫码操作」更名
         UserRoleDisplayHelper.MenuTiers.Single(m => m.Prefix == "ProductionParam").DisplayName.Should().Be("生产参数"); // 2026-11-04 新增
 
         UserRoleDisplayHelper.MenuTiers.Should().NotContain(m => m.DisplayName == "生产标准");
         UserRoleDisplayHelper.MenuTiers.Should().NotContain(m => m.DisplayName == "批次管理");
         UserRoleDisplayHelper.MenuTiers.Should().NotContain(m => m.DisplayName == "参数表"); // 2026-09-16 更名后旧名不得残留
         UserRoleDisplayHelper.MenuTiers.Should().NotContain(m => m.DisplayName == "扫码管理"); // 2026-09-16 更名后旧名不得残留
+        UserRoleDisplayHelper.MenuTiers.Should().NotContain(m => m.DisplayName == "扫码操作"); // 2026-12-21 更名后旧名不得残留
     }
 
     [Fact]
@@ -75,6 +76,7 @@ public class UserRoleDisplayHelperTests
     {
         var prefixes = UserRoleDisplayHelper.MenuTiers.Select(m => m.Prefix).ToList();
         // 2026-09-16 新增：基础资料插在 扫码操作 与 系统参数 之间（与 AppMenu.Root 顺序一致）
+        // 注：2026-12-21 扫码操作更名「扫码及看板」并上移至计划排程之后，MenuTiers 顺序按角色代码分组不变
         prefixes.IndexOf("BasicData").Should().BeGreaterThan(prefixes.IndexOf("Scan"));
         prefixes.IndexOf("BasicData").Should().BeLessThan(prefixes.IndexOf("Configuration"));
         // 2026-11-04：生产参数紧接系统参数之后（与 Roles.Menus / GetAllRoles 顺序一致）

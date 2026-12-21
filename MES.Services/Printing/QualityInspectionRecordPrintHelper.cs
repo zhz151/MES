@@ -40,7 +40,7 @@ public static class QualityInspectionRecordPrintHelper
         {
             ["ProcessName"] = v => ProcessDisplayText(v?.ToString(), processNameMap)
         };
-        return TablePrintHelper.GeneratePdf("检验记录列表", items, columns, resolvers);
+        return TablePrintHelper.GeneratePdf("检验记录", items, columns, resolvers);
     }
 
     // ============================================================
@@ -99,31 +99,13 @@ public static class QualityInspectionRecordPrintHelper
     {
         container.Column(col =>
         {
-            col.Item().PaddingBottom(5).AlignCenter().Text("检 验 记 录")
+            col.Item().PaddingBottom(5).AlignCenter().Text(PrintTitleResolver.ResolveByKey("doc.quality-inspection-record", "检验记录"))
                 .FontSize(20).Bold().FontColor(Colors.Blue.Darken3);
         });
     }
 
     private static void ComposeDocFooter(IContainer container)
-    {
-        container.Column(col =>
-        {
-            col.Item().PaddingVertical(4)
-                .LineHorizontal(1).LineColor(Colors.Black);
-            col.Item().PaddingTop(5).Row(row =>
-            {
-                row.RelativeItem().Text($"打印日期：{DateTime.Now:yyyy-MM-dd HH:mm}").FontSize(8);
-                row.RelativeItem().AlignRight().Text(t =>
-                {
-                    t.Span("第 ").FontSize(8);
-                    t.CurrentPageNumber().FontSize(8);
-                    t.Span(" 页 / 共 ").FontSize(8);
-                    t.TotalPages().FontSize(8);
-                    t.Span(" 页").FontSize(8);
-                });
-            });
-        });
-    }
+        => PrintFooterHelper.Compose(container, linePaddingVertical: 4f);
 
     private static void ComposeDocContent(
         IContainer container,

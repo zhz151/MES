@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using MudBlazor;
 using MES.Core.DTOs.Batch;
+using MES.Blazor.Helpers;
 
 namespace MES.Blazor.Shared;
 
@@ -22,17 +23,24 @@ public partial class ProductionRecordCutLinesDialog
     /// <summary>生产批号（仅标题展示）</summary>
     [Parameter] public string? ProductionBatchNo { get; set; }
 
-    private DateTime _printDate = DateTime.Today;
+    private DateTime _printDate = DateTime.Now;
 
-    private string PrintTitle => string.IsNullOrWhiteSpace(ProductionBatchNo)
-        ? "定尺子表"
-        : $"定尺子表 {ProductionBatchNo}";
+    private string PrintTitle
+    {
+        get
+        {
+            var baseTitle = PrintTitleDisplayHelper.Resolve("定尺子表");
+            return string.IsNullOrWhiteSpace(ProductionBatchNo)
+                ? baseTitle
+                : $"{baseTitle} {ProductionBatchNo}";
+        }
+    }
 
     private async Task PrintAsync()
     {
         try
         {
-            _printDate = DateTime.Today;
+            _printDate = DateTime.Now;
             StateHasChanged();
             await Task.Yield();
             var html = await JS.InvokeAsync<string>("getElementHtml", "#pr-cutlines-print-area");

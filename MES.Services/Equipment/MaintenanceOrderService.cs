@@ -13,12 +13,12 @@ namespace MES.Services.Equipment;
 public class MaintenanceOrderService : IMaintenanceOrderService
 {
     private readonly AppDbContext _context;
-    private readonly IConfigParameterService? _configService;
+    private readonly INumberingRuleConfigService? _numberingRuleService;
 
-    public MaintenanceOrderService(AppDbContext context, IConfigParameterService? configService = null)
+    public MaintenanceOrderService(AppDbContext context, INumberingRuleConfigService? numberingRuleService = null)
     {
         _context = context;
-        _configService = configService;
+        _numberingRuleService = numberingRuleService;
     }
 
     public async Task<PagedResult<MaintenanceOrderListDto>> GetPagedAsync(MaintenanceOrderQueryParams query)
@@ -227,7 +227,7 @@ public class MaintenanceOrderService : IMaintenanceOrderService
             .FirstOrDefaultAsync(e => e.Id == request.EquipmentId);
         if (equipment == null) throw new BusinessException("设备不存在");
 
-        var orderNo = await GenerateOrderNoAsync("BY");
+        var orderNo = await GenerateOrderNoAsync(NumberingRuleKeys.EquipmentMaintenance);
 
         var entity = new MaintenanceOrder
         {
@@ -361,19 +361,11 @@ public class MaintenanceOrderService : IMaintenanceOrderService
         return MaintenanceOrderPrintHelper.GenerateBatchPdf(selected, columns);
     }
 
-    private async Task<string> GenerateOrderNoAsync(string prefix)
+    private async Task<string> GenerateOrderNoAsync(string ruleKey)
     {
-        var today = DateTime.Now.ToString("yyyyMMdd");
-        var pattern = $"{prefix}-{today}-";
-        decimal? configuredDigits = null;
-        if (_configService != null)
-        {
-            var map = await _configService.GetConfigMapAsync(NumberingRuleKeys.Category);
-            if (map.TryGetValue(NumberingRuleKeys.EquipmentOrderSeqDigitsKey, out var v))
-                configuredDigits = v;
-        }
-        var seqDigits = DocumentNumberHelper.ResolveDigits(
-            configuredDigits, NumberingRuleKeys.EquipmentOrderSeqDigitsDefault);
+        var rule = await NumberingHelper.ResolveRuleAsync(_numberingRuleService, ruleKey);
+        var pattern = rule.BuildPrefix(DateTime.Now);
+        var seqDigits = rule.SeqDigits;
 
         var existingNos = await _context.MaintenanceOrders
             .Where(m => m.MaintOrderNo.StartsWith(pattern))

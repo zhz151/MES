@@ -2012,7 +2012,7 @@ public class SectionOutsourceService : ISectionOutsourceService
             ["UpdatedTime"] = s.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")
         }).ToList();
 
-        return TablePrintHelper.GeneratePdf("工段委外列表", data, columns);
+        return TablePrintHelper.GeneratePdf("工段委外", data, columns);
     }
 
     public async Task<byte[]> PrintRecoveryBatchAsync(int[] ids, List<PrintColumnDef> columns)
@@ -2052,7 +2052,7 @@ public class SectionOutsourceService : ISectionOutsourceService
             ["UpdatedTime"] = r.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")
         }).ToList();
 
-        return TablePrintHelper.GeneratePdf("委外回收列表", data, columns);
+        return TablePrintHelper.GeneratePdf("委外回收", data, columns);
     }
 
     /// <summary>工段 Key/中文 → 打印显示中文（配置表优先，SectionKeys 兜底）</summary>

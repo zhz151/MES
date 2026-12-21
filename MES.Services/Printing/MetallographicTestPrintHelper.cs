@@ -4,6 +4,6 @@ public static class MetallographicTestPrintHelper
 {
     public static byte[] GenerateBatchPdf(List<MetallographicTestDto> items, List<PrintColumnDef> columns)
     {
-        return TablePrintHelper.GeneratePdf("金相检验列表", items, columns, null);
+        return TablePrintHelper.GeneratePdf("金相检验", items, columns, null);
     }
 }

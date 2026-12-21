@@ -33,6 +33,7 @@ using MES.Services.DataExchange;
 using MES.Services.DataFix;
 using MES.Services.Order;
 using MES.Services.Configuration;
+using MES.Services.Printing;
 using MES.Services.StandardRegister;
 using MES.Services.Scheduling;
 using MES.Shared.Settings;
@@ -211,6 +212,8 @@ builder.Services.AddScoped<ISectionStandardDayService, SectionStandardDayService
 builder.Services.AddScoped<IProcessCycleDefaultService, ProcessCycleDefaultService>();
 builder.Services.AddScoped<IWorkCalendarService, WorkCalendarService>();
 builder.Services.AddScoped<IAttachmentRetentionConfigService, AttachmentRetentionConfigService>();
+builder.Services.AddScoped<IPrintTitleConfigService, PrintTitleConfigService>();
+builder.Services.AddScoped<INumberingRuleConfigService, NumberingRuleConfigService>();
 builder.Services.AddScoped<ISectionNameDisplayService, SectionNameDisplayService>();
 builder.Services.AddScoped<IProcessDefinitionService, ProcessDefinitionService>();
 builder.Services.AddScoped<IEnumDisplayDefinitionService, EnumDisplayDefinitionService>();
@@ -352,6 +355,9 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
+// 统一页脚（「系统-打印配置」）静态注入 HttpContextAccessor 以解析当前登录打印人（不改动各打印调用链签名）
+PrintFooterHelper.HttpContextAccessor = app.Services.GetRequiredService<IHttpContextAccessor>();
+
 // 全部 API 响应统一禁止缓存（Cache-Control: no-store）：业务数据新鲜度由写路径主动失效（读模型/缓存 Invalidate）保证，
 // 防止浏览器/中间层把 API GET 缓存起来，造成「改完数据回页仍见旧值、必须强制刷新才变新」的假象（2026-09-08）
 app.Use(async (context, next) =>
@@ -408,6 +414,10 @@ using (var scope = app.Services.CreateScope())
     WarehouseCompletionHelper.ApplyConfig(await configParamService.GetConfigMapAsync(WarehouseThresholdKeys.Category));
     ShiftHelper.ApplyConfig(await configParamService.GetConfigMapAsync(ShiftThresholdKeys.Category));
     ContractWeightLimits.ApplyConfig(await configParamService.GetConfigMapAsync(ContractWeightLimits.Category));
+
+    // 打印标题静态快照（「系统-打印配置」：统一前缀 + 细类覆盖），保存配置时由 PrintTitleConfigService 即时刷新
+    var printTitleConfigService = scope.ServiceProvider.GetRequiredService<IPrintTitleConfigService>();
+    await printTitleConfigService.RefreshSnapshotAsync();
 
     var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
     logger.LogInformation("读模型刷新已移除，使用实时查询模式");

@@ -58,6 +58,15 @@ public class BatchPlanController : ControllerBase
         return Ok(ApiResponse<List<BatchPlanSectionTabDto>>.Ok(result));
     }
 
+    /// <summary>急批跟踪看板（仅需登录，全部角色可见）</summary>
+    [HttpGet("grab-order-board")]
+    [Authorize]
+    public async Task<ActionResult<ApiResponse<List<UrgentBatchBoardDto>>>> GetGrabOrderBoard()
+    {
+        var result = await _service.GetUrgentBatchBoardAsync();
+        return Ok(ApiResponse<List<UrgentBatchBoardDto>>.Ok(result));
+    }
+
     [HttpPost("print-file")]
     [Authorize(Roles = Roles.Policies.SchedulingView)]
     public async Task<IActionResult> PrintFile([FromBody] BatchPlanPrintRequest request)

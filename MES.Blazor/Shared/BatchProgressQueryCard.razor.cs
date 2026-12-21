@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 using MudBlazor;
 using MES.Blazor.Services;
+using MES.Blazor.Helpers;
 
 namespace MES.Blazor.Shared;
 
@@ -28,8 +29,8 @@ public partial class BatchProgressQueryCard
     private bool _loading;
     private bool _searched;
 
-    /// <summary>打印页脚日期（仅打印可见，点「打印」时刷新为当天）</summary>
-    private DateTime _printDate = DateTime.Today;
+    /// <summary>打印页脚时间（仅打印可见，点「打印」时刷新为当前时间）</summary>
+    private DateTime _printDate = DateTime.Now;
 
     private string CardClass => IsMobile ? "mh-card pa-3" : "pa-4 home-stack-card";
     private int CardElevation => IsMobile ? 0 : 1;
@@ -61,7 +62,7 @@ public partial class BatchProgressQueryCard
     /// </summary>
     private async Task OnPrintAsync()
     {
-        _printDate = DateTime.Today;
+        _printDate = DateTime.Now;
         StateHasChanged();
         await Task.Yield();   // 让页脚日期先落到 DOM，再取 HTML
 
@@ -69,9 +70,10 @@ public partial class BatchProgressQueryCard
         if (string.IsNullOrWhiteSpace(html))
             return;
 
+        var baseTitle = PrintTitleDisplayHelper.Resolve("批次执行进度");
         var title = string.IsNullOrWhiteSpace(_resolvedBatchNo)
-            ? "批次执行进度"
-            : $"批次执行进度 {_resolvedBatchNo}";
+            ? baseTitle
+            : $"{baseTitle} {_resolvedBatchNo}";
         await JS.InvokeVoidAsync("printRawHtmlWithStyles", html, title, "landscape");
     }
 

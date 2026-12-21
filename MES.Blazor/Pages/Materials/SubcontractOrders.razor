@@ -1,12 +1,6 @@
 @page "/subcontract-orders"
-@using MES.Blazor.Services
 @using MES.Blazor.Helpers
-@using MES.Core.Enums
 @using MES.Core.Models
-@using Microsoft.AspNetCore.Authorization
-@using MES.Blazor.Shared
-@using MES.Blazor.Models
-@using MES.Core.DTOs.Materials
 @using System.Text.Json
 @inject SubcontractOrderService SubcontractService
 @inject NavigationManager Navigation
@@ -138,9 +132,13 @@
                     </MudButton>
                 </div>
                 <div class="d-flex align-center" style="margin-left:auto;">
-                    <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Info" StartIcon="@Icons.Material.Filled.Print" Disabled="@(!selectedIds.Any())" OnClick="PrintSelected">
-                        打印选中穿孔单 (@selectedIds.Count)
-                    </MudButton>
+                    <MudMenu Variant="Variant.Outlined" Size="Size.Small" Color="Color.Info"
+                             StartIcon="@Icons.Material.Filled.Print"
+                             Disabled="@(!selectedIds.Any())"
+                             Label="@($"打印选中穿孔单 ({selectedIds.Count})")">
+                        <MudMenuItem OnClick="@(() => PrintSelected(true))">含加工费穿孔单</MudMenuItem>
+                        <MudMenuItem OnClick="@(() => PrintSelected(false))">不含加工费穿孔单</MudMenuItem>
+                    </MudMenu>
                     <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Info" StartIcon="@Icons.Material.Filled.Print" Disabled="@(!selectedIds.Any())" OnClick="PrintSelectedList" Class="ml-2">
                         打印选中列表
                     </MudButton>

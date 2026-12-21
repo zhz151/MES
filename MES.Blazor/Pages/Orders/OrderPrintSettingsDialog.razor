@@ -1,6 +1,3 @@
-@using MES.Blazor.Services
-@using MES.Core.DTOs.Configuration
-@using MES.Core.Constants
 @inject OrderPrintSettingService Svc
 @inject OrderPrintColumnDefinitionService ColSvc
 @inject ISnackbar Snackbar
@@ -8,10 +5,10 @@
 <MudDialog>
     <DialogContent>
         <MudText Typo="Typo.subtitle1" Class="font-weight-bold mb-2">
-            <MudIcon Icon="@Icons.Material.Filled.Print" Size="Size.Small" Class="mr-1" />订单打印设置
+            <MudIcon Icon="@Icons.Material.Filled.Print" Size="Size.Small" Class="mr-1" />@DialogHeading
         </MudText>
         <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
-            打印版式：销售订单/技术要求两模板的标题、字体字号、档名列宽；字段布局：销售订单项次明细表 + 技术要求五档字段的显隐、列名、列顺序、列宽权重。保存后全局生效。
+            @IntroText
         </MudText>
 
         @if (_isLoading)
@@ -41,7 +38,7 @@
                 </MudTabPanel>
                 <MudTabPanel Text="字段布局">
                     <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-2">
-                        显示=是否打印该列/字段（关闭=整列/整字段不打印）；列名=打印表头文字；权重=列宽相对比例（销售订单项次明细默认按 10pt 字号换算，备注权重 = 交货日期 × 1.5）；上/下箭头调整列顺序。保存后全局生效。
+                        @LayoutIntroText
                     </MudText>
                     @foreach (var blockGroup in FormatBlocks)
                     {
@@ -86,6 +83,54 @@
 
 @code {
     [CascadingParameter] private MudDialogInstance MudDialog { get; set; } = default!;
+
+    /// <summary>设置范围：Order=销售订单打印设置（项次明细表）/ Requirement=技术要求打印设置（五档字段）</summary>
+    [Parameter] public string Scope { get; set; } = "Order";
+
+    private bool IsRequirementScope => string.Equals(Scope, "Requirement", StringComparison.OrdinalIgnoreCase);
+
+    private string DialogHeading => IsRequirementScope ? "技术要求打印设置" : "订单打印设置";
+
+    private string IntroText => IsRequirementScope
+        ? "打印版式：技术要求模板的标题、字体字号、档名列宽（页面字体 / 页眉标题字号 / 订单概要行字号 / 页脚字号 两模板共用）；字段布局：技术要求五档字段（成检项目/表检明细/理化要求/附加要求/其它要求）的显隐、列名、列顺序、列宽权重。保存后全局生效。"
+        : "打印版式：销售订单模板的标题、字体字号（页面字体 / 页眉标题字号 / 订单概要行字号 / 页脚字号 两模板共用）；字段布局：销售订单项次明细表的显隐、列名、列顺序、列宽权重。保存后全局生效。";
+
+    private string LayoutIntroText => IsRequirementScope
+        ? "显示=是否打印该字段（关闭=该字段不打印）；列名=打印表头文字；权重=列宽相对比例（附加要求：管帽/色标要求/喷印内容按固定与相对比例分配）；上/下箭头调整列顺序。保存后全局生效。"
+        : "显示=是否打印该列（关闭=整列不打印）；列名=打印表头文字；权重=列宽相对比例（销售订单项次明细默认按 10pt 字号换算，备注权重 = 交货日期 × 1.5）；上/下箭头调整列顺序。保存后全局生效。";
+
+    /// <summary>销售订单范围显示的版式配置键（含两模板共用的页面字体/页眉标题字号/页脚字号）</summary>
+    private static readonly HashSet<string> OrderStyleKeys = new(StringComparer.OrdinalIgnoreCase)
+    {
+        OrderPrintStyleKeys.PageFontFamily,
+        OrderPrintStyleKeys.OrderTitle,
+        OrderPrintStyleKeys.TitleFontSize,
+        OrderPrintStyleKeys.DocumentHeaderFontSize,
+        OrderPrintStyleKeys.OrderTableHeaderFontSize,
+        OrderPrintStyleKeys.OrderTableCellFontSize,
+        OrderPrintStyleKeys.OrderSummaryFontSize,
+        OrderPrintStyleKeys.FooterFontSize,
+    };
+
+    /// <summary>技术要求范围显示的版式配置键（含两模板共用的页面字体/页眉标题字号/页脚字号）</summary>
+    private static readonly HashSet<string> RequirementStyleKeys = new(StringComparer.OrdinalIgnoreCase)
+    {
+        OrderPrintStyleKeys.PageFontFamily,
+        OrderPrintStyleKeys.RequirementTitle,
+        OrderPrintStyleKeys.TitleFontSize,
+        OrderPrintStyleKeys.DocumentHeaderFontSize,
+        OrderPrintStyleKeys.FooterFontSize,
+        OrderPrintStyleKeys.ReqGroupTitleFontSize,
+        OrderPrintStyleKeys.ReqSectionNameFontSize,
+        OrderPrintStyleKeys.ReqFieldNameFontSize,
+        OrderPrintStyleKeys.ReqFieldValueFontSize,
+        OrderPrintStyleKeys.ReqSectionNameWidth,
+    };
+
+    /// <summary>列定义是否属于当前范围：Order=OrderItems 区块；Requirement=Req 开头五档区块</summary>
+    private bool IsColumnInScope(string blockKey) => IsRequirementScope
+        ? blockKey.StartsWith("Req", StringComparison.OrdinalIgnoreCase)
+        : string.Equals(blockKey, "OrderItems", StringComparison.OrdinalIgnoreCase);
 
     private List<OrderPrintSettingDto> _items = new();
     private List<OrderPrintColumnDefinitionDto> _columns = new();
@@ -134,10 +179,10 @@
     private static List<OrderPrintSettingDto> GetDefaultItems() => new()
     {
         new() { Key = OrderPrintStyleKeys.PageFontFamily, Value = "SimSun", DisplayName = "页面字体", Remark = "页面默认字体族（如 SimSun/SimHei/FangSong）" },
-        new() { Key = OrderPrintStyleKeys.OrderTitle, Value = "销 售 订 单", DisplayName = "销售订单标题", Remark = "销售订单确认单页眉标题" },
-        new() { Key = OrderPrintStyleKeys.RequirementTitle, Value = "技 术 要 求", DisplayName = "技术要求标题", Remark = "技术要求确认单页眉标题" },
+        new() { Key = OrderPrintStyleKeys.OrderTitle, Value = "销售订单", DisplayName = "销售订单标题", Remark = "销售订单确认单页眉标题" },
+        new() { Key = OrderPrintStyleKeys.RequirementTitle, Value = "技术要求", DisplayName = "技术要求标题", Remark = "技术要求确认单页眉标题" },
         new() { Key = OrderPrintStyleKeys.TitleFontSize, Value = "18", DisplayName = "页眉标题字号", Remark = "两模板页眉标题字号" },
-        new() { Key = OrderPrintStyleKeys.DocumentHeaderFontSize, Value = "10", DisplayName = "订单概要行字号", Remark = "订单编号/签订日期/业务员/客户简称 字号" },
+        new() { Key = OrderPrintStyleKeys.DocumentHeaderFontSize, Value = "10", DisplayName = "订单概要行字号", Remark = "订单编号/签订日期/业务员/客户简称 字号（销售订单/技术要求两模板共用）" },
         new() { Key = OrderPrintStyleKeys.OrderTableHeaderFontSize, Value = "10", DisplayName = "销售订单明细表表头字号", Remark = "项次明细表表头字号" },
         new() { Key = OrderPrintStyleKeys.OrderTableCellFontSize, Value = "10", DisplayName = "销售订单明细表内容字号", Remark = "项次明细表数据字号" },
         new() { Key = OrderPrintStyleKeys.OrderSummaryFontSize, Value = "9", DisplayName = "销售订单合计行字号", Remark = "合计/估算总价行字号" },
@@ -266,11 +311,17 @@
             }
 
             _columns = await LoadColumnsAsync();
+
+            // 按范围过滤：只显示/保存本 Scope 的版式项与字段区块（列表外行由后端保留）
+            var scopeKeys = IsRequirementScope ? RequirementStyleKeys : OrderStyleKeys;
+            _items = _items.Where(i => scopeKeys.Contains(i.Key)).ToList();
+            _columns = _columns.Where(c => IsColumnInScope(c.BlockKey)).ToList();
         }
         catch
         {
-            _items = GetDefaultItems();
-            _columns = GetDefaultColumns();
+            var scopeKeys = IsRequirementScope ? RequirementStyleKeys : OrderStyleKeys;
+            _items = GetDefaultItems().Where(i => scopeKeys.Contains(i.Key)).ToList();
+            _columns = GetDefaultColumns().Where(c => IsColumnInScope(c.BlockKey)).ToList();
         }
         finally
         {

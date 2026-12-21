@@ -4,6 +4,6 @@ public static class TensileTestPrintHelper
 {
     public static byte[] GenerateBatchPdf(List<TensileTestDto> items, List<PrintColumnDef> columns)
     {
-        return TablePrintHelper.GeneratePdf("室温拉伸检验列表", items, columns, null);
+        return TablePrintHelper.GeneratePdf("室温拉伸检验", items, columns, null);
     }
 }

@@ -1,10 +1,6 @@
 @* NCR 建单/编辑页「生产批号」旁的来源照片弹窗（只读）：
    按来源定位（过程检验/成品检验传 GroupKey；自检反馈传 FeedbackId）取该来源记录已上传的照片。
    无照片时不显示入口（由 NcrForm 先查询判定），本弹窗只查看、点击缩略图放大。 *@
-@using MES.Blazor.Services
-@using MES.Core.DTOs.Quality
-@using MES.Core.Enums
-@using MES.Core.Helpers
 @inject NcrService NcrService
 @inject QualityInspectionRecordService InspectionRecordService
 @inject NonconformingFeedbackService FeedbackService

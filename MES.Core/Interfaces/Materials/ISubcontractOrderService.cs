@@ -37,6 +37,7 @@ public interface ISubcontractOrderService
     // ========== 打印 ==========
     Task<byte[]> PrintReturnItemSelectedAsync(int[] ids, List<PrintColumnDef>? columns);
     Task<byte[]> PrintOrderAsync(int id);
-    Task<byte[]> PrintOrderBatchAsync(int[] ids);
+    /// <summary>批量打印委外穿孔单 PDF（includeAmounts=false 时不打印加工单价/加工金额）</summary>
+    Task<byte[]> PrintOrderBatchAsync(int[] ids, bool includeAmounts = true);
     Task<byte[]> PrintSubcontractOrderListAsync(string title, List<Dictionary<string, object>> items, List<PrintColumnDef> columns);
 }

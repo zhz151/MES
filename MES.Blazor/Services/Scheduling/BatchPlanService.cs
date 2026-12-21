@@ -77,4 +77,17 @@ public class BatchPlanService
         }
     }
 
+    public async Task<List<UrgentBatchBoardDto>> GetGrabOrderBoardAsync()
+    {
+        try
+        {
+            var response = await _http.GetFromJsonAsync<ApiResponse<List<UrgentBatchBoardDto>>>($"{BaseUrl}/grab-order-board");
+            return response?.Data ?? new List<UrgentBatchBoardDto>();
+        }
+        catch
+        {
+            return new List<UrgentBatchBoardDto>();
+        }
+    }
+
 }

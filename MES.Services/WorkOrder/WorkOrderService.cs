@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using MES.Core.Constants;
 using MES.Core.Exceptions;
 using MES.Core.Helpers;
+using MES.Core.Interfaces.Scheduling;
 using MES.Core.Models;
 using MES.Data;
 using MES.Data.Entities.Warehouse;
@@ -36,6 +37,7 @@ public class WorkOrderService : IWorkOrderService
     private readonly IOperationLogService _operationLogService;
     private readonly IMemoryCache _cache;
     private readonly IConfigParameterService? _configService;
+    private readonly IBatchPlanScheduleService? _batchPlanScheduleService;
     private static readonly SemaphoreSlim _workOrderNoSemaphore = new SemaphoreSlim(1, 1);
 
     public WorkOrderService(AppDbContext context, ILogger<WorkOrderService> logger,
@@ -43,7 +45,8 @@ public class WorkOrderService : IWorkOrderService
         IMemoryCache cache,
         IWorkOrderListSummaryRefreshService? listSummaryService = null,
         IWorkOrderExecutionService? workOrderExecutionService = null,
-        IConfigParameterService? configService = null)
+        IConfigParameterService? configService = null,
+        IBatchPlanScheduleService? batchPlanScheduleService = null)
     {
         _context = context;
         _logger = logger;
@@ -52,6 +55,7 @@ public class WorkOrderService : IWorkOrderService
         _operationLogService = operationLogService;
         _cache = cache;
         _configService = configService;
+        _batchPlanScheduleService = batchPlanScheduleService;
     }
 
     private async Task<int> ResolveWorkOrderChangedDedupeHoursAsync()
@@ -72,6 +76,13 @@ public class WorkOrderService : IWorkOrderService
         {
             _logger.LogWarning(ex, "工单执行状况刷新失败（不影响主流程）: WorkOrderNo={WorkOrderNo}", workOrderNo);
         }
+
+        // 工单变更（计划/紧急性/关注模式等）影响重点判定 → 刷新该工单下活跃批次计划薄表（G13 + G11）
+        if (_batchPlanScheduleService != null)
+        {
+            try { await _batchPlanScheduleService.RefreshByWorkOrderNosAsync(new[] { workOrderNo }); }
+            catch (Exception ex) { _logger.LogWarning(ex, "批次计划刷新失败（不影响主流程）: WorkOrderNo={WorkOrderNo}", workOrderNo); }
+        }
     }
 
     private async Task TryRefreshExecutionSummariesAsync(List<string> workOrderNos)
@@ -85,6 +96,12 @@ public class WorkOrderService : IWorkOrderService
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "批量刷新工单执行状况失败（不影响主流程）: Count={Count}", validNos.Count);
+        }
+
+        if (_batchPlanScheduleService != null)
+        {
+            try { await _batchPlanScheduleService.RefreshByWorkOrderNosAsync(validNos); }
+            catch (Exception ex) { _logger.LogWarning(ex, "批次计划批量刷新失败（不影响主流程）: Count={Count}", validNos.Count); }
         }
     }
 

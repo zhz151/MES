@@ -48,6 +48,15 @@ public class WorkOrderScheduleController : ControllerBase
         return Ok(ApiResponse<Dictionary<string, List<string>>>.Ok(result));
     }
 
+    /// <summary>产检急单（工单排程页卡片 + 产检急单看板共用，仅需登录）</summary>
+    [HttpGet("urgent-inspection-board")]
+    [Authorize]
+    public async Task<ActionResult<ApiResponse<List<UrgentInspectionOrderDto>>>> GetUrgentInspectionOrders()
+    {
+        var result = await _service.GetUrgentInspectionOrdersAsync();
+        return Ok(ApiResponse<List<UrgentInspectionOrderDto>>.Ok(result));
+    }
+
     [HttpPost("save-plan")]
     [Authorize(Roles = Roles.Policies.SchedulingEdit)]
     public async Task<ActionResult<ApiResponse<bool>>> SavePlan([FromBody] SaveWorkOrderPlanRequest request)

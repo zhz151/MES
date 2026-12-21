@@ -1,11 +1,16 @@
 using Microsoft.EntityFrameworkCore;
 using MES.Core.Constants;
+using MES.Core.DTOs.Configuration;
 using MES.Core.DTOs.Scheduling;
+using MES.Core.Enums;
+using MES.Core.Interfaces.Configuration;
 using MES.Core.Interfaces.Scheduling;
 using MES.Core.Models;
 using MES.Data;
+using MES.Data.Entities.Batch;
 using MES.Data.Entities.WorkOrder;
 using MES.Data.Entities.Scheduling;
+using MES.Services.Extensions;
 using MES.Services.Helpers;
 
 namespace MES.Services.Scheduling;
@@ -16,10 +21,17 @@ namespace MES.Services.Scheduling;
 public class WorkOrderScheduleService : IWorkOrderScheduleService
 {
     private readonly AppDbContext _context;
+    private readonly IBatchPlanScheduleService? _batchPlanScheduleService;
+    private readonly IProcessDefinitionService? _processDefinitionService;
 
-    public WorkOrderScheduleService(AppDbContext context)
+    public WorkOrderScheduleService(
+        AppDbContext context,
+        IBatchPlanScheduleService? batchPlanScheduleService = null,
+        IProcessDefinitionService? processDefinitionService = null)
     {
         _context = context;
+        _batchPlanScheduleService = batchPlanScheduleService;
+        _processDefinitionService = processDefinitionService;
     }
 
     public async Task<PagedResult<WorkOrderScheduleDto>> GetPagedAsync(QueryParams query)
@@ -101,8 +113,12 @@ public class WorkOrderScheduleService : IWorkOrderScheduleService
                     ProductionFlowProperty = e.ProductionFlowProperty,
                     MaxBatchRemainingWorkDays = e.MaxBatchRemainingWorkDays,
 
-                    // G15: 工单计划薄表覆盖值
-                    PlanScheduleStage = p != null ? p.ScheduleStage : null,
+                    // G15: 工单计划（工单状态只读 = 系统值映射为 4 档；其余 3 项为薄表覆盖值，null = 未设置）
+                    PlanScheduleStage = e.ScheduleStage == 0 ? 4
+                        : e.ScheduleStage == 1 ? 0
+                        : e.ScheduleStage == 2 ? 1
+                        : e.ScheduleStage == 3 ? 2
+                        : e.ScheduleStage == 4 ? 3 : 0,
                     PlanUrgencyLevel = p != null ? p.UrgencyLevel : null,
                     PlanProductionAttentionProcess = p != null ? p.ProductionAttentionProcess : null,
                     PlanProductionFlowProperty = p != null ? p.ProductionFlowProperty : null,
@@ -231,8 +247,12 @@ public class WorkOrderScheduleService : IWorkOrderScheduleService
                     ProductionFlowProperty = e.ProductionFlowProperty,
                     MaxBatchRemainingWorkDays = e.MaxBatchRemainingWorkDays,
 
-                    // G15
-                    PlanScheduleStage = p != null ? p.ScheduleStage : null,
+                    // G15: 工单状态只读 = 系统值映射为 4 档
+                    PlanScheduleStage = e.ScheduleStage == 0 ? 4
+                        : e.ScheduleStage == 1 ? 0
+                        : e.ScheduleStage == 2 ? 1
+                        : e.ScheduleStage == 3 ? 2
+                        : e.ScheduleStage == 4 ? 3 : 0,
                     PlanUrgencyLevel = p != null ? p.UrgencyLevel : null,
                     PlanProductionAttentionProcess = p != null ? p.ProductionAttentionProcess : null,
                     PlanProductionFlowProperty = p != null ? p.ProductionFlowProperty : null,
@@ -245,6 +265,250 @@ public class WorkOrderScheduleService : IWorkOrderScheduleService
         ApplyConsistencyStatus(items);
 
         return items;
+    }
+
+    /// <summary>
+    /// 产检急单：执行阶段=生产执行(3)/成品检验(4) 且（紧急性=A+急/A急 或 催单）。
+    /// 产检执行取数口径同工单进度树：该工单未完结批次（Status != Completed）按 CurrentGroupName 归组，
+    /// 「未产」置首 → 配置 DisplayOrder（成检除外）→ 未配置 Key → 成检置末，仅出有在产批次的模式；
+    /// 包装入库 = 成品库方向的成品包装记录 Weight 合计、PackagingDate 最大值。排序：业务员升序 + 客户简称升序 + 工单号升序。
+    /// </summary>
+    public async Task<List<UrgentInspectionOrderDto>> GetUrgentInspectionOrdersAsync()
+    {
+        var summaries = await _context.Set<WorkOrderExecutionSummary>().AsNoTracking()
+            .Where(e => (e.ScheduleStage == 3 || e.ScheduleStage == 4)
+                && (((e.UrgencyLevel == UrgencyLevelKeys.APlusUrgent || e.UrgencyLevel == UrgencyLevelKeys.AUrgent)) || e.IsUrging))
+            .OrderBy(e => e.Salesman)
+            .ThenBy(e => e.CustomerShortName)
+            .ThenBy(e => e.WorkOrderNo)
+            .ToListAsync();
+
+        if (summaries.Count == 0)
+            return new List<UrgentInspectionOrderDto>();
+
+        var wos = summaries
+            .Select(s => s.WorkOrderNo)
+            .Where(no => !string.IsNullOrEmpty(no))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        // 未完结（在产）批次按工单聚合
+        var batchRows = await _context.ProductionBatches.AsNoTracking()
+            .Where(b => wos.Contains(b.WorkOrderNo!) && b.Status != BatchStatus.Completed)
+            .Select(b => new
+            {
+                b.Id,
+                b.WorkOrderNo,
+                b.CurrentGroupName,
+                b.CurrentValidWeight,
+                b.ProductionBatchNo,
+                b.CurrentExecDate,
+                b.CurrentSectionName,
+                b.CurrentSectionCompleted,
+                b.UpdatedTime,
+            })
+            .ToListAsync();
+
+        // 在产批次对应的生产模式（用于取当前工段的工序号，判断同模式多批次谁最滞后）
+        var batchIds = batchRows.Select(r => r.Id).Distinct().ToList();
+        var processGroupsByBatch = batchIds.Count == 0
+            ? new Dictionary<int, List<ProcessGroup>>()
+            : (await _context.ProcessGroups.AsNoTracking()
+                .Where(pg => batchIds.Contains(pg.ProductionBatchId))
+                .ToListAsync())
+                .GroupBy(pg => pg.ProductionBatchId)
+                .ToDictionary(g => g.Key, g => g.ToList());
+
+        // 成品包装入库重量 + 最近包装日期（仅成品库方向）
+        var packagingRows = await _context.FinishedPackagingRecords.AsNoTracking()
+            .Where(r => r.WorkOrderNo != null && wos.Contains(r.WorkOrderNo!)
+                && r.PackagingDestination == PackagingDestination.FinishedGoods)
+            .GroupBy(r => r.WorkOrderNo!)
+            .Select(g => new
+            {
+                WorkOrderNo = g.Key,
+                Weight = g.Sum(x => x.Weight),
+                Date = g.Max(x => x.PackagingDate),
+            })
+            .ToListAsync();
+        var packagingMap = packagingRows
+            .ToDictionary(x => x.WorkOrderNo, x => x, StringComparer.OrdinalIgnoreCase);
+
+        List<ProcessInfoDto> processes = new();
+        if (_processDefinitionService != null)
+        {
+            try { processes = await _processDefinitionService.GetEnabledProcessesAsync(); }
+            catch { processes = new(); }
+        }
+        var nameMap = processes
+            .Where(p => !string.IsNullOrEmpty(p.ProcessKey))
+            .GroupBy(p => p.ProcessKey, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+        var batchMap = batchRows
+            .GroupBy(r => r.WorkOrderNo ?? "", StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+
+        var result = new List<UrgentInspectionOrderDto>(summaries.Count);
+        foreach (var s in summaries)
+        {
+            var dto = new UrgentInspectionOrderDto
+            {
+                WorkOrderNo = s.WorkOrderNo,
+                Salesman = s.Salesman,
+                CustomerShortName = s.CustomerShortName,
+                DeliveryDate = s.DeliveryDate,
+                PlantGrade = s.PlantGrade,
+                Specification = s.Specification,
+                LengthStatus = string.IsNullOrEmpty(s.LengthStatus) ? null : s.LengthStatus,
+                TotalQuantity = s.TotalQuantity,
+                TotalWeight = s.TotalWeight,
+                ScheduleStage = s.ScheduleStage,
+                EstimatedProcessCompletionDate = s.EstimatedProcessCompletionDate,
+                PackagingWeight = packagingMap.TryGetValue(s.WorkOrderNo, out var pk) ? pk.Weight : 0m,
+                PackagingDate = packagingMap.TryGetValue(s.WorkOrderNo, out var pk2) ? pk2.Date : null,
+            };
+
+            if (batchMap.TryGetValue(s.WorkOrderNo, out var rows))
+            {
+                // 未产（CurrentGroupName 为空）置首
+                var notStarted = rows.Where(r => string.IsNullOrEmpty(r.CurrentGroupName)).ToList();
+                if (notStarted.Count > 0)
+                {
+                    dto.ProductionModes.Add(new UrgentInspectionModeDto
+                    {
+                        ProcessKey = "NotStarted",
+                        ProcessName = "未产",
+                        BatchCount = notStarted.Count,
+                        WeightKg = notStarted.Sum(r => (decimal)(r.CurrentValidWeight ?? 0)),
+                        BatchNos = notStarted
+                            .Select(r => r.ProductionBatchNo)
+                            .Where(no => !string.IsNullOrEmpty(no))
+                            .OrderBy(no => no, StringComparer.OrdinalIgnoreCase)
+                            .ToList(),
+                        ExecTime = notStarted.Max(r => r.UpdatedTime).LocalDateTime,
+                    });
+                }
+
+                var byKey = rows
+                    .Where(r => !string.IsNullOrEmpty(r.CurrentGroupName))
+                    .GroupBy(r => r.CurrentGroupName!, StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+
+                // 折叠顺序：配置 DisplayOrder（成检除外）→ 未配置 Key → 成检恒末
+                var orderedKeys = processes
+                    .Where(p => !string.IsNullOrEmpty(p.ProcessKey) && byKey.ContainsKey(p.ProcessKey)
+                        && !IsFinalInspectionKey(p.ProcessKey))
+                    .OrderBy(p => p.DisplayOrder)
+                    .Select(p => p.ProcessKey)
+                    .ToList();
+                foreach (var key in byKey.Keys
+                    .Where(k => !IsFinalInspectionKey(k)
+                        && !orderedKeys.Contains(k, StringComparer.OrdinalIgnoreCase))
+                    .OrderBy(k => k, StringComparer.Ordinal))
+                {
+                    orderedKeys.Add(key);
+                }
+                var finalKey = byKey.Keys.FirstOrDefault(IsFinalInspectionKey);
+                if (finalKey != null)
+                    orderedKeys.Add(finalKey);
+
+                foreach (var key in orderedKeys)
+                {
+                    var list = byKey[key];
+                    var modeDto = new UrgentInspectionModeDto
+                    {
+                        ProcessKey = key,
+                        ProcessName = FormatProcessName(key, nameMap),
+                        BatchCount = list.Count,
+                        WeightKg = list.Sum(r => (decimal)(r.CurrentValidWeight ?? 0)),
+                        BatchNos = list
+                            .Select(r => r.ProductionBatchNo)
+                            .Where(no => !string.IsNullOrEmpty(no))
+                            .OrderBy(no => no, StringComparer.OrdinalIgnoreCase)
+                            .ToList(),
+                    };
+
+                    // 最滞后工段 = 同模式多批次中工段工序号最小者；状态/时间取该工段批次的聚合
+                    var sectionCandidates = list
+                        .Where(r => !string.IsNullOrWhiteSpace(r.CurrentSectionName))
+                        .Select(r =>
+                        {
+                            var sectionKey = NormalizeSectionKey(r.CurrentSectionName)!;
+                            var seq = ResolveSectionSequence(
+                                processGroupsByBatch.TryGetValue(r.Id, out var pgs) ? pgs : null,
+                                r.CurrentGroupName, sectionKey);
+                            return new { Row = r, SectionKey = sectionKey, Seq = seq };
+                        })
+                        .ToList();
+                    if (sectionCandidates.Count > 0)
+                    {
+                        var min = sectionCandidates
+                            .OrderBy(c => c.Seq ?? int.MaxValue)
+                            .ThenBy(c => c.SectionKey, StringComparer.Ordinal)
+                            .First();
+                        var picked = sectionCandidates
+                            .Where(c => string.Equals(c.SectionKey, min.SectionKey, StringComparison.OrdinalIgnoreCase))
+                            .Select(c => c.Row)
+                            .ToList();
+                        modeDto.CurrentSectionName = SectionKeys.ToChinese(min.SectionKey) ?? min.SectionKey;
+                        modeDto.CurrentSectionCompleted = picked.All(r => r.CurrentSectionCompleted == true);
+                        modeDto.ExecTime = picked.Max(r => r.CurrentExecDate);
+                    }
+                    else
+                    {
+                        modeDto.ExecTime = list.Max(r => r.CurrentExecDate);
+                    }
+
+                    dto.ProductionModes.Add(modeDto);
+                }
+            }
+
+            result.Add(dto);
+        }
+
+        return result;
+    }
+
+    /// <summary>是否为「成检」生产模式（Key 判定）</summary>
+    private static bool IsFinalInspectionKey(string? key)
+        => string.Equals(key, ProcessKeys.AdditionalFinalInspection, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>工段值归一为稳定 Key（兼容中文名/别名与成品检验老枚举名），未知值原样返回。</summary>
+    private static string? NormalizeSectionKey(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        return SectionKeys.ToKey(value) ?? InspectionItemDefs.ToSectionKey(value) ?? value;
+    }
+
+    /// <summary>取批次所属生产模式中该工段的组内工序号（优先匹配 CurrentGroupName 的模式行）。</summary>
+    private static int? ResolveSectionSequence(List<ProcessGroup>? groups, string? currentGroupName, string sectionKey)
+    {
+        if (groups == null || groups.Count == 0) return null;
+        if (!string.IsNullOrWhiteSpace(currentGroupName))
+        {
+            foreach (var pg in groups.Where(pg => string.Equals(pg.ProcessName, currentGroupName, StringComparison.OrdinalIgnoreCase)))
+            {
+                var seq = pg.GetSectionSequence(sectionKey);
+                if (seq.HasValue) return seq;
+            }
+        }
+        foreach (var pg in groups)
+        {
+            var seq = pg.GetSectionSequence(sectionKey);
+            if (seq.HasValue) return seq;
+        }
+        return null;
+    }
+
+    /// <summary>生产模式 Key → 配置显示名（兜底 ProcessKeys 中文，再兜底原值）</summary>
+    private static string FormatProcessName(string? key, IReadOnlyDictionary<string, ProcessInfoDto> nameMap)
+    {
+        if (string.IsNullOrEmpty(key))
+            return "-";
+        return nameMap.TryGetValue(key, out var p) && !string.IsNullOrEmpty(p.ProcessName)
+            ? p.ProcessName
+            : ProcessKeys.ToChinese(key) ?? key;
     }
 
     public async Task<Dictionary<string, List<string>>> GetFilterContextsAsync()
@@ -294,42 +558,71 @@ public class WorkOrderScheduleService : IWorkOrderScheduleService
 
     public async Task<bool> SavePlanAsync(SaveWorkOrderPlanRequest request)
     {
+        // 工单状态只读：忽略前端传入值，服务端按读模型系统值映射写入 4 档
+        var summaryStage = await _context.Set<WorkOrderExecutionSummary>()
+            .AsNoTracking()
+            .Where(e => e.WorkOrderId == request.WorkOrderId)
+            .Select(e => (int?)e.ScheduleStage)
+            .FirstOrDefaultAsync();
+
         var record = await _context.Set<WorkOrderPlan>()
             .FirstOrDefaultAsync(p => p.WorkOrderId == request.WorkOrderId);
 
         if (record == null)
         {
-            // 全部为 null → 无需创建
-            if (request.ScheduleStage == null && request.UrgencyLevel == null
-                && request.ProductionAttentionProcess == null && request.ProductionFlowProperty == null)
+            // 3 个可编辑覆盖字段全部为 null → 无需创建（工单状态为系统值，不单独建行）
+            if (request.UrgencyLevel == null && request.ProductionAttentionProcess == null
+                && request.ProductionFlowProperty == null)
                 return true;
 
             record = new WorkOrderPlan { WorkOrderId = request.WorkOrderId };
             _context.Set<WorkOrderPlan>().Add(record);
         }
 
-        record.ScheduleStage = request.ScheduleStage;
+        if (summaryStage.HasValue)
+            record.ScheduleStage = MapSummaryStageToPlanStage(summaryStage.Value);
         record.UrgencyLevel = request.UrgencyLevel;
         record.ProductionAttentionProcess = request.ProductionAttentionProcess;
         record.ProductionFlowProperty = request.ProductionFlowProperty;
 
-        // 全部为 null → 删除记录（恢复系统值）
-        if (record.ScheduleStage == null && record.UrgencyLevel == null
-            && record.ProductionAttentionProcess == null && record.ProductionFlowProperty == null)
+        // 3 个可编辑覆盖字段全部为 null → 删除记录（恢复系统值）
+        if (record.UrgencyLevel == null && record.ProductionAttentionProcess == null
+            && record.ProductionFlowProperty == null)
         {
             _context.Set<WorkOrderPlan>().Remove(record);
         }
 
         await _context.SaveChangesAsync();
+        await TryRefreshBatchPlanAsync(record.WorkOrderId);
         return true;
+    }
+
+    /// <summary>工单计划变更后刷新该工单下活跃批次的计划薄表（G13 生产计划 + G11 关联冷轧排程）</summary>
+    private async Task TryRefreshBatchPlanAsync(int workOrderId)
+    {
+        if (_batchPlanScheduleService == null) return;
+        try
+        {
+            var workOrderNo = await _context.Set<WorkOrderExecutionSummary>()
+                .AsNoTracking()
+                .Where(e => e.WorkOrderId == workOrderId)
+                .Select(e => e.WorkOrderNo)
+                .FirstOrDefaultAsync();
+            if (!string.IsNullOrEmpty(workOrderNo))
+                await _batchPlanScheduleService.RefreshByWorkOrderNosAsync(new[] { workOrderNo });
+        }
+        catch
+        {
+            // 刷新失败不影响主流程
+        }
     }
 
     public async Task<bool> PlanScheduleAllAsync(QueryParams query)
         => await PlanScheduleCoreAsync(query, keepProgressAdjustment: false);
 
     /// <summary>
-    /// 进度调整保留计划：与全量计划相同，但对实时一致性为「进度调整」的工单（薄表「生产关注」被人工调整、
-    /// 其余 3 对覆盖值均与系统一致）保留其薄表「生产关注」字段不覆盖，其余 3 字段仍重置为系统值。
+    /// 进度调整保留计划：与全量计划相同，但对实时一致性为「进度调整」的工单（紧急性/生产关注/流转性
+    /// 任一与系统值不同）保留其薄表「生产关注」字段不覆盖，工单状态（只读系统值）、紧急性、流转性仍重置为系统值。
     /// </summary>
     public async Task<bool> PlanScheduleKeepAdjustmentAsync(QueryParams query)
         => await PlanScheduleCoreAsync(query, keepProgressAdjustment: true);
@@ -388,19 +681,18 @@ public class WorkOrderScheduleService : IWorkOrderScheduleService
         foreach (var data in matchingData)
         {
             var plan = existingPlans.FirstOrDefault(p => p.WorkOrderId == data.WorkOrderId);
+            // 进度调整保留计划：已有计划为「进度调整」档（紧急性/生产关注/流转性 任一与系统值不同）时保留其生产关注不覆盖
+            bool isProgressAdjustment = keepProgressAdjustment && plan != null
+                && IsProgressAdjustment(
+                    plan.UrgencyLevel, data.UrgencyLevel,
+                    plan.ProductionAttentionProcess, data.ProductionAttentionProcess,
+                    plan.ProductionFlowProperty, data.ProductionFlowProperty);
             if (plan == null)
             {
                 plan = new WorkOrderPlan { WorkOrderId = data.WorkOrderId };
                 _context.Set<WorkOrderPlan>().Add(plan);
             }
-            // 进度调整保留计划：已有计划为「进度调整」档（仅生产关注被人工调整、其余 3 对与系统一致）时保留其生产关注不覆盖
-            bool isProgressAdjustment = keepProgressAdjustment
-                && IsProgressAdjustment(
-                    plan.ScheduleStage, data.ScheduleStage,
-                    plan.UrgencyLevel, data.UrgencyLevel,
-                    plan.ProductionAttentionProcess, data.ProductionAttentionProcess,
-                    plan.ProductionFlowProperty, data.ProductionFlowProperty);
-            // 关注档位(5档) → 排程覆盖档位(4档)：与手动编辑/前端下拉/一致性判定口径统一
+            // 关注档位(5档) → 排程覆盖档位(4档)：与前端下拉/一致性判定口径统一
             plan.ScheduleStage = MapSummaryStageToPlanStage(data.ScheduleStage);
             plan.UrgencyLevel = data.UrgencyLevel;
             if (!isProgressAdjustment)
@@ -415,66 +707,40 @@ public class WorkOrderScheduleService : IWorkOrderScheduleService
         _context.Set<WorkOrderPlan>().RemoveRange(orphanPlans);
 
         await _context.SaveChangesAsync();
+
+        // 工单排程全量/保留计划影响所有活跃批次的重点判定 → 全量活跃批次重算
+        if (_batchPlanScheduleService != null)
+        {
+            try { await _batchPlanScheduleService.RefreshAllActiveAsync(); }
+            catch { /* 刷新失败不影响主流程 */ }
+        }
         return true;
     }
 
     /// <summary>
-    /// 设置 ConsistencyStatus 三值：
-    /// - "一致"：4 个 Plan 字段均匹配系统值
-    /// - "进度调整"：仅 ProductionAttentionProcess 不一致（人为调进度，合理）
-    /// - "错误"：工单状态/紧急性/流转性 任一不一致（计划值异常，需核查修正）
+    /// 设置 ConsistencyStatus 两值（工单状态只读系统值，不参与判定）：
+    /// - "一致"：紧急性/生产关注/流转性 3 项均与系统值一致
+    /// - "进度调整"：3 项中任一与系统值不同
     /// </summary>
     private static void ApplyConsistencyStatus(List<WorkOrderScheduleDto> items)
     {
         foreach (var item in items)
         {
-            // 排程覆盖档位(4档)映射到关注状态档位(5档)后再比较
-            bool stageMatch = item.PlanScheduleStage != null
-                && MapPlanStageToSummaryStage(item.PlanScheduleStage.Value) == item.ScheduleStage;
-            bool urgencyMatch = string.IsNullOrEmpty(item.PlanUrgencyLevel)
-                ? string.IsNullOrEmpty(item.UrgencyLevel)
-                : item.PlanUrgencyLevel == item.UrgencyLevel;
-            bool attentionMatch = string.IsNullOrEmpty(item.PlanProductionAttentionProcess)
-                ? string.IsNullOrEmpty(item.ProductionAttentionProcess)
-                : item.PlanProductionAttentionProcess == item.ProductionAttentionProcess;
-            bool flowMatch = string.IsNullOrEmpty(item.PlanProductionFlowProperty)
-                ? string.IsNullOrEmpty(item.ProductionFlowProperty)
-                : item.PlanProductionFlowProperty == item.ProductionFlowProperty;
-
-            if (stageMatch && urgencyMatch && attentionMatch && flowMatch)
-                item.ConsistencyStatus = "一致";
-            else if (IsProgressAdjustment(
-                item.PlanScheduleStage, item.ScheduleStage,
+            item.ConsistencyStatus = IsProgressAdjustment(
                 item.PlanUrgencyLevel, item.UrgencyLevel,
                 item.PlanProductionAttentionProcess, item.ProductionAttentionProcess,
-                item.PlanProductionFlowProperty, item.ProductionFlowProperty))
-                item.ConsistencyStatus = "进度调整";
-            else
-                // 工单状态/紧急性/流转性 任一不一致：计划值异常，需核查修正
-                item.ConsistencyStatus = "错误";
+                item.PlanProductionFlowProperty, item.ProductionFlowProperty)
+                ? "进度调整"
+                : "一致";
         }
     }
 
-    /// <summary>排程计划覆盖档位(5档) → 关注状态档位(5档)：0 工单完成→1 工单完成、1 原料锁定→2、2 生产执行→3、3 成品检验→4、4 工单暂停→0</summary>
-    private static int MapPlanStageToSummaryStage(int planStage) => planStage switch
-    {
-        0 => 1,
-        1 => 2,
-        2 => 3,
-        3 => 4,
-        4 => 0,   // 工单暂停
-        _ => planStage
-    };
-
-    /// <summary>判断单行是否"进度调整"档：仅生产关注生产模式与系统值不一致，其余 3 对（工单状态/紧急性/流转性）均匹配（排程档位 4→5 映射后比较）</summary>
+    /// <summary>判断单行是否“进度调整”档：紧急性/生产关注/流转性 3 项中任一与系统值不同（null/空互视为一致）</summary>
     private static bool IsProgressAdjustment(
-        int? planStage, int summaryStage,
         string? planUrgency, string? summaryUrgency,
         string? planAttention, string? summaryAttention,
         string? planFlow, string? summaryFlow)
     {
-        bool stageMatch = planStage != null
-            && MapPlanStageToSummaryStage(planStage.Value) == summaryStage;
         bool urgencyMatch = string.IsNullOrEmpty(planUrgency)
             ? string.IsNullOrEmpty(summaryUrgency)
             : planUrgency == summaryUrgency;
@@ -484,7 +750,7 @@ public class WorkOrderScheduleService : IWorkOrderScheduleService
         bool flowMatch = string.IsNullOrEmpty(planFlow)
             ? string.IsNullOrEmpty(summaryFlow)
             : planFlow == summaryFlow;
-        return stageMatch && urgencyMatch && flowMatch && !attentionMatch;
+        return !urgencyMatch || !attentionMatch || !flowMatch;
     }
 
     /// <summary>关注状态档位(5档) → 排程计划覆盖档位(5档)：0 工单暂停→4、1 工单完成→0、2 原料锁定→1、3 生产执行→2、4 成品检验→3（未知 → 0）</summary>

@@ -74,6 +74,9 @@ public interface IEntrustedInventoryService
     /// </summary>
     Task DeleteOutboundAsync(int id);
 
+    /// <summary>打印选中的库存台账（PDF，列按前端当前显隐传入）。</summary>
+    Task<byte[]> PrintStockSelectedAsync(InventoryPrintSelectedRequest request);
+
     /// <summary>打印选中的入库历史台账（PDF，列按前端当前显隐传入）。</summary>
     Task<byte[]> PrintInboundSelectedAsync(InventoryPrintSelectedRequest request);
 

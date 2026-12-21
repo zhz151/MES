@@ -21,12 +21,14 @@ window.downloadFile = function (base64, fileName) {
     }
 };
 
-// 格式化打印日期（yyyy-MM-dd，与后端 PDF 页脚一致）
-function formatPrintDate(d) {
+// 格式化打印时间（yyyy-MM-dd HH:mm，与后端 PDF 页脚一致）
+function formatPrintDateTime(d) {
     var y = d.getFullYear();
     var m = ('0' + (d.getMonth() + 1)).slice(-2);
     var day = ('0' + d.getDate()).slice(-2);
-    return y + '-' + m + '-' + day;
+    var hh = ('0' + d.getHours()).slice(-2);
+    var mi = ('0' + d.getMinutes()).slice(-2);
+    return y + '-' + m + '-' + day + ' ' + hh + ':' + mi;
 }
 
 // 打印二维码标签（工位/设备/员工通用；二维码放大便于张贴，无标题/打印日期）
@@ -103,14 +105,74 @@ window.MES.printQrCodes = function (codes) {
     });
 };
 
+// 「系统-打印配置」统一标题：全局前缀 + 细类覆盖（细类按默认标题精确匹配）
+// 由 Blazor DisplayMapPreloader / 打印配置页保存后调用 window.setPrintTitleConfig(prefix, overrides)
+window._printTitlePrefix = '';
+window._printTitleOverrides = {};
+window.setPrintTitleConfig = function (prefix, overrides) {
+    window._printTitlePrefix = prefix || '';
+    window._printTitleOverrides = overrides || {};
+};
+function applyPrintTitle(title) {
+    if (!title) return '';
+    var resolved = title;
+    var overrides = window._printTitleOverrides || {};
+    if (Object.prototype.hasOwnProperty.call(overrides, title) && overrides[title]) {
+        resolved = overrides[title];
+    }
+    var prefix = window._printTitlePrefix || '';
+    if (prefix && resolved.slice(0, prefix.length).toLowerCase() !== prefix.toLowerCase()) {
+        resolved = prefix + resolved;
+    }
+    return resolved;
+}
+
+// 「系统-打印配置」统一页脚（HTML 打印）：打印人 + 打印时间（同 PDF 文案；HTML 不做页码）
+window._printOperator = '';
+window._printShowOperator = true;
+window._printShowPrintTime = true;
+window.setPrintFooterConfig = function (operatorName, showOperator, showPrintTime) {
+    window._printOperator = operatorName || '';
+    window._printShowOperator = showOperator !== false;
+    window._printShowPrintTime = showPrintTime !== false;
+};
+function buildPrintFooterText(d) {
+    var parts = [];
+    if (window._printShowOperator) parts.push('打印人：' + (window._printOperator || 'system'));
+    if (window._printShowPrintTime) parts.push('打印时间：' + formatPrintDateTime(d));
+    return parts.join('　');
+}
+
+// 「系统-打印配置」列表打印约定（前端列数前置校验与后端 TablePrintHelper 同步）
+window._printListLayout = { orientation: 'landscape', minFontSize: 8, showSequence: true };
+window.setPrintListLayoutConfig = function (orientation, minFontSize, showSequence) {
+    var o = (orientation || '').toLowerCase() === 'portrait' ? 'portrait' : 'landscape';
+    var f = parseInt(minFontSize, 10);
+    if (isNaN(f) || f < 7) f = 7;
+    if (f > 12) f = 12;
+    window._printListLayout = { orientation: o, minFontSize: f, showSequence: showSequence !== false };
+};
+window.getPrintListMaxColumns = function () {
+    var layout = window._printListLayout || { orientation: 'landscape', minFontSize: 8, showSequence: true };
+    var available = layout.orientation === 'portrait' ? 555 : 802;
+    var seqWidth = layout.showSequence ? 28 : 0;
+    var minColWidth = 2 * layout.minFontSize + 8;
+    return Math.floor((available - seqWidth) / minColWidth);
+};
+
 // 在新窗口中打开打印 HTML
 function openPrintWindow(html, title, pageOrientation) {
     var orientation = pageOrientation || 'landscape';
     var margin = orientation === 'portrait' ? '12mm 15mm' : '5mm 8mm';
+    var resolvedTitle = title ? applyPrintTitle(title) : '';
+    var footerText = buildPrintFooterText(new Date());
+    var footerHtml = footerText
+        ? '<div style="margin-top:10px;padding-top:6px;border-top:1px solid #999;text-align:left;font-size:14px;">' + footerText + '</div>'
+        : '';
     var printWindow = window.open('', '_blank');
     printWindow.document.write(
         '<html><head>' +
-        '<title>' + (title || '打印') + '</title>' +
+        '<title>' + (resolvedTitle || '打印') + '</title>' +
         '<style>' +
         '@page{size:' + orientation + ';margin:' + margin + ';}' +
         'body{font-family:\"Helvetica Neue\",Helvetica,Arial,sans-serif;padding:0;margin:0;}' +
@@ -125,9 +187,9 @@ function openPrintWindow(html, title, pageOrientation) {
         '@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact;}}' +
         '[style*=\"display:none\"],[style*=\"display: none\"]{display:none!important;}' +
         '</style></head><body>' +
-        '<h2>' + (title || '') + '</h2>' +
+        '<h2>' + resolvedTitle + '</h2>' +
         html +
-        '<div style="margin-top:10px;padding-top:6px;border-top:1px solid #999;text-align:left;font-size:14px;">打印日期：' + formatPrintDate(new Date()) + '</div>' +
+        footerHtml +
         '<script>window.print();window.close();<' + '/script>' +
         '</body></html>'
     );
@@ -199,7 +261,7 @@ window.printRawHtmlWithStyles = function (htmlContent, title, pageOrientation) {
 
     printWindow.document.write(
         '<html><head>' +
-        '<title>' + (title || '打印') + '</title>' +
+        '<title>' + (applyPrintTitle(title) || '打印') + '</title>' +
         head +
         '</head><body>' + htmlContent +
         '<script>window.onload=function(){window.print();window.close();}<' + '/script>' +
@@ -213,16 +275,17 @@ window.printRawHtmlWithStyles = function (htmlContent, title, pageOrientation) {
 
 window.openPdfFromApi = function (apiUrl, jsonBody, skipColumnCheck) {
     // 列数前置校验：仅适用于「列表打印」（TablePrintHelper 单层平铺，列过多时各列被压到单字符放不下 → QuestPDF 布局冲突）。
-    // 阈值与后端 TablePrintHelper.MaxPrintColumns(32) 同步。下列两类请求必须跳过校验（由调用方传第三参 skipColumnCheck=true）：
+    // 阈值与后端 TablePrintHelper 按「系统-打印配置」列表打印约定（方向/最小字号/序号列）实时计算同步（默认横向/8pt/带序号 = 32 列）。
+    // 下列两类请求必须跳过校验（由调用方传第三参 skipColumnCheck=true）：
     //   1) 富布局/单据打印：请求也携带 Columns（如工艺卡的 ProcessCardColumnDef），但那些列只是"区块内字段布局参数"，分块/分行渲染不受 32 列限制；
     //   2) 不携带 Columns 的请求（单据/批量计划打印，json 为 "{}"）本就走不到此分支。
     if (!skipColumnCheck) {
-        var MAX_PRINT_COLUMNS = 32;
+        var MAX_PRINT_COLUMNS = window.getPrintListMaxColumns ? window.getPrintListMaxColumns() : 32;
         try {
             var reqBody = JSON.parse(jsonBody);
             var cols = reqBody.Columns || reqBody.columns;
             if (cols && Array.isArray(cols) && cols.length > MAX_PRINT_COLUMNS) {
-                showPrintNotice('当前可见列过多（' + cols.length + ' 列，打印上限 ' + MAX_PRINT_COLUMNS + ' 列），请通过列显隐精简后再打印', 'warning');
+                showPrintNotice('当前可见列过多（' + cols.length + ' 列，打印上限 ' + MAX_PRINT_COLUMNS + ' 列），请通过列显隐精简后再打印，或在「系统-打印配置」中调整列表打印最小字号/序号列', 'warning');
                 return;
             }
         } catch (e) { }

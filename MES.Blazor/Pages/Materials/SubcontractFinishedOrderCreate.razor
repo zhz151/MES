@@ -1,11 +1,6 @@
 @page "/materials/finished-orders/create"
 @page "/materials/finished-orders/{Id:int}"
-@using MES.Blazor.Services
-@using MES.Blazor.Shared
 @using MES.Blazor.Helpers
-@using MES.Core.Enums
-@using MES.Core.DTOs.Materials
-@using Microsoft.AspNetCore.Authorization
 @inject SubcontractFinishedOrderService FinishedService
 @inject SupplierService SupplierService
 @inject DictValueDefinitionService DictValueDefinitionService
@@ -95,11 +90,11 @@
                         <MudTh Class="col-g3" Style="min-width:150px;" data-group-key="1">工单号</MudTh>
                         <MudTh Class="col-g3" Style="min-width:120px;" data-group-key="1">加工内容</MudTh>
                         <MudTh Class="col-g3" Style="min-width:80px;" data-group-key="1">回收率(%)<span class="required-star">*</span></MudTh>
-                        <MudTh Class="col-g3" Style="min-width:110px;" data-group-key="1">回收日期<span class="required-star">*</span></MudTh>
-                        <MudTh Class="col-g3" Style="min-width:130px;" data-group-key="1">备注</MudTh>
+                        <MudTh Class="col-g3" Style="min-width:110px;" data-group-key="1">要求回收日<span class="required-star">*</span></MudTh>
+                        <MudTh Class="col-g3" Style="min-width:130px;" data-group-key="1">加工备注</MudTh>
 
                         @* ② 发出物料 *@
-                        <MudTh Class="col-g4 col-group-start" Style="min-width:90px;" data-group-key="2">物料形态<span class="required-star">*</span></MudTh>
+                        <MudTh Class="col-g4 col-group-start" Style="min-width:90px;" data-group-key="2">委外物料<span class="required-star">*</span></MudTh>
                         <MudTh Class="col-g4" Style="min-width:100px;" data-group-key="2">工厂牌号<span class="required-star">*</span></MudTh>
                         <MudTh Class="col-g4" Style="min-width:120px;" data-group-key="2">规格<span class="required-star">*</span></MudTh>
                         <MudTh Class="col-g4" Style="min-width:90px;" data-group-key="2">制造状态</MudTh>

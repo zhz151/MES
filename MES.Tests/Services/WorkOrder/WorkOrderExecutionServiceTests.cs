@@ -3065,6 +3065,57 @@ public class WorkOrderExecutionServiceTests : TestBase
     }
 
     [Fact]
+    public async Task RefreshAllAsync_ScheduleStage五档_未产纯成检批次归成品检验档4()
+    {
+        using var ctx = CreateDbContext();
+        await SeedCustomerAsync(ctx, "测试客户");
+        var so = new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" };
+        ctx.SalesOrders.Add(so);
+        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m));
+        // 未产(None)批次且生产模式纯粹只有「成检」→ 属成品检验，不计入生产活动
+        var batch = CreateSatisfiedBatch("B001", "WO001", "SO001", BatchStatus.None);
+        batch.ProcessGroups = new List<ProcessGroup>
+        {
+            new() { ProcessName = ProcessNames.AdditionalFinalInspection, SequenceNumber = 1, Packing = 1, Inspection = 2 }
+        };
+        ctx.ProductionBatches.Add(batch);
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.RefreshAllAsync();
+
+        var s = await ctx.Set<WorkOrderExecutionSummary>().FirstAsync();
+        s.FlowStatus.Should().Be(2);
+        s.ScheduleStage.Should().Be(4);    // 成品检验
+    }
+
+    [Fact]
+    public async Task RefreshAllAsync_ScheduleStage五档_未产非纯成检批次仍生产执行档3()
+    {
+        using var ctx = CreateDbContext();
+        await SeedCustomerAsync(ctx, "测试客户");
+        var so = new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" };
+        ctx.SalesOrders.Add(so);
+        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m));
+        // 未产(None)批次含「成检」+「60冷轧」等生产模式 → 仍计入生产活动 → 生产执行
+        var batch = CreateSatisfiedBatch("B001", "WO001", "SO001", BatchStatus.None);
+        batch.ProcessGroups = new List<ProcessGroup>
+        {
+            new() { ProcessName = "60冷轧", SequenceNumber = 1, ColdRolling = 1, Solution = 2 },
+            new() { ProcessName = ProcessKeys.AdditionalFinalInspection, SequenceNumber = 2, Packing = 1, Inspection = 2 }
+        };
+        ctx.ProductionBatches.Add(batch);
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.RefreshAllAsync();
+
+        var s = await ctx.Set<WorkOrderExecutionSummary>().FirstAsync();
+        s.FlowStatus.Should().Be(2);
+        s.ScheduleStage.Should().Be(3);    // 生产执行
+    }
+
+    [Fact]
     public async Task RefreshAllAsync_ScheduleStage五档_同主号混合批次各工单独立档位()
     {
         using var ctx = CreateDbContext();

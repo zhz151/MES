@@ -225,28 +225,43 @@ public class InventoryService : IInventoryService
         return map;
     }
 
-    private static readonly Expression<Func<OutboundRecord, OutboundRecordDto>> OutboundToDtoExpr = r => new OutboundRecordDto
+    /// <summary>
+    /// 出库记录 → DTO 投影（LEFT JOIN 库存批带出 物料形态/工厂牌号/规格/炉号，仅展示用不落库）。
+    /// 用 LEFT JOIN 保证库存批缺失时出库记录不丢行。
+    /// </summary>
+    private IQueryable<OutboundRecordDto> ProjectOutboundWithBatch(IQueryable<OutboundRecord> queryable)
     {
-        Id = r.Id,
-        InventoryBatchId = r.InventoryBatchId,
-        InventoryBatchNo = r.InventoryBatchNo,
-        OutboundType = r.OutboundType,
-        WorkOrderNo = r.WorkOrderNo,
-        ReturnSourceInventoryBatchNo = r.ReturnSourceInventoryBatchNo,
-        SourceOrderNo = r.SourceOrderNo,
-        TargetCompany = r.TargetCompany,
-        TargetWarehouseId = r.TargetWarehouseId,
-        TargetInboundBatchId = r.TargetInboundBatchId,
-        OutboundQuantity = r.OutboundQuantity,
-        OutboundWeight = r.OutboundWeight,
-        OutboundMeters = r.OutboundMeters,
-        OutboundDate = r.OutboundDate,
-        Remark = r.Remark,
-        CreatedBy = r.CreatedBy,
-        CreatedTime = r.CreatedTime,
-        UpdatedBy = r.UpdatedBy,
-        UpdatedTime = r.UpdatedTime
-    };
+        return from r in queryable
+               join b in _context.InventoryBatches.AsNoTracking() on r.InventoryBatchId equals b.Id into gj
+               from b in gj.DefaultIfEmpty()
+               select new OutboundRecordDto
+               {
+                   Id = r.Id,
+                   InventoryBatchId = r.InventoryBatchId,
+                   InventoryBatchNo = r.InventoryBatchNo,
+                   MaterialForm = b != null ? (MaterialForm?)b.MaterialForm : null,
+                   PlantGrade = b != null ? b.PlantGrade : null,
+                   Specification = b != null ? b.Specification : null,
+                   HeatNo = b != null ? b.HeatNo : null,
+                   OutboundType = r.OutboundType,
+                   WorkOrderNo = r.WorkOrderNo,
+                   UsageDestination = r.UsageDestination,
+                   ReturnSourceInventoryBatchNo = r.ReturnSourceInventoryBatchNo,
+                   SourceOrderNo = r.SourceOrderNo,
+                   TargetCompany = r.TargetCompany,
+                   TargetWarehouseId = r.TargetWarehouseId,
+                   TargetInboundBatchId = r.TargetInboundBatchId,
+                   OutboundQuantity = r.OutboundQuantity,
+                   OutboundWeight = r.OutboundWeight,
+                   OutboundMeters = r.OutboundMeters,
+                   OutboundDate = r.OutboundDate,
+                   Remark = r.Remark,
+                   CreatedBy = r.CreatedBy,
+                   CreatedTime = r.CreatedTime,
+                   UpdatedBy = r.UpdatedBy,
+                   UpdatedTime = r.UpdatedTime
+               };
+    }
 
     public InventoryService(
         AppDbContext context,
@@ -713,6 +728,10 @@ public class InventoryService : IInventoryService
                         (r.SourceOrderNo != null && r.SourceOrderNo.Contains(keyword)) ||
                         (r.Remark != null && r.Remark.Contains(keyword)) ||
                         (r.InventoryBatchNo != null && r.InventoryBatchNo.Contains(keyword)) ||
+                        _context.InventoryBatches.Any(b => b.Id == r.InventoryBatchId
+                            && (b.PlantGrade.Contains(keyword)
+                                || b.Specification.Contains(keyword)
+                                || (b.HeatNo != null && b.HeatNo.Contains(keyword)))) ||
                         r.OutboundType == outboundType);
                 }
                 else
@@ -724,7 +743,11 @@ public class InventoryService : IInventoryService
                         (r.ReturnSourceInventoryBatchNo != null && r.ReturnSourceInventoryBatchNo.Contains(keyword)) ||
                         (r.SourceOrderNo != null && r.SourceOrderNo.Contains(keyword)) ||
                         (r.Remark != null && r.Remark.Contains(keyword)) ||
-                        (r.InventoryBatchNo != null && r.InventoryBatchNo.Contains(keyword)));
+                        (r.InventoryBatchNo != null && r.InventoryBatchNo.Contains(keyword)) ||
+                        _context.InventoryBatches.Any(b => b.Id == r.InventoryBatchId
+                            && (b.PlantGrade.Contains(keyword)
+                                || b.Specification.Contains(keyword)
+                                || (b.HeatNo != null && b.HeatNo.Contains(keyword)))));
                 }
             }
         }
@@ -778,11 +801,8 @@ public class InventoryService : IInventoryService
         };
 
         var totalCount = await queryable.CountAsync();
-        var items = await queryable
-            .Skip(query.Skip)
-            .Take(query.PageSize)
-            .Select(OutboundToDtoExpr)
-            .ToListAsync();
+        var pagedQueryable = queryable.Skip(query.Skip).Take(query.PageSize);
+        var items = await ProjectOutboundWithBatch(pagedQueryable).ToListAsync();
 
         // 退货-原采购(委外)号：按原入库号反查原入库批的 SourceOrderNo（只读展示增强，不落库，2026-11-24）
         var returnBatchNos = items
@@ -811,7 +831,7 @@ public class InventoryService : IInventoryService
                     item.ReturnSourceOrderNo = orderNo;
         }
 
-        // 免检转出展示增强（2026-12-05）：目标仓库名称 + 转入批信息 + 转出/转入差异（只读，不落库）
+        // 免检转出展示增强（2026-12-05）：目标仓库名称（只读，不落库）
         var targetWarehouseIds = items
             .Where(i => i.TargetWarehouseId.HasValue)
             .Select(i => i.TargetWarehouseId!.Value)
@@ -828,38 +848,11 @@ public class InventoryService : IInventoryService
                 targetWarehouseNameMap[w.Id] = w.Name;
         }
 
-        var targetInboundIds = items
-            .Where(i => i.TargetInboundBatchId.HasValue)
-            .Select(i => i.TargetInboundBatchId!.Value)
-            .Distinct()
-            .ToList();
-        var targetInboundMap = new Dictionary<int, (string? No, int Quantity, decimal Weight)>();
-        foreach (var chunk in targetInboundIds.Chunk(1000))
-        {
-            var batches = await _context.InventoryBatches.AsNoTracking()
-                .Where(b => chunk.Contains(b.Id))
-                .Select(b => new { b.Id, b.InventoryBatchNo, b.InitialQuantity, b.InitialWeight })
-                .ToListAsync();
-            foreach (var b in batches)
-                targetInboundMap[b.Id] = (b.InventoryBatchNo, b.InitialQuantity, b.InitialWeight);
-        }
-
         foreach (var item in items)
         {
             if (item.TargetWarehouseId.HasValue
                 && targetWarehouseNameMap.TryGetValue(item.TargetWarehouseId.Value, out var targetName))
                 item.TargetWarehouseName = targetName;
-
-            if (item.TargetInboundBatchId.HasValue
-                && targetInboundMap.TryGetValue(item.TargetInboundBatchId.Value, out var inbound))
-            {
-                item.TargetInboundBatchNo = inbound.No;
-                item.TargetInboundQuantity = inbound.Quantity;
-                item.TargetInboundWeight = inbound.Weight;
-                // 差异 = 转入 − 转出（负值=短收，正值=溢收）
-                item.TransferDiffQuantity = inbound.Quantity - item.OutboundQuantity;
-                item.TransferDiffWeight = inbound.Weight - item.OutboundWeight;
-            }
         }
 
         return new PagedResult<OutboundRecordDto>
@@ -1148,7 +1141,7 @@ public class InventoryService : IInventoryService
         var sourceWorkOrderMap = await LoadSourceWorkOrderMapAsync(entities);
         var productionBatchWorkOrderMap = await LoadProductionBatchWorkOrderMapAsync(entities);
         var items = entities.Select(e => ToDto(e, workOrderStates, sourceWorkOrderMap, productionBatchWorkOrderMap)).ToList();
-        return TablePrintHelper.GeneratePdf("库 存 批 次 打 印", items, request.Columns, GetInventoryPrintResolvers());
+        return TablePrintHelper.GeneratePdf("物料仓库-在库", items, request.Columns, GetInventoryPrintResolvers());
     }
 
     public async Task<byte[]> PrintInboundSelectedAsync(InventoryPrintSelectedRequest request)
@@ -1162,7 +1155,7 @@ public class InventoryService : IInventoryService
         var sourceWorkOrderMap = await LoadSourceWorkOrderMapAsync(entities);
         var productionBatchWorkOrderMap = await LoadProductionBatchWorkOrderMapAsync(entities);
         var items = entities.Select(e => ToDto(e, workOrderStates, sourceWorkOrderMap, productionBatchWorkOrderMap)).ToList();
-        return TablePrintHelper.GeneratePdf("入 库 批 次 打 印", items, request.Columns, GetInventoryPrintResolvers());
+        return TablePrintHelper.GeneratePdf("物料仓库-入库", items, request.Columns, GetInventoryPrintResolvers());
     }
 
     /// <summary>
@@ -1193,14 +1186,12 @@ public class InventoryService : IInventoryService
 
     public async Task<byte[]> PrintOutboundSelectedAsync(OutboundPrintSelectedRequest request)
     {
-        var items = await _context.OutboundRecords
-            .AsNoTracking()
-            .Where(r => request.Ids.Contains(r.Id))
-            .Select(OutboundToDtoExpr)
+        var items = await ProjectOutboundWithBatch(
+                _context.OutboundRecords.AsNoTracking().Where(r => request.Ids.Contains(r.Id)))
             .ToListAsync();
 
         var resolvers = GetOutboundPrintResolvers();
-        return TablePrintHelper.GeneratePdf("出 库 记 录 打 印", items, request.Columns, resolvers);
+        return TablePrintHelper.GeneratePdf("物料仓库-出库", items, request.Columns, resolvers);
     }
 
     private static Dictionary<string, Func<object?, string>> GetOutboundPrintResolvers()

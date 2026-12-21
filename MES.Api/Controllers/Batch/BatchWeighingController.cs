@@ -190,6 +190,6 @@ public class BatchWeighingController : ControllerBase
             return BadRequest(ApiResponse<string>.Fail("请求参数无效"));
 
         var pdfBytes = await _service.PrintBatchAsync(request.Ids, request.Columns);
-        return File(pdfBytes, "application/pdf", "轧拉坯称重列表.pdf");
+        return File(pdfBytes, "application/pdf", "轧拉坯称重.pdf");
     }
 }

@@ -234,8 +234,8 @@ public class SubcontractOrderController : ControllerBase
         if (!ModelState.IsValid)
             return BadRequest(ApiResponse<string>.Fail("请求参数无效"));
 
-        var pdfBytes = await _service.PrintOrderBatchAsync(request.Ids);
-        return File(pdfBytes, "application/pdf", $"委外单批量.pdf");
+        var pdfBytes = await _service.PrintOrderBatchAsync(request.Ids, request.IncludeAmounts);
+        return File(pdfBytes, "application/pdf", "委外穿孔单.pdf");
     }
 
     [HttpPost("print-list-file")]
@@ -243,7 +243,7 @@ public class SubcontractOrderController : ControllerBase
     public async Task<IActionResult> PrintListFile([FromBody] SubcontractOrderPrintListRequest request)
     {
         var pdfBytes = await _service.PrintSubcontractOrderListAsync(request.Title, request.Items, request.Columns);
-        return File(pdfBytes, "application/pdf", "圆棒穿孔列表.pdf");
+        return File(pdfBytes, "application/pdf", "圆棒穿孔.pdf");
     }
 
     [HttpGet("plan-detail")]

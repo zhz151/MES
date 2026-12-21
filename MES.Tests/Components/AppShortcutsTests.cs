@@ -66,27 +66,28 @@ public class AppShortcutsTests
     }
 
     [Fact]
-    public void 常用入口_仅扫码组无角色策略()
+    public void 常用入口_无策略项仅扫码与看板()
     {
         // 与扫码组一致：扫码入口仅需登录（Policy=null），其余入口必须带策略以便按角色过滤。
         // 注意：该断言是「扫码组不挂档」这一拍板的护栏 —— 若把扫码入口改挂 ScanView 档，
         // 侧栏菜单仍仅需登录，首页就会比菜单窄（该有的看不到）。
-        // 2026-12-11：巡检/自检并入「报工扫码」，仅剩一项无策略入口。
+        // 2026-12-20：精简为 3 项后，两项扫码入口无策略（报表中心仍挂 ReportView）。
+        // 2026-12-21：新增「急批跟踪看板」（仅需登录，与扫码组同策略）。
+        // 2026-12-22：新增「产检急单看板」（仅需登录，同属「扫码及看板」分组）。
         var loginOnly = AppShortcuts.Items.Where(i => i.Policy is null).Select(i => i.Href).ToList();
-        loginOnly.Should().BeEquivalentTo(new[] { "/mobile-report" });
+        loginOnly.Should().BeEquivalentTo(new[] { "/mobile-report", "/repair-execute", "/urgent-inspection-board", "/urgent-batch-board" });
     }
 
     [Fact]
-    public void 常用入口_覆盖各主要生产角色域()
+    public void 常用入口_报表中心与两个扫码入口及两个看板()
     {
-        // 防止清单被改成只剩一两个域（如全放质量），导致其它角色首页磁贴区为空
-        var policies = AppShortcuts.Items.Select(i => i.Policy).ToHashSet();
-        policies.Should().Contain(Roles.Policies.ReportView);
-        policies.Should().Contain(Roles.Policies.OrderMenu);
-        policies.Should().Contain(Roles.Policies.WorkOrderMenu);
-        policies.Should().Contain(Roles.Policies.SchedulingMenu);
-        policies.Should().Contain(Roles.Policies.QualityMenu);
-        policies.Should().Contain(Roles.Policies.WarehouseMenu);
+        // 2026-12-20 用户决策：首页常用入口只保留 3 项（报表中心 + 扫码报工 + 扫码报维修），
+        // 订单/工单/排程/质量/仓库等日常业务页面统一走侧栏菜单。
+        // 2026-12-21：追加「急批跟踪看板」磁贴。
+        // 2026-12-22：追加「产检急单看板」磁贴，置于「急批跟踪看板」之前。
+        AppShortcuts.Items.Select(i => i.Label).Should().Equal("报表中心", "扫码报工", "扫码报维修", "产检急单看板", "急批跟踪看板");
+        AppShortcuts.Items.Select(i => i.Href).Should().Equal("/reports/overview", "/mobile-report", "/repair-execute", "/urgent-inspection-board", "/urgent-batch-board");
+        AppShortcuts.Items.Select(i => i.Policy).Should().Equal(Roles.Policies.ReportView, null, null, null, null);
     }
 
     [Fact]

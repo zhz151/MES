@@ -226,6 +226,17 @@ public class EntrustedInventoryController : ControllerBase
         return Ok(ApiResponse<bool>.Ok(true, "出库记录已删除"));
     }
 
+    [HttpPost("print-stock-selected-file")]
+    [Authorize(Roles = Roles.Policies.EntrustedWarehouseView)]
+    public async Task<IActionResult> PrintStockSelectedFile([FromBody] InventoryPrintSelectedRequest request)
+    {
+        if (!ModelState.IsValid)
+            return BadRequest(ApiResponse<string>.Fail("请求参数无效"));
+
+        var pdfBytes = await _service.PrintStockSelectedAsync(request);
+        return File(pdfBytes, "application/pdf", "受托加工库-库存.pdf");
+    }
+
     [HttpPost("print-inbound-selected-file")]
     [Authorize(Roles = Roles.Policies.EntrustedWarehouseView)]
     public async Task<IActionResult> PrintInboundSelectedFile([FromBody] InventoryPrintSelectedRequest request)
@@ -234,7 +245,7 @@ public class EntrustedInventoryController : ControllerBase
             return BadRequest(ApiResponse<string>.Fail("请求参数无效"));
 
         var pdfBytes = await _service.PrintInboundSelectedAsync(request);
-        return File(pdfBytes, "application/pdf", "受托加工库台账打印.pdf");
+        return File(pdfBytes, "application/pdf", "受托加工库-入库.pdf");
     }
 
     [HttpPost("print-outbound-selected-file")]
@@ -245,6 +256,6 @@ public class EntrustedInventoryController : ControllerBase
             return BadRequest(ApiResponse<string>.Fail("请求参数无效"));
 
         var pdfBytes = await _service.PrintOutboundSelectedAsync(request);
-        return File(pdfBytes, "application/pdf", "受托加工库出库历史打印.pdf");
+        return File(pdfBytes, "application/pdf", "受托加工库-出库.pdf");
     }
 }

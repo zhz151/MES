@@ -1,7 +1,4 @@
 @page "/entrusted-warehouse/raw/outbound-history"
-@using MES.Core.Enums
-@using MES.Shared.Constants
-@using Microsoft.AspNetCore.Authorization
 @attribute [Authorize(Roles = Roles.Policies.EntrustedWarehouseView)]
 
 <EntrustedOutboundHistory Stage="EntrustedInventoryStage.Raw" />

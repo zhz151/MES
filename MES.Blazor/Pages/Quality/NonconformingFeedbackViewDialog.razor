@@ -1,9 +1,6 @@
 @* 自检反馈单查看弹窗：只读全字段 + 问题照片（点缩略图放大）+ 单条 PDF 打印。
    只读动作，列表页 QualityView 用户即可打开；编辑入口由列表页单独按 QualityEdit 门控。 *@
 @using MES.Blazor.Helpers
-@using MES.Blazor.Services
-@using MES.Core.DTOs.Quality
-@using MES.Shared.Constants
 @inject NonconformingFeedbackService FeedbackService
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS

@@ -1,7 +1,4 @@
 @page "/entrusted-warehouse/finished/inbound"
-@using MES.Core.Enums
-@using MES.Shared.Constants
-@using Microsoft.AspNetCore.Authorization
 @attribute [Authorize(Roles = Roles.Policies.EntrustedWarehouseEdit)]
 
 <EntrustedInbound Stage="EntrustedInventoryStage.Finished" />

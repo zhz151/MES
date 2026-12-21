@@ -11,7 +11,7 @@ namespace MES.Core.DTOs.Order;
 public class CreateCustomerRequest
 {
     /// <summary>
-    /// 客户编码（留空则服务端自动生成 CU0001、CU0002…，对齐供应商编码模式）
+    /// 客户编码（留空则服务端自动生成 KH0001、KH0002…，对齐供应商编码模式）
     /// </summary>
     [StringLength(50, ErrorMessage = "客户编码长度不能超过50")]
     public string CustomerCode { get; set; } = string.Empty;

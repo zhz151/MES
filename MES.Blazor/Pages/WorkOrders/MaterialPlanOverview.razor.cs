@@ -1277,7 +1277,7 @@ public partial class MaterialPlanOverview
 
             var request = new WorkOrderPrintListRequest
             {
-                Title = "用料计划-工单列表",
+                Title = "用料计划-工单",
                 Items = selectedItems,
                 Columns = _visibleColumns.Select(c => new PrintColumnDef { Key = c.Key, Label = c.Label }).ToList()
             };

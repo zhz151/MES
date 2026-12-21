@@ -1,11 +1,6 @@
 @page "/orders/{orderId:int}/requirements"
-@using MES.Blazor.Services
 @using MES.Blazor.Helpers
-@using MES.Core.Enums
-@using MES.Core.DTOs.Order
-@using Microsoft.AspNetCore.Authorization
 @using System.Text.Json
-@using MES.Shared.Constants
 @inject ProductRequirementService RequirementService
 @inject OrderService OrderService
 @inject NavigationManager Navigation
@@ -889,7 +884,8 @@
     private async Task OpenPrintSettings()
     {
         var options = new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true };
-        var dialog = await DialogService.ShowAsync<OrderPrintSettingsDialog>("打印设置", options);
+        var parameters = new DialogParameters { ["Scope"] = "Requirement" };
+        var dialog = await DialogService.ShowAsync<OrderPrintSettingsDialog>("技术要求打印设置", parameters, options);
         await dialog.Result;
     }
 

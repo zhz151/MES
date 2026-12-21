@@ -252,7 +252,7 @@ public partial class SubcontractFinishedOrderCreate
     }
 
     /// <summary>
-    /// 按「工单 + 库房 + 物料形态」取剩余库存，按「牌号+规格+制造状态+制态附录」归组，
+    /// 按「工单 + 库房 + 委外物料」取剩余库存，按「牌号+规格+制造状态+制态附录」归组，
     /// 取剩余重量最大的一组填充 6 个发出物料字段；取不到则保持原值（留空手填）。
     /// 成品管仅取「临界成品」（OrderMatch == Critical）。
     /// </summary>
@@ -311,7 +311,7 @@ public partial class SubcontractFinishedOrderCreate
         Snackbar.Add($"已按库存填充（命中 {best.Count} 条，尚余 {notCounted} 条未计入）", Severity.Info);
     }
 
-    /// <summary>物料形态 → 库房 Code（自动填充定位库存用）。</summary>
+    /// <summary>委外物料 → 库房 Code（自动填充定位库存用）。</summary>
     private static string? ResolveWarehouseCode(MaterialForm? form) => form switch
     {
         MaterialForm.RoughTube => WarehouseCodes.Raw,
@@ -462,7 +462,7 @@ public partial class SubcontractFinishedOrderCreate
             errors.Add($"{prefix}请选择委外单位");
 
         if (row.OutMaterialForm == null)
-            errors.Add($"{prefix}请选择形态");
+            errors.Add($"{prefix}请选择委外物料");
 
         if (string.IsNullOrWhiteSpace(row.OutPlantGrade))
             errors.Add($"{prefix}工厂牌号必填");
@@ -496,11 +496,11 @@ public partial class SubcontractFinishedOrderCreate
 
         DateTime? requireRecoveryDate = null;
         if (string.IsNullOrWhiteSpace(row.RequireRecoveryDateText))
-            errors.Add($"{prefix}回收日期必填");
+            errors.Add($"{prefix}要求回收日必填");
         else if (DateTime.TryParse(row.RequireRecoveryDateText, out var rd))
             requireRecoveryDate = rd;
         else
-            errors.Add($"{prefix}回收日期格式无效（应为 yyyy-MM-dd）");
+            errors.Add($"{prefix}要求回收日格式无效（应为 yyyy-MM-dd）");
 
         if (errors.Count > errorCountBefore) return null;
 

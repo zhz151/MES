@@ -1,8 +1,4 @@
 @page "/attachment-retention"
-@using MES.Blazor.Services
-@using MES.Core.Constants
-@using Microsoft.AspNetCore.Authorization
-@using MES.Core.DTOs.Configuration
 @inject AttachmentRetentionConfigService AttachmentRetentionConfigService
 @inject ISnackbar Snackbar
 @attribute [Authorize(Roles = Roles.Policies.ConfigurationView)]

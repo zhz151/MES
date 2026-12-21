@@ -49,7 +49,7 @@ public static class EquipmentPrintHelper
             return dict;
         }).ToList();
 
-        return TablePrintHelper.GeneratePdf("设备台账列表", items, columns);
+        return TablePrintHelper.GeneratePdf("设备台账", items, columns);
     }
 
     /// <summary>

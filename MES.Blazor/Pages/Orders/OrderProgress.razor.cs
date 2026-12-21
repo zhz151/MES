@@ -20,7 +20,7 @@ public partial class OrderProgress
     private bool _loading = true;
 
     /// <summary>打印页脚日期（仅打印可见，点「打印」时刷新为当天）</summary>
-    private DateTime _printDate = DateTime.Today;
+    private DateTime _printDate = DateTime.Now;
 
     protected override async Task OnInitializedAsync()
     {
@@ -49,7 +49,7 @@ public partial class OrderProgress
     /// </summary>
     private async Task OnPrintAsync()
     {
-        _printDate = DateTime.Today;
+        _printDate = DateTime.Now;
         StateHasChanged();
         await Task.Yield();   // 让页脚日期先落到 DOM，再取 HTML
 

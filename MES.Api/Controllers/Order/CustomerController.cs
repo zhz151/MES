@@ -154,7 +154,7 @@ public class CustomerController : ControllerBase
     public async Task<IActionResult> PrintListFile([FromBody] OrderPrintListRequest request)
     {
         var pdfBytes = await _customerService.PrintCustomerListAsync(request.Title, request.Items, request.Columns);
-        return File(pdfBytes, "application/pdf", "客户列表.pdf");
+        return File(pdfBytes, "application/pdf", "客户.pdf");
     }
 
     /// <summary>

@@ -1,13 +1,6 @@
 @page "/workorders/{WorkOrderId:int}/finish-plan/create"
 @page "/workorders/{WorkOrderId:int}/finish-plan/edit/{PlanId:int}"
-@using MES.Blazor.Services
-@using MES.Blazor.Shared
 @using MES.Blazor.Helpers
-@using MES.Core.DTOs.Materials
-@using MES.Core.Enums
-@using MES.Core.Helpers
-@using MES.Core.DTOs.WorkOrder
-@using Microsoft.AspNetCore.Authorization
 @inject MaterialPlanService MaterialPlanService
 @inject WorkOrderService WorkOrderService
 @inject NavigationManager Navigation

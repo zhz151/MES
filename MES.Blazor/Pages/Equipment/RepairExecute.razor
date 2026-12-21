@@ -1,6 +1,4 @@
 @page "/repair-execute"
-@using Microsoft.AspNetCore.Authorization
-@using MES.Blazor.Services
 @attribute [Authorize]
 @implements IDisposable
 
@@ -10,7 +8,7 @@
             <CardHeaderContent>
                 <MudText Typo="Typo.h5" Class="font-weight-bold">
                     <MudIcon Icon="@Icons.Material.Filled.Handyman" Class="mr-2" Color="Color.Primary" />
-                    设备扫码报维修
+                    扫码报维修
                 </MudText>
             </CardHeaderContent>
             <CardHeaderActions>

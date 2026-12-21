@@ -15,11 +15,13 @@ public class ColdRollSpecScheduleService : IColdRollSpecScheduleService
 {
     private readonly AppDbContext _context;
     private readonly IMemoryCache _cache;
+    private readonly IBatchPlanScheduleService? _batchPlanScheduleService;
 
-    public ColdRollSpecScheduleService(AppDbContext context, IMemoryCache cache)
+    public ColdRollSpecScheduleService(AppDbContext context, IMemoryCache cache, IBatchPlanScheduleService? batchPlanScheduleService = null)
     {
         _context = context;
         _cache = cache;
+        _batchPlanScheduleService = batchPlanScheduleService;
     }
 
     public async Task<List<ColdRollSpecScheduleDto>> GetAllAsync()
@@ -88,6 +90,13 @@ public class ColdRollSpecScheduleService : IColdRollSpecScheduleService
         // 排程变更 → 失效排机估算与排程建议缓存（两者都依赖排程档位/单机单日量）
         _cache.Remove(ColdRollPlanService.MachineEstimateCacheKey);
         _cache.Remove(ColdRollPlanService.ScheduleSuggestionCacheKey);
+
+        // 冷轧排程小表变更 → 全量活跃批次重算（G13 生产计划 + G11 关联冷轧排程快照）
+        if (_batchPlanScheduleService != null)
+        {
+            try { await _batchPlanScheduleService.RefreshAllActiveAsync(); }
+            catch { /* 刷新失败不影响主流程 */ }
+        }
     }
 
     /// <summary>

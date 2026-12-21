@@ -36,6 +36,6 @@ public static class RepairOrderPrintHelper
             return dict;
         }).ToList();
 
-        return TablePrintHelper.GeneratePdf("维修记录列表", items, columns);
+        return TablePrintHelper.GeneratePdf("维修记录", items, columns);
     }
 }

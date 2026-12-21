@@ -63,11 +63,11 @@ public static class MaterialPlanPrintHelper
             };
         }).ToList();
 
-        return TablePrintHelper.CreateDocument("原料采购计划", rows, new List<PrintColumnDef>
+        return TablePrintHelper.CreateDocument("荒管/半成品采购计划", rows, new List<PrintColumnDef>
         {
-            new() { Key = "WorkOrderNo", Label = "工单号" },
+            new() { Key = "WorkOrderNo", Label = "工单号", MaxWidth = 100f },
             new() { Key = "PlanDate", Label = "计划日期" },
-            new() { Key = "RawMaterialType", Label = "原料类型" },
+            new() { Key = "RawMaterialType", Label = "原料类型", MinWidth = 50f },
             new() { Key = "PlantGrade", Label = "工厂牌号" },
             new() { Key = "RawMaterialSpec", Label = "原料规格" },
             new() { Key = "RequiredUnitWeight", Label = "需求单重" },
@@ -76,7 +76,7 @@ public static class MaterialPlanPrintHelper
             new() { Key = "InputMultiple", Label = "投料制成倍" },
             new() { Key = "RequiredDate", Label = "要求到货日" },
             new() { Key = "Remark", Label = "备注" }
-        });
+        }, headerMaxLines: 2);
     }
 
     // ==============================
@@ -89,13 +89,7 @@ public static class MaterialPlanPrintHelper
         {
             var (plan, workOrder) = i;
             var lengthStatusText = EnumHelper.GetDisplayName(plan.LengthStatus);
-            var lengthStr = (plan.MinLength, plan.MaxLength) switch
-            {
-                (null, null) => lengthStatusText,
-                (null, var max) => $"{lengthStatusText} ≤{max:G29}",
-                (var min, null) => $"{lengthStatusText} ≥{min:G29}",
-                (var min, var max) => $"{lengthStatusText} {min:G29}~{max:G29}"
-            };
+            var lengthStr = FormatLengthRange(plan.MinLength, plan.MaxLength);
             return new Dictionary<string, object>
             {
                 ["WorkOrderNo"] = workOrder.WorkOrderNo,
@@ -137,7 +131,18 @@ public static class MaterialPlanPrintHelper
             new() { Key = "InputMultiple", Label = "投料制成倍" },
             new() { Key = "RequiredDate", Label = "要求到货日" },
             new() { Key = "Remark", Label = "备注" }
-        });
+        }, headerMaxLines: 2);
+    }
+
+    /// <summary>长度范围显示：仅数值区间，不再重复携带「定尺/范围尺/非定尺」状态文字（长度状态已有独立列）</summary>
+    private static string FormatLengthRange(decimal? min, decimal? max)
+    {
+        var hasMin = min.HasValue && min.Value > 0m;
+        var hasMax = max.HasValue && max.Value > 0m;
+        if (!hasMin && !hasMax) return "-";
+        if (!hasMin) return $"≤{max!.Value:G29}";
+        if (!hasMax) return $"≥{min!.Value:G29}";
+        return min!.Value == max!.Value ? $"{min.Value:G29}" : $"{min.Value:G29}~{max!.Value:G29}";
     }
 
     // ==============================
@@ -193,7 +198,7 @@ public static class MaterialPlanPrintHelper
             new() { Key = "InputMultiple", Label = "投料制成倍" },
             new() { Key = "RequiredDate", Label = "要求到货日" },
             new() { Key = "Remark", Label = "备注" }
-        });
+        }, headerMaxLines: 2);
     }
 
 }

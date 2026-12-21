@@ -1,12 +1,5 @@
 @page "/subcontract-orders/create"
-@using MES.Blazor.Services
-@using MES.Blazor.Shared
 @using MES.Blazor.Helpers
-@using MES.Core.Enums
-@using MES.Core.DTOs.Materials
-@using MES.Core.DTOs.WorkOrder
-@using MES.Core.Helpers
-@using Microsoft.AspNetCore.Authorization
 @inject SubcontractOrderService SubcontractService
 @inject PurchaseOrderService PurchaseService
 @inject SupplierService SupplierService
@@ -119,11 +112,10 @@
                     <tr>
                         <th>下单日期<span class="required-star">*</span></th>
                         <th>物料分类<span class="required-star">*</span></th>
-                        <th>炉号</th>
                         <th>工厂牌号<span class="required-star">*</span></th>
-                        <th>规格<span class="required-star">*</span></th>
-                        <th>发出支数</th>
-                        <th>发出重量<span class="required-star">*</span></th>
+                        <th>圆钢规格<span class="required-star">*</span></th>
+                        <th>计划发出支数</th>
+                        <th>计划发出重量<span class="required-star">*</span></th>
                         <th>供应商<span class="required-star">*</span></th>
                         <th>收回期限<span class="required-star">*</span></th>
                         <th>要求回收率(%)<span class="required-star">*</span></th>
@@ -134,7 +126,6 @@
                     <tr>
                         <td><MudTextField T="string" @bind-Value="orderDateText" Dense="true" Variant="Variant.Outlined" Size="Size.Small"Placeholder="yyyy-MM-dd" Margin="Margin.Dense" /></td>
                         <td><MudSelect T="MaterialForm" @bind-Value="outMaterialCategory" Dense="true" Variant="Variant.Outlined" Size="Size.Small" Margin="Margin.Dense">@foreach (var opt in DisplayHelper.GetEnumOptions<MaterialForm>()) { <MudSelectItem Value="@(Enum.Parse<MaterialForm>(opt.Value))">@opt.Display</MudSelectItem> }</MudSelect></td>
-                        <td><MudTextField T="string" @bind-Value="furnaceNumber" Dense="true" Variant="Variant.Outlined" Size="Size.Small"Margin="Margin.Dense" /></td>
                         <td><MudTextField T="string" @bind-Value="outPlantGrade" Dense="true" Variant="Variant.Outlined" Size="Size.Small"Margin="Margin.Dense" /></td>
                         <td><MudTextField T="string" @bind-Value="outSpecification" Dense="true" Variant="Variant.Outlined" Size="Size.Small"Margin="Margin.Dense" /></td>
                         <td><MudTextField T="string" @bind-Value="outQuantityStr" Dense="true" Variant="Variant.Outlined" Size="Size.Small"Margin="Margin.Dense" /></td>
@@ -259,7 +250,6 @@
 
     // 公共数据 — 发出物料
     private MaterialForm outMaterialCategory = MaterialForm.RoundBar;
-    private string? furnaceNumber;
     private string outPlantGrade = string.Empty;
     private string outSpecification = string.Empty;
     private string outQuantityStr = string.Empty;
@@ -500,7 +490,6 @@
                 SupplierId = supplierId,
                 OrderDate = orderDate,
                 ProcessType = "Piercing",
-                FurnaceNumber = string.IsNullOrWhiteSpace(furnaceNumber) ? null : furnaceNumber,
                 ReturnDeadline = string.IsNullOrWhiteSpace(returnDeadlineText) ? null : DateTime.Parse(returnDeadlineText),
                 RequiredRecoveryRate = reqRate,
                 OutMaterialCategory = outMaterialCategory,

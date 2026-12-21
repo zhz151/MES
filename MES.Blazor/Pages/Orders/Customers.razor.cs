@@ -971,7 +971,7 @@ public partial class Customers
 
             var request = new OrderPrintListRequest
             {
-                Title = "客户列表",
+                Title = "客户",
                 Items = selectedItems,
                 Columns = GetPrintColumnDefs()
             };

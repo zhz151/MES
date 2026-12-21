@@ -25,11 +25,11 @@ public static class WarehouseBatchColumnTemplate
     /// <summary>列偏好键：新建入库页（v3 = 荒管/半成品默认隐藏委外序号，旧偏好自动失效）</summary>
     public const string CreatePrefsKey = "inbound_v3";
 
-    /// <summary>列偏好键：入库历史页（v4 = 列表「项次」「委外序号」默认隐藏）</summary>
-    public const string ListPrefsKey = "inbound_history_v4";
+    /// <summary>列偏好键：入库历史页（v5 = 工单信息组按库调整默认显隐，2026-12-20）</summary>
+    public const string ListPrefsKey = "inbound_history_v5";
 
-    /// <summary>列偏好键：库存查询页（各仓库首页列表；v4 = 列表「项次」「委外序号」默认隐藏）</summary>
-    public const string InventoryPrefsKey = "inventory_v4";
+    /// <summary>列偏好键：库存查询页（各仓库首页列表；v5 = 工单信息组按库调整默认显隐，2026-12-20）</summary>
+    public const string InventoryPrefsKey = "inventory_v5";
 
     /// <summary>新建页入库日期列键（字符串 yyyy-MM-dd 录入）</summary>
     public const string CreateDateKey = "InboundDateStr";
@@ -364,51 +364,57 @@ public static class WarehouseBatchColumnTemplate
     /// </summary>
     private static string[] InventoryHiddenKeysFor(string wh) => wh switch
     {
-        // 圆棒库：无委外序号/生产批号/来源工单/附加批号/包装编号/成品归属/标准牌号/实际规格/制态附录/生产类型/最小最大长度
+        // 圆棒库：工单信息组只显归属工单（来源工单/订单号/项次/成品归属默认隐藏）；
+        // 另无委外序号/生产批号/附加批号/包装编号/标准牌号/实际规格/制态附录/生产类型/最小最大长度
         WarehouseCodes.RoundBar => new[]
         {
-            "SourceOrderSequence", "ProductionBatchNo", "SourceWorkOrderNo",
+            "SourceOrderSequence", "ProductionBatchNo", "SourceWorkOrderNo", "SalesOrderNo",
             "AdditionalBatchEntries", "PackagingNo", "OrderMatch",
             "StandardGrade", "ActualSpecification", "ManufacturingStatusAppendix",
             "ProductionType", "MinLength", "MaxLength"
         },
-        // 荒管库：无委外序号（并入「来源单号」单元格显示/输入，2026-12-07）/来源工单/附加批号/包装编号/成品归属/标准牌号/实际规格/制态附录/生产类型/最小最大长度
+        // 荒管库：工单信息组只显归属工单 + 来源工单（订单号/项次/成品归属默认隐藏）；
+        // 无委外序号（并入「来源单号」单元格显示/输入，2026-12-07）/附加批号/包装编号/标准牌号/实际规格/制态附录/生产类型/最小最大长度
         // 半成品库：逻辑与荒管库一致（2026-11-23 由荒管库按物料层拆出）
         WarehouseCodes.Raw or WarehouseCodes.SemiFinished => new[]
         {
-            "SourceOrderSequence", "SourceWorkOrderNo", "AdditionalBatchEntries", "PackagingNo", "OrderMatch",
+            "SourceOrderSequence", "SalesOrderNo", "AdditionalBatchEntries", "PackagingNo", "OrderMatch",
             "StandardGrade", "ActualSpecification", "ManufacturingStatusAppendix",
             "ProductionType", "MinLength", "MaxLength"
         },
-        // 外来成品待检区：无生产批号/来源工单/附加批号/包装编号/标准牌号/实际规格/生产类型
+        // 外来成品待检区：工单信息组只显归属工单（来源工单/订单号/项次/成品归属默认隐藏）；
+        // 另无生产批号/附加批号/包装编号/标准牌号/实际规格/生产类型
         WarehouseCodes.ExternalFinished => new[]
         {
-            "ProductionBatchNo", "SourceWorkOrderNo", "AdditionalBatchEntries", "PackagingNo",
+            "ProductionBatchNo", "SourceWorkOrderNo", "SalesOrderNo", "OrderMatch",
+            "AdditionalBatchEntries", "PackagingNo",
             "StandardGrade", "ActualSpecification", "ProductionType"
         },
-        // 订单成品区：无来源单号/委外序号/来源工单
+        // 订单成品区：工单信息组只显归属工单 + 成品归属（订单号/项次/来源工单默认隐藏）
         WarehouseCodes.FinishedGoods => new[]
         {
-            "SourceOrderNo", "SourceOrderSequence", "SourceWorkOrderNo"
+            "SourceOrderNo", "SourceOrderSequence", "SourceWorkOrderNo", "SalesOrderNo"
         },
-        // 备料成品区：无来源单号/委外序号/归属工单/订单号/项次/标准牌号
+        // 备料成品区：工单信息组只显来源工单（订单号/项次/成品归属/归属工单默认隐藏）；另无来源单号/委外序号/标准牌号
         WarehouseCodes.FinishedStock => new[]
         {
             "SourceOrderNo", "SourceOrderSequence", "WorkOrderNo",
-            "SalesOrderNo", "OrderItemIds", "StandardGrade"
+            "SalesOrderNo", "OrderItemIds", "OrderMatch", "StandardGrade"
         },
-        // 成品不合格区：无来源单号/委外序号/归属工单/订单号/项次/附加批号/包装编号/成品归属/标准牌号/米数/剩余米数
+        // 成品不合格区：工单信息组只显来源工单（订单号/项次/成品归属/归属工单默认隐藏）；
+        // 另无来源单号/委外序号/附加批号/包装编号/标准牌号/米数/剩余米数
         WarehouseCodes.Defect => new[]
         {
             "SourceOrderNo", "SourceOrderSequence", "AdditionalBatchEntries", "PackagingNo",
             "WorkOrderNo", "SalesOrderNo", "OrderItemIds", "OrderMatch",
             "StandardGrade", "Meters", "RemainingMeters"
         },
-        // 余料库：无来源单号/委外序号/归属工单/订单号/项次/附加批号/包装编号/标准牌号/米数/剩余米数
+        // 余料库：工单信息组只显来源工单（订单号/项次/成品归属/归属工单默认隐藏）；
+        // 另无来源单号/委外序号/附加批号/包装编号/标准牌号/米数/剩余米数
         WarehouseCodes.WorkInProgress => new[]
         {
             "SourceOrderNo", "SourceOrderSequence", "AdditionalBatchEntries", "PackagingNo",
-            "WorkOrderNo", "SalesOrderNo", "OrderItemIds",
+            "WorkOrderNo", "SalesOrderNo", "OrderItemIds", "OrderMatch",
             "StandardGrade", "Meters", "RemainingMeters"
         },
         _ => Array.Empty<string>()

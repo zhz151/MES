@@ -66,8 +66,20 @@ public static class ProductionPendingNodeHelper
     /// </summary>
     public static Dictionary<string, NodePending> Compute(
         IReadOnlyList<ProductionBatch> batches,
-        IReadOnlyList<PendingNodeDef> nodes)
+        IReadOnlyList<PendingNodeDef> nodes,
+        IReadOnlyDictionary<string, string>? processAliasMap = null)
     {
+        // 流程名归一：ProcessGroup.ProcessName / CurrentGroupName 混存英文 Key 与显示名（如 ColdRoll60 / LG60），
+        // 统一经别名映射归一为稳定 ProcessKey 后再与节点 def.Key 比较。
+        string Norm(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return string.Empty;
+            var v = value.Trim();
+            if (processAliasMap != null && processAliasMap.TryGetValue(v, out var key) && !string.IsNullOrEmpty(key))
+                return key;
+            return ProcessKeys.ToKey(v) ?? v;
+        }
+
         // 预置容器：每节点一段在产 + 一段在途（避免命中时反复建集合）
         var inProgress = new Dictionary<string, List<BatchRef>>(StringComparer.OrdinalIgnoreCase);
         var inTransit = new Dictionary<string, List<BatchRef>>(StringComparer.OrdinalIgnoreCase);
@@ -86,17 +98,17 @@ public static class ProductionPendingNodeHelper
             if (batch.ProcessGroups == null || batch.ProcessGroups.Count == 0)
                 continue;
 
-            // 生产模式名 → ProcessGroup（同名去重取首条）
+            // 生产模式名（归一后）→ ProcessGroup（同名去重取首条）
             var pgMap = batch.ProcessGroups
                 .Where(pg => !string.IsNullOrEmpty(pg.ProcessName))
-                .GroupBy(pg => pg.ProcessName, StringComparer.OrdinalIgnoreCase)
+                .GroupBy(pg => Norm(pg.ProcessName), StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
             // 批次当前生产模式序号（未投产 = 0）
             int currentSeq = 0;
             ProcessGroup? currentPg = null;
             bool hasCurrent = !string.IsNullOrEmpty(batch.CurrentGroupName)
-                && pgMap.TryGetValue(batch.CurrentGroupName!, out currentPg);
+                && pgMap.TryGetValue(Norm(batch.CurrentGroupName), out currentPg);
             if (hasCurrent) currentSeq = currentPg!.SequenceNumber;
 
             var batchWeight = batch.CurrentValidWeight ?? 0m;
@@ -105,7 +117,7 @@ public static class ProductionPendingNodeHelper
             foreach (var def in nodes)
             {
                 // 该批次无此生产模式 → 节点不适用
-                if (!pgMap.TryGetValue(def.Key, out var targetPg))
+                if (!pgMap.TryGetValue(Norm(def.Key), out var targetPg))
                     continue;
 
                 // 该生产模式不含主工段 → 无法判定，跳过（正常配置不会出现）
@@ -124,7 +136,7 @@ public static class ProductionPendingNodeHelper
                 else if (currentSeq == targetSeq)
                 {
                     // 同序号但当前模式不是该节点（罕见）→ 不计
-                    if (!hasCurrent || !batch.CurrentGroupName!.Equals(def.Key, StringComparison.OrdinalIgnoreCase))
+                    if (!hasCurrent || !string.Equals(Norm(batch.CurrentGroupName), Norm(def.Key), StringComparison.OrdinalIgnoreCase))
                         continue;
 
                     if (IsMainSectionPending(batch, targetPg, mainSectionSeq.Value))

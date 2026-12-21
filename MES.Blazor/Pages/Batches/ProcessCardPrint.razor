@@ -1,13 +1,7 @@
 @page "/process-card-print"
 @using MES.Core.Models
-@using MES.Blazor.Services
 @using MES.Blazor.Helpers
-@using MES.Core.DTOs.Batch
-@using MES.Core.DTOs.Configuration
-@using MES.Core.Constants
-@using Microsoft.AspNetCore.Authorization
 @using System.Text.Json
-@using MES.Shared.Constants
 @inject BatchService BatchService
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
@@ -813,7 +807,7 @@
     /// <summary>默认版式配置：真库 ProcessCardStyleDefinitions 当前配置快照（2026-12-17 更新「当前设置即默认设置」），与 ProcessCardPrintHelper 硬编码回退值一致</summary>
     private static List<ProcessCardStyleDefinitionDto> GetDefaultStyleItems() => new()
     {
-        new() { Key = ProcessCardStyleKeys.HeaderTitle, Value = "常州神能金属制品有限公司\n工 艺 流 转 卡", DisplayName = "主标题", Remark = "页眉主标题，可自由填写，支持换行 1~2 行" },
+        new() { Key = ProcessCardStyleKeys.HeaderTitle, Value = "常州神能金属制品有限公司\n工艺流转卡", DisplayName = "主标题", Remark = "页眉主标题，可自由填写，支持换行 1~2 行" },
         new() { Key = ProcessCardStyleKeys.PageFontFamily, Value = "华文仿宋", DisplayName = "正文字体", Remark = "页面默认字体族" },
         new() { Key = ProcessCardStyleKeys.PageFontSize, Value = "18", DisplayName = "正文字号", Remark = "页面默认字号" },
         new() { Key = ProcessCardStyleKeys.HeaderFontFamily, Value = "SimSun", DisplayName = "主标题字体", Remark = "主标题字体族" },

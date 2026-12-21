@@ -14,24 +14,13 @@ public class SupplierService : ISupplierService
 {
     private readonly AppDbContext _context;
     private readonly IMemoryCache _cache;
-    private readonly IConfigParameterService? _configService;
+    private readonly INumberingRuleConfigService? _numberingRuleService;
 
-    public SupplierService(AppDbContext context, IMemoryCache cache, IConfigParameterService? configService = null)
+    public SupplierService(AppDbContext context, IMemoryCache cache, INumberingRuleConfigService? numberingRuleService = null)
     {
         _context = context;
         _cache = cache;
-        _configService = configService;
-    }
-
-    private async Task<int> ResolveArchiveSeqDigitsAsync()
-    {
-        decimal? configured = null;
-        if (_configService != null)
-        {
-            var map = await _configService.GetConfigMapAsync(NumberingRuleKeys.Category);
-            if (map.TryGetValue(NumberingRuleKeys.ArchiveSeqDigitsKey, out var v)) configured = v;
-        }
-        return DocumentNumberHelper.ResolveDigits(configured, NumberingRuleKeys.ArchiveSeqDigitsDefault);
+        _numberingRuleService = numberingRuleService;
     }
 
     public async Task<PagedResult<SupplierProfileDto>> GetPagedAsync(QueryParams query)
@@ -774,8 +763,8 @@ public class SupplierService : ISupplierService
         ValidateNames(request.SupplierFullName, request.SupplierName);
         ValidateCategoryXor(request.MaterialCategory, request.IsOutsourcePiercing, request.IsOutsourceFinished);
 
-        var supplierCode = await CodeGenerator.GenerateNextAsync(
-            _context.SupplierProfiles.Select(s => s.SupplierCode), "SU", await ResolveArchiveSeqDigitsAsync());
+        var supplierCode = await NumberingHelper.GenerateNextAsync(
+            _context.SupplierProfiles.Select(s => s.SupplierCode), _numberingRuleService, NumberingRuleKeys.Supplier, DateTime.Now);
 
         var entity = new SupplierProfile
         {
@@ -802,12 +791,14 @@ public class SupplierService : ISupplierService
         if (requests.Count == 0) return new List<SupplierProfileDto>();
 
         // 预生成编码
-        var seqDigits = await ResolveArchiveSeqDigitsAsync();
+        var rule = await NumberingHelper.ResolveRuleAsync(_numberingRuleService, NumberingRuleKeys.Supplier);
+        var prefix = rule.BuildPrefix(DateTime.Now);
+        var seqDigits = rule.SeqDigits;
         var existingCodes = await _context.SupplierProfiles
-            .Where(s => s.SupplierCode.StartsWith("SU") && s.SupplierCode.Length == 2 + seqDigits)
+            .Where(s => s.SupplierCode.StartsWith(prefix) && s.SupplierCode.Length == prefix.Length + seqDigits)
             .Select(s => s.SupplierCode)
             .ToListAsync();
-        var sequence = DocumentNumberHelper.ComputeMaxSequence(existingCodes, "SU", seqDigits) + 1;
+        var sequence = DocumentNumberHelper.ComputeMaxSequence(existingCodes, prefix, seqDigits) + 1;
 
         var entities = new List<SupplierProfile>(requests.Count);
         for (int i = 0; i < requests.Count; i++)
@@ -815,7 +806,7 @@ public class SupplierService : ISupplierService
             var r = requests[i];
             ValidateNames(r.SupplierFullName, r.SupplierName, $"第{i + 1}行：");
             ValidateCategoryXor(r.MaterialCategory, r.IsOutsourcePiercing, r.IsOutsourceFinished, $"第{i + 1}行：");
-            var code = DocumentNumberHelper.FormatSequence("SU", sequence + i, seqDigits);
+            var code = DocumentNumberHelper.FormatSequence(prefix, sequence + i, seqDigits);
             entities.Add(new SupplierProfile
             {
                 SupplierCode = code,
@@ -927,7 +918,7 @@ public class SupplierService : ISupplierService
         }
         // TablePrintHelper 对强类型 DTO 反射取值（FormatValue 自动处理枚举中文/日期/数值 G29），
         // 仅对口径异于通用格式的列配 resolver，避免手写逐 key 白名单（加列漏同步即静默空白）。
-        return TablePrintHelper.GeneratePdf("供应商档案列表", result, columns ?? [],
+        return TablePrintHelper.GeneratePdf("供应商档案", result, columns ?? [],
             new Dictionary<string, Func<object?, string>>
             {
                 ["IsActive"] = v => v is bool b && b ? "启用" : "停用",
@@ -941,7 +932,7 @@ public class SupplierService : ISupplierService
     {
         // 与客户/订单列表打印同款：自适应列宽 + 单元格居中 + 表头自动换行
         return Task.FromResult(TablePrintHelper.GeneratePdf(
-            string.IsNullOrWhiteSpace(title) ? "供应商列表" : title,
+            string.IsNullOrWhiteSpace(title) ? "供应商" : title,
             items,
             columns ?? [],
             autoWidth: true,

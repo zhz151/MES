@@ -12,12 +12,12 @@ namespace MES.Services.Equipment;
 public class EquipmentService : IEquipmentService
 {
     private readonly AppDbContext _context;
-    private readonly IConfigParameterService? _configService;
+    private readonly INumberingRuleConfigService? _numberingRuleService;
 
-    public EquipmentService(AppDbContext context, IConfigParameterService? configService = null)
+    public EquipmentService(AppDbContext context, INumberingRuleConfigService? numberingRuleService = null)
     {
         _context = context;
-        _configService = configService;
+        _numberingRuleService = numberingRuleService;
     }
 
     public async Task<PagedResult<EquipmentListDto>> GetPagedAsync(EquipmentQueryParams query)
@@ -408,12 +408,9 @@ public class EquipmentService : IEquipmentService
             .ToListAsync();
     }
 
-    /// <summary>设备编码前缀（真库现存形态 EQ-001、EQ-002…）</summary>
-    private const string EquipmentCodePrefix = "EQ-";
-
     /// <summary>
-    /// 取下一个可用的设备编码（EQ-### 连续流水）。
-    /// 只解析「EQ- + 整数」形态，其它格式的手工编码忽略；返回 count 个连续编号。
+    /// 取下一个可用的设备编码（按「系统-单据编号规则」中设备编号规则生成连续流水）。
+    /// 只解析「规则前缀 + 整数」形态，其它格式的手工编码忽略；返回 count 个连续编号。
     /// 仅作新建页预填，并发撞号由 CreateAsync 的唯一性校验兜底。
     /// </summary>
     public async Task<List<string>> GetNextCodesAsync(int count)
@@ -421,30 +418,25 @@ public class EquipmentService : IEquipmentService
         if (count < 1) count = 1;
         if (count > 200) count = 200;
 
+        var rule = await NumberingHelper.ResolveRuleAsync(_numberingRuleService, NumberingRuleKeys.Equipment);
+        var prefix = rule.BuildPrefix(DateTime.Now);
+        var seqDigits = rule.SeqDigits;
+
         var codes = await _context.Equipment
             .AsNoTracking()
-            .Where(e => e.EquipmentCode.StartsWith(EquipmentCodePrefix))
+            .Where(e => e.EquipmentCode.StartsWith(prefix))
             .Select(e => e.EquipmentCode)
             .ToListAsync();
 
         var maxSeq = 0;
         foreach (var code in codes)
         {
-            if (int.TryParse(code[EquipmentCodePrefix.Length..], out var seq) && seq > maxSeq)
+            if (int.TryParse(code[prefix.Length..], out var seq) && seq > maxSeq)
                 maxSeq = seq;
         }
 
-        decimal? configuredDigits = null;
-        if (_configService != null)
-        {
-            var map = await _configService.GetConfigMapAsync(NumberingRuleKeys.Category);
-            if (map.TryGetValue(NumberingRuleKeys.EquipmentSeqDigitsKey, out var v))
-                configuredDigits = v;
-        }
-        var seqDigits = DocumentNumberHelper.ResolveDigits(configuredDigits, NumberingRuleKeys.EquipmentSeqDigitsDefault);
-
         return Enumerable.Range(maxSeq + 1, count)
-            .Select(seq => $"{EquipmentCodePrefix}{seq.ToString().PadLeft(seqDigits, '0')}")
+            .Select(seq => DocumentNumberHelper.FormatSequence(prefix, seq, seqDigits))
             .ToList();
     }
 
@@ -511,15 +503,8 @@ public class EquipmentService : IEquipmentService
             .FirstOrDefaultAsync(e => e.Id == id);
         if (entity == null) throw new BusinessException("设备不存在");
 
-        if (entity.EquipmentCode != request.EquipmentCode)
-        {
-            var exists = await _context.Equipment
-                .AnyAsync(e => e.EquipmentCode == request.EquipmentCode && e.Id != id);
-            if (exists) throw new BusinessException($"设备编号 {request.EquipmentCode} 已存在");
-        }
-
+        // 设备编码创建后不可修改（编辑时不接受传入编码变更，保留库内原值）
         // 直接赋值（不做 ?? 保留旧值），以支持行内编辑清空可选字段（关联工段/生产模式/负责人等）
-        entity.EquipmentCode = request.EquipmentCode;
         entity.EquipmentShortName = request.EquipmentShortName;
         entity.EquipmentName = request.EquipmentName;
         entity.ModelNumber = request.ModelNumber;

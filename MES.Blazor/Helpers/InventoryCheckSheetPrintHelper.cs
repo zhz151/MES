@@ -22,8 +22,10 @@ public static class InventoryCheckSheetPrintHelper
         sb.Append("<style>@page{margin:10mm 8mm 10mm 8mm;}</style>");
 
         sb.Append("<div style=\"font-family:'Microsoft YaHei',Arial,sans-serif;color:#000;padding:4px 6px;\">");
-        sb.Append($"<div style=\"font-size:18pt;font-weight:700;text-align:center;margin-bottom:2px;\">{Escape(title)}</div>");
-        sb.Append($"<div style=\"text-align:right;font-size:9pt;margin-bottom:4px;\">打印时间：{printedAt:yyyy-MM-dd HH:mm}</div>");
+        sb.Append($"<div style=\"font-size:18pt;font-weight:700;text-align:center;margin-bottom:2px;\">{Escape(PrintTitleDisplayHelper.Resolve(title))}</div>");
+        var footerText = PrintFooterDisplayHelper.BuildText(printedAt);
+        if (!string.IsNullOrWhiteSpace(footerText))
+            sb.Append($"<div style=\"text-align:right;font-size:9pt;margin-bottom:4px;\">{Escape(footerText)}</div>");
 
         // 单头信息（每行 3 项，便于仓库一眼看清是哪张工单、什么料）
         sb.Append("<table style=\"width:100%;border-collapse:collapse;font-size:10pt;margin-bottom:6px;\">");

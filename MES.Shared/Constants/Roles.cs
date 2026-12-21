@@ -17,6 +17,7 @@ public static class Roles
     // 2026-09-16 新增「基础资料」主菜单（BasicData 三档）：工位/员工档案自「扫码管理」迁入；
     //   同批「参数表」更名「系统参数」（角色代码 Configuration 不改）。
     // 2026-09-16 一级菜单「扫码管理」更名「扫码操作」并下沉至「系统参数」之后
+    // 2026-12-21 同组更名「扫码及看板」并上移至「计划排程」之后
     //   （仅显示名 + 菜单位置；角色代码 Scan* 不改，故存量用户无需重新登录）。
     // ======================================================================
 
@@ -73,7 +74,7 @@ public static class Roles
         public const string DataToolViewer = "DataToolViewer";
         public const string DataToolEditor = "DataToolEditor";
         public const string DataToolFull = "DataToolFull";
-        // 扫码操作（独立三档；2026-09-16 原「扫码管理」更名，角色代码前缀仍是 Scan，勿改）
+        // 扫码及看板（独立三档；2026-09-16 原「扫码管理」更名「扫码操作」，2026-12-21 更名「扫码及看板」；角色代码前缀仍是 Scan，勿改）
         public const string ScanViewer = "ScanViewer";
         public const string ScanEditor = "ScanEditor";
         public const string ScanFull = "ScanFull";

@@ -43,6 +43,8 @@ public static class ProcessCardPrintHelper
 
                     // 页眉主标题取版式配置 HeaderTitle（可自由填写 / 支持 2 行），缺省回退默认主标题（与前端默认配置一致）
                     var resolvedTitle = GetStyleString(style, ProcessCardStyleKeys.HeaderTitle, DefaultHeaderTitle);
+                    // 「系统-打印配置」统一前缀：多行标题只对首行加前缀（已带前缀不重复），保留 companyName - 拼接语义
+                    resolvedTitle = PrintTitleResolver.ResolvePrefixOnly(resolvedTitle);
                     var displayTitle = string.IsNullOrEmpty(companyName) ? resolvedTitle : $"{companyName} - {resolvedTitle}";
                     page.Header().Element(h => ComposeHeader(h, displayTitle, batch, style));
                     page.Content().Element(c => ComposeContent(c, batch, groups, visibleCols, style, sectionNameMap, processNameMap));
@@ -264,7 +266,7 @@ public static class ProcessCardPrintHelper
     }
 
     /// <summary>页眉主标题默认值（真库 ProcessCardStyleDefinitions 当前配置；支持换行 1~2 行，与前端默认配置一致）</summary>
-    private const string DefaultHeaderTitle = "常州神能金属制品有限公司\n工 艺 流 转 卡";
+    private const string DefaultHeaderTitle = "常州神能金属制品有限公司\n工艺流转卡";
 
     /// <summary>页眉二维码边长（pt）：加大并顶到页顶，利用上边距空间不挤占正文高度</summary>
     private const float HeaderQrSize = 100f;

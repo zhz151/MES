@@ -27,8 +27,8 @@ public interface ICertificateService
     /// <summary>获取筛选上下文（各列的 DISTINCT 值，用于 ExcelFilter）</summary>
     Task<Dictionary<string, List<string>>> GetFilterContextsAsync();
 
-    /// <summary>获取下一个质保书编号（如 SO20240714001-02）</summary>
-    Task<string> GetNextCertificateNoAsync(string orderNo);
+    /// <summary>获取下一个质保书编号（统一格式 ZBS-yyMM-流水，如 ZBS-2612-01）</summary>
+    Task<string> GetNextCertificateNoAsync();
 
     /// <summary>
     /// 自动填充检验数据 — 根据炉号+生产批号查询化学分析/成品检验/拉伸检验的最新记录

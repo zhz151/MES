@@ -25,10 +25,17 @@ public class BatchPlanScheduleService
         return true;
     }
 
-    /// <summary>批量计划安排；返回 false = 当前页签没有可安排的批次（后端命中 0 条）。</summary>
+    /// <summary>全量计划；返回 false = 当前页签没有可安排的批次（后端命中 0 条）。</summary>
     public async Task<bool> PlanAllAsync(string? sectionTab)
+        => await PostPlanAsync("plan-all", sectionTab);
+
+    /// <summary>进度调整保留计划；返回 false = 当前页签没有可安排的批次（后端命中 0 条）。</summary>
+    public async Task<bool> PlanKeepAdjustmentAsync(string? sectionTab)
+        => await PostPlanAsync("plan-keep-adjustment", sectionTab);
+
+    private async Task<bool> PostPlanAsync(string action, string? sectionTab)
     {
-        var url = $"{ApiEndpoints.BatchPlanSchedule}/plan-all";
+        var url = $"{ApiEndpoints.BatchPlanSchedule}/{action}";
         if (!string.IsNullOrEmpty(sectionTab))
             url += $"?sectionTab={Uri.EscapeDataString(sectionTab)}";
         var response = await _http.PostAsJsonAsync<object?>(url, null);

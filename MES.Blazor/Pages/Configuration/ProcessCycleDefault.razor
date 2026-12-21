@@ -1,8 +1,4 @@
 @page "/process-cycle-default"
-@using MES.Blazor.Services
-@using MES.Core.Constants
-@using Microsoft.AspNetCore.Authorization
-@using MES.Core.DTOs.Configuration
 @inject ProcessCycleDefaultService ProcessCycleDefaultService
 @inject ISnackbar Snackbar
 @attribute [Authorize(Roles = Roles.Policies.ProductionParamView)]

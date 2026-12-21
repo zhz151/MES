@@ -7,7 +7,7 @@ namespace MES.Core.DTOs.Quality;
 /// </summary>
 public class CertificateCreateRequest
 {
-    /// <summary>订单号（用于生成 CertificateNo）</summary>
+    /// <summary>订单号</summary>
     public string OrderNo { get; set; } = null!;
 
     /// <summary>工单号（可空）</summary>

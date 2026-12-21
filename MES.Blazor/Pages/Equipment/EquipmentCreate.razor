@@ -1,11 +1,5 @@
 @page "/equipment/create"
-@using MES.Blazor.Services
 @using MES.Blazor.Helpers
-@using MES.Core.Constants
-@using MES.Core.DTOs.Equipment
-@using MES.Core.DTOs.Configuration
-@using MES.Core.Enums
-@using Microsoft.AspNetCore.Authorization
 @inject EquipmentService EquipmentService
 @inject ProcessDefinitionService ProcessDefinitionService
 @inject StandardWorkDayService StandardWorkDayService
@@ -371,10 +365,19 @@
         await AssignFirstCodeAsync();
     }
 
-    // ========== 设备编码自动填入（EQ-### 连续流水，只读） ==========
-    private const string EquipmentCodePrefix = "EQ-";
+    // ========== 设备编码自动填入（按后端编号规则返回的编码推导前缀/位数，只读） ==========
+    private string _codePrefix = "EQ-";
     private int _lastCodeSeq;
     private int _codeDigits = 3;
+
+    /// <summary>从后端返回的编码推导前缀（去掉末尾数字段）</summary>
+    private static string DeriveCodePrefix(string? code)
+    {
+        if (string.IsNullOrWhiteSpace(code)) return "EQ-";
+        int i = code.Length;
+        while (i > 0 && char.IsDigit(code[i - 1])) i--;
+        return i > 0 ? code[..i] : "EQ-";
+    }
 
     /// <summary>加载时为第一行取下一个可用编码</summary>
     private async Task AssignFirstCodeAsync()
@@ -384,10 +387,12 @@
             var r = await EquipmentService.GetNextCodesAsync(1);
             if (r.Success && r.Data is { Count: > 0 })
             {
-                _lastCodeSeq = ParseCodeSeq(r.Data[0]);
-                _codeDigits = ParseCodeDigits(r.Data[0]);
+                var code = r.Data[0];
+                _codePrefix = DeriveCodePrefix(code);
+                _lastCodeSeq = ParseCodeSeq(code);
+                _codeDigits = ParseCodeDigits(code);
                 var first = _rows.FirstOrDefault(x => string.IsNullOrWhiteSpace(x.EquipmentCode));
-                if (first != null) first.EquipmentCode = r.Data[0];
+                if (first != null) first.EquipmentCode = code;
             }
             else
             {
@@ -400,18 +405,18 @@
         }
     }
 
-    private static int ParseCodeSeq(string? code)
+    private int ParseCodeSeq(string? code)
     {
-        if (string.IsNullOrWhiteSpace(code) || !code.StartsWith(EquipmentCodePrefix, StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrWhiteSpace(code) || !code.StartsWith(_codePrefix, StringComparison.OrdinalIgnoreCase))
             return 0;
-        return int.TryParse(code[EquipmentCodePrefix.Length..], out var seq) ? seq : 0;
+        return int.TryParse(code[_codePrefix.Length..], out var seq) ? seq : 0;
     }
 
-    private static int ParseCodeDigits(string? code)
+    private int ParseCodeDigits(string? code)
     {
-        if (string.IsNullOrWhiteSpace(code) || !code.StartsWith(EquipmentCodePrefix, StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrWhiteSpace(code) || !code.StartsWith(_codePrefix, StringComparison.OrdinalIgnoreCase))
             return 3;
-        var suffix = code[EquipmentCodePrefix.Length..];
+        var suffix = code[_codePrefix.Length..];
         return suffix.Length > 0 ? suffix.Length : 3;
     }
 
@@ -422,6 +427,7 @@
         var r = await EquipmentService.GetNextCodesAsync(rowIndexes.Count);
         if (!r.Success || r.Data == null || r.Data.Count < rowIndexes.Count) return;
 
+        _codePrefix = DeriveCodePrefix(r.Data[^1]);
         for (int i = 0; i < rowIndexes.Count; i++)
         {
             var row = _rows[rowIndexes[i]];
@@ -611,7 +617,7 @@
         if (_lastCodeSeq > 0)
         {
             _lastCodeSeq++;
-            row.EquipmentCode = $"{EquipmentCodePrefix}{_lastCodeSeq.ToString().PadLeft(_codeDigits, '0')}";
+            row.EquipmentCode = $"{_codePrefix}{_lastCodeSeq.ToString().PadLeft(_codeDigits, '0')}";
         }
         _rows.Add(row);
     }

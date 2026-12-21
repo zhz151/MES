@@ -1,9 +1,6 @@
 @* 字典值管理弹窗（不合格报告 G2 处置方式 / G4 责任类别共用）：
    列表展示指定 DictKey 的全部字典项，可改显示名/排序、启用隐藏、删除与新增。
    删除前校验业务引用数，已被历史报告使用的项禁止删除。 *@
-@using MES.Blazor.Services
-@using MES.Core.Constants
-@using MES.Core.DTOs.Configuration
 @using MES.Core.Models
 @inject DictValueDefinitionService DictService
 @inject IDialogService DialogService

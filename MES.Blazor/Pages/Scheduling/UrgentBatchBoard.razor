@@ -1,0 +1,237 @@
+@page "/urgent-batch-board"
+@using MES.Core.DTOs.Scheduling
+@using MES.Blazor.Helpers
+@attribute [Authorize]
+@inject BatchPlanService BatchPlanSvc
+@implements IDisposable
+
+<div class="ubb-root">
+    <div class="ubb-header">
+        <div class="ubb-title-wrap">
+            <MudIcon Icon="@Icons.Material.Filled.LocalShipping" Size="Size.Large" Style="color: #ffd54f;" />
+            <span class="ubb-title">急批跟踪看板</span>
+            <span class="ubb-subtitle">共 @_all.Count 条 · 每页 @PageSize 条 · 每 @PageFlipSeconds 秒自动翻页</span>
+        </div>
+        <div class="ubb-meta">
+            <span class="ubb-clock">@_now.ToString("yyyy-MM-dd HH:mm:ss")</span>
+            <span class="ubb-page">第 @(_page + 1) / @TotalPages 页</span>
+        </div>
+    </div>
+
+    @if (_loading)
+    {
+        <div class="ubb-empty">加载中...</div>
+    }
+    else if (_all.Count == 0)
+    {
+        <div class="ubb-empty">当前无抢单急批</div>
+    }
+    else
+    {
+        <div class="ubb-table-wrap">
+            <table class="ubb-table">
+                <thead>
+                    <tr>
+                        <th>生产批号</th>
+                        <th>关联工单号</th>
+                        <th>截止执行日</th>
+                        <th>当前道次</th>
+                        <th>当前规格</th>
+                        <th>当前工段</th>
+                        <th>工段完工</th>
+                        <th>当前委外</th>
+                        <th>当前设备</th>
+                        <th>下一工段</th>
+                        <th>目标道次</th>
+                        <th>目标工段</th>
+                        <th>完工目标</th>
+                        <th>序位差</th>
+                        <th>延迟时间</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in GetPageItems())
+                    {
+                        <tr>
+                            <td class="ubb-strong">@item.ProductionBatchNo</td>
+                            <td>@Dash(item.WorkOrderNo)</td>
+                            <td>@(item.CurrentExecDate?.ToString("yyyy-MM-dd") ?? "-")</td>
+                            <td>@Dash(ProcessDisplayHelper.GetProcessNameText(item.CurrentGroupName))</td>
+                            <td>@Dash(item.CurrentSpec)</td>
+                            <td>@Dash(SectionDisplayHelper.GetSectionNameText(item.CurrentSectionName))</td>
+                            <td>
+                                @if (item.CurrentSectionCompleted == false)
+                                {
+                                    <span class="ubb-status-wip">生产中</span>
+                                }
+                                else
+                                {
+                                    @Dash(DisplayHelper.GetSectionCompletedText(item.CurrentSectionCompleted))
+                                }
+                            </td>
+                            <td>@Dash(item.CurrentOutsource)</td>
+                            <td>@Dash(item.CurrentEquipmentName)</td>
+                            <td style="@GetNextSectionStyle(item.NextSectionName)">@Dash(SectionDisplayHelper.GetSectionNameText(item.NextSectionName))</td>
+                            <td>@Dash(ProcessDisplayHelper.GetProcessNameText(item.PlanFlowCRType))</td>
+                            <td>@Dash(SectionDisplayHelper.GetSectionNameText(item.PlanFlowSection))</td>
+                            <td>@(item.PlanCompletionGoal switch { true => "完工", false => "生产中", _ => "-" })</td>
+                            <td>
+                                @if (item.SequenceDiff is decimal diffVal)
+                                {
+                                    <MudChip Size="Size.Small" Color="Color.Primary" Class="ubb-chip">@diffVal.ToString("0.##")</MudChip>
+                                }
+                                else
+                                {
+                                    <span>-</span>
+                                }
+                            </td>
+                            <td class="ubb-delay">@(item.LastRecordTime.HasValue ? DelayTimeHelper.Format(item.LastRecordTime.Value, _now) : "-")</td>
+                        </tr>
+                    }
+                    @for (int i = GetPageRowCount(); i < PageSize; i++)
+                    {
+                        <tr class="ubb-blank">
+                            <td colspan="15">&nbsp;</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<style>
+    .ubb-root {
+        min-height: calc(100vh - 64px);
+        margin: -16px;
+        padding: 14px 20px;
+        background: linear-gradient(160deg, #0b1729 0%, #12263f 100%);
+        color: #e8f0fb;
+        box-sizing: border-box;
+    }
+
+    .ubb-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding-bottom: 10px;
+        margin-bottom: 10px;
+        border-bottom: 2px solid rgba(100, 181, 246, 0.35);
+    }
+
+    .ubb-title-wrap {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .ubb-title {
+        font-size: 28px;
+        font-weight: 700;
+        letter-spacing: 2px;
+        color: #ffffff;
+    }
+
+    .ubb-subtitle {
+        font-size: 14px;
+        color: #90caf9;
+        margin-left: 6px;
+    }
+
+    .ubb-meta {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+    }
+
+    .ubb-clock {
+        font-size: 20px;
+        font-weight: 600;
+        color: #ffd54f;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .ubb-page {
+        font-size: 16px;
+        font-weight: 600;
+        color: #90caf9;
+        padding: 4px 12px;
+        border: 1px solid rgba(100, 181, 246, 0.5);
+        border-radius: 16px;
+    }
+
+    .ubb-empty {
+        padding: 120px 0;
+        text-align: center;
+        font-size: 24px;
+        color: #90caf9;
+    }
+
+    .ubb-table-wrap {
+        width: 100%;
+        overflow-x: auto;
+    }
+
+    .ubb-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 18px;
+        table-layout: auto;
+    }
+
+    .ubb-table th {
+        padding: 10px 10px;
+        text-align: center;
+        font-size: 17px;
+        font-weight: 600;
+        color: #ffffff;
+        background: rgba(33, 89, 158, 0.85);
+        border: 1px solid rgba(100, 181, 246, 0.35);
+        white-space: nowrap;
+    }
+
+    .ubb-table td {
+        padding: 12px 10px;
+        text-align: center;
+        border: 1px solid rgba(100, 181, 246, 0.2);
+        white-space: nowrap;
+        vertical-align: middle;
+    }
+
+    .ubb-table tbody tr:nth-child(even) td {
+        background: rgba(255, 255, 255, 0.04);
+    }
+
+    .ubb-table tbody tr.ubb-blank td {
+        height: 48px;
+        background: transparent;
+    }
+
+    .ubb-strong {
+        font-weight: 700;
+        color: #ffd54f;
+    }
+
+    .ubb-delay {
+        font-weight: 700;
+        color: #ff8a65;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .ubb-chip {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 700;
+    }
+
+    .ubb-status-wip {
+        display: inline-block;
+        padding: 2px 12px;
+        border-radius: 12px;
+        font-weight: 700;
+        color: #1a1200;
+        background: #ffca28;
+        box-shadow: 0 0 8px rgba(255, 202, 40, 0.55);
+    }
+</style>

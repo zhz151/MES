@@ -139,7 +139,7 @@ public class SupplierController : ControllerBase
     public async Task<IActionResult> PrintListFile([FromBody] OrderPrintListRequest request)
     {
         var pdfBytes = await _service.PrintSupplierListAsync(request.Title, request.Items, request.Columns);
-        return File(pdfBytes, "application/pdf", "供应商列表.pdf");
+        return File(pdfBytes, "application/pdf", "供应商.pdf");
     }
 
     [HttpGet("active")]

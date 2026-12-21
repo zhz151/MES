@@ -1,0 +1,315 @@
+@page "/print-config"
+@inject PrintTitleConfigService PrintTitleConfigService
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+@attribute [Authorize(Roles = Roles.Policies.ConfigurationView)]
+
+<MudContainer MaxWidth="MaxWidth.False" Class="mt-4 pl-0">
+    <MudCard Class="mb-4">
+        <MudCardHeader>
+            <CardHeaderContent>
+                <MudText Typo="Typo.h5" Class="font-weight-bold">
+                    <MudIcon Icon="@Icons.Material.Filled.Print" Class="mr-2" Color="Color.Primary" />
+                    系统-打印配置
+                </MudText>
+                <MudText Typo="Typo.body2" Class="text-hint mt-1">
+                    统一标题前缀作用于全部打印标题（含未登记的动态标题，如「批次执行进度 批号」）；
+                    细类配置优先，留空 = 使用默认标题。最终标题 = 统一前缀 +（细类配置标题 ?? 默认标题），已带前缀不重复叠加。
+                    订单 / 工艺流转卡的标题仍由各自打印设置维护，仅受统一前缀影响；质量证明书豁免统一前缀（标题由质量证明书打印设置独立维护）。
+                </MudText>
+            </CardHeaderContent>
+        </MudCardHeader>
+        <MudCardContent>
+            @if (_loading)
+            {
+                <MudProgressLinear Indeterminate="true" />
+            }
+            else if (_formData != null)
+            {
+                <MudGrid>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string"
+                                      Label="统一标题前缀"
+                                      Value="_formData.TitlePrefix"
+                                      ValueChanged="@(v => _formData.TitlePrefix = v)"
+                                      ValueExpression="@(() => _formData.TitlePrefix)"
+                                      Placeholder="如：神能-"
+                                      Variant="Variant.Outlined"
+                                      Disabled="@(!_canEdit)" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string"
+                                      Label="备注"
+                                      Value="_formData.Remark"
+                                      ValueChanged="@(v => _formData.Remark = v)"
+                                      ValueExpression="@(() => _formData.Remark)"
+                                      Variant="Variant.Outlined"
+                                      Disabled="@(!_canEdit)" />
+                    </MudItem>
+                    <MudItem xs="12" md="4" Class="d-flex align-center">
+                        <MudButton Variant="Variant.Filled"
+                                   Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.Save"
+                                   OnClick="SaveAsync"
+                                   Disabled="@(_saving || !_canEdit)">
+                            保存
+                        </MudButton>
+                        @if (_formData.UpdatedTime.HasValue)
+                        {
+                            <MudText Typo="Typo.body2" Class="text-hint d-inline-block ml-4">
+                                最后更新：@_formData.UpdatedTime.Value.ToString("yyyy-MM-dd HH:mm")
+                            </MudText>
+                        }
+                    </MudItem>
+                </MudGrid>
+
+                <MudDivider Class="my-4" />
+
+                <MudText Typo="Typo.subtitle1" Class="font-weight-bold mb-1">统一页脚</MudText>
+                <MudText Typo="Typo.body2" Class="text-hint mb-2">
+                    作用于标准 PDF（列表打印 + 巡检 / 不合格报告 / 自检反馈 / 检验记录 / 委外穿孔单 / 无损检验报告 / 工单详情卡）；
+                    质量证明书、销售订单、工艺流转卡的页脚保持各自现状不动。
+                    前端 HTML 打印同步「打印人 + 打印时间」文案（浏览器分页无法可靠做页码，不做页码）。
+                </MudText>
+                <MudGrid>
+                    <MudItem xs="12" md="4">
+                        <MudSwitch T="bool"
+                                   Color="Color.Primary"
+                                   Label="显示打印人"
+                                   Value="_formData.FooterShowOperator"
+                                   ValueChanged="@(v => _formData.FooterShowOperator = v)"
+                                   ValueExpression="@(() => _formData.FooterShowOperator)"
+                                   Disabled="@(!_canEdit)" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudSwitch T="bool"
+                                   Color="Color.Primary"
+                                   Label="显示打印时间"
+                                   Value="_formData.FooterShowPrintTime"
+                                   ValueChanged="@(v => _formData.FooterShowPrintTime = v)"
+                                   ValueExpression="@(() => _formData.FooterShowPrintTime)"
+                                   Disabled="@(!_canEdit)" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudSwitch T="bool"
+                                   Color="Color.Primary"
+                                   Label="显示页码"
+                                   Value="_formData.FooterShowPageNumber"
+                                   ValueChanged="@(v => _formData.FooterShowPageNumber = v)"
+                                   ValueExpression="@(() => _formData.FooterShowPageNumber)"
+                                   Disabled="@(!_canEdit)" />
+                    </MudItem>
+                </MudGrid>
+
+                <MudDivider Class="my-4" />
+
+                <MudText Typo="Typo.subtitle1" Class="font-weight-bold mb-1">列表打印约定</MudText>
+                <MudText Typo="Typo.body2" Class="text-hint mb-2">
+                    仅作用于列表打印 PDF（TablePrintHelper）：纸张方向、最小字号（列多时自动缩小正文字号，不低于此值）、是否打印序号列。
+                </MudText>
+                <MudGrid>
+                    <MudItem xs="12" md="4">
+                        <MudSelect T="string"
+                                   Label="纸张方向"
+                                   Value="_formData.ListPageOrientation"
+                                   ValueChanged="@(v => _formData.ListPageOrientation = v)"
+                                   ValueExpression="@(() => _formData.ListPageOrientation)"
+                                   Variant="Variant.Outlined"
+                                   Dense="true"
+                                   Disabled="@(!_canEdit)">
+                            @foreach (var orientation in PrintLayoutOrientations.All)
+                            {
+                                <MudSelectItem T="string" Value="@orientation.Key">@orientation.DisplayName</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudNumericField T="int"
+                                         Label="最小字号（pt）"
+                                         Value="_formData.ListMinFontSize"
+                                         ValueChanged="@(v => _formData.ListMinFontSize = v)"
+                                         ValueExpression="@(() => _formData.ListMinFontSize)"
+                                         Min="7"
+                                         Max="12"
+                                         HideSpinButtons="true"
+                                         Variant="Variant.Outlined"
+                                         Dense="true"
+                                         Disabled="@(!_canEdit)" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudSwitch T="bool"
+                                   Color="Color.Primary"
+                                   Label="打印序号列"
+                                   Value="_formData.ListShowSequenceColumn"
+                                   ValueChanged="@(v => _formData.ListShowSequenceColumn = v)"
+                                   ValueExpression="@(() => _formData.ListShowSequenceColumn)"
+                                   Disabled="@(!_canEdit)" />
+                    </MudItem>
+                </MudGrid>
+
+                <MudDivider Class="my-4" />
+
+                <MudText Typo="Typo.subtitle1" Class="font-weight-bold mb-1">列表打印字体与样式</MudText>
+                <MudText Typo="Typo.body2" Class="text-hint mb-2">
+                    仅作用于列表打印 PDF（TablePrintHelper）：字体族、标题 / 表头 / 数据字号、表头与数据对齐、页边距、空值占位符。
+                    列多时以数据字号为基准逐 1pt 回退（不低于最小字号），表头随回退差同降；序号列固定居中。
+                </MudText>
+                <MudGrid>
+                    <MudItem xs="12" md="4">
+                        <MudSelect T="string"
+                                   Label="字体族"
+                                   Value="_formData.ListFontFamily"
+                                   ValueChanged="@(v => _formData.ListFontFamily = v)"
+                                   ValueExpression="@(() => _formData.ListFontFamily)"
+                                   Variant="Variant.Outlined"
+                                   Dense="true"
+                                   Disabled="@(!_canEdit)">
+                            @foreach (var font in PrintLayoutFonts.All)
+                            {
+                                <MudSelectItem T="string" Value="@font.Key">@font.DisplayName</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudNumericField T="int"
+                                         Label="标题字号（pt）"
+                                         Value="_formData.ListTitleFontSize"
+                                         ValueChanged="@(v => _formData.ListTitleFontSize = v)"
+                                         ValueExpression="@(() => _formData.ListTitleFontSize)"
+                                         Min="@PrintLayoutDefaults.ListTitleFontSizeMin"
+                                         Max="@PrintLayoutDefaults.ListTitleFontSizeMax"
+                                         HideSpinButtons="true"
+                                         Variant="Variant.Outlined"
+                                         Dense="true"
+                                         Disabled="@(!_canEdit)" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudNumericField T="int"
+                                         Label="表头字号（pt）"
+                                         Value="_formData.ListHeaderFontSize"
+                                         ValueChanged="@(v => _formData.ListHeaderFontSize = v)"
+                                         ValueExpression="@(() => _formData.ListHeaderFontSize)"
+                                         Min="@PrintLayoutDefaults.ListHeaderFontSizeMin"
+                                         Max="@PrintLayoutDefaults.ListHeaderFontSizeMax"
+                                         HideSpinButtons="true"
+                                         Variant="Variant.Outlined"
+                                         Dense="true"
+                                         Disabled="@(!_canEdit)" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudNumericField T="int"
+                                         Label="数据字号（pt）"
+                                         Value="_formData.ListDataFontSize"
+                                         ValueChanged="@(v => _formData.ListDataFontSize = v)"
+                                         ValueExpression="@(() => _formData.ListDataFontSize)"
+                                         Min="@PrintLayoutDefaults.ListDataFontSizeMin"
+                                         Max="@PrintLayoutDefaults.ListDataFontSizeMax"
+                                         HideSpinButtons="true"
+                                         Variant="Variant.Outlined"
+                                         Dense="true"
+                                         Disabled="@(!_canEdit)" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudSelect T="string"
+                                   Label="表头对齐"
+                                   Value="_formData.ListHeaderAlign"
+                                   ValueChanged="@(v => _formData.ListHeaderAlign = v)"
+                                   ValueExpression="@(() => _formData.ListHeaderAlign)"
+                                   Variant="Variant.Outlined"
+                                   Dense="true"
+                                   Disabled="@(!_canEdit)">
+                            @foreach (var align in PrintHeaderAligns.All)
+                            {
+                                <MudSelectItem T="string" Value="@align.Key">@align.DisplayName</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudSelect T="string"
+                                   Label="数据对齐"
+                                   Value="_formData.ListDataAlign"
+                                   ValueChanged="@(v => _formData.ListDataAlign = v)"
+                                   ValueExpression="@(() => _formData.ListDataAlign)"
+                                   Variant="Variant.Outlined"
+                                   Dense="true"
+                                   Disabled="@(!_canEdit)">
+                            @foreach (var align in PrintDataAligns.All)
+                            {
+                                <MudSelectItem T="string" Value="@align.Key">@align.DisplayName</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudNumericField T="int"
+                                         Label="页边距（pt）"
+                                         Value="_formData.ListPageMargin"
+                                         ValueChanged="@(v => _formData.ListPageMargin = v)"
+                                         ValueExpression="@(() => _formData.ListPageMargin)"
+                                         Min="@PrintLayoutDefaults.ListPageMarginMin"
+                                         Max="@PrintLayoutDefaults.ListPageMarginMax"
+                                         HideSpinButtons="true"
+                                         Variant="Variant.Outlined"
+                                         Dense="true"
+                                         Disabled="@(!_canEdit)" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string"
+                                      Label="空值占位符"
+                                      Value="_formData.ListNullDisplayText"
+                                      ValueChanged="@(v => _formData.ListNullDisplayText = v)"
+                                      ValueExpression="@(() => _formData.ListNullDisplayText)"
+                                      Placeholder="留空 = 显示空白"
+                                      Variant="Variant.Outlined"
+                                      Dense="true"
+                                      Disabled="@(!_canEdit)" />
+                    </MudItem>
+                </MudGrid>
+            }
+        </MudCardContent>
+    </MudCard>
+
+    @if (!_loading && _formData != null)
+    {
+        @foreach (var mode in PrintTitleModes.All)
+        {
+            var items = GetItemsByMode(mode.Key);
+            <MudCard Class="mb-4">
+                <MudCardHeader>
+                    <CardHeaderContent>
+                        <MudText Typo="Typo.h6" Class="font-weight-bold">@mode.DisplayName（@items.Count() 项）</MudText>
+                    </CardHeaderContent>
+                </MudCardHeader>
+                <MudCardContent>
+                    <MudTable T="PrintTitleItemDto"
+                              Items="items"
+                              Dense="true"
+                              Hover="true"
+                              Breakpoint="Breakpoint.None"
+                              Class="auto-table">
+                        <HeaderContent>
+                            <MudTh>细类</MudTh>
+                            <MudTh>默认标题</MudTh>
+                            <MudTh>配置标题</MudTh>
+                            <MudTh>生效预览</MudTh>
+                        </HeaderContent>
+                        <RowTemplate>
+                            <MudTd>@context.DisplayName</MudTd>
+                            <MudTd>@context.DefaultTitle</MudTd>
+                            <MudTd>
+                                <MudTextField T="string"
+                                              Value="@context.Title"
+                                              ValueChanged="@(v => context.Title = v)"
+                                              ValueExpression="@(() => context.Title)"
+                                              Placeholder="@context.DefaultTitle"
+                                              Variant="Variant.Outlined"
+                                              Dense="true"
+                                              Disabled="@(!_canEdit)" />
+                            </MudTd>
+                            <MudTd>@PreviewTitle(context)</MudTd>
+                        </RowTemplate>
+                    </MudTable>
+                </MudCardContent>
+            </MudCard>
+        }
+    }
+</MudContainer>

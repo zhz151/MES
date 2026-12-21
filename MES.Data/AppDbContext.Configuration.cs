@@ -59,6 +59,27 @@ public partial class AppDbContext
                 .HasDatabaseName("UK_SSD_SectionKey");
         });
     }
+    /// <summary>单据编号规则配置（2026-12-21，每类单据一行，RuleKey 唯一）</summary>
+    private static void ConfigureNumberingRuleConfig(ModelBuilder builder)
+    {
+        builder.Entity<NumberingRuleConfig>(entity =>
+        {
+            entity.ToTable("NumberingRuleConfigs");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.RuleKey).IsRequired().HasMaxLength(50);
+            entity.Property(e => e.DisplayName).IsRequired().HasMaxLength(50);
+            entity.Property(e => e.Prefix).IsRequired().HasMaxLength(20);
+            entity.Property(e => e.DateFormat).IsRequired().HasMaxLength(20);
+            entity.Property(e => e.PrefixDateSeparator).IsRequired().HasMaxLength(10);
+            entity.Property(e => e.SeqSeparator).IsRequired().HasMaxLength(10);
+            entity.Property(e => e.SeqDigits).IsRequired();
+            entity.Property(e => e.DisplayOrder).IsRequired();
+            entity.Property(e => e.Remark).HasMaxLength(200);
+            entity.HasIndex(e => e.RuleKey)
+                .IsUnique()
+                .HasDatabaseName("UK_NRC_RuleKey");
+        });
+    }
     /// <summary>默认工艺周期（2026-11-04 自全局参数 DefaultValue 类目拆出，单行配置）</summary>
     private static void ConfigureProcessCycleDefault(ModelBuilder builder)
     {
@@ -103,6 +124,38 @@ public partial class AppDbContext
             entity.Property(e => e.InspectionPatrolYears).IsRequired();
             entity.Property(e => e.NonconformingFeedbackYears).IsRequired();
             entity.Property(e => e.Remark).HasMaxLength(200);
+        });
+    }
+
+    /// <summary>打印标题全局配置（2026-12-20，「系统-打印配置」单行：统一标题前缀）</summary>
+    private static void ConfigurePrintTitleGlobalConfig(ModelBuilder builder)
+    {
+        builder.Entity<PrintTitleGlobalConfig>(entity =>
+        {
+            entity.ToTable("PrintTitleGlobalConfigs");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.TitlePrefix).HasMaxLength(50);
+            entity.Property(e => e.Remark).HasMaxLength(200);
+            entity.Property(e => e.ListPageOrientation).HasMaxLength(20);
+            entity.Property(e => e.ListHeaderAlign).HasMaxLength(20);
+            entity.Property(e => e.ListDataAlign).HasMaxLength(20);
+            entity.Property(e => e.ListFontFamily).HasMaxLength(50);
+            entity.Property(e => e.ListNullDisplayText).HasMaxLength(20);
+        });
+    }
+
+    /// <summary>打印标题细类覆盖（2026-12-20，「系统-打印配置」明细：只存被覆盖的细类行）</summary>
+    private static void ConfigurePrintTitleConfig(ModelBuilder builder)
+    {
+        builder.Entity<PrintTitleConfig>(entity =>
+        {
+            entity.ToTable("PrintTitleConfigs");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.PrintKey).IsRequired().HasMaxLength(100);
+            entity.Property(e => e.Title).HasMaxLength(200);
+            entity.HasIndex(e => e.PrintKey)
+                .IsUnique()
+                .HasDatabaseName("UK_PTC_PrintKey");
         });
     }
 

@@ -1071,12 +1071,13 @@ public partial class Equipments
         switch (col.Key)
         {
             case "EquipmentCode":
+                // 设备编码创建后不可修改，编辑态只读展示
                 builder.OpenComponent<MudTextField<string>>(0);
                 builder.AddAttribute(1, "Dense", true);
                 builder.AddAttribute(2, "Variant", Variant.Outlined);
                 builder.AddAttribute(3, "Size", Size.Small);
-                builder.AddAttribute(4, "Value", cache.EquipmentCode);
-                builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string>(this, v => cache.EquipmentCode = v));
+                builder.AddAttribute(4, "ReadOnly", true);
+                builder.AddAttribute(5, "Value", cache.EquipmentCode);
                 builder.CloseComponent();
                 break;
             case "EquipmentShortName":

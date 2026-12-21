@@ -43,25 +43,7 @@ public static class NdtInspectionReportPrintHelper
     }
 
     private static void ComposeDocFooter(IContainer container)
-    {
-        container.Column(col =>
-        {
-            col.Item().PaddingVertical(4)
-                .LineHorizontal(1).LineColor(Colors.Black);
-            col.Item().PaddingTop(5).Row(row =>
-            {
-                row.RelativeItem().Text($"打印日期：{DateTime.Now:yyyy-MM-dd}").FontSize(8);
-                row.RelativeItem().AlignRight().Text(t =>
-                {
-                    t.Span("第 ").FontSize(8);
-                    t.CurrentPageNumber().FontSize(8);
-                    t.Span(" 页 / 共 ").FontSize(8);
-                    t.TotalPages().FontSize(8);
-                    t.Span(" 页").FontSize(8);
-                });
-            });
-        });
-    }
+        => PrintFooterHelper.Compose(container, linePaddingVertical: 4f);
 
     private static void ComposeContent(IContainer container, List<NdtInspectionReportDto> items)
     {
@@ -79,7 +61,7 @@ public static class NdtInspectionReportPrintHelper
     private static void ComposeReport(ColumnDescriptor col, NdtInspectionReportDto r)
     {
         // 标题随检验项目变化（每页各自标题，故不放全局 page.Header）
-        col.Item().PaddingBottom(8).AlignCenter().Text(GetReportTitle(r.InspectionType))
+        col.Item().PaddingBottom(8).AlignCenter().Text(PrintTitleResolver.Resolve(GetReportTitle(r.InspectionType)))
             .FontSize(22).Bold().FontColor(Colors.Red.Darken3);
 
         // 基础信息

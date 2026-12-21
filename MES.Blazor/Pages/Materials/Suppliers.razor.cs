@@ -1003,7 +1003,7 @@ public partial class Suppliers
 
             var request = new OrderPrintListRequest
             {
-                Title = "供应商列表",
+                Title = "供应商",
                 Items = selectedItems,
                 Columns = GetPrintColumnDefs()
             };

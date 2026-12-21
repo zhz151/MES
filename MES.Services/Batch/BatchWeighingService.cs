@@ -750,7 +750,7 @@ public class BatchWeighingService : IBatchWeighingService
                 throw new BusinessException($"打印列 {string.Join("/", missing)} 未在服务端打印投影(ToPrintDict)中注册，请同步补 key，否则打印该列将空白");
         }
 
-        return TablePrintHelper.GeneratePdf("轧拉坯称重列表", rows, columns ?? []);
+        return TablePrintHelper.GeneratePdf("轧拉坯称重", rows, columns ?? []);
     }
 
     /// <summary>打印投影（与前端列表 RenderCell 显示口径保持一致）</summary>

@@ -42,4 +42,12 @@ public class BatchPlanScheduleController : ControllerBase
         var result = await _service.PlanAllAsync(sectionTab);
         return Ok(ApiResponse<bool>.Ok(result));
     }
+
+    [HttpPost("plan-keep-adjustment")]
+    [Authorize(Roles = Roles.Policies.SchedulingEdit)]
+    public async Task<ActionResult<ApiResponse<bool>>> PlanKeepAdjustment([FromQuery] string? sectionTab = null)
+    {
+        var result = await _service.PlanKeepAdjustmentAsync(sectionTab);
+        return Ok(ApiResponse<bool>.Ok(result));
+    }
 }

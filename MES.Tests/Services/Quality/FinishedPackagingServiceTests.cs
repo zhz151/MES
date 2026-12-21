@@ -35,6 +35,10 @@ public class FinishedPackagingServiceTests : TestBase
         AppDbContext ctx, IProductionRecordService productionRecordService)
         => new(ctx, new MemoryCache(new MemoryCacheOptions()), CreateStorageMock().Object, productionRecordService);
 
+    private static FinishedPackagingService CreateService(AppDbContext ctx, INumberingRuleConfigService numberingRuleService)
+        => new(ctx, new MemoryCache(new MemoryCacheOptions()), CreateStorageMock().Object,
+            Mock.Of<IProductionRecordService>(), numberingRuleService: numberingRuleService);
+
     private static FinishedPackagingService CreateService(AppDbContext ctx, IConfigParameterService configService)
         => new(ctx, new MemoryCache(new MemoryCacheOptions()), CreateStorageMock().Object,
             Mock.Of<IProductionRecordService>(), configService: configService);
@@ -44,6 +48,22 @@ public class FinishedPackagingServiceTests : TestBase
         var mock = new Mock<IConfigParameterService>();
         mock.Setup(s => s.GetConfigMapAsync(It.IsAny<string>())).ReturnsAsync(map);
         return mock.Object;
+    }
+
+    private static void SeedPackagingRule(AppDbContext ctx, string prefix, int seqDigits)
+    {
+        ctx.NumberingRuleConfigs.Add(new MES.Data.Entities.Configuration.NumberingRuleConfig
+        {
+            RuleKey = NumberingRuleKeys.Packaging,
+            DisplayName = "成品包装编号",
+            Prefix = prefix,
+            DateFormat = "yyMMdd",
+            PrefixDateSeparator = "",
+            SeqSeparator = "-",
+            SeqDigits = seqDigits,
+            DisplayOrder = 13,
+        });
+        ctx.SaveChanges();
     }
 
     /// <summary>附件存储 mock：上限 5MB、落盘返回固定文件名</summary>
@@ -515,12 +535,8 @@ public class FinishedPackagingServiceTests : TestBase
         var ctx = CreateDbContext();
         await SeedBatchAsync(ctx, "PB-1", LengthStatus.NonFixed);
         await SeedBatchAsync(ctx, "PB-2", LengthStatus.NonFixed);
-        var cfg = CreateConfigService(new Dictionary<string, decimal>
-        {
-            [QualityThresholdKeys.PackagingNoPrefixAsciiKey] = 66m, // 'B'
-            [QualityThresholdKeys.PackagingSeqDigitsKey] = 4m
-        });
-        var svc = CreateService(ctx, cfg);
+        SeedPackagingRule(ctx, "B", 4);
+        var svc = CreateService(ctx, new MES.Services.Configuration.NumberingRuleConfigService(ctx));
 
         var d1 = await svc.CreateAsync(NewRequest("PB-1"));
         var d2 = await svc.CreateAsync(NewRequest("PB-2"));
@@ -534,12 +550,8 @@ public class FinishedPackagingServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         await SeedBatchAsync(ctx, "PB-1", LengthStatus.NonFixed);
-        var cfg = CreateConfigService(new Dictionary<string, decimal>
-        {
-            [QualityThresholdKeys.PackagingNoPrefixAsciiKey] = 10m, // 非可见 ASCII → 回退 'P'
-            [QualityThresholdKeys.PackagingSeqDigitsKey] = 0m        // 非正 → 回退 3 位
-        });
-        var svc = CreateService(ctx, cfg);
+        SeedPackagingRule(ctx, "!", 0); // 非字母数字前缀 → 回退 'P'；非正位数 → 回退 3 位
+        var svc = CreateService(ctx, new MES.Services.Configuration.NumberingRuleConfigService(ctx));
 
         var dto = await svc.CreateAsync(NewRequest("PB-1"));
 

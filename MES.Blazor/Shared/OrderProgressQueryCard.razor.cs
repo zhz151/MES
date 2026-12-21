@@ -4,6 +4,7 @@ using Microsoft.JSInterop;
 using MudBlazor;
 using MES.Core.DTOs.Order;
 using MES.Blazor.Services;
+using MES.Blazor.Helpers;
 
 namespace MES.Blazor.Shared;
 
@@ -28,7 +29,7 @@ public partial class OrderProgressQueryCard
     private bool _searched;
 
     /// <summary>打印页脚日期（仅打印可见，点「打印」时刷新为当天）</summary>
-    private DateTime _printDate = DateTime.Today;
+    private DateTime _printDate = DateTime.Now;
 
     private string CardClass => IsMobile ? "mh-card pa-3" : "pa-4 home-stack-card";
     private int CardElevation => IsMobile ? 0 : 1;
@@ -60,7 +61,7 @@ public partial class OrderProgressQueryCard
     /// </summary>
     private async Task OnPrintAsync()
     {
-        _printDate = DateTime.Today;
+        _printDate = DateTime.Now;
         StateHasChanged();
         await Task.Yield();   // 让页脚日期先落到 DOM，再取 HTML
 
@@ -68,9 +69,10 @@ public partial class OrderProgressQueryCard
         if (string.IsNullOrWhiteSpace(html))
             return;
 
+        var baseTitle = PrintTitleDisplayHelper.Resolve("订单进度树");
         var title = string.IsNullOrWhiteSpace(_tree?.SalesOrderNo)
-            ? "订单进度树"
-            : $"订单进度树 {_tree!.SalesOrderNo}";
+            ? baseTitle
+            : $"{baseTitle} {_tree!.SalesOrderNo}";
         await JS.InvokeVoidAsync("printRawHtmlWithStyles", html, title, "landscape");
     }
 

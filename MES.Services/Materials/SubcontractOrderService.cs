@@ -22,6 +22,7 @@ public class SubcontractOrderService : ISubcontractOrderService
     private readonly IConfigParameterService _configService;
     private readonly IWorkOrderExecutionService _workOrderExecutionService;
     private readonly ILogger<SubcontractOrderService> _logger;
+    private readonly INumberingRuleConfigService? _numberingRuleService;
     private readonly Dictionary<string, Dictionary<string, decimal>> _configMaps = new();
     private readonly IMemoryCache _cache;
 
@@ -30,7 +31,8 @@ public class SubcontractOrderService : ISubcontractOrderService
 
     public SubcontractOrderService(AppDbContext context, IPurchaseOrderService purchaseService,
         IConfigParameterService configService, IWorkOrderExecutionService workOrderExecutionService,
-        ILogger<SubcontractOrderService> logger, IMemoryCache cache)
+        ILogger<SubcontractOrderService> logger, IMemoryCache cache,
+        INumberingRuleConfigService? numberingRuleService = null)
     {
         _context = context;
         _purchaseService = purchaseService;
@@ -38,6 +40,7 @@ public class SubcontractOrderService : ISubcontractOrderService
         _workOrderExecutionService = workOrderExecutionService;
         _logger = logger;
         _cache = cache;
+        _numberingRuleService = numberingRuleService;
     }
 
     private async Task TryRefreshExecutionSummaryAsync(string? sourceWorkOrderNo)
@@ -118,7 +121,6 @@ public class SubcontractOrderService : ISubcontractOrderService
                 s.OutPlantGrade.Contains(kw) ||
                 s.OutSpecification.Contains(kw) ||
                 (s.SupplierName != null && s.SupplierName.Contains(kw)) ||
-                (s.FurnaceNumber != null && s.FurnaceNumber.Contains(kw)) ||
                 (s.Remark != null && s.Remark.Contains(kw)));
         }
 
@@ -227,9 +229,6 @@ public class SubcontractOrderService : ISubcontractOrderService
             "isforcecompleted" => query.IsDescending
                 ? queryable.OrderByDescending(s => s.IsForceCompleted)
                 : queryable.OrderBy(s => s.IsForceCompleted),
-            "furnacenumber" => query.IsDescending
-                ? queryable.OrderByDescending(s => s.FurnaceNumber ?? "")
-                : queryable.OrderBy(s => s.FurnaceNumber ?? ""),
             "inquantity" => query.IsDescending
                 ? queryable.OrderByDescending(s => s.InQuantity ?? 0)
                 : queryable.OrderBy(s => s.InQuantity ?? 0),
@@ -459,7 +458,6 @@ public class SubcontractOrderService : ISubcontractOrderService
                     SupplierName = supplierName,
                     OrderDate = request.OrderDate,
                     ProcessType = "Piercing",
-                    FurnaceNumber = request.FurnaceNumber,
                     OutMaterialCategory = request.OutMaterialCategory,
                     OutPlantGrade = request.OutPlantGrade,
                     OutSpecification = request.OutSpecification,
@@ -575,7 +573,6 @@ public class SubcontractOrderService : ISubcontractOrderService
                 .Select(s => s.SupplierName ?? s.SupplierFullName)
                 .FirstOrDefaultAsync();
             entity.ProcessType = "Piercing";
-            entity.FurnaceNumber = request.FurnaceNumber ?? entity.FurnaceNumber;
             entity.OutMaterialCategory = request.OutMaterialCategory;
             entity.OutPlantGrade = request.OutPlantGrade;
             entity.OutSpecification = request.OutSpecification;
@@ -2030,10 +2027,10 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
         return SubcontractOrderPrintHelper.GeneratePdf(dto);
     }
 
-    public async Task<byte[]> PrintOrderBatchAsync(int[] ids)
+    public async Task<byte[]> PrintOrderBatchAsync(int[] ids, bool includeAmounts = true)
     {
         var orders = await GetByIdsAsync(ids);
-        return SubcontractOrderPrintHelper.GenerateBatchPdf(orders);
+        return SubcontractOrderPrintHelper.GenerateBatchPdf(orders, includeAmounts);
     }
 
     /// <summary>打印选中列表（按当前可见列渲染列表 PDF，Mode A 前端已准备数据）</summary>
@@ -2072,6 +2069,20 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
         var returnSummary = orderNos.Count > 0 ? await BuildReturnSummaryAsync(orderNos) : new Dictionary<string, (Dictionary<int, (int Quantity, decimal Weight)> BySequence, DateTime? LastDate)>(StringComparer.OrdinalIgnoreCase);
         var sgLookup = await StandardGradeResolver.LoadPlantGradeLookupAsync(_context);
 
+        // 实发量（仓库出库汇总）：委外穿孔单打印「实发支数/实发重量」取此值
+        var packedOrderNos = orderNos.ToList();
+        var outboundSums = packedOrderNos.Count > 0
+            ? await _context.OutboundRecords.AsNoTracking()
+                .Where(r => r.OutboundType == OutboundType.SubcontractOut
+                    && r.SourceOrderNo != null
+                    && packedOrderNos.Contains(r.SourceOrderNo))
+                .GroupBy(r => r.SourceOrderNo)
+                .Select(g => new { OrderNo = g.Key!, Quantity = g.Sum(r => (int?)r.OutboundQuantity), Weight = g.Sum(r => (decimal?)r.OutboundWeight) })
+                .ToListAsync()
+            : new();
+        var actualWeightMap = outboundSums.ToDictionary(x => x.OrderNo, x => (decimal?)x.Weight, StringComparer.OrdinalIgnoreCase);
+        var actualQuantityMap = outboundSums.ToDictionary(x => x.OrderNo, x => (int?)x.Quantity, StringComparer.OrdinalIgnoreCase);
+
         return entities.Select(e =>
         {
             var dto = ToDto(e);
@@ -2080,6 +2091,8 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
             dto.ReturnQuantity = returnBySequence.Values.Sum(x => x.Quantity);
             dto.ReturnWeight = returnBySequence.Values.Sum(x => x.Weight);
             dto.StandardGrade = StandardGradeResolver.ResolveByPlantGrade(dto.OutPlantGrade, sgLookup);
+            dto.ActualOutboundQuantity = actualQuantityMap.GetValueOrDefault(e.OrderNo);
+            dto.ActualOutboundWeight = actualWeightMap.GetValueOrDefault(e.OrderNo);
 
             dto.ReturnItems = e.ReturnItems.Select(r =>
             {
@@ -2146,11 +2159,9 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
 
     private async Task<string> GenerateOrderNoAsync()
     {
-        var today = DateTime.Now.ToString("yyMMdd");
-        var prefix = $"WW{today}";
-        var seqDigits = DocumentNumberHelper.ResolveDigits(
-            await GetConfigAsync(NumberingRuleKeys.Category, NumberingRuleKeys.SubcontractOrderSeqDigitsKey, NumberingRuleKeys.SubcontractOrderSeqDigitsDefault),
-            NumberingRuleKeys.SubcontractOrderSeqDigitsDefault);
+        var rule = await NumberingHelper.ResolveRuleAsync(_numberingRuleService, NumberingRuleKeys.SubcontractOrder);
+        var prefix = rule.BuildPrefix(DateTime.Now);
+        var seqDigits = rule.SeqDigits;
         var existingNos = await _context.SubcontractOrders
             .Where(s => s.OrderNo.StartsWith(prefix) && s.OrderNo.Length == prefix.Length + seqDigits)
             .Select(s => s.OrderNo)
@@ -2177,7 +2188,6 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
             OrderDate = entity.OrderDate,
             Status = entity.Status,
             IsForceCompleted = entity.IsForceCompleted,
-            FurnaceNumber = entity.FurnaceNumber,
             ProcessType = entity.ProcessType ?? "Piercing",
             OutMaterialCategory = entity.OutMaterialCategory,
             OutPlantGrade = entity.OutPlantGrade,

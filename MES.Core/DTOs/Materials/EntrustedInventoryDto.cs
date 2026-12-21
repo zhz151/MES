@@ -95,6 +95,27 @@ public class EntrustedOutboundRecordDto
     /// <summary>加工单号（单号-项次）</summary>
     public string FullOrderNo { get; set; } = "";
 
+    /// <summary>委托客户名称（客户简称快照，来自台账批次）</summary>
+    public string? CustomerName { get; set; }
+
+    /// <summary>入库类型（成品区台账有值；来自台账批次）</summary>
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public EntrustedInboundType? InboundType { get; set; }
+
+    /// <summary>来料形态（来自台账批次）</summary>
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public MaterialForm MaterialForm { get; set; }
+
+    /// <summary>标准牌号（对外口径，来自台账批次）</summary>
+    public string? StandardGrade { get; set; }
+
+    /// <summary>规格（来自台账批次）</summary>
+    public string Specification { get; set; } = "";
+
+    /// <summary>制造状态（来自台账批次）</summary>
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public DeliveryState? ManufacturingStatus { get; set; }
+
     /// <summary>生产批号（成品行有值）</summary>
     public string? ProcessingBatchNo { get; set; }
 

@@ -19,30 +19,16 @@ namespace MES.Services.Materials;
 /// </summary>
 public class EntrustedInventoryService : IEntrustedInventoryService
 {
-    private const string BatchNoPrefix = "DW";
-
     private readonly AppDbContext _context;
     private readonly IProductionRecordService _productionRecordService;
-    private readonly IConfigParameterService? _configService;
+    private readonly INumberingRuleConfigService? _numberingRuleService;
 
     public EntrustedInventoryService(AppDbContext context, IProductionRecordService productionRecordService,
-        IConfigParameterService? configService = null)
+        INumberingRuleConfigService? numberingRuleService = null)
     {
         _context = context;
         _productionRecordService = productionRecordService;
-        _configService = configService;
-    }
-
-    private async Task<int> ResolveBatchNoSeqDigitsAsync()
-    {
-        decimal? configured = null;
-        if (_configService != null)
-        {
-            var map = await _configService.GetConfigMapAsync(NumberingRuleKeys.Category);
-            if (map.TryGetValue(NumberingRuleKeys.EntrustedInventorySeqDigitsKey, out var v))
-                configured = v;
-        }
-        return DocumentNumberHelper.ResolveDigits(configured, NumberingRuleKeys.EntrustedInventorySeqDigitsDefault);
+        _numberingRuleService = numberingRuleService;
     }
 
     // ==================== 查询 ====================
@@ -302,6 +288,36 @@ public class EntrustedInventoryService : IEntrustedInventoryService
                     case "ProcessingBatchNo":
                         joined = joined.Where(x => x.b.ProcessingBatchNo != null && vals.Contains(x.b.ProcessingBatchNo));
                         break;
+                    case "CustomerName":
+                        joined = joined.Where(x => x.b.CustomerName != null && vals.Contains(x.b.CustomerName));
+                        break;
+                    case "StandardGrade":
+                        joined = joined.Where(x => x.b.StandardGrade != null && vals.Contains(x.b.StandardGrade));
+                        break;
+                    case "Specification":
+                        joined = joined.Where(x => vals.Contains(x.b.Specification));
+                        break;
+                    case "InboundType":
+                        var inTypes = vals
+                            .Select(v => Enum.TryParse<EntrustedInboundType>(v, true, out var t) ? (EntrustedInboundType?)t : null)
+                            .Where(t => t.HasValue).Select(t => t!.Value).ToList();
+                        if (inTypes.Count > 0)
+                            joined = joined.Where(x => x.b.InboundType.HasValue && inTypes.Contains(x.b.InboundType.Value));
+                        break;
+                    case "MaterialForm":
+                        var forms = vals
+                            .Select(v => Enum.TryParse<MaterialForm>(v, true, out var t) ? (MaterialForm?)t : null)
+                            .Where(t => t.HasValue).Select(t => t!.Value).ToList();
+                        if (forms.Count > 0)
+                            joined = joined.Where(x => forms.Contains(x.b.MaterialForm));
+                        break;
+                    case "ManufacturingStatus":
+                        var states = vals
+                            .Select(v => Enum.TryParse<DeliveryState>(v, true, out var t) ? (DeliveryState?)t : null)
+                            .Where(t => t.HasValue).Select(t => t!.Value).ToList();
+                        if (states.Count > 0)
+                            joined = joined.Where(x => x.b.ManufacturingStatus.HasValue && states.Contains(x.b.ManufacturingStatus.Value));
+                        break;
                     case "OutboundType":
                         var types = vals
                             .Select(v => Enum.TryParse<EntrustedOutboundType>(v, true, out var t) ? (EntrustedOutboundType?)t : null)
@@ -326,6 +342,12 @@ public class EntrustedInventoryService : IEntrustedInventoryService
         {
             "entrustedbatchno" => query.IsDescending ? joined.OrderByDescending(x => x.b.EntrustedBatchNo) : joined.OrderBy(x => x.b.EntrustedBatchNo),
             "fullorderno" => query.IsDescending ? joined.OrderByDescending(x => x.b.OrderNo).ThenByDescending(x => x.b.Sequence) : joined.OrderBy(x => x.b.OrderNo).ThenBy(x => x.b.Sequence),
+            "customername" => query.IsDescending ? joined.OrderByDescending(x => x.b.CustomerName ?? "") : joined.OrderBy(x => x.b.CustomerName ?? ""),
+            "inboundtype" => query.IsDescending ? joined.OrderByDescending(x => x.b.InboundType) : joined.OrderBy(x => x.b.InboundType),
+            "materialform" => query.IsDescending ? joined.OrderByDescending(x => x.b.MaterialForm) : joined.OrderBy(x => x.b.MaterialForm),
+            "standardgrade" => query.IsDescending ? joined.OrderByDescending(x => x.b.StandardGrade ?? "") : joined.OrderBy(x => x.b.StandardGrade ?? ""),
+            "specification" => query.IsDescending ? joined.OrderByDescending(x => x.b.Specification) : joined.OrderBy(x => x.b.Specification),
+            "manufacturingstatus" => query.IsDescending ? joined.OrderByDescending(x => x.b.ManufacturingStatus) : joined.OrderBy(x => x.b.ManufacturingStatus),
             "processingbatchno" => query.IsDescending ? joined.OrderByDescending(x => x.b.ProcessingBatchNo ?? "") : joined.OrderBy(x => x.b.ProcessingBatchNo ?? ""),
             "outboundtype" => query.IsDescending ? joined.OrderByDescending(x => x.r.OutboundType) : joined.OrderBy(x => x.r.OutboundType),
             "outboundquantity" => query.IsDescending ? joined.OrderByDescending(x => x.r.OutboundQuantity) : joined.OrderBy(x => x.r.OutboundQuantity),
@@ -352,6 +374,12 @@ public class EntrustedInventoryService : IEntrustedInventoryService
                 EntrustedBatchNo = x.b.EntrustedBatchNo,
                 Stage = x.b.Stage,
                 FullOrderNo = $"{x.b.OrderNo}-{x.b.Sequence:D2}",
+                CustomerName = x.b.CustomerName,
+                InboundType = x.b.InboundType,
+                MaterialForm = x.b.MaterialForm,
+                StandardGrade = x.b.StandardGrade,
+                Specification = x.b.Specification,
+                ManufacturingStatus = x.b.ManufacturingStatus,
                 ProcessingBatchNo = x.b.ProcessingBatchNo,
                 OutboundType = x.r.OutboundType,
                 OrderNo = x.b.OrderNo,
@@ -864,6 +892,17 @@ public class EntrustedInventoryService : IEntrustedInventoryService
 
     // ==================== 打印 ====================
 
+    public async Task<byte[]> PrintStockSelectedAsync(InventoryPrintSelectedRequest request)
+    {
+        var entities = await _context.EntrustedInventoryBatches
+            .AsNoTracking()
+            .Where(b => request.Ids.Contains(b.Id))
+            .ToListAsync();
+
+        var items = entities.Select(ToDto).ToList();
+        return TablePrintHelper.GeneratePdf("受托加工库-库存", items, request.Columns);
+    }
+
     public async Task<byte[]> PrintInboundSelectedAsync(InventoryPrintSelectedRequest request)
     {
         var entities = await _context.EntrustedInventoryBatches
@@ -872,7 +911,7 @@ public class EntrustedInventoryService : IEntrustedInventoryService
             .ToListAsync();
 
         var items = entities.Select(ToDto).ToList();
-        return TablePrintHelper.GeneratePdf("受托加工库台账打印", items, request.Columns);
+        return TablePrintHelper.GeneratePdf("受托加工库-入库", items, request.Columns);
     }
 
     public async Task<byte[]> PrintOutboundSelectedAsync(OutboundPrintSelectedRequest request)
@@ -889,6 +928,12 @@ public class EntrustedInventoryService : IEntrustedInventoryService
             EntrustedBatchNo = x.b.EntrustedBatchNo,
             Stage = x.b.Stage,
             FullOrderNo = $"{x.b.OrderNo}-{x.b.Sequence:D2}",
+            CustomerName = x.b.CustomerName,
+            InboundType = x.b.InboundType,
+            MaterialForm = x.b.MaterialForm,
+            StandardGrade = x.b.StandardGrade,
+            Specification = x.b.Specification,
+            ManufacturingStatus = x.b.ManufacturingStatus,
             ProcessingBatchNo = x.b.ProcessingBatchNo,
             OutboundType = x.r.OutboundType,
             OrderNo = x.b.OrderNo,
@@ -901,7 +946,7 @@ public class EntrustedInventoryService : IEntrustedInventoryService
             CreatedTime = x.r.CreatedTime
         }).ToList();
 
-        return TablePrintHelper.GeneratePdf("受托加工库出库历史打印", items, request.Columns);
+        return TablePrintHelper.GeneratePdf("受托加工库-出库", items, request.Columns);
     }
 
     // ==================== 内部：辅助 ====================
@@ -1102,8 +1147,9 @@ public class EntrustedInventoryService : IEntrustedInventoryService
     /// <summary>取当天台账编号前缀与已用最大流水号（批量入库时在内存中自增，避免逐条查库）。</summary>
     private async Task<(string Prefix, int MaxSeq, int SeqDigits)> GetBatchNoSeedAsync()
     {
-        var prefix = $"{BatchNoPrefix}{DateTime.Now:yyMMdd}";
-        var seqDigits = await ResolveBatchNoSeqDigitsAsync();
+        var rule = await NumberingHelper.ResolveRuleAsync(_numberingRuleService, NumberingRuleKeys.EntrustedInventory);
+        var prefix = rule.BuildPrefix(DateTime.Now);
+        var seqDigits = rule.SeqDigits;
         var existingNos = await _context.EntrustedInventoryBatches
             .Where(s => s.EntrustedBatchNo.StartsWith(prefix) && s.EntrustedBatchNo.Length == prefix.Length + seqDigits)
             .Select(s => s.EntrustedBatchNo)

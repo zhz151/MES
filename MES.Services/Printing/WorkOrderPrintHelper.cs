@@ -30,31 +30,27 @@ public static class WorkOrderPrintHelper
     }
 
     /// <summary>
-    /// 按订单号批量打印所有工单（每页2个工单，自动分页）
+    /// 按订单号批量打印所有工单（每个订单一个 Page 容器，卡片流式自动分页）
     /// </summary>
     public static byte[] GenerateBatchPdf(string salesOrderNo, List<WoEntity> workOrders)
     {
         return Document.Create(container =>
         {
-            for (int i = 0; i < workOrders.Count; i += 2)
+            container.Page(page =>
             {
-                var batch = workOrders.Skip(i).Take(2).ToList();
-                container.Page(page =>
-                {
-                    page.Size(PageSizes.A4);
-                    page.Margin(35);
-                    page.DefaultTextStyle(x => x.FontSize(9).FontFamily("SimSun"));
+                page.Size(PageSizes.A4);
+                page.Margin(35);
+                page.DefaultTextStyle(x => x.FontSize(9).FontFamily("SimSun"));
 
-                    page.Header().Element(h => ComposeBatchHeader(h, salesOrderNo));
-                    page.Content().Element(c => ComposeBatchContent(c, batch));
-                    page.Footer().Element(ComposeFooter);
-                });
-            }
+                page.Header().Element(h => ComposeBatchHeader(h, salesOrderNo));
+                page.Content().Element(c => ComposeBatchContent(c, workOrders));
+                page.Footer().Element(ComposeFooter);
+            });
         }).GeneratePdf();
     }
 
     /// <summary>
-    /// 多订单批量打印（按订单分组，每页2个工单）
+    /// 多订单批量打印（按订单分组，每组一个 Page 容器，卡片流式自动分页）
     /// </summary>
     public static byte[] GenerateMultiBatchPdf(List<WoEntity> workOrders)
     {
@@ -67,20 +63,16 @@ public static class WorkOrderPrintHelper
             foreach (var group in orderGroups)
             {
                 var list = group.ToList();
-                for (int i = 0; i < list.Count; i += 2)
+                container.Page(page =>
                 {
-                    var batch = list.Skip(i).Take(2).ToList();
-                    container.Page(page =>
-                    {
-                        page.Size(PageSizes.A4);
-                        page.Margin(35);
-                        page.DefaultTextStyle(x => x.FontSize(9).FontFamily("SimSun"));
+                    page.Size(PageSizes.A4);
+                    page.Margin(35);
+                    page.DefaultTextStyle(x => x.FontSize(9).FontFamily("SimSun"));
 
-                        page.Header().Element(h => ComposeBatchHeader(h, group.Key));
-                        page.Content().Element(c => ComposeBatchContent(c, batch));
-                        page.Footer().Element(ComposeFooter);
-                    });
-                }
+                    page.Header().Element(h => ComposeBatchHeader(h, group.Key));
+                    page.Content().Element(c => ComposeBatchContent(c, list));
+                    page.Footer().Element(ComposeFooter);
+                });
             }
         }).GeneratePdf();
     }
@@ -93,19 +85,13 @@ public static class WorkOrderPrintHelper
         {
             col.Item().Row(row =>
             {
-                row.RelativeItem().AlignLeft().Text("工 单 详 情 卡")
+                row.RelativeItem().AlignLeft().Text(PrintTitleResolver.Resolve("工单详情卡"))
                     .FontSize(16).Bold();
                 row.RelativeItem().AlignRight().Text(t =>
                 {
                     t.Span("工单号：").Bold().FontSize(10);
                     t.Span(entity.WorkOrderNo).FontSize(10);
                 });
-            });
-
-            col.Item().PaddingTop(2).Row(row =>
-            {
-                row.RelativeItem().AlignLeft().Text(EnumHelper.GetDisplayName(entity.Status))
-                    .FontSize(9).FontColor(GetStatusColor(entity.Status));
             });
 
             col.Item().PaddingVertical(4)
@@ -116,24 +102,7 @@ public static class WorkOrderPrintHelper
     // ========== 页脚 ==========
 
     private static void ComposeFooter(IContainer container)
-    {
-        container.Column(col =>
-        {
-            col.Item().PaddingVertical(3)
-                .LineHorizontal(1).LineColor(Colors.Grey.Lighten1);
-
-            col.Item().PaddingTop(4).Row(row =>
-            {
-                row.RelativeItem().Text($"打印日期：{DateTime.Now:yyyy-MM-dd HH:mm}").FontSize(8);
-                row.RelativeItem().AlignRight().Text(t =>
-                {
-                    t.CurrentPageNumber().FontSize(8);
-                    t.Span(" / ").FontSize(8);
-                    t.TotalPages().FontSize(8);
-                });
-            });
-        });
-    }
+        => PrintFooterHelper.Compose(container, 8f, Colors.Grey.Lighten1, 3f, 4f);
 
     // ========== 批量打印页眉 ==========
 
@@ -143,7 +112,7 @@ public static class WorkOrderPrintHelper
         {
             col.Item().Row(row =>
             {
-                row.RelativeItem().AlignLeft().Text("工 单 详 情 卡")
+                row.RelativeItem().AlignLeft().Text(PrintTitleResolver.Resolve("工单详情卡"))
                     .FontSize(16).Bold();
                 row.RelativeItem().AlignRight().Text(t =>
                 {
@@ -151,9 +120,6 @@ public static class WorkOrderPrintHelper
                     t.Span(salesOrderNo).FontSize(10);
                 });
             });
-
-            col.Item().PaddingTop(2).Text("批量打印")
-                .FontSize(9).FontColor(Colors.Grey.Darken1);
 
             col.Item().PaddingVertical(4)
                 .LineHorizontal(1).LineColor(Colors.Black);
@@ -181,9 +147,6 @@ public static class WorkOrderPrintHelper
                 {
                     t.Span("工单号：").Bold().FontSize(10);
                     t.Span(entity.WorkOrderNo).FontSize(10);
-                    t.Span("  [").FontSize(8);
-                    t.Span(EnumHelper.GetDisplayName(entity.Status)).FontSize(8).FontColor(GetStatusColor(entity.Status));
-                    t.Span("]").FontSize(8);
                 });
             });
 
@@ -201,32 +164,64 @@ public static class WorkOrderPrintHelper
             col.Item().PaddingVertical(2)
                 .LineHorizontal(0.5f).LineColor(Colors.Grey.Lighten2);
 
-            // 第3组：项次+明细
+            // 第3组：项次+明细（明细整行跨列，避免多行明细折行过多）
             col.Item().PaddingTop(2).Element(c => ComposeGroupTitle(c, "项次与明细"));
-            col.Item().Element(c => ComposeFieldGrid(c, GetGroup3Fields(entity)));
+            col.Item().Element(c => ComposeItemDetailGrid(c, entity));
         });
     }
 
     /// <summary>
-    /// 批量打印内容：遍历工单列表，逐个渲染卡片，工单间用分隔线
+    /// 批量打印内容：遍历工单列表，逐个渲染卡片（卡片整体不拆分页），工单间用分隔线
     /// </summary>
     private static void ComposeBatchContent(IContainer container, List<WoEntity> workOrders)
     {
         container.Column(col =>
         {
-            col.Item().PaddingBottom(3).Text($"共 {workOrders.Count} 个工单")
-                .FontSize(9).FontColor(Colors.Grey.Darken1);
-
             for (int i = 0; i < workOrders.Count; i++)
             {
-                if (i > 0)
-                {
-                    col.Item().PaddingVertical(5)
-                        .LineHorizontal(1).LineColor(Colors.Grey.Lighten1);
-                }
+                var entity = workOrders[i];
+                var withSeparator = i > 0;
 
-                col.Item().Element(c => ComposeWorkOrderCard(c, workOrders[i]));
+                // ShowEntire：整张卡片（含分隔线）放不下时整体移到下一页，不跨页撕裂
+                col.Item().ShowEntire().Column(card =>
+                {
+                    if (withSeparator)
+                    {
+                        card.Item().PaddingVertical(5)
+                            .LineHorizontal(1).LineColor(Colors.Grey.Lighten1);
+                    }
+
+                    card.Item().Element(c => ComposeWorkOrderCard(c, entity));
+                });
             }
+        });
+    }
+
+    /// <summary>
+    /// 项次与明细组：总项次数半宽 + 明细整行跨 2 列
+    /// </summary>
+    private static void ComposeItemDetailGrid(IContainer container, WoEntity entity)
+    {
+        container.Table(table =>
+        {
+            table.ColumnsDefinition(columns =>
+            {
+                columns.RelativeColumn();
+                columns.RelativeColumn();
+            });
+
+            table.Cell().Element(CellStyle).Text(t =>
+            {
+                t.Span("总项次数：").Bold().FontSize(10);
+                t.Span(entity.TotalItemCount.ToString()).FontSize(10);
+            });
+            table.Cell().Element(EmptyCellStyle);
+
+            table.Cell().ColumnSpan(2).Element(CellStyle).Text(t =>
+            {
+                t.Span("明细：").Bold().FontSize(10);
+                t.Span(entity.ItemDetails ?? "-").FontSize(10);
+            });
         });
     }
 
@@ -255,8 +250,8 @@ public static class WorkOrderPrintHelper
                 var (label, value) = fields[i];
                 table.Cell().Element(CellStyle).Text(t =>
                 {
-                    t.Span(label + "：").Bold().FontSize(8);
-                    t.Span(value).FontSize(8);
+                    t.Span(label + "：").Bold().FontSize(10);
+                    t.Span(value).FontSize(10);
                 });
             }
 
@@ -292,6 +287,8 @@ public static class WorkOrderPrintHelper
         return new List<(string, string)>
         {
             ("交货状态", EnumHelper.GetDisplayName(entity.DeliveryState)),
+            ("交态附录", string.IsNullOrWhiteSpace(entity.DeliveryStateAppendix) ? "-" : entity.DeliveryStateAppendix),
+            ("标准牌号", string.IsNullOrWhiteSpace(entity.StandardGrade) ? "-" : entity.StandardGrade),
             ("工厂牌号", entity.PlantGrade),
             ("规格", FormatSpec(entity.Specification)),
             ("外径公差", $"-{entity.OuterDiameterNegative:G29}/+{entity.OuterDiameterPositive:G29}"),
@@ -303,16 +300,6 @@ public static class WorkOrderPrintHelper
             ("总米数", $"{entity.TotalMeters:G29} m"),
             ("总重量", $"{entity.TotalWeight:G29} kg"),
             ("理论单支重", $"{CalculateUnitWeight(entity):G29} kg"),
-            ("技术要求", EnumHelper.GetDisplayName(entity.TechnicalRequirements)),
-        };
-    }
-
-    private static List<(string Label, string Value)> GetGroup3Fields(WoEntity entity)
-    {
-        return new List<(string, string)>
-        {
-            ("总项次数", entity.TotalItemCount.ToString()),
-            ("明细", entity.ItemDetails ?? "-"),
         };
     }
 
@@ -331,13 +318,6 @@ public static class WorkOrderPrintHelper
     }
 
     // ========== 辅助方法 ==========
-
-    private static string GetStatusColor(WorkOrderStatus status) => status switch
-    {
-        WorkOrderStatus.Confirmed => Colors.Green.Darken1,
-        WorkOrderStatus.Pending => Colors.Orange.Darken1,
-        _ => Colors.Grey.Darken1
-    };
 
     private static string FormatSpec(string specification)
     {

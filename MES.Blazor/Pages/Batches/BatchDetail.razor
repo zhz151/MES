@@ -1,15 +1,6 @@
 @page "/batches/{Id:int}"
 @using MES.Blazor.Helpers
-@using MES.Blazor.Services
-@using MES.Blazor.Shared
-@using MES.Core.Enums
-@using MES.Core.Helpers
-@using MES.Core.DTOs.Batch
-@using MES.Core.DTOs.Infrastructure
-@using MES.Core.Constants
-@using Microsoft.AspNetCore.Authorization
 @using System.Text.Json
-@using MES.Shared.Constants
 @inject BatchService BatchService
 @inject OrderProgressService OrderProgressService
 @inject NavigationManager Navigation
@@ -279,11 +270,14 @@
                     </MudButton>
                 </div>
 
-                <div class="bd-print-title">批次执行进度 @batch.ProductionBatchNo</div>
+                <div class="bd-print-title">@PrintTitleDisplayHelper.Resolve("批次执行进度") @batch.ProductionBatchNo</div>
 
                 <BatchProgressCard BatchId="@batch.Id" />
 
-                <div class="bd-print-footer">打印日期：@_printDate.ToString("yyyy-MM-dd")</div>
+                @if (!string.IsNullOrWhiteSpace(PrintFooterDisplayHelper.BuildText(_printDate)))
+                {
+                    <div class="bd-print-footer">@PrintFooterDisplayHelper.BuildText(_printDate)</div>
+                }
             </div>
         </MudPaper>
 
@@ -833,8 +827,8 @@
         }
     }
 
-    /// <summary>区块三「批次执行进度」打印页脚日期（仅打印可见，点「打印」时刷新为当天）</summary>
-    private DateTime _printDate = DateTime.Today;
+    /// <summary>区块三「批次执行进度」打印页脚时间（仅打印可见，点「打印」时刷新为当前时间；文案由「系统-打印配置」统一页脚开关决定）</summary>
+    private DateTime _printDate = DateTime.Now;
 
     /// <summary>
     /// 区块三「批次执行进度」打印（2026-12-19）：所见即所得 —— 克隆 #bd-block3-print-area
@@ -842,17 +836,18 @@
     /// </summary>
     private async Task PrintProgressCardAsync()
     {
-        _printDate = DateTime.Today;
+        _printDate = DateTime.Now;
         StateHasChanged();
-        await Task.Yield();   // 让页脚日期先落到 DOM，再取 HTML
+        await Task.Yield();   // 让页脚时间先落到 DOM，再取 HTML
 
         var html = await JS.InvokeAsync<string>("getElementHtml", "#bd-block3-print-area");
         if (string.IsNullOrWhiteSpace(html))
             return;
 
+        var baseTitle = PrintTitleDisplayHelper.Resolve("批次执行进度");
         var title = string.IsNullOrWhiteSpace(batch?.ProductionBatchNo)
-            ? "批次执行进度"
-            : $"批次执行进度 {batch!.ProductionBatchNo}";
+            ? baseTitle
+            : $"{baseTitle} {batch!.ProductionBatchNo}";
         await JS.InvokeVoidAsync("printRawHtmlWithStyles", html, title, "landscape");
     }
 

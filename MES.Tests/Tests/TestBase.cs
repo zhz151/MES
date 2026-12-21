@@ -265,11 +265,43 @@ public abstract class TestBase
         foreach (var key in new[] { ProcessKeys.PipeBending, ProcessKeys.PipeCorrugating, ProcessKeys.PipeFinning })
             mainSectionMap[key] = SectionKeys.OtherDeformation;
 
+        // 别名 → 稳定 Key 归一映射（模拟配置表全量 ProcessKey + ProcessName 登记，外加 ProcessKeys 兜底）
+        var aliasMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var key in coldRollOrDrawKeys)
+        {
+            aliasMap[key] = key;
+            var name = ProcessKeys.ToChinese(key);
+            if (!string.IsNullOrEmpty(name)) aliasMap.TryAdd(name, key);
+        }
+        foreach (var key in ProcessKeys.All)
+        {
+            aliasMap.TryAdd(key, key);
+            var name = ProcessKeys.ToChinese(key);
+            if (!string.IsNullOrEmpty(name)) aliasMap.TryAdd(name, key);
+        }
+        foreach (var key in new[]
+        {
+            ProcessKeys.ColdRoll110, ProcessKeys.ColdRoll90, ProcessKeys.LD50, ProcessKeys.LD15,
+            ProcessKeys.PipeBending, ProcessKeys.PipeCorrugating, ProcessKeys.PipeFinning
+        })
+        {
+            aliasMap.TryAdd(key, key);
+        }
+        foreach (var kvp in ProcessKeys.ChineseToKey)
+            aliasMap.TryAdd(kvp.Key, kvp.Value);
+        // 测试约定：options 中显示名统一为 `ProcessKeys.ToChinese(key) ?? key`，此处同样登记
+        foreach (var option in options)
+        {
+            if (!string.IsNullOrEmpty(option.ProcessName))
+                aliasMap[option.ProcessName] = option.ProcessKey;
+        }
+
         mock.Setup(x => x.GetColdRollOrDrawKeysAsync()).ReturnsAsync(coldRollOrDrawKeys);
         mock.Setup(x => x.GetColdRollOrDrawOptionsAsync()).ReturnsAsync(options);
         mock.Setup(x => x.GetSectionPrerequisiteMapAsync()).ReturnsAsync(sectionPrereqMap);
         mock.Setup(x => x.GetMainSectionMapAsync()).ReturnsAsync(mainSectionMap);
         mock.Setup(x => x.GetProcessNameMapAsync()).ReturnsAsync(ProcessKeys.KeyToChinese);
+        mock.Setup(x => x.GetProcessKeyAliasMapAsync()).ReturnsAsync(aliasMap);
         mock.Setup(x => x.ToDisplayAsync(It.IsAny<string?>()))
             .ReturnsAsync((string? v) => ProcessKeys.ToChinese(v));
         return mock.Object;

@@ -21,7 +21,7 @@ public static class EmployeePrintHelper
             ["GroupName"] = v => FormatKeyList(v as string,
                 k => ProcessDisplayText(k, processNameMap))
         };
-        return TablePrintHelper.GeneratePdf("员工信息列表", items, columns, resolvers);
+        return TablePrintHelper.GeneratePdf("员工信息", items, columns, resolvers);
     }
 
     /// <summary>逗号分隔 Key 串 → 逐项翻译后 "、" 连接；空串返回空</summary>

@@ -6,6 +6,7 @@
    打印（2026-12-19 用户要求）：所见即所得 —— 克隆 #opq-print-area → printRawHtmlWithStyles
    另开纯 HTML 窗口打印；纸张方向横版（与订单进度树等其它卡片一致）。 *@
 @namespace MES.Blazor.Shared
+@using MES.Blazor.Helpers
 
 <MudPaper Class="@CardClass" Elevation="@CardElevation">
     @* 打印区：点「打印」时整块克隆到新窗口（getElementHtml 剔除 .print-hide 后代） *@
@@ -29,7 +30,7 @@
 
         @if (_tree != null)
         {
-            <div class="opq-print-title">订单进度树 @_tree.SalesOrderNo</div>
+            <div class="opq-print-title">@PrintTitleDisplayHelper.Resolve("订单进度树") @_tree.SalesOrderNo</div>
         }
 
         <div class="home-query-bar print-hide">
@@ -81,7 +82,10 @@
 
         @if (_tree != null)
         {
-            <div class="opq-print-footer">打印日期：@_printDate.ToString("yyyy-MM-dd")</div>
+            @if (!string.IsNullOrWhiteSpace(PrintFooterDisplayHelper.BuildText(_printDate)))
+            {
+                <div class="opq-print-footer">@PrintFooterDisplayHelper.BuildText(_printDate)</div>
+            }
         }
     </div>
 </MudPaper>

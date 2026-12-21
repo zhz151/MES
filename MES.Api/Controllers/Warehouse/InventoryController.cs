@@ -398,7 +398,7 @@ public class InventoryController : ControllerBase
             return BadRequest(ApiResponse<string>.Fail("请求参数无效"));
 
         var pdfBytes = await _service.PrintStockSelectedAsync(request);
-        return File(pdfBytes, "application/pdf", "库存批次打印.pdf");
+        return File(pdfBytes, "application/pdf", "物料仓库-在库.pdf");
     }
 
     [HttpPost("print-inbound-selected-file")]
@@ -409,7 +409,7 @@ public class InventoryController : ControllerBase
             return BadRequest(ApiResponse<string>.Fail("请求参数无效"));
 
         var pdfBytes = await _service.PrintInboundSelectedAsync(request);
-        return File(pdfBytes, "application/pdf", "入库批次打印.pdf");
+        return File(pdfBytes, "application/pdf", "物料仓库-入库.pdf");
     }
 
     [HttpPost("print-outbound-selected-file")]
@@ -420,7 +420,7 @@ public class InventoryController : ControllerBase
             return BadRequest(ApiResponse<string>.Fail("请求参数无效"));
 
         var pdfBytes = await _service.PrintOutboundSelectedAsync(request);
-        return File(pdfBytes, "application/pdf", "出库记录打印.pdf");
+        return File(pdfBytes, "application/pdf", "物料仓库-出库.pdf");
     }
 
     // ========== 筛选上下文 ==========

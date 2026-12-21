@@ -2064,7 +2064,7 @@ public class OrderServiceTests : TestBase
             new() { Key = "TotalContractWeight", Label = "订单总重量" }
         };
 
-        var bytes = await svc.PrintOrderListAsync("订单列表", items, columns);
+        var bytes = await svc.PrintOrderListAsync("订单", items, columns);
 
         bytes.Should().NotBeNullOrEmpty();
         // PDF 魔数 %PDF

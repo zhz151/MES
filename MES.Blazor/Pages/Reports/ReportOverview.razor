@@ -1,14 +1,13 @@
 @page "/reports/overview"
 @using MES.Blazor.Helpers
 @attribute [Authorize(Roles = Roles.Policies.ReportView)]
-@inject NavigationManager Navigation
 @inject IDialogService DialogService
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4 pl-0 report-page">
     <div class="d-flex align-center mb-4">
         <MudText Typo="Typo.h5" Class="font-weight-bold">
             <MudIcon Icon="@Icons.Material.Filled.Assessment" Class="mr-2" Color="Color.Primary" />
-            报表总览
+            报表中心
         </MudText>
         <div class="ml-auto">
             <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"

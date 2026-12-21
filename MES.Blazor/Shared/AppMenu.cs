@@ -20,8 +20,8 @@ public static class AppMenu
         // ─── 首页（仅需登录即可见，精确匹配 /）───
         new() { Label = "首页", Href = "/", MatchAll = true },
 
-        // ─── 报表总览（管理层看板，紧跟首页置顶；2026-09-10 用户决策：单叶组「报表系统」拍平为一级单项，门控 ReportView 移至叶子）───
-        new() { Label = "报表总览", Href = "/reports/overview", Policy = Roles.Policies.ReportView },
+        // ─── 报表中心（2026-12-20 由「报表总览」改名，管理层看板，紧跟首页置顶；2026-09-10 用户决策：单叶组「报表系统」拍平为一级单项，门控 ReportView 移至叶子）───
+        new() { Label = "报表中心", Href = "/reports/overview", Policy = Roles.Policies.ReportView },
 
         // ─── 订单管理 ───
         new() { Label = "订单管理", Policy = Roles.Policies.OrderMenu, Children =
@@ -88,7 +88,21 @@ public static class AppMenu
         [
             new() { Label = "工单排程", Href = "/scheduling-plans" },
             new() { Label = "冷轧排程", Href = "/cold-roll-plans" },
-            new() { Label = "生产执行计划", Href = "/batch-plans" },
+            new() { Label = "产检执行计划", Href = "/batch-plans" },
+        ] },
+
+        // ─── 扫码及看板（2026-09-16 由「扫码管理」更名「扫码操作」；2026-12-21 因组内新增
+        //     「急批跟踪看板」更名为「扫码及看板」，并上移至「计划排程」之后（一线现场高频入口，
+        //     与计划排程/生产执行构成现场动线）；整组仅需登录，角色代码 Scan* 不变）───
+        new() { Label = "扫码及看板", Children =
+        [
+            // 2026-12-20 改名：报工扫码→扫码报工、设备扫码报维修→扫码报维修（仅显示名，路由/权限不动）
+            new() { Label = "扫码报工", Href = "/mobile-report" },
+            new() { Label = "扫码报维修", Href = "/repair-execute" },
+            // 2026-12-22：产检急单看板（执行阶段=生产执行/成品检验 且 紧急性 A+急/A急 或 催单，全屏自动翻页看板，仅需登录）
+            new() { Label = "产检急单看板", Href = "/urgent-inspection-board" },
+            // 2026-12-21：急批跟踪看板（产检执行计划中抢单=是且未完成的批次，全屏自动翻页看板，仅需登录）
+            new() { Label = "急批跟踪看板", Href = "/urgent-batch-board" },
         ] },
 
         // ─── 生产执行（2026-09-15 用户决策：原「批次管理」更名，组内各叶子全属生产执行动作，
@@ -197,15 +211,8 @@ public static class AppMenu
             new() { Label = "系统-枚举", Href = "/enum-display-definitions" },
             new() { Label = "系统-全局参数", Href = "/config-parameters" },
             new() { Label = "系统-附件保留期", Href = "/attachment-retention" },
-        ] },
-
-        // ─── 扫码操作（2026-09-16 由「扫码管理」更名并下沉至「系统参数」之后：本组是
-        //     一线现场操作入口、桌面端低频，现场岗走手机端菜单 + 首页「常用入口」磁贴直达；
-        //     整组仅需登录，工位/员工档案已迁至「基础资料」）───
-        new() { Label = "扫码操作", Children =
-        [
-            new() { Label = "报工扫码", Href = "/mobile-report" },
-            new() { Label = "设备扫码报维修", Href = "/repair-execute" },
+            new() { Label = "系统-打印配置", Href = "/print-config" },
+            new() { Label = "系统-单据编号规则", Href = "/numbering-rules" },
         ] },
 
         // ─── 数据工具（单项，非分组；2026-09-10 用户决策移至参数表之后）───

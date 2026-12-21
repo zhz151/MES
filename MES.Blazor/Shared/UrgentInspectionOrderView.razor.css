@@ -1,0 +1,457 @@
+/* 产检急单 · 单工单展示块（浅色 = 工单排程页卡片；深色由 .ubb-root 前缀覆盖 = 看板） */
+.uic-order {
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    margin-bottom: 18px;
+    background: #fff;
+    overflow: hidden;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
+}
+
+.uic-order:last-child {
+    margin-bottom: 0;
+}
+
+/* 每个大块：左侧竖排标签 + 右侧表格（表格可横向滚动，标签固定） */
+.uic-block {
+    display: flex;
+    align-items: stretch;
+}
+
+.uic-block-label {
+    flex: 0 0 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    writing-mode: vertical-rl;
+    letter-spacing: 6px;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.uic-block-body {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+}
+
+/* 两大块不同底色（浅色卡片页） */
+.uic-wo-block {
+    background: #f3f7fd;
+}
+
+.uic-wo-block .uic-block-label {
+    background: #1e3a5f;
+    color: #ffffff;
+}
+
+.uic-mode-block {
+    background: #f1faf3;
+    border-top: 1px solid #d7e3d9;
+}
+
+.uic-mode-block .uic-block-label {
+    background: #1b5e20;
+    color: #ffffff;
+}
+
+.uic-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    line-height: 1.4;
+}
+
+.uic-table th {
+    padding: 6px 8px;
+    background: #eef3fb;
+    color: #334155;
+    font-weight: 600;
+    text-align: center;
+    vertical-align: middle;
+    white-space: nowrap;
+    border-right: 1px solid #dfe7f2;
+}
+
+.uic-table td {
+    padding: 7px 8px;
+    text-align: center;
+    vertical-align: middle;
+    white-space: nowrap;
+    border-right: 1px solid #edf1f7;
+}
+
+.uic-table th:last-child,
+.uic-table td:last-child {
+    border-right: none;
+}
+
+/* 工单信息侧（冷色：深蓝灰文字） */
+.uic-wo-table th {
+    background: #dfe8f5;
+    color: #1e3a5f;
+}
+
+.uic-wo-table td {
+    color: #1e293b;
+    font-weight: 500;
+}
+
+.uic-wo-no {
+    font-weight: 700;
+    color: #1565c0;
+}
+
+/* 工单执行阶段单元格：原料锁定 / 成品检验 用不同底色区分（生产执行无特殊底色） */
+.uic-wo-table td.uic-stage-lock {
+    background: #ede7f6;
+    color: #4527a0;
+    font-weight: 700;
+}
+
+.uic-wo-table td.uic-stage-final {
+    background: #e0f7fa;
+    color: #006064;
+    font-weight: 700;
+}
+
+/* 预计完成日：底色高亮 */
+.uic-table th.uic-est,
+.uic-table td.uic-est {
+    background: #fff3cd;
+    color: #a35a00;
+}
+
+.uic-wo-table td.uic-est {
+    font-weight: 700;
+}
+
+/* 产检信息侧（绿色文字）：与工单侧形成明显区分 */
+.uic-mode-table th {
+    background: #d8efdc;
+    color: #1b5e20;
+}
+
+.uic-mode-table td {
+    color: #0d6b32;
+    font-weight: 600;
+}
+
+.uic-mode-table th.uic-packing-th {
+    background: #ffeacb;
+    color: #e65100;
+}
+
+/* 各生产模式列底色（按 ProcessKey 稳定分配，浅色） */
+.uic-mode-table th.uic-mc-0 { background: #cfe4fb; color: #0d47a1; }
+.uic-mode-table td.uic-mc-0 { background: #e3f2fd; color: #1565c0; }
+.uic-mode-table th.uic-mc-1 { background: #cfe8d2; color: #1b5e20; }
+.uic-mode-table td.uic-mc-1 { background: #e8f5e9; color: #2e7d32; }
+.uic-mode-table th.uic-mc-2 { background: #ffe0b2; color: #bf360c; }
+.uic-mode-table td.uic-mc-2 { background: #fff3e0; color: #e65100; }
+.uic-mode-table th.uic-mc-3 { background: #e1bee7; color: #4a148c; }
+.uic-mode-table td.uic-mc-3 { background: #f3e5f5; color: #6a1b9a; }
+.uic-mode-table th.uic-mc-4 { background: #b2ebf2; color: #00363a; }
+.uic-mode-table td.uic-mc-4 { background: #e0f7fa; color: #006064; }
+.uic-mode-table th.uic-mc-5 { background: #f8bbd0; color: #880e4f; }
+.uic-mode-table td.uic-mc-5 { background: #fce4ec; color: #ad1457; }
+
+.uic-packing-deadline {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #e65100;
+    font-size: 12px;
+    font-weight: 700;
+    vertical-align: middle;
+}
+
+.uic-batch {
+    display: inline-block;
+    padding: 1px 8px;
+    margin-right: 6px;
+    border-radius: 10px;
+    background: #e3f2fd;
+    color: #1565c0;
+    font-weight: 700;
+}
+
+.uic-weight {
+    font-weight: 600;
+    color: #0d6b32;
+}
+
+.uic-packing-cell {
+    font-weight: 700;
+    color: #e65100;
+    background: #fff3e0;
+}
+
+/* 模式名 + 工段：类似「N批」底框 */
+.uic-mode-chip {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.70);
+    box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.12);
+    vertical-align: middle;
+}
+
+.uic-mode-name {
+    font-weight: 700;
+}
+
+.uic-mode-section {
+    margin-left: 6px;
+    font-weight: 700;
+}
+
+/* 状态文本（生产中/完工/投料）与时间：字体颜色统一继承所在列 */
+.uic-mode-state {
+    margin-left: 6px;
+    font-weight: 700;
+    vertical-align: middle;
+}
+
+.uic-mode-deadline {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 0;
+    background: transparent;
+    color: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    vertical-align: middle;
+}
+
+.uic-batch-nos {
+    display: inline-block;
+    margin-left: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #475569;
+}
+
+/* ========== 看板深色底覆盖（.ubb-root 由 UrgentInspectionBoard 渲染） ========== */
+.ubb-root .uic-order {
+    --uic-accent: #64b5f6;
+    --uic-accent-soft: rgba(100, 181, 246, 0.16);
+    --uic-accent-line: rgba(100, 181, 246, 0.55);
+    --uic-accent-text: #e3f2fd;
+    border: 1px solid var(--uic-accent-line);
+    border-left: 6px solid var(--uic-accent);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.04);
+    margin-bottom: 0;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.32);
+    overflow: hidden;
+}
+
+/* 每页第 1~5 条工单循环 5 套主题色 */
+.ubb-root .uic-order.uic-c0 {
+    --uic-accent: #ff6b81;
+    --uic-accent-soft: rgba(255, 107, 129, 0.16);
+    --uic-accent-line: rgba(255, 107, 129, 0.55);
+    --uic-accent-text: #ffd6dd;
+}
+
+.ubb-root .uic-order.uic-c1 {
+    --uic-accent: #ffb74d;
+    --uic-accent-soft: rgba(255, 183, 77, 0.16);
+    --uic-accent-line: rgba(255, 183, 77, 0.55);
+    --uic-accent-text: #ffe6c2;
+}
+
+.ubb-root .uic-order.uic-c2 {
+    --uic-accent: #4dd0e1;
+    --uic-accent-soft: rgba(77, 208, 225, 0.16);
+    --uic-accent-line: rgba(77, 208, 225, 0.55);
+    --uic-accent-text: #c9f6fc;
+}
+
+.ubb-root .uic-order.uic-c3 {
+    --uic-accent: #b388ff;
+    --uic-accent-soft: rgba(179, 136, 255, 0.18);
+    --uic-accent-line: rgba(179, 136, 255, 0.55);
+    --uic-accent-text: #e6d8ff;
+}
+
+.ubb-root .uic-order.uic-c4 {
+    --uic-accent: #81c784;
+    --uic-accent-soft: rgba(129, 199, 132, 0.16);
+    --uic-accent-line: rgba(129, 199, 132, 0.55);
+    --uic-accent-text: #d7f5d9;
+}
+
+.ubb-root .uic-block-label {
+    flex: 0 0 54px;
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: 8px;
+}
+
+/* 工单信息块：蓝灰底 */
+.ubb-root .uic-wo-block {
+    background: rgba(148, 163, 184, 0.10);
+}
+
+.ubb-root .uic-wo-block .uic-block-label {
+    background: #5b8fd9;
+    color: #0b1729;
+}
+
+/* 产检信息块：固定底色（不随工单主题色变化）；列底色差异由各模式列 + 包装入库列承担 */
+.ubb-root .uic-mode-block {
+    background: rgba(76, 175, 80, 0.06);
+    border-top: 1px solid rgba(148, 163, 184, 0.28);
+}
+
+.ubb-root .uic-mode-block .uic-block-label {
+    background: #4db6ac;
+    color: #0b1729;
+}
+
+.ubb-root .uic-table {
+    font-size: 15px;
+    line-height: 1.45;
+}
+
+.ubb-root .uic-table th {
+    padding: 5px 12px;
+    font-size: 14px;
+    font-weight: 700;
+    text-align: center;
+    vertical-align: middle;
+    background: var(--uic-accent-soft);
+    color: var(--uic-accent-text);
+    border-right-color: var(--uic-accent-line);
+}
+
+.ubb-root .uic-table td {
+    padding: 6px 12px;
+    text-align: center;
+    vertical-align: middle;
+    color: #e8f0fb;
+    border-right-color: rgba(255, 255, 255, 0.12);
+}
+
+/* 工单信息侧（冷白/浅蓝文字 + 蓝灰表头） */
+.ubb-root .uic-wo-table th {
+    background: rgba(148, 163, 184, 0.22);
+    color: #dbeafe;
+    border-right-color: rgba(148, 163, 184, 0.38);
+}
+
+.ubb-root .uic-wo-table td {
+    color: #dbeafe;
+    border-right-color: rgba(255, 255, 255, 0.10);
+    font-weight: 500;
+}
+
+.ubb-root .uic-wo-no {
+    color: #7cc4ff;
+    font-weight: 800;
+    font-size: 16px;
+    letter-spacing: 0.5px;
+}
+
+/* 工单执行阶段单元格：原料锁定 / 成品检验 用不同底色区分（生产执行无特殊底色） */
+.ubb-root .uic-wo-table td.uic-stage-lock {
+    background: rgba(156, 39, 176, 0.25);
+    color: #e1bee7;
+    font-weight: 700;
+}
+
+.ubb-root .uic-wo-table td.uic-stage-final {
+    background: rgba(0, 188, 212, 0.25);
+    color: #b2ebf2;
+    font-weight: 700;
+}
+
+/* 预计完成日：底色高亮 */
+.ubb-root .uic-table th.uic-est,
+.ubb-root .uic-table td.uic-est {
+    background: rgba(255, 213, 79, 0.20);
+    color: #ffe082;
+}
+
+/* 产检信息侧（主题色文字）：与工单侧形成颜色区分 */
+.ubb-root .uic-mode-table th {
+    background: var(--uic-accent-soft);
+    color: var(--uic-accent-text);
+    border-right-color: var(--uic-accent-line);
+}
+
+.ubb-root .uic-mode-table td {
+    color: var(--uic-accent-text);
+    font-weight: 600;
+    border-right-color: rgba(255, 255, 255, 0.12);
+}
+
+.ubb-root .uic-mode-table th.uic-packing-th {
+    background: rgba(255, 152, 0, 0.22);
+    color: #ffcc80;
+    border-right: none;
+}
+
+/* 各生产模式列底色（按 ProcessKey 稳定分配，深色） */
+.ubb-root .uic-mode-table th.uic-mc-0 { background: rgba(33, 150, 243, 0.32); color: #bbdefb; }
+.ubb-root .uic-mode-table td.uic-mc-0 { background: rgba(33, 150, 243, 0.20); color: #bbdefb; }
+.ubb-root .uic-mode-table th.uic-mc-1 { background: rgba(76, 175, 80, 0.30); color: #c8e6c9; }
+.ubb-root .uic-mode-table td.uic-mc-1 { background: rgba(76, 175, 80, 0.18); color: #c8e6c9; }
+.ubb-root .uic-mode-table th.uic-mc-2 { background: rgba(255, 152, 0, 0.30); color: #ffe0b2; }
+.ubb-root .uic-mode-table td.uic-mc-2 { background: rgba(255, 152, 0, 0.18); color: #ffe0b2; }
+.ubb-root .uic-mode-table th.uic-mc-3 { background: rgba(156, 39, 176, 0.32); color: #e1bee7; }
+.ubb-root .uic-mode-table td.uic-mc-3 { background: rgba(156, 39, 176, 0.20); color: #e1bee7; }
+.ubb-root .uic-mode-table th.uic-mc-4 { background: rgba(0, 188, 212, 0.30); color: #b2ebf2; }
+.ubb-root .uic-mode-table td.uic-mc-4 { background: rgba(0, 188, 212, 0.18); color: #b2ebf2; }
+.ubb-root .uic-mode-table th.uic-mc-5 { background: rgba(233, 30, 99, 0.30); color: #f8bbd0; }
+.ubb-root .uic-mode-table td.uic-mc-5 { background: rgba(233, 30, 99, 0.18); color: #f8bbd0; }
+
+.ubb-root .uic-packing-deadline {
+    background: rgba(255, 255, 255, 0.16);
+    color: #ffffff;
+    font-size: 13px;
+}
+
+.ubb-root .uic-mode-chip {
+    padding: 2px 10px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.14);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+}
+
+.ubb-root .uic-mode-deadline {
+    background: transparent;
+    color: inherit;
+    font-size: 13px;
+}
+
+.ubb-root .uic-batch-nos {
+    color: #e2e8f0;
+    font-size: 13px;
+}
+
+.ubb-root .uic-batch {
+    padding: 2px 10px;
+    border: 1px solid var(--uic-accent-line);
+    background: var(--uic-accent-soft);
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.ubb-root .uic-weight {
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.ubb-root .uic-packing-cell {
+    color: #ffcc80;
+    font-size: 16px;
+    font-weight: 800;
+    background: rgba(255, 152, 0, 0.08);
+}

@@ -14,14 +14,14 @@ public class RepairOrderService : IRepairOrderService
 {
     private readonly AppDbContext _context;
     private readonly IAttachmentStorage _storage;
-    private readonly IConfigParameterService? _configService;
+    private readonly INumberingRuleConfigService? _numberingRuleService;
 
     public RepairOrderService(AppDbContext context, IAttachmentStorage storage,
-        IConfigParameterService? configService = null)
+        INumberingRuleConfigService? numberingRuleService = null)
     {
         _context = context;
         _storage = storage;
-        _configService = configService;
+        _numberingRuleService = numberingRuleService;
     }
 
     public async Task<PagedResult<RepairOrderListDto>> GetPagedAsync(RepairOrderQueryParams query)
@@ -275,7 +275,7 @@ public class RepairOrderService : IRepairOrderService
             .FirstOrDefaultAsync(e => e.Id == request.EquipmentId);
         if (equipment == null) throw new BusinessException("设备不存在");
 
-        var orderNo = await GenerateOrderNoAsync("WX");
+        var orderNo = await GenerateOrderNoAsync(NumberingRuleKeys.EquipmentRepair);
 
         var entity = new RepairOrder
         {
@@ -607,19 +607,11 @@ public class RepairOrderService : IRepairOrderService
         return RepairOrderStatus.Pending;
     }
 
-    private async Task<string> GenerateOrderNoAsync(string prefix)
+    private async Task<string> GenerateOrderNoAsync(string ruleKey)
     {
-        var today = DateTime.Now.ToString("yyyyMMdd");
-        var pattern = $"{prefix}-{today}-";
-        decimal? configuredDigits = null;
-        if (_configService != null)
-        {
-            var map = await _configService.GetConfigMapAsync(NumberingRuleKeys.Category);
-            if (map.TryGetValue(NumberingRuleKeys.EquipmentOrderSeqDigitsKey, out var v))
-                configuredDigits = v;
-        }
-        var seqDigits = DocumentNumberHelper.ResolveDigits(
-            configuredDigits, NumberingRuleKeys.EquipmentOrderSeqDigitsDefault);
+        var rule = await NumberingHelper.ResolveRuleAsync(_numberingRuleService, ruleKey);
+        var pattern = rule.BuildPrefix(DateTime.Now);
+        var seqDigits = rule.SeqDigits;
 
         var existingNos = await _context.RepairOrders
             .Where(r => r.RepairOrderNo.StartsWith(pattern))

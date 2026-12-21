@@ -988,6 +988,42 @@ public class ColdRollPlanServiceTests : TestBase
         row.WaitRollWeight.Should().Be(78000m);
     }
 
+    [Fact]
+    public async Task GetMachineEstimateAsync_单机单日量全空_回退机台数配置估算单机日产()
+    {
+        using var ctx = CreateDbContext();
+        // 产能档案、排程小表 DailyOutput 均为空 → 按冷轧类型回退机台数配置 EstimatedDailyOutput=5000；
+        // 60000/(5000×6)=2 → 2
+        CreateBatch(ctx, "B001", "WO001", ProcessKeys.ColdRoll60, 1, weight: 60000);
+        SeedSchedule(ctx, ProcessKeys.ColdRoll60, "", "219*8", productStatus: ProductStatuses.Finished);
+        SeedMachineConfig(ctx, ProcessKeys.ColdRoll60, ownedCount: 2, minMachines: 1, maxMachines: 3, estimatedDailyOutput: 5000m);
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var result = await svc.GetMachineEstimateAsync();
+
+        var row = result.Single(r => r.MachineType == "冷轧60/冷轧50");
+        row.FlowTotalWeight.Should().Be(60000m);
+        row.MachineCount.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task GetMachineEstimateAsync_排程小表优先于机台数配置兜底()
+    {
+        using var ctx = CreateDbContext();
+        // 小表 10000、机台配置估算 2000；批次 60000 → 60000/10000/6=1 → 1（若误用兜底则 60000/2000/6=5）
+        CreateBatch(ctx, "B001", "WO001", ProcessKeys.ColdRoll60, 1, weight: 60000);
+        SeedSchedule(ctx, ProcessKeys.ColdRoll60, "", "219*8", productStatus: ProductStatuses.Finished, dailyOutput: 10000m);
+        SeedMachineConfig(ctx, ProcessKeys.ColdRoll60, ownedCount: 1, minMachines: 1, maxMachines: 10, estimatedDailyOutput: 2000m);
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var result = await svc.GetMachineEstimateAsync();
+
+        var row = result.Single(r => r.MachineType == "冷轧60/冷轧50");
+        row.MachineCount.Should().Be(1);
+    }
+
     // ==================== GetScheduleSuggestionAsync 测试 ====================
 
     /// <summary>机台数配置：按单冷轧类型（排程建议产能平衡输入）</summary>
@@ -1210,6 +1246,26 @@ public class ColdRollPlanServiceTests : TestBase
         group.TierChanged.Should().BeFalse();
         group.MachineCount.Should().Be(1); // 30000/(5000×6)=1 ∈ [1,3]
         group.Status.Should().Be("OK");
+    }
+
+    [Fact]
+    public async Task GetScheduleSuggestionAsync_单机单日量全空_回退机台数配置估算单机日产()
+    {
+        using var ctx = CreateDbContext();
+        // 排程行 DailyOutput 为空、无产能档案 → 按冷轧类型回退机台配置估算 5000；
+        // 30000/(5000×6)=1 台 ∈ [1,3]
+        CreateBatch(ctx, "B001", "WO001", ProcessKeys.ColdRoll60, 1,
+            currentGroupName: ProcessKeys.ColdRoll60, currentSectionName: SectionKeys.ColdRolling,
+            currentSectionCompleted: false, weight: 30000);
+        SeedSchedule(ctx, ProcessKeys.ColdRoll60, "", "219*8", productStatus: ProductStatuses.Finished);
+        SeedMachineConfig(ctx, ProcessKeys.ColdRoll60, ownedCount: 1, minMachines: 1, maxMachines: 3, estimatedDailyOutput: 5000m);
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var result = await svc.GetScheduleSuggestionAsync();
+
+        var group = result.Single(g => g.MachineType == "冷轧60/冷轧50");
+        group.MachineCount.Should().Be(1);
     }
 
     [Fact]

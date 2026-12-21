@@ -4,6 +4,7 @@
    另开纯 HTML 窗口打印；样式由 print.js 把当前页外链样式表（app.css）+ 内联 <style> 一并搬过去。
    纸张方向：横版（与订单进度树等其它卡片一致）。 *@
 @namespace MES.Blazor.Shared
+@using MES.Blazor.Helpers
 @inject IJSRuntime JS
 
 <MudDialog>
@@ -25,7 +26,10 @@
             <div class="bp-dialog-scroll">
                 <BatchProgressCard BatchId="BatchId" />
             </div>
-            <div class="bp-dialog-print-footer">打印日期：@_printDate.ToString("yyyy-MM-dd")</div>
+            @if (!string.IsNullOrWhiteSpace(PrintFooterDisplayHelper.BuildText(_printDate)))
+            {
+                <div class="bp-dialog-print-footer">@PrintFooterDisplayHelper.BuildText(_printDate)</div>
+            }
         </div>
     </DialogContent>
     <DialogActions>
@@ -116,20 +120,27 @@
     /// <summary>生产批号（仅标题展示用，避免弹窗内再取一次批次头）。</summary>
     [Parameter] public string? ProductionBatchNo { get; set; }
 
-    /// <summary>打印页脚日期（仅打印可见，点「打印」时刷新为当天）</summary>
-    private DateTime _printDate = DateTime.Today;
+    /// <summary>打印页脚时间（仅打印可见，点「打印」时刷新为当前时间）</summary>
+    private DateTime _printDate = DateTime.Now;
 
     /// <summary>打印标题（屏幕隐藏、打印显示）</summary>
-    private string PrintTitle => string.IsNullOrWhiteSpace(ProductionBatchNo)
-        ? "批次执行进度"
-        : $"批次执行进度 {ProductionBatchNo}";
+    private string PrintTitle
+    {
+        get
+        {
+            var baseTitle = PrintTitleDisplayHelper.Resolve("批次执行进度");
+            return string.IsNullOrWhiteSpace(ProductionBatchNo)
+                ? baseTitle
+                : $"{baseTitle} {ProductionBatchNo}";
+        }
+    }
 
     private void Close() => MudDialog.Close();
 
     /// <summary>打印当前所见（折叠/未加载内容不在 DOM 中，打印自然不会出现）</summary>
     private async Task OnPrintAsync()
     {
-        _printDate = DateTime.Today;
+        _printDate = DateTime.Now;
         StateHasChanged();
         await Task.Yield();   // 让页脚日期先落到 DOM，再取 HTML
 

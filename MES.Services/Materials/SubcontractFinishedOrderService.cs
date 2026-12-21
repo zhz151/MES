@@ -21,17 +21,17 @@ public class SubcontractFinishedOrderService : ISubcontractFinishedOrderService
     private readonly AppDbContext _context;
     private readonly IWorkOrderExecutionService? _workOrderExecutionService;
     private readonly ILogger<SubcontractFinishedOrderService>? _logger;
-    private readonly IConfigParameterService? _configService;
+    private readonly INumberingRuleConfigService? _numberingRuleService;
 
     public SubcontractFinishedOrderService(AppDbContext context,
         IWorkOrderExecutionService? workOrderExecutionService = null,
         ILogger<SubcontractFinishedOrderService>? logger = null,
-        IConfigParameterService? configService = null)
+        INumberingRuleConfigService? numberingRuleService = null)
     {
         _context = context;
         _workOrderExecutionService = workOrderExecutionService;
         _logger = logger;
-        _configService = configService;
+        _numberingRuleService = numberingRuleService;
     }
 
     /// <summary>
@@ -414,7 +414,7 @@ public class SubcontractFinishedOrderService : ISubcontractFinishedOrderService
                 throw new BusinessException($"打印列 {string.Join("/", missing)} 未在服务端打印投影(ToPrintDict)中注册，请同步补 key，否则打印该列将空白");
         }
 
-        return TablePrintHelper.GeneratePdf("委外制成品列表", rows, columns ?? []);
+        return TablePrintHelper.GeneratePdf("委外制成品", rows, columns ?? []);
     }
 
     /// <summary>打印投影（与前端 RenderCell 显示口径保持一致）</summary>
@@ -968,16 +968,9 @@ public class SubcontractFinishedOrderService : ISubcontractFinishedOrderService
 
     private async Task<string> GenerateOrderNoAsync()
     {
-        var prefix = $"WZ{DateTime.Now:yyMMdd}";
-        decimal? configuredDigits = null;
-        if (_configService != null)
-        {
-            var map = await _configService.GetConfigMapAsync(NumberingRuleKeys.Category);
-            if (map.TryGetValue(NumberingRuleKeys.SubcontractFinishedSeqDigitsKey, out var v))
-                configuredDigits = v;
-        }
-        var seqDigits = DocumentNumberHelper.ResolveDigits(
-            configuredDigits, NumberingRuleKeys.SubcontractFinishedSeqDigitsDefault);
+        var rule = await NumberingHelper.ResolveRuleAsync(_numberingRuleService, NumberingRuleKeys.SubcontractFinished);
+        var prefix = rule.BuildPrefix(DateTime.Now);
+        var seqDigits = rule.SeqDigits;
         var existingNos = await _context.SubcontractFinishedOrders
             .Where(s => s.OrderNo.StartsWith(prefix) && s.OrderNo.Length == prefix.Length + seqDigits)
             .Select(s => s.OrderNo)

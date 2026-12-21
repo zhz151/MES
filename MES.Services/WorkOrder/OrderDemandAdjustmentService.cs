@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using MES.Core.Constants;
+using MES.Core.Interfaces.Scheduling;
 using MES.Core.Models;
 using MES.Data;
 using MES.Data.Entities.WorkOrder;
@@ -18,12 +19,14 @@ public class OrderDemandAdjustmentService : IOrderDemandAdjustmentService
     private readonly AppDbContext _context;
     private readonly IWorkOrderExecutionService _workOrderExecutionService;
     private readonly IMemoryCache _cache;
+    private readonly IBatchPlanScheduleService? _batchPlanScheduleService;
 
-    public OrderDemandAdjustmentService(AppDbContext context, IWorkOrderExecutionService workOrderExecutionService, IMemoryCache cache)
+    public OrderDemandAdjustmentService(AppDbContext context, IWorkOrderExecutionService workOrderExecutionService, IMemoryCache cache, IBatchPlanScheduleService? batchPlanScheduleService = null)
     {
         _context = context;
         _workOrderExecutionService = workOrderExecutionService;
         _cache = cache;
+        _batchPlanScheduleService = batchPlanScheduleService;
     }
 
     public async Task<PagedResult<OrderDemandAdjustmentDto>> GetPagedAsync(QueryParams query, DateTime? signDateFrom = null, DateTime? signDateTo = null, DateTime? deliveryDateStart = null, DateTime? deliveryDateEnd = null)
@@ -216,6 +219,13 @@ public class OrderDemandAdjustmentService : IOrderDemandAdjustmentService
         if (affectedNos.Count > 0)
         {
             await _workOrderExecutionService.RefreshByWorkOrderNosAsync(affectedNos);
+        }
+
+        // 需求调整（催单/暂停等）改变重点判定与暂停位 → 刷新该工单下活跃批次计划薄表（G13 + G11）
+        if (_batchPlanScheduleService != null && affectedNos.Count > 0)
+        {
+            try { await _batchPlanScheduleService.RefreshByWorkOrderNosAsync(affectedNos); }
+            catch { /* 刷新失败不影响主流程 */ }
         }
 
         return true;

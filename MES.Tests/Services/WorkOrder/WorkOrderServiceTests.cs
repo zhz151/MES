@@ -1042,7 +1042,7 @@ public class WorkOrderServiceTests : TestBase
             new() { Key = "TotalWeight", Label = "总重量" }
         };
 
-        var bytes = await svc.PrintWorkOrderListAsync("工单列表", items, columns);
+        var bytes = await svc.PrintWorkOrderListAsync("工单", items, columns);
 
         bytes.Should().NotBeNullOrEmpty();
         // PDF 魔数 %PDF

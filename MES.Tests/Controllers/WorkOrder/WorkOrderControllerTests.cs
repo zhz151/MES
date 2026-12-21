@@ -320,7 +320,7 @@ public class WorkOrderControllerTests : ControllerTestBase
         // Arrange
         var request = new WorkOrderPrintListRequest
         {
-            Title = "工单列表",
+            Title = "工单",
             Items = new List<Dictionary<string, object>>
             {
                 new() { ["WorkOrderNo"] = "WO001", ["SalesOrderNo"] = "SO001" }

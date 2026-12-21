@@ -503,7 +503,7 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
                 throw new BusinessException($"打印列 {string.Join("/", missing)} 未在服务端打印投影(ToPrintDict)中注册，请同步补 key，否则打印该列将空白");
         }
 
-        return TablePrintHelper.GeneratePdf("自检反馈单列表", rows, columns ?? []);
+        return TablePrintHelper.GeneratePdf("自检反馈单", rows, columns ?? []);
     }
 
     // ========== 私有辅助 ==========

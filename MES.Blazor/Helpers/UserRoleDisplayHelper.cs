@@ -39,7 +39,7 @@ public static class UserRoleDisplayHelper
     }
 
     /// <summary>17 主菜单（前缀 + 中文名），顺序与 Roles.Menus / GetAllRoles 一致（基础资料归系统菜单，新建默认无）。
-    /// ⚠️ 本列表顺序按**角色代码分组**排，与侧栏 AppMenu 的展示顺序**不必相同**（侧栏把「报表总览」排第 2、把「扫码操作 / 数据工具 / 用户管理」排尾部）。</summary>
+    /// ⚠️ 本列表顺序按**角色代码分组**排，与侧栏 AppMenu 的展示顺序**不必相同**（侧栏把「报表总览」排第 2、把「扫码及看板」排在「计划排程」之后、把「数据工具 / 用户管理」排尾部）。</summary>
     public static readonly IReadOnlyList<MenuTier> MenuTiers = new List<MenuTier>
     {
         new("Order", "订单管理"),
@@ -54,7 +54,7 @@ public static class UserRoleDisplayHelper
         new("Standard", "产品标准"),   // 2026-09-15 原「生产标准」更名；角色代码前缀仍是 Standard，勿改
         new("Report", "报表系统"),
         new("DataTool", "数据工具"),
-        new("Scan", "扫码操作"),   // 2026-09-16 原「扫码管理」更名；角色代码前缀仍是 Scan，勿改
+        new("Scan", "扫码及看板"),   // 2026-09-16 原「扫码管理」更名「扫码操作」；2026-12-21 更名「扫码及看板」；角色代码前缀仍是 Scan，勿改
         new("BasicData", "基础资料"),   // 2026-09-16 新增（工位/员工档案）
         new("Configuration", "系统参数"),   // 2026-09-16 原「参数表」更名；角色代码前缀仍是 Configuration，勿改
         new("ProductionParam", "生产参数"),   // 2026-11-04 新增（周期类配置：工段天数/默认天数/规格日产预估）

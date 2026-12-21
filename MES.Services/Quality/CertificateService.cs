@@ -24,20 +24,20 @@ public class CertificateService : ICertificateService
     private readonly ICertificatePrintSettingService _printSettingService;
     private readonly ICertificatePrintColumnDefinitionService _printColumnService;
     private readonly IWebHostEnvironment _env;
-    private readonly IConfigParameterService? _configService;
+    private readonly INumberingRuleConfigService? _numberingRuleService;
 
     public CertificateService(AppDbContext context, ILogger<CertificateService> logger,
         ICertificatePrintSettingService printSettingService,
         ICertificatePrintColumnDefinitionService printColumnService,
         IWebHostEnvironment env,
-        IConfigParameterService? configService = null)
+        INumberingRuleConfigService? numberingRuleService = null)
     {
         _context = context;
         _logger = logger;
         _printSettingService = printSettingService;
         _printColumnService = printColumnService;
         _env = env;
-        _configService = configService;
+        _numberingRuleService = numberingRuleService;
     }
 
     public async Task<PagedResult<CertificateDto>> GetAllAsync(QueryParams query)
@@ -281,8 +281,8 @@ public class CertificateService : ICertificateService
         if (request.Items.Count == 0)
             throw new BusinessException("请至少提供一个证书子项");
 
-        // 生成质保书编号
-        var certificateNo = await GetNextCertificateNoAsync(request.OrderNo);
+        // 生成质保书编号（ZBS-yyMM-流水）
+        var certificateNo = await GetNextCertificateNoAsync();
 
         var entity = new Certificate
         {
@@ -463,36 +463,20 @@ public class CertificateService : ICertificateService
         };
     }
 
-    public async Task<string> GetNextCertificateNoAsync(string orderNo)
+    public async Task<string> GetNextCertificateNoAsync()
     {
-        var prefix = $"{orderNo}-";
+        // 编号格式由「系统-单据编号规则」决定（默认 ZBS-{yyMM}-{流水}，按月全局流水）
+        var rule = await NumberingHelper.ResolveRuleAsync(_numberingRuleService, NumberingRuleKeys.Certificate);
+        var prefix = rule.BuildPrefix(DateTime.Now);
         var existingNos = await _context.Certificates
             .AsNoTracking()
             .Where(c => c.CertificateNo.StartsWith(prefix))
             .Select(c => c.CertificateNo)
             .ToListAsync();
 
-        int maxSeq = 0;
-        foreach (var no in existingNos)
-        {
-            var match = Regex.Match(no, $@"{Regex.Escape(orderNo)}-(\d+)$");
-            if (match.Success && int.TryParse(match.Groups[1].Value, out var seq))
-            {
-                if (seq > maxSeq) maxSeq = seq;
-            }
-        }
-
-        decimal? configuredDigits = null;
-        if (_configService != null)
-        {
-            var map = await _configService.GetConfigMapAsync(NumberingRuleKeys.Category);
-            if (map.TryGetValue(NumberingRuleKeys.CertificateSeqDigitsKey, out var v))
-                configuredDigits = v;
-        }
-        var seqDigits = MES.Core.Helpers.DocumentNumberHelper.ResolveDigits(
-            configuredDigits, NumberingRuleKeys.CertificateSeqDigitsDefault);
-
-        return $"{prefix}{(maxSeq + 1).ToString().PadLeft(seqDigits, '0')}";
+        var seqDigits = rule.SeqDigits;
+        var maxSeq = DocumentNumberHelper.ComputeMaxSequence(existingNos, prefix, seqDigits);
+        return DocumentNumberHelper.FormatSequence(prefix, maxSeq + 1, seqDigits);
     }
 
     public async Task<byte[]> PrintFileAsync(CertificatePrintRequest request)
@@ -551,8 +535,9 @@ public class CertificateService : ICertificateService
     public Task<byte[]> PrintCertificateListAsync(string title, List<Dictionary<string, object>> items, List<PrintColumnDef> columns)
     {
         // 打印选中列表：列表显示模式（内容自适应列宽 + 整页宽度铺满 + 数据居中 + 表头行数不限）
+        // 质量证明书豁免「系统-打印配置」统一标题前缀/细类覆盖（applyTitleConfig: false）
         var pdfBytes = TablePrintHelper.GeneratePdf(title, items, columns,
-            autoWidth: true, alignCenter: true, headerMaxLines: 0);
+            autoWidth: true, alignCenter: true, headerMaxLines: 0, applyTitleConfig: false);
         return Task.FromResult(pdfBytes);
     }
 

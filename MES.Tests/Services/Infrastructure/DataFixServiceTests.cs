@@ -504,6 +504,46 @@ public class DataFixServiceTests : TestBase
     }
 
     [Fact]
+    public async Task FixEquipmentTrackingAsync_维修结束时间含时分秒_LastRepairDate截断到日零点()
+    {
+        var ctx = CreateDbContext();
+
+        var equipment = new Equipment
+        {
+            EquipmentCode = "EQ003",
+            EquipmentName = "测试设备3",
+            Location = "车间C",
+            LifecycleStatus = nameof(Core.Enums.LifecycleStatus.Active),
+            UsageType = nameof(Core.Enums.UsageType.Primary),
+            InspectionCycleDays = 7,
+            MaintCycleDays = 30,
+            CreatedBy = "tester",
+        };
+        ctx.Set<Equipment>().Add(equipment);
+        await ctx.SaveChangesAsync();
+
+        // 维修结束时间带时分秒；三列在库内均为 date 类型，写入必须截断到日期，否则每次修复都重复命中
+        ctx.Set<RepairOrder>().Add(new RepairOrder
+        {
+            EquipmentId = equipment.Id,
+            RepairOrderNo = "WX-TEST-001",
+            FaultDescription = "测试故障",
+            ReportPerson = "张三",
+            ReportTime = new DateTime(2026, 5, 1, 8, 0, 0),
+            RepairStartTime = new DateTime(2026, 5, 1, 9, 0, 0),
+            RepairEndTime = new DateTime(2026, 5, 1, 14, 30, 45),
+            CreatedBy = "tester",
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.FixAllAsync();
+
+        var fixedEq = await ctx.Set<Equipment>().FirstAsync();
+        fixedEq.LastRepairDate.Should().Be(new DateTime(2026, 5, 1));
+    }
+
+    [Fact]
     public async Task FixPurchaseOrdersAsync_调用SyncAllAsync()
     {
         var ctx = CreateDbContext();

@@ -76,7 +76,7 @@ public static class ProductionRecordPrintHelper
             return dict;
         }).ToList();
 
-        return TablePrintHelper.GeneratePdf("生产记录列表", items, columns);
+        return TablePrintHelper.GeneratePdf("生产记录", items, columns);
     }
 
     /// <summary>

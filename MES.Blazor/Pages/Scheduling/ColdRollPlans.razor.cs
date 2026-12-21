@@ -212,6 +212,7 @@ public partial class ColdRollPlans
 
         await LoadSummaryNearDaysAsync();
         await LoadMachineTypeOptionsAsync();
+        await LoadDailyOutputFallbackAsync();
 
         var savedState = await PageState.LoadAsync("coldrollplans");
         if (savedState != null)
@@ -328,7 +329,7 @@ public partial class ColdRollPlans
                     else if (_isSchedulingMode && edit != null && col.Key == "SchedMachineNo")
                         dict[col.Key] = edit.MachineNo ?? "";
                     else if (_isSchedulingMode && edit != null && col.Key == "DailyOutput")
-                        dict[col.Key] = edit.DailyOutput?.ToString("G29") ?? "";
+                        dict[col.Key] = (edit.DailyOutput ?? GetDailyOutputFallback(item.ProcessType))?.ToString("G29") ?? "";
                     else
                         dict[col.Key] = RenderCell(item, col) ?? "";
                 }
@@ -350,8 +351,8 @@ public partial class ColdRollPlans
         }
     }
 
-    /// <summary>打印页脚日期（仅打印可见，点「打印排程汇总」时刷新为当天）</summary>
-    private DateTime _printDate = DateTime.Today;
+    /// <summary>打印页脚时间（仅打印可见，点「打印排程汇总」时刷新为当前时间；文案由「系统-打印配置」统一页脚开关决定）</summary>
+    private DateTime _printDate = DateTime.Now;
 
     private async Task OnPrintSummary()
     {
@@ -359,9 +360,9 @@ public partial class ColdRollPlans
         // ⚠️ 2026-12-19 由就地 window.print() 迁移：Edge × Debug WASM 下就地打印会触发 media_size 缺陷
         try
         {
-            _printDate = DateTime.Today;
+            _printDate = DateTime.Now;
             StateHasChanged();
-            await Task.Yield();   // 让页脚日期先落到 DOM，再取 HTML
+            await Task.Yield();   // 让页脚时间先落到 DOM，再取 HTML
             var html = await JS.InvokeAsync<string>("getElementHtml", "#crp-summary-print-area");
             if (string.IsNullOrWhiteSpace(html)) return;
             await JS.InvokeVoidAsync("printRawHtmlWithStyles", html, "冷轧排程汇总", "landscape");
@@ -536,6 +537,40 @@ public partial class ColdRollPlans
     private bool _machineConfigLoading = false;
     private bool _machineConfigSaving = false;
     private List<ColdRollMachineConfigDto> _machineConfigRows = new();
+
+    // 「单机单日量」显示兜底（仅显示、不落库）：排程未填数据时按冷轧类型取机台数配置的「估算单机日产」
+    private Dictionary<string, decimal> _dailyOutputFallbackMap = new(StringComparer.OrdinalIgnoreCase);
+
+    private async Task LoadDailyOutputFallbackAsync()
+    {
+        try
+        {
+            var result = await MachineConfigSvc.GetAllAsync();
+            if (result.Success && result.Data != null)
+            {
+                _machineConfigRows = result.Data;
+                RebuildDailyOutputFallbackMap();
+            }
+        }
+        catch { /* 兜底数据非关键，静默失败 */ }
+    }
+
+    private void RebuildDailyOutputFallbackMap()
+    {
+        var map = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+        foreach (var cfg in _machineConfigRows)
+        {
+            if (!string.IsNullOrWhiteSpace(cfg.ProcessType) && cfg.EstimatedDailyOutput is > 0)
+                map[cfg.ProcessType] = cfg.EstimatedDailyOutput.Value;
+        }
+        _dailyOutputFallbackMap = map;
+    }
+
+    private decimal? GetDailyOutputFallback(string? processType)
+        => !string.IsNullOrWhiteSpace(processType) && _dailyOutputFallbackMap.TryGetValue(processType, out var v)
+            ? v
+            : null;
+
     private readonly HashSet<int> _machineConfigEditingIds = new();
     private readonly Dictionary<int, MachineConfigEditCache> _machineConfigCache = new();
 
@@ -573,6 +608,7 @@ public partial class ColdRollPlans
             if (result.Success && result.Data != null)
             {
                 _machineConfigRows = result.Data;
+                RebuildDailyOutputFallbackMap();
             }
             else
             {
@@ -594,6 +630,7 @@ public partial class ColdRollPlans
     private async Task RefreshMachineConfigAsync()
     {
         await LoadMachineConfigAsync();
+        ApplyScheduleToItems();
         if (_showMachineEstimate)
             await LoadMachineEstimateAsync();
         if (_showSuggestion)
@@ -885,7 +922,12 @@ public partial class ColdRollPlans
                 item.CompletionType = edit.CompletionType;
                 item.RollType = edit.RollType;
                 item.SchedMachineNo = edit.MachineNo;
-                item.DailyOutput = edit.DailyOutput;
+                // 仅显示兜底：排程未填单机单日量 → 按冷轧类型取机台数配置「估算单机日产」显示（不落库）
+                item.DailyOutput = edit.DailyOutput ?? GetDailyOutputFallback(item.ProcessType);
+            }
+            else
+            {
+                item.DailyOutput ??= GetDailyOutputFallback(item.ProcessType);
             }
         }
     }

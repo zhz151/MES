@@ -354,6 +354,38 @@ public class EquipmentServiceTests : TestBase
         updated.Location.Should().Be("B区");
     }
 
+    [Fact]
+    public async Task UpdateAsync_传入不同设备编码_保留原编码不变()
+    {
+        var ctx = CreateDbContext();
+        var entity = new EquipmentEntity
+        {
+            EquipmentCode = "EQ-001",
+            EquipmentName = "旧名称",
+            Location = "A区",
+            LifecycleStatus = "Active",
+            UsageType = "Primary"
+        };
+        ctx.Equipment.Add(entity);
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var request = new UpdateEquipmentRequest
+        {
+            EquipmentCode = "EQ-999",
+            EquipmentName = "新名称",
+            Location = "B区",
+            LifecycleStatus = LifecycleStatus.Standby,
+            UsageType = UsageType.Secondary
+        };
+
+        var result = await svc.UpdateAsync(entity.Id, request);
+
+        result.EquipmentCode.Should().Be("EQ-001");
+        var updated = await ctx.Equipment.FirstAsync(e => e.Id == entity.Id);
+        updated.EquipmentCode.Should().Be("EQ-001");
+    }
+
     // ========== DeleteAsync ==========
 
     [Fact]

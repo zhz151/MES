@@ -1,0 +1,146 @@
+@using MES.Core.DTOs.Scheduling
+@using MES.Blazor.Helpers
+
+@* 产检急单 · 单工单展示块（工单信息在上，产检执行 + 包装入库在下，两侧均横向）*@
+<div class="uic-order uic-c@(ColorIndex)">
+    <div class="uic-block uic-wo-block">
+        <div class="uic-block-label">工单信息</div>
+        <div class="uic-block-body">
+            <table class="uic-table uic-wo-table">
+                <thead>
+                    <tr>
+                        <th>工单号</th>
+                        <th>业务员</th>
+                        <th>客户简称</th>
+                        <th>交货日期</th>
+                        <th>工厂牌号</th>
+                        <th>规格</th>
+                        <th>长度状态</th>
+                        <th>总支数</th>
+                        <th>总重量</th>
+                        <th>工单执行阶段</th>
+                        <th class="uic-est">预计完成日</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td class="uic-wo-no">@Item.WorkOrderNo</td>
+                        <td>@Dash(Item.Salesman)</td>
+                        <td>@Dash(Item.CustomerShortName)</td>
+                        <td>@DateText(Item.DeliveryDate)</td>
+                        <td>@Dash(Item.PlantGrade)</td>
+                        <td>@Dash(Item.Specification)</td>
+                        <td>@LengthStatusText(Item.LengthStatus)</td>
+                        <td>@Item.TotalQuantity</td>
+                        <td>@DisplayHelper.FormatWeight1(Item.TotalWeight)</td>
+                        <td class="@StageCellClass(Item.ScheduleStage)">@Item.ScheduleStageText</td>
+                        <td class="uic-est">@DateText(Item.EstimatedProcessCompletionDate)</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div class="uic-block uic-mode-block">
+        <div class="uic-block-label">产检信息</div>
+        <div class="uic-block-body">
+            <table class="uic-table uic-mode-table">
+                <thead>
+                    <tr>
+                        @foreach (var mode in Item.ProductionModes)
+                        {
+                            var state = ModeStateText(mode);
+                            <th class="@ModeColorClass(mode.ProcessKey)">
+                                <span class="uic-mode-chip">
+                                    <span class="uic-mode-name">@mode.ProcessName</span>
+                                    @if (!string.IsNullOrWhiteSpace(mode.CurrentSectionName))
+                                    {
+                                        <span class="uic-mode-section">@mode.CurrentSectionName</span>
+                                    }
+                                </span>
+                                @if (!string.IsNullOrEmpty(state))
+                                {
+                                    <span class="uic-mode-state">(@state)</span>
+                                }
+                                @if (mode.ExecTime.HasValue)
+                                {
+                                    <span class="uic-mode-deadline">@mode.ExecTime.Value.ToString("yyyy-MM-dd HH:mm")</span>
+                                }
+                            </th>
+                        }
+                        @if (Item.PackagingWeight > 0)
+                        {
+                            <th class="uic-packing-th">
+                                包装入库
+                                @if (Item.PackagingDate.HasValue)
+                                {
+                                    <span class="uic-packing-deadline">@Item.PackagingDate.Value.ToString("yyyy-MM-dd HH:mm")</span>
+                                }
+                            </th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        @foreach (var mode in Item.ProductionModes)
+                        {
+                            <td class="@ModeColorClass(mode.ProcessKey)">
+                                <span class="uic-batch">@mode.BatchCount 批</span>
+                                <span class="uic-weight">@DisplayHelper.FormatWeight1(mode.WeightKg) kg</span>
+                                @if (mode.BatchNos != null && mode.BatchNos.Count > 0)
+                                {
+                                    <span class="uic-batch-nos">[@string.Join(",", mode.BatchNos)]</span>
+                                }
+                            </td>
+                        }
+                        @if (Item.PackagingWeight > 0)
+                        {
+                            <td class="uic-packing-cell">@DisplayHelper.FormatWeight1(Item.PackagingWeight) kg</td>
+                        }
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public UrgentInspectionOrderDto Item { get; set; } = default!;
+
+    /// <summary>看板页内主题色序号（0~4；浅色卡片页不生效）</summary>
+    [Parameter] public int ColorIndex { get; set; }
+
+    private static string Dash(string? s) => string.IsNullOrWhiteSpace(s) ? "-" : s;
+    private static string DateText(DateTime? d) => d.HasValue ? d.Value.ToString("yyyy-MM-dd") : "-";
+    private static string LengthStatusText(string? lengthStatus)
+        => string.IsNullOrWhiteSpace(lengthStatus) ? "-" : DisplayHelper.GetLengthStatusText(lengthStatus);
+
+    /// <summary>工单执行阶段单元格底色类：2 原料锁定 / 4 成品检验 各用不同底色，其余（生产执行等）不着色</summary>
+    private static string StageCellClass(int scheduleStage) => scheduleStage switch
+    {
+        2 => "uic-stage-lock",
+        4 => "uic-stage-final",
+        _ => string.Empty,
+    };
+
+    /// <summary>模式状态文本：未产组=投料；有当前工段=生产中（任一未完工）/完工（全部完工）</summary>
+    private static string ModeStateText(UrgentInspectionModeDto mode)
+    {
+        if (mode.ProcessKey == "NotStarted") return "投料";
+        if (mode.CurrentSectionCompleted == false) return "生产中";
+        if (mode.CurrentSectionCompleted == true) return "完工";
+        return string.Empty;
+    }
+
+    private static readonly string[] ModeColorClasses =
+        { "uic-mc-0", "uic-mc-1", "uic-mc-2", "uic-mc-3", "uic-mc-4", "uic-mc-5" };
+
+    /// <summary>按生产模式 Key 稳定分配列底色（同一模式在不同工单上颜色一致）</summary>
+    private static string ModeColorClass(string? processKey)
+    {
+        if (string.IsNullOrEmpty(processKey)) return ModeColorClasses[0];
+        var sum = 0;
+        foreach (var ch in processKey)
+            sum = (sum + ch) % ModeColorClasses.Length;
+        return ModeColorClasses[sum];
+    }
+}

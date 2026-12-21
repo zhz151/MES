@@ -15,6 +15,7 @@ public class PurchaseOrderService : IPurchaseOrderService
 {
     private readonly AppDbContext _context;
     private readonly IConfigParameterService _configService;
+    private readonly INumberingRuleConfigService? _numberingRuleService;
     private readonly IWorkOrderExecutionService _workOrderExecutionService;
     private readonly ILogger<PurchaseOrderService> _logger;
     private readonly Dictionary<string, Dictionary<string, decimal>> _configMaps = new();
@@ -24,10 +25,12 @@ public class PurchaseOrderService : IPurchaseOrderService
     private const string FilterNull = "__EXCEL_FILTER_NULL__";
 
     public PurchaseOrderService(AppDbContext context, IConfigParameterService configService,
-        IWorkOrderExecutionService workOrderExecutionService, ILogger<PurchaseOrderService> logger, IMemoryCache cache)
+        IWorkOrderExecutionService workOrderExecutionService, ILogger<PurchaseOrderService> logger, IMemoryCache cache,
+        INumberingRuleConfigService? numberingRuleService = null)
     {
         _context = context;
         _configService = configService;
+        _numberingRuleService = numberingRuleService;
         _workOrderExecutionService = workOrderExecutionService;
         _logger = logger;
         _cache = cache;
@@ -262,7 +265,7 @@ public class PurchaseOrderService : IPurchaseOrderService
             IsForceCompleted = x.IsForceCompleted,
             MaterialCategory = x.MaterialCategory,
             StandardGrade = x.StandardGrade,
-            PlantGrade = x.PlantGrade,
+            PlantGrade = x.PlantGrade ?? "",
             Specification = x.Specification,
             UnitWeight = x.UnitWeight,
             Quantity = x.Quantity,
@@ -468,11 +471,9 @@ public class PurchaseOrderService : IPurchaseOrderService
             try
             {
                 // 一次查询，批量生成所有唯一单号（基于数值计算，避免字符串排序的009>010问题）
-                var today = DateTime.Now.ToString("yyMMdd");
-                var prefix = $"CG{today}";
-                var seqDigits = DocumentNumberHelper.ResolveDigits(
-                    await GetConfigAsync(NumberingRuleKeys.Category, NumberingRuleKeys.PurchaseOrderSeqDigitsKey, NumberingRuleKeys.PurchaseOrderSeqDigitsDefault),
-                    NumberingRuleKeys.PurchaseOrderSeqDigitsDefault);
+                var rule = await NumberingHelper.ResolveRuleAsync(_numberingRuleService, NumberingRuleKeys.PurchaseOrder);
+                var prefix = rule.BuildPrefix(DateTime.Now);
+                var seqDigits = rule.SeqDigits;
                 var existingNos = await _context.PurchaseOrders
                     .Where(p => p.OrderNo.StartsWith(prefix) && p.OrderNo.Length == prefix.Length + seqDigits)
                     .Select(p => p.OrderNo)
@@ -710,11 +711,9 @@ public class PurchaseOrderService : IPurchaseOrderService
 
     private async Task<string> GenerateOrderNoAsync()
     {
-        var today = DateTime.Now.ToString("yyMMdd");
-        var prefix = $"CG{today}";
-        var seqDigits = DocumentNumberHelper.ResolveDigits(
-            await GetConfigAsync(NumberingRuleKeys.Category, NumberingRuleKeys.PurchaseOrderSeqDigitsKey, NumberingRuleKeys.PurchaseOrderSeqDigitsDefault),
-            NumberingRuleKeys.PurchaseOrderSeqDigitsDefault);
+        var rule = await NumberingHelper.ResolveRuleAsync(_numberingRuleService, NumberingRuleKeys.PurchaseOrder);
+        var prefix = rule.BuildPrefix(DateTime.Now);
+        var seqDigits = rule.SeqDigits;
         var existingNos = await _context.PurchaseOrders
             .Where(p => p.OrderNo.StartsWith(prefix) && p.OrderNo.Length == prefix.Length + seqDigits)
             .Select(p => p.OrderNo)
@@ -1724,13 +1723,13 @@ public class PurchaseOrderService : IPurchaseOrderService
     public async Task<byte[]> PrintOrderAsync(int id, List<PrintColumnDef>? columns = null)
     {
         var dto = await GetByIdAsync(id);
-        return PrintOrderCore("采购订单列表", new List<Dictionary<string, object>> { ToPrintDict(dto) }, columns);
+        return PrintOrderCore("采购订单", new List<Dictionary<string, object>> { ToPrintDict(dto) }, columns);
     }
 
     public async Task<byte[]> PrintOrderBatchAsync(int[] ids, List<PrintColumnDef>? columns = null)
     {
         var orders = await GetByIdsAsync(ids);
-        return PrintOrderCore("采购订单列表", orders.Select(ToPrintDict).ToList(), columns);
+        return PrintOrderCore("采购订单", orders.Select(ToPrintDict).ToList(), columns);
     }
 
     /// <summary>采购订单打印统一出口：渲染前校验「前端请求打印列 ⊆ ToPrintDict 已注册列」，缺列即抛业务异常提示补齐，

@@ -1,12 +1,7 @@
 @page "/batch-plans"
-@using MES.Blazor.Services
 @using MES.Core.Models
 @using MES.Blazor.Helpers
-@using MES.Blazor.Components
-@using MES.Blazor.Models
 @using MES.Core.DTOs.Scheduling
-@using MES.Core.DTOs.Batch
-@using Microsoft.AspNetCore.Authorization
 @using System.Text.Json
 @attribute [Authorize(Roles = Roles.Policies.SchedulingView)]
 @inject BatchPlanService BatchPlanSvc
@@ -31,7 +26,7 @@
         <div class="d-flex justify-space-between align-center mb-4">
             <MudText Typo="Typo.h5" Class="font-weight-bold">
                 <MudIcon Icon="@Icons.Material.Filled.Assignment" Class="mr-2" Color="Color.Primary" />
-                生产执行计划
+                产检执行计划
             </MudText>
             <div class="d-flex align-center" style="gap: 8px; margin-right: 24px;">
                 <MudButton Variant="Variant.Outlined"
@@ -67,12 +62,24 @@
                 <MudButton Variant="Variant.Filled"
                            Color="Color.Primary"
                            Disabled="@_isPlanning"
+                           StartIcon="@Icons.Material.Filled.PlaylistAdd"
                            OnClick="@HandlePlanAllAsync">
                     @if (_isPlanning)
                     {
                         <MudProgressCircular Size="Size.Small" Class="mr-1" Indeterminate="true" />
                     }
-                    计划安排
+                    全量计划
+                </MudButton>
+                <MudButton Variant="Variant.Filled"
+                           Color="Color.Secondary"
+                           Disabled="@_isPlanning"
+                           StartIcon="@Icons.Material.Filled.SaveAlt"
+                           OnClick="@HandlePlanKeepAdjustmentAsync">
+                    @if (_isPlanning)
+                    {
+                        <MudProgressCircular Size="Size.Small" Class="mr-1" Indeterminate="true" />
+                    }
+                    进度调整保留计划
                 </MudButton>
             </div>
         </div>

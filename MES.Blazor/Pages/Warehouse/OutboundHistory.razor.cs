@@ -96,31 +96,32 @@ public partial class OutboundHistory
     // ========== 数值列（数据格居中） ==========
     private static readonly HashSet<string> _centerColumnKeys = new(StringComparer.Ordinal)
     {
-        "OutboundQuantity", "OutboundWeight", "OutboundMeters",
-        "TransferDiffQuantity", "TransferDiffWeight"
+        "OutboundQuantity", "OutboundWeight", "OutboundMeters"
     };
     private static bool IsNumericColumn(ColumnDef col) => _centerColumnKeys.Contains(col.Key);
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
         new() { Key = "InventoryBatchNo",          Label = "入库号", SortKey = "InventoryBatchNo", FilterType = "string", Width = "120" },
+        // 以下 4 列为纯 DTO 展示列（JOIN 库存批，不落库）：不提供列筛选，走模糊搜索
+        new() { Key = "MaterialForm",     Label = "物料形态", Width = "100" },
+        new() { Key = "PlantGrade",       Label = "工厂牌号", Width = "120" },
+        new() { Key = "Specification",    Label = "规格",     Width = "120" },
+        new() { Key = "HeatNo",           Label = "炉号",     Width = "100" },
         new() { Key = "OutboundDate",     Label = "出库日期", SortKey = "outbounddate",     IsRequired = true, Width = "120" },
+        new() { Key = "OutboundQuantity", Label = "出库支数", SortKey = "outboundquantity", IsRequired = true, Width = "80" },
+        new() { Key = "OutboundWeight",   Label = "出库重量(kg)", SortKey = "outboundweight",   IsRequired = true, Width = "80" },
+        new() { Key = "OutboundMeters",   Label = "出库米数", SortKey = "outboundmeters",   Width = "80" },
+        new() { Key = "TargetCompany",    Label = "目标单位", SortKey = "targetcompany", FilterType = "string", Width = "120" },
         new() { Key = "OutboundType",     Label = "出库类型", SortKey = "outboundtype",     IsRequired = true, FilterType = "enum", Width = "120",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<OutboundType>() },
         new() { Key = "UsageDestination", Label = "生产-领料类别", SortKey = "usagedestination", FilterType = "enum", Width = "120",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<OutboundUsageDestination>() },
-        new() { Key = "WorkOrderNo",      Label = "出库工单号", SortKey = "workorderno", FilterType = "string", Width = "120" },
-        new() { Key = "ReturnSourceInventoryBatchNo", Label = "退货-原采购(委外)号", SortKey = "ReturnSourceInventoryBatchNo", FilterType = "string", Width = "160" },
+        new() { Key = "WorkOrderNo",      Label = "工单号(产/销)", SortKey = "workorderno", FilterType = "string", Width = "120" },
         new() { Key = "SourceOrderNo",    Label = "委外-委外单号", SortKey = "sourceorderno", FilterType = "string", Width = "120" },
-        new() { Key = "TargetCompany",    Label = "目标单位", SortKey = "targetcompany", FilterType = "string", Width = "120" },
+        new() { Key = "ReturnSourceInventoryBatchNo", Label = "退货-原采购/委外号", SortKey = "ReturnSourceInventoryBatchNo", FilterType = "string", Width = "160" },
         // 免检转出专用列（2026-12-05）：仅 ExemptTransferOut 行有值
-        new() { Key = "TargetWarehouseName",   Label = "转入仓库",   Width = "100", Visible = false },
-        new() { Key = "TargetInboundBatchNo",  Label = "转入入库号", Width = "120", Visible = false },
-        new() { Key = "TransferDiffQuantity",  Label = "支数差异",   Width = "80",  Visible = false },
-        new() { Key = "TransferDiffWeight",    Label = "重量差异",   Width = "80",  Visible = false },
-        new() { Key = "OutboundQuantity", Label = "出库支数", SortKey = "outboundquantity", IsRequired = true, Width = "80" },
-        new() { Key = "OutboundWeight",   Label = "出库重量", SortKey = "outboundweight",   IsRequired = true, Width = "80" },
-        new() { Key = "OutboundMeters",   Label = "出库米数", SortKey = "outboundmeters",   Width = "80" },
+        new() { Key = "TargetWarehouseName",   Label = "转出-目标仓库",   Width = "100" },
         new() { Key = "Remark",           Label = "备注", SortKey = "remark", FilterType = "string", Width = "120" },
         new() { Key = "CreatedBy",        Label = "创建人",   SortKey = "createdby", FilterType = "string", Width = "100", Visible = false },
         new() { Key = "CreatedTime",      Label = "创建时间", SortKey = "createdtime", FilterType = "string", Width = "130", Visible = false },
@@ -137,10 +138,11 @@ public partial class OutboundHistory
         }
         // 所有仓库全部字段适用
 
-        // 审计字段列始终默认隐藏（用户可手动开启列显隐）
+        // 默认隐藏列（用户可手动开启列显隐）：入库号 / 出库米数 / 生产-领料类别 + 审计字段
         foreach (var c in cols)
         {
-            if (c.Key is "CreatedBy" or "CreatedTime" or "UpdatedBy" or "UpdatedTime")
+            if (c.Key is "InventoryBatchNo" or "OutboundMeters" or "UsageDestination"
+                or "CreatedBy" or "CreatedTime" or "UpdatedBy" or "UpdatedTime")
                 c.Visible = false;
         }
     }
@@ -397,7 +399,8 @@ public partial class OutboundHistory
     private static bool IsReadOnlyField(string key) => key switch
     {
         "InventoryBatchNo" or "SourceOrderNo" or "UsageDestination" or "CreatedBy" or "CreatedTime" or "UpdatedBy" or "UpdatedTime" => true,
-        "TargetWarehouseName" or "TargetInboundBatchNo" or "TransferDiffQuantity" or "TransferDiffWeight" => true,
+        "MaterialForm" or "PlantGrade" or "Specification" or "HeatNo" => true,
+        "TargetWarehouseName" => true,
         _ => false
     };
 
@@ -411,6 +414,18 @@ public partial class OutboundHistory
         {
             case "InventoryBatchNo":
                 builder.AddContent(0, item.InventoryBatchNo);
+                break;
+            case "MaterialForm":
+                builder.AddContent(0, DisplayHelper.GetMaterialFormText(item.MaterialForm));
+                break;
+            case "PlantGrade":
+                builder.AddContent(0, item.PlantGrade);
+                break;
+            case "Specification":
+                builder.AddContent(0, item.Specification);
+                break;
+            case "HeatNo":
+                builder.AddContent(0, item.HeatNo);
                 break;
             case "OutboundDate":
                 builder.AddContent(0, item.OutboundDate.ToString("yyyy-MM-dd"));
@@ -452,18 +467,6 @@ public partial class OutboundHistory
             case "TargetWarehouseName":
                 if (item.OutboundType == OutboundType.ExemptTransferOut && !string.IsNullOrEmpty(item.TargetWarehouseName))
                     builder.AddContent(0, item.TargetWarehouseName);
-                break;
-            case "TargetInboundBatchNo":
-                if (item.OutboundType == OutboundType.ExemptTransferOut)
-                    builder.AddContent(0, string.IsNullOrEmpty(item.TargetInboundBatchNo) ? "待确认" : item.TargetInboundBatchNo);
-                break;
-            case "TransferDiffQuantity":
-                if (item.OutboundType == OutboundType.ExemptTransferOut && item.TransferDiffQuantity.HasValue)
-                    builder.AddContent(0, item.TransferDiffQuantity.Value);
-                break;
-            case "TransferDiffWeight":
-                if (item.OutboundType == OutboundType.ExemptTransferOut && item.TransferDiffWeight.HasValue)
-                    builder.AddContent(0, ((int)item.TransferDiffWeight.Value).ToString());
                 break;
             case "OutboundQuantity":
                 builder.AddContent(0, item.OutboundQuantity);

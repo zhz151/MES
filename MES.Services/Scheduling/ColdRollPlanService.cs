@@ -65,6 +65,7 @@ public class ColdRollPlanService : IColdRollPlanService
     private async Task<List<BatchAllocation>> BuildAllocationsAsync(string? sectionFilter)
     {
         var crKeys = await _processDefService.GetColdRollOrDrawKeysAsync();
+        var processAliasMap = await _processDefService.GetProcessKeyAliasMapAsync();
         // 1. 加载所有在产/待产批次（投影仅加载需要的字段，减少数据传输）
         var batchProjections = await _context.ProductionBatches
             .AsNoTracking()
@@ -171,12 +172,15 @@ public class ColdRollPlanService : IColdRollPlanService
             if (sortedPgs.Count == 0) continue;
 
             // 所有冷轧类生产模式
-            var coldRollPgs = sortedPgs.Where(pg => crKeys.Contains(ProcessKeys.ToKey(pg.ProcessName) ?? pg.ProcessName)).ToList();
+            var coldRollPgs = sortedPgs.Where(pg => crKeys.Contains(BatchPlanService.NormalizeProcessKey(pg.ProcessName, processAliasMap))).ToList();
             if (coldRollPgs.Count == 0) continue;
 
-            // 确定批次当前所处的生产模式序号
+            // 确定批次当前所处的生产模式序号（CurrentGroupName 混存英文 Key 与显示名，按别名归一后比较）
+            var currentGroupKey = BatchPlanService.NormalizeProcessKey(batch.CurrentGroupName, processAliasMap);
             int? currentPgSeq = sortedPgs
-                .Where(pg => pg.ProcessName == batch.CurrentGroupName)
+                .Where(pg => string.Equals(
+                    BatchPlanService.NormalizeProcessKey(pg.ProcessName, processAliasMap),
+                    currentGroupKey, StringComparison.OrdinalIgnoreCase))
                 .Select(pg => (int?)pg.SequenceNumber)
                 .FirstOrDefault();
 
@@ -216,9 +220,12 @@ public class ColdRollPlanService : IColdRollPlanService
             List<ProcessGroupTrace>? pgTrace = null;
             foreach (var crPg in coldRollPgs)
             {
-                // 工段筛选（中文 Tab 名归一为 Key 后与生产模式 ProcessName(Key) 匹配）
+                // 工段筛选（中文 Tab 名归一为 Key 后与生产模式 ProcessName 别名归一后匹配）
                 if (!string.IsNullOrEmpty(sectionFilter)
-                    && crPg.ProcessName != (ProcessKeys.ToKey(sectionFilter) ?? sectionFilter))
+                    && !string.Equals(
+                        BatchPlanService.NormalizeProcessKey(crPg.ProcessName, processAliasMap),
+                        BatchPlanService.NormalizeProcessKey(sectionFilter, processAliasMap),
+                        StringComparison.OrdinalIgnoreCase))
                     continue;
 
                 // 目标冷轧拔的全局工作序（该工段在批次全流程中的执行序号）
@@ -270,15 +277,16 @@ public class ColdRollPlanService : IColdRollPlanService
                 bool attentionMatchesCurrentCR = false;
                 if (!string.IsNullOrEmpty(attentionProcess))
                 {
-                    var attnKey = ProcessKeys.ToKey(attentionProcess) ?? attentionProcess;
-                    var pgKey = ProcessKeys.ToKey(crPg.ProcessName) ?? crPg.ProcessName;
+                    var attnKey = BatchPlanService.NormalizeProcessKey(attentionProcess, processAliasMap);
+                    var pgKey = BatchPlanService.NormalizeProcessKey(crPg.ProcessName, processAliasMap);
                     attentionMatchesCurrentCR = string.Equals(attnKey, pgKey, StringComparison.OrdinalIgnoreCase);
                 }
 
                 intermediate.Add(new BatchAllocation
                 {
                     WorkOrderNo = batch.WorkOrderNo ?? "",
-                    ProcessType = crPg.ProcessName,
+                    // 稳定 Key：ColdRollSpecSchedule/机台组均以 ProcessKey 为键，ProcessGroup.ProcessName 可能是显示名（LG50 等）
+                    ProcessType = BatchPlanService.NormalizeProcessKey(crPg.ProcessName, processAliasMap),
                     BilletSpec = billetSpec,
                     RollingSpec = rollingSpec,
                     IsUrgent = UrgencyLevelKeys.IsUrgent(urgency),
@@ -567,6 +575,10 @@ public class ColdRollPlanService : IColdRollPlanService
                 c => c.DailyOutput,
                 StringComparer.OrdinalIgnoreCase);
 
+        // 机台数配置（按单冷轧类型）：单机单日量第三级兜底（估算单机日产）
+        var machineConfigDict = (await _context.ColdRollMachineConfigs.AsNoTracking().ToListAsync())
+            .ToDictionary(c => c.ProcessType, StringComparer.OrdinalIgnoreCase);
+
         // 档位过滤 + 近期窗口（在轧0恒包含，待轧1~nearDays，不含远日；窗口由 SchedulingThreshold/ColdRollNearDays 配置）——与排程汇总 GetScheduleSummaryAsync 一致
         var scheduled = allocations
             .Where(a =>
@@ -597,18 +609,16 @@ public class ColdRollPlanService : IColdRollPlanService
             decimal waitRoll = flowTotal - inRoll;
 
             // 机台需求：Σ(规格流转量 ÷ 单机单日量) ÷ 6天，四舍五入；单机单日量为空/≤0 的规格贡献 0
-            // 单机单日量取值：产能档案（参数表）优先，缺失/无效回退排程小表
+            // 单机单日量取值：产能档案（参数表）→ 排程小表 → 机台数配置估算单机日产（按冷轧类型兜底）
             int MachineCountOf(IEnumerable<BatchAllocation> allocs)
             {
                 decimal machineDays = 0m;
                 foreach (var a in allocs)
                 {
                     var key = $"{a.ProcessType}|{a.BilletSpec}|{a.RollingSpec}|{a.ProductStatus}";
-                    decimal? dailyOutput = null;
-                    if (capacityDict.TryGetValue(key, out var capOutput) && capOutput.HasValue && capOutput.Value > 0)
-                        dailyOutput = capOutput;
-                    else if (scheduleDict.TryGetValue(key, out var sched) && sched.DailyOutput.HasValue && sched.DailyOutput.Value > 0)
-                        dailyOutput = sched.DailyOutput;
+                    capacityDict.TryGetValue(key, out var capOutput);
+                    decimal? schedOutput = scheduleDict.TryGetValue(key, out var sched) ? sched.DailyOutput : null;
+                    var dailyOutput = PickDailyOutput(capOutput, schedOutput, a.ProcessType, machineConfigDict);
 
                     if (dailyOutput.HasValue)
                         machineDays += a.Weight / (dailyOutput.Value * nearDays);
@@ -653,6 +663,7 @@ public class ColdRollPlanService : IColdRollPlanService
     {
         var nearDays = await ResolveNearDaysAsync();
         var allocations = await BuildAllocationsAsync(null);
+        var processAliasMap = await _processDefService.GetProcessKeyAliasMapAsync();
 
         // 排程设置（含档位 + 单机单日量 + 机台/备注），键 = ProcessType|BilletSpec|RollingSpec|ProductStatus
         var scheduleDict = await _context.ColdRollSpecSchedules
@@ -716,7 +727,7 @@ public class ColdRollPlanService : IColdRollPlanService
 
             // 当前档位（组内有排程行的最宽档；无则 "-"）与现状机台数
             string currentTier = ComputeCurrentTier(groupKeys, scheduleDict);
-            int currentCount = CountAtCurrentTiers(groupAlloc, scheduleDict, capacityDict, nearDays);
+            int currentCount = CountAtCurrentTiers(groupAlloc, scheduleDict, capacityDict, machineConfigDict, nearDays);
 
             // 产能平衡最小目标 = 本组最小机台数（在制品保底在下方按目标池另行处理）
             int minTarget = minMachines;
@@ -741,7 +752,7 @@ public class ColdRollPlanService : IColdRollPlanService
             {
                 // 统一产能平衡：凡配了 MaxMachines 的组都受机台数上限约束——超上限向窄收、不足向宽放，
                 // 收窄/放宽均无达标档则标注矛盾 A/A'（A 全量不足 / A' 优先急超上限）。
-                var chosen = ChooseTierBidirectional(group.Display, groupAlloc, minTarget, maxMachines, scheduleDict, capacityDict, nearDays);
+                var chosen = ChooseTierBidirectional(group.Display, groupAlloc, minTarget, maxMachines, scheduleDict, capacityDict, machineConfigDict, nearDays);
                 suggestedTier = chosen.tier;
                 status = chosen.status;
                 conflicts.AddRange(chosen.conflicts);
@@ -762,14 +773,14 @@ public class ColdRollPlanService : IColdRollPlanService
 
                     // 阶段1：只放宽在制品档位，直到折算供给 ≥ 目标池最小机台数 或 放宽到 All
                     int guard1 = 0;
-                    while (CountInProdSupplyToTarget(inProdAlloc, inProdTier, capacityDict, machineConfigDict, group, targetPool, nearDays) < targetMin
+                    while (CountInProdSupplyToTarget(inProdAlloc, inProdTier, capacityDict, scheduleDict, machineConfigDict, group, targetPool, nearDays, processAliasMap) < targetMin
                         && inProdTier != "All" && guard1++ < 5)
                     {
                         var nextIn = TierStepWide(inProdTier);
                         if (nextIn == null) break;
                         inProdTier = nextIn;
                     }
-                    int supplyMax = CountInProdSupplyToTarget(inProdAlloc, inProdTier, capacityDict, machineConfigDict, group, targetPool, nearDays);
+                    int supplyMax = CountInProdSupplyToTarget(inProdAlloc, inProdTier, capacityDict, scheduleDict, machineConfigDict, group, targetPool, nearDays, processAliasMap);
                     if (supplyMax < targetMin)
                     {
                         status = status == "OK" ? "B" : status + ",B";
@@ -778,16 +789,16 @@ public class ColdRollPlanService : IColdRollPlanService
 
                     // 阶段2：放宽后若本组总机台（在制+成品）超出组上限 → 压缩成品档位让路
                     int guard2 = 0;
-                    while (CountAtTier(inProdAlloc, inProdTier, scheduleDict, capacityDict, nearDays)
-                            + CountAtTier(finishedAlloc, finishedTier, scheduleDict, capacityDict, nearDays) > maxMachines
+                    while (CountAtTier(inProdAlloc, inProdTier, scheduleDict, capacityDict, machineConfigDict, nearDays)
+                            + CountAtTier(finishedAlloc, finishedTier, scheduleDict, capacityDict, machineConfigDict, nearDays) > maxMachines
                         && finishedTier != "CrOnly" && guard2++ < 5)
                     {
                         var nextFin = TierStepNarrow(finishedTier);
                         if (nextFin == null) break;
                         finishedTier = nextFin;
                     }
-                    int totalAfter = CountAtTier(inProdAlloc, inProdTier, scheduleDict, capacityDict, nearDays)
-                                   + CountAtTier(finishedAlloc, finishedTier, scheduleDict, capacityDict, nearDays);
+                    int totalAfter = CountAtTier(inProdAlloc, inProdTier, scheduleDict, capacityDict, machineConfigDict, nearDays)
+                                   + CountAtTier(finishedAlloc, finishedTier, scheduleDict, capacityDict, machineConfigDict, nearDays);
                     if (totalAfter > maxMachines)
                     {
                         status = status == "OK" ? "A'" : status + ",A'";
@@ -832,12 +843,12 @@ public class ColdRollPlanService : IColdRollPlanService
                 {
                     var inProdAlloc = groupAlloc.Where(a => !ProductStatuses.IsFinished(a.ProductStatus)).ToList();
                     var finishedAlloc = groupAlloc.Where(a => ProductStatuses.IsFinished(a.ProductStatus)).ToList();
-                    machineCount = CountAtTier(inProdAlloc, inProdTier, scheduleDict, capacityDict, nearDays)
-                                 + CountAtTier(finishedAlloc, finishedTier, scheduleDict, capacityDict, nearDays);
+                    machineCount = CountAtTier(inProdAlloc, inProdTier, scheduleDict, capacityDict, machineConfigDict, nearDays)
+                                 + CountAtTier(finishedAlloc, finishedTier, scheduleDict, capacityDict, machineConfigDict, nearDays);
                 }
                 else
                 {
-                    machineCount = CountAtTier(groupAlloc, suggestedTier, scheduleDict, capacityDict, nearDays);
+                    machineCount = CountAtTier(groupAlloc, suggestedTier, scheduleDict, capacityDict, machineConfigDict, nearDays);
                 }
             }
 
@@ -1088,17 +1099,18 @@ public class ColdRollPlanService : IColdRollPlanService
         int maxMachines,
         IReadOnlyDictionary<string, ScheduleRow> scheduleDict,
         IReadOnlyDictionary<string, decimal?> capacityDict,
+        IReadOnlyDictionary<string, ColdRollMachineConfig> machineConfigDict,
         int nearDays)
     {
         var conflicts = new List<string>();
-        int cPartial2 = CountAtTier(groupAlloc, "Partial2", scheduleDict, capacityDict, nearDays);
+        int cPartial2 = CountAtTier(groupAlloc, "Partial2", scheduleDict, capacityDict, machineConfigDict, nearDays);
 
         if (cPartial2 > maxMachines)
         {
             // 过度 → 向窄收：Urgent → CrOnly
             foreach (var t in new[] { "Urgent", "CrOnly" })
             {
-                int c = CountAtTier(groupAlloc, t, scheduleDict, capacityDict, nearDays);
+                int c = CountAtTier(groupAlloc, t, scheduleDict, capacityDict, machineConfigDict, nearDays);
                 if (c <= maxMachines)
                 {
                     if (c >= minTarget) return (t, "OK", conflicts);
@@ -1106,7 +1118,7 @@ public class ColdRollPlanService : IColdRollPlanService
                     return ("-", "A", conflicts);
                 }
             }
-            int crOnlyCount = CountAtTier(groupAlloc, "CrOnly", scheduleDict, capacityDict, nearDays);
+            int crOnlyCount = CountAtTier(groupAlloc, "CrOnly", scheduleDict, capacityDict, machineConfigDict, nearDays);
             conflicts.Add($"冷轧{groupDisplay}：优先急锁定已超最大机台数（{crOnlyCount} 台 > 最大 {maxMachines} 台），请人工决策加急/转外协");
             return ("-", "A'", conflicts);
         }
@@ -1116,7 +1128,7 @@ public class ColdRollPlanService : IColdRollPlanService
             // 过少 → 向宽放：Partial3 → All
             foreach (var t in new[] { "Partial3", "All" })
             {
-                int c = CountAtTier(groupAlloc, t, scheduleDict, capacityDict, nearDays);
+                int c = CountAtTier(groupAlloc, t, scheduleDict, capacityDict, machineConfigDict, nearDays);
                 if (c >= minTarget)
                 {
                     if (c <= maxMachines) return (t, "OK", conflicts);
@@ -1124,7 +1136,7 @@ public class ColdRollPlanService : IColdRollPlanService
                     return ("-", "A", conflicts);
                 }
             }
-            int allCount = CountAtTier(groupAlloc, "All", scheduleDict, capacityDict, nearDays);
+            int allCount = CountAtTier(groupAlloc, "All", scheduleDict, capacityDict, machineConfigDict, nearDays);
             conflicts.Add($"冷轧{groupDisplay}：全量排程仍不足机台需求（需求 {minTarget} 台，全量仅 {allCount} 台），请人工调整产能档案或机台配置");
             return ("-", "A", conflicts);
         }
@@ -1155,6 +1167,7 @@ public class ColdRollPlanService : IColdRollPlanService
         List<BatchAllocation> groupAlloc,
         IReadOnlyDictionary<string, ScheduleRow> scheduleDict,
         IReadOnlyDictionary<string, decimal?> capacityDict,
+        IReadOnlyDictionary<string, ColdRollMachineConfig> machineConfigDict,
         int nearDays)
     {
         var matched = groupAlloc.Where(a =>
@@ -1164,7 +1177,7 @@ public class ColdRollPlanService : IColdRollPlanService
             var type = a.PositionDiff == 0 ? sched.CompletionType : sched.RollType;
             return MatchesScheduleType(type, a.IsUrgent, a.IsNormal, a.AttentionMatchesCurrentCR, a.UrgencyLevel);
         }).ToList();
-        return ComputeMachineCount(matched, scheduleDict, capacityDict, nearDays);
+        return ComputeMachineCount(matched, scheduleDict, capacityDict, machineConfigDict, nearDays);
     }
 
     /// <summary>统一档位下机台数：组内 PositionDiff≤nearDays 且已排程按该档位匹配（在轧/待轧同档位，与 GetMachineEstimateCoreAsync 同公式）</summary>
@@ -1173,13 +1186,34 @@ public class ColdRollPlanService : IColdRollPlanService
         string tier,
         IReadOnlyDictionary<string, ScheduleRow> scheduleDict,
         IReadOnlyDictionary<string, decimal?> capacityDict,
+        IReadOnlyDictionary<string, ColdRollMachineConfig> machineConfigDict,
         int nearDays)
     {
         var matched = groupAlloc.Where(a =>
             a.PositionDiff <= nearDays
             && scheduleDict.ContainsKey(KeyOf(a))
             && MatchesScheduleType(tier, a.IsUrgent, a.IsNormal, a.AttentionMatchesCurrentCR, a.UrgencyLevel)).ToList();
-        return ComputeMachineCount(matched, scheduleDict, capacityDict, nearDays);
+        return ComputeMachineCount(matched, scheduleDict, capacityDict, machineConfigDict, nearDays);
+    }
+
+    /// <summary>
+    /// 单机单日量三级兜底：产能档案(>0) → 排程小表 DailyOutput(>0) → 机台数配置 EstimatedDailyOutput（按冷轧类型 ProcessType）(>0)；
+    /// 均无有效值返回 null（该规格机台贡献 0）。
+    /// </summary>
+    private static decimal? PickDailyOutput(
+        decimal? capacityOutput,
+        decimal? scheduleOutput,
+        string? processType,
+        IReadOnlyDictionary<string, ColdRollMachineConfig>? machineConfigDict)
+    {
+        if (capacityOutput.HasValue && capacityOutput.Value > 0) return capacityOutput;
+        if (scheduleOutput.HasValue && scheduleOutput.Value > 0) return scheduleOutput;
+        if (!string.IsNullOrEmpty(processType)
+            && machineConfigDict != null
+            && machineConfigDict.TryGetValue(processType, out var cfg)
+            && cfg.EstimatedDailyOutput.HasValue && cfg.EstimatedDailyOutput.Value > 0)
+            return cfg.EstimatedDailyOutput;
+        return null;
     }
 
     /// <summary>机台需求数：Σ(规格流转量 ÷ 单机单日量) ÷ nearDays，四舍五入（AwayFromZero）；单机单日量为空/≤0 贡献 0</summary>
@@ -1187,17 +1221,16 @@ public class ColdRollPlanService : IColdRollPlanService
         List<BatchAllocation> matched,
         IReadOnlyDictionary<string, ScheduleRow> scheduleDict,
         IReadOnlyDictionary<string, decimal?> capacityDict,
+        IReadOnlyDictionary<string, ColdRollMachineConfig> machineConfigDict,
         int nearDays)
     {
         decimal machineDays = 0m;
         foreach (var a in matched)
         {
             var key = KeyOf(a);
-            decimal? dailyOutput = null;
-            if (capacityDict.TryGetValue(key, out var capOutput) && capOutput.HasValue && capOutput.Value > 0)
-                dailyOutput = capOutput;
-            else if (scheduleDict.TryGetValue(key, out var sched) && sched.DailyOutput.HasValue && sched.DailyOutput.Value > 0)
-                dailyOutput = sched.DailyOutput;
+            capacityDict.TryGetValue(key, out var capOutput);
+            decimal? schedOutput = scheduleDict.TryGetValue(key, out var sched) ? sched.DailyOutput : null;
+            var dailyOutput = PickDailyOutput(capOutput, schedOutput, a.ProcessType, machineConfigDict);
             if (dailyOutput.HasValue)
                 machineDays += a.Weight / (dailyOutput.Value * nearDays);
         }
@@ -1207,17 +1240,19 @@ public class ColdRollPlanService : IColdRollPlanService
     /// <summary>
     /// 在制品保底折算供给机台（供给池 60/50 → 目标池 30/20）：
     /// 在制品堆（产类=在制品，调用处已过滤）按档位匹配后，经 ProcessGroups 追踪下一个冷轧/冷拔生产模式，
-    /// 若其属于目标池，则用目标池规格产能档案 daily（方式 B → 方式 A）折算供给机台数；PositionDiff≤6 同窗口。
+    /// 若其属于目标池，则用目标池规格单机单日量（产能档案 → 排程小表 → 机台数配置估算单机日产）折算供给机台数；PositionDiff≤6 同窗口。
     /// 无目标池延伸的批次贡献 0。
     /// </summary>
     private static int CountInProdSupplyToTarget(
         List<BatchAllocation> inProdAlloc,
         string tier,
         IReadOnlyDictionary<string, decimal?> capacityDict,
+        IReadOnlyDictionary<string, ScheduleRow> scheduleDict,
         IReadOnlyDictionary<string, ColdRollMachineConfig> machineConfigDict,
         MachineGroupDef supplierGroup,
         MachineGroupDef targetGroup,
-        int nearDays)
+        int nearDays,
+        IReadOnlyDictionary<string, string>? processAliasMap = null)
     {
         decimal machineDays = 0m;
         foreach (var a in inProdAlloc)
@@ -1225,7 +1260,7 @@ public class ColdRollPlanService : IColdRollPlanService
             if (a.PositionDiff > nearDays) continue;
             if (!MatchesScheduleType(tier, a.IsUrgent, a.IsNormal, a.AttentionMatchesCurrentCR, a.UrgencyLevel)) continue;
 
-            var sourceKey = ProcessKeys.ToKey(a.ProcessType) ?? a.ProcessType;
+            var sourceKey = BatchPlanService.NormalizeProcessKey(a.ProcessType, processAliasMap);
             if (!supplierGroup.ContainsKey(sourceKey)) continue;
 
             var pgs = a.ProcessGroups.OrderBy(pg => pg.SequenceNumber).ToList();
@@ -1233,7 +1268,7 @@ public class ColdRollPlanService : IColdRollPlanService
             int idx = -1;
             for (int i = 0; i < pgs.Count; i++)
             {
-                var k = ProcessKeys.ToKey(pgs[i].ProcessName) ?? pgs[i].ProcessName;
+                var k = BatchPlanService.NormalizeProcessKey(pgs[i].ProcessName, processAliasMap);
                 if (string.Equals(k, sourceKey, StringComparison.OrdinalIgnoreCase)) { idx = i; break; }
             }
             if (idx < 0) continue;
@@ -1241,22 +1276,19 @@ public class ColdRollPlanService : IColdRollPlanService
             ProcessGroupTrace? next = null;
             for (int i = idx + 1; i < pgs.Count; i++)
             {
-                var k = ProcessKeys.ToKey(pgs[i].ProcessName) ?? pgs[i].ProcessName;
+                var k = BatchPlanService.NormalizeProcessKey(pgs[i].ProcessName, processAliasMap);
                 if (ProcessKeys.IsColdRollOrColdDraw(k)) { next = pgs[i]; break; }
             }
             if (next == null) continue;
 
-            var nextKey = ProcessKeys.ToKey(next.ProcessName) ?? next.ProcessName;
+            var nextKey = BatchPlanService.NormalizeProcessKey(next.ProcessName, processAliasMap);
             if (!targetGroup.ContainsKey(nextKey)) continue;
 
-            var key = KeyOf(next.ProcessName, a.RollingSpec, next.ManufacturingSpec ?? "", next.ProductStatus);
+            var key = KeyOf(nextKey, a.RollingSpec, next.ManufacturingSpec ?? "", next.ProductStatus);
 
-            decimal? daily = null;
-            if (capacityDict.TryGetValue(key, out var capOutput) && capOutput.HasValue && capOutput.Value > 0)
-                daily = capOutput;
-            else if (machineConfigDict.TryGetValue(nextKey, out var cfg)
-                && cfg.EstimatedDailyOutput.HasValue && cfg.EstimatedDailyOutput.Value > 0)
-                daily = cfg.EstimatedDailyOutput;
+            capacityDict.TryGetValue(key, out var capOutput);
+            decimal? schedOutput = scheduleDict.TryGetValue(key, out var sched) ? sched.DailyOutput : null;
+            var daily = PickDailyOutput(capOutput, schedOutput, nextKey, machineConfigDict);
 
             if (daily.HasValue)
                 machineDays += a.Weight / (daily.Value * nearDays);

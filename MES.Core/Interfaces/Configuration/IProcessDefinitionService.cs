@@ -54,4 +54,13 @@ public interface IProcessDefinitionService
     /// IMemoryCache 5 分钟，配置保存/删除后失效。
     /// </summary>
     Task<Dictionary<string, string>> GetMainSectionMapAsync();
+
+    /// <summary>
+    /// 获取「别名 → 稳定 ProcessKey」归一映射（OrdinalIgnoreCase）：
+    /// 配置表全量 ProcessKey→ProcessKey、ProcessName→ProcessKey（不过滤禁用），
+    /// 叠加 ProcessKeys.ChineseToKey（旧中文兜底）与 ProcessKeys.All 自映射。
+    /// 用于消除「ProcessGroup.ProcessName / CurrentGroupName / NextProcess 混存英文 Key 与显示名」导致的比较失配。
+    /// IMemoryCache 5 分钟，配置保存/删除后失效。
+    /// </summary>
+    Task<IReadOnlyDictionary<string, string>> GetProcessKeyAliasMapAsync();
 }

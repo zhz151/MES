@@ -1,11 +1,7 @@
 @page "/cold-roll-plans"
-@using MES.Blazor.Services
 @using MES.Blazor.Helpers
 @using MES.Core.Models
-@using MES.Blazor.Components
 @using MES.Core.DTOs.Scheduling
-@using Microsoft.AspNetCore.Authorization
-@using MudBlazor
 @attribute [Authorize(Roles = Roles.Policies.SchedulingView)]
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4 pl-0">
@@ -390,7 +386,7 @@
             @* 打印区：点「打印排程汇总」时整块克隆到新窗口（getElementHtml + printRawHtmlWithStyles）。
                打印标题与页脚留在块内 —— 新窗口只带走本块 HTML。 *@
             <div id="crp-summary-print-area">
-            <div class="crp-summary-print-title">排程汇总</div>
+            <div class="crp-summary-print-title">@PrintTitleDisplayHelper.Resolve("冷轧排程汇总")</div>
             <div class="d-flex align-center mb-3" style="gap: 12px;">
                 <MudText Typo="Typo.h6" Class="font-weight-bold crp-print-hide">
                     <MudIcon Icon="@Icons.Material.Filled.Summarize" Class="mr-1" Color="Color.Primary" />
@@ -511,7 +507,10 @@
                     待料急：投料未齐（等待原料等非正常流转）。
                 </MudText>
             </div>
-            <div class="crp-summary-print-footer">打印日期：@_printDate.ToString("yyyy-MM-dd")</div>
+            @if (!string.IsNullOrWhiteSpace(PrintFooterDisplayHelper.BuildText(_printDate)))
+            {
+                <div class="crp-summary-print-footer">@PrintFooterDisplayHelper.BuildText(_printDate)</div>
+            }
             </div>
         </div>
     }
@@ -656,7 +655,9 @@
                         else if (_isSchedulingMode && col.Key == "DailyOutput")
                         {
                             <MudTd Class="@_cellClass">
-                                <MudNumericField T="decimal?" @bind-Value="_edit.DailyOutput"
+                                <MudNumericField T="decimal?"
+                                                 Value="@(_edit.DailyOutput ?? GetDailyOutputFallback(item.ProcessType))"
+                                                 ValueChanged="@(v => _edit.DailyOutput = v)"
                                                  HideSpinButtons="true"
                                                  Format="G29"
                                                  Dense="true" Variant="Variant.Outlined"

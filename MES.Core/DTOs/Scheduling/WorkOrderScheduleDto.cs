@@ -89,8 +89,8 @@ public class WorkOrderScheduleDto
     /// <summary>最大剩余工量（天）：此工单号下所有批次中 RemainingWorkDays 的最大值</summary>
     public int? MaxBatchRemainingWorkDays { get; set; }
 
-    // ========== G15: 工单计划薄表覆盖值（null = 使用系统值）==========
-    /// <summary>工单状态覆盖</summary>
+    // ========== G15: 工单计划（工单状态只读 = 系统值 4 档映射；其余 3 项为薄表覆盖值，null = 未设置）==========
+    /// <summary>工单状态（只读，恒为系统值映射后的 4 档）</summary>
     public int? PlanScheduleStage { get; set; }
 
     /// <summary>紧急性覆盖</summary>
@@ -104,10 +104,9 @@ public class WorkOrderScheduleDto
 
     // ========== 实时一致性 ==========
     /// <summary>
-    /// 实时一致性（由 Service 在查询后设置）：
-    /// - "一致"：4 个 Plan 字段均匹配系统值
-    /// - "进度调整"：仅 ProductionAttentionProcess 不一致（人为调进度，合理）
-    /// - "错误"：工单状态/紧急性/流转性 任一不一致（计划值异常，需核查修正）
+    /// 实时一致性（由 Service 在查询后设置，两值；工单状态不参与判定）：
+    /// - "一致"：紧急性/生产关注/流转性 3 项均与系统值一致
+    /// - "进度调整"：3 项中任一与系统值不同
     /// </summary>
     public string? ConsistencyStatus { get; set; }
 

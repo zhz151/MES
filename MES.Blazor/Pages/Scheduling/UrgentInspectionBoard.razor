@@ -1,0 +1,115 @@
+@page "/urgent-inspection-board"
+@using MES.Core.DTOs.Scheduling
+@attribute [Authorize]
+@inject WorkOrderScheduleService WorkOrderScheduleSvc
+@implements IDisposable
+
+<div class="ubb-root">
+    <div class="ubb-header">
+        <div class="ubb-title-wrap">
+            <MudIcon Icon="@Icons.Material.Filled.LocalFireDepartment" Size="Size.Large" Style="color: #ffd54f;" />
+            <span class="ubb-title">产检急单看板</span>
+            <span class="ubb-subtitle">执行阶段：生产执行 / 成品检验 ｜ 紧急性 A+急 / A急 ｜ 催单 · 共 @_all.Count 单 · 每页 @PageSize 单 · 每 @PageFlipSeconds 秒自动翻页</span>
+        </div>
+        <div class="ubb-meta">
+            <span class="ubb-clock">@_now.ToString("yyyy-MM-dd HH:mm:ss")</span>
+            <span class="ubb-page">第 @(_page + 1) / @TotalPages 页</span>
+        </div>
+    </div>
+
+    @if (_loading)
+    {
+        <div class="ubb-empty">加载中...</div>
+    }
+    else if (_all.Count == 0)
+    {
+        <div class="ubb-empty">当前无产检急单</div>
+    }
+    else
+    {
+        var pageItems = GetPageItems();
+        <div class="ubb-list">
+            @for (int i = 0; i < pageItems.Count; i++)
+            {
+                var item = pageItems[i];
+                <UrgentInspectionOrderView @key="item.WorkOrderNo" Item="item" ColorIndex="@(i % 5)" />
+            }
+        </div>
+    }
+</div>
+
+<style>
+    .ubb-root {
+        min-height: calc(100vh - 64px);
+        margin: -16px;
+        padding: 10px 16px;
+        background: linear-gradient(160deg, #0b1729 0%, #12263f 100%);
+        color: #e8f0fb;
+        box-sizing: border-box;
+    }
+
+    .ubb-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding-bottom: 6px;
+        margin-bottom: 8px;
+        border-bottom: 2px solid rgba(100, 181, 246, 0.35);
+    }
+
+    .ubb-title-wrap {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+
+    .ubb-title {
+        font-size: 28px;
+        font-weight: 700;
+        letter-spacing: 2px;
+        color: #ffffff;
+    }
+
+    .ubb-subtitle {
+        font-size: 14px;
+        color: #90caf9;
+        margin-left: 6px;
+    }
+
+    .ubb-meta {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+    }
+
+    .ubb-clock {
+        font-size: 20px;
+        font-weight: 600;
+        color: #ffd54f;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .ubb-page {
+        font-size: 16px;
+        font-weight: 600;
+        color: #90caf9;
+        padding: 4px 12px;
+        border: 1px solid rgba(100, 181, 246, 0.5);
+        border-radius: 16px;
+    }
+
+    .ubb-list {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+
+    .ubb-empty {
+        padding: 120px 0;
+        text-align: center;
+        font-size: 24px;
+        color: #90caf9;
+    }
+</style>

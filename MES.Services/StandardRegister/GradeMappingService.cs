@@ -307,7 +307,7 @@ public class GradeMappingService : IGradeMappingService
         }
         // TablePrintHelper 对强类型 DTO 反射取值（FormatValue 自动处理枚举中文/日期/数值 G29），
         // 仅对口径异于通用格式的列配 resolver，避免手写逐 key 白名单（加列漏同步即静默空白）。
-        return TablePrintHelper.GeneratePdf("工厂牌号对照列表", result, columns ?? [],
+        return TablePrintHelper.GeneratePdf("工厂牌号对照", result, columns ?? [],
             new Dictionary<string, Func<object?, string>>
             {
                 ["Density"] = v => v is decimal d ? d.ToString("F4") : "",

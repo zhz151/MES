@@ -20,23 +20,15 @@ public class CustomerService : ICustomerService
     private readonly AppDbContext _context;
     private readonly IMemoryCache _cache;
     private readonly IConfigParameterService? _configService;
+    private readonly INumberingRuleConfigService? _numberingRuleService;
 
-    public CustomerService(AppDbContext context, IMemoryCache cache, IConfigParameterService? configService = null)
+    public CustomerService(AppDbContext context, IMemoryCache cache, IConfigParameterService? configService = null,
+        INumberingRuleConfigService? numberingRuleService = null)
     {
         _context = context;
         _cache = cache;
         _configService = configService;
-    }
-
-    private async Task<int> ResolveArchiveSeqDigitsAsync()
-    {
-        decimal? configured = null;
-        if (_configService != null)
-        {
-            var map = await _configService.GetConfigMapAsync(NumberingRuleKeys.Category);
-            if (map.TryGetValue(NumberingRuleKeys.ArchiveSeqDigitsKey, out var v)) configured = v;
-        }
-        return DocumentNumberHelper.ResolveDigits(configured, NumberingRuleKeys.ArchiveSeqDigitsDefault);
+        _numberingRuleService = numberingRuleService;
     }
 
     /// <summary>
@@ -703,9 +695,9 @@ public class CustomerService : ICustomerService
             throw new BusinessException("客户简称不能为空");
         }
 
-        // 客户编码：留空则自动生成 CU0001、CU0002…（对齐供应商编码模式）
+        // 客户编码：留空则按「系统-单据编号规则」中客户编码规则自动生成（默认 KH0001、KH0002…）
         var customerCode = string.IsNullOrWhiteSpace(request.CustomerCode)
-            ? await CodeGenerator.GenerateNextAsync(_context.CustomerProfiles.Select(c => c.CustomerCode), "CU", await ResolveArchiveSeqDigitsAsync())
+            ? await NumberingHelper.GenerateNextAsync(_context.CustomerProfiles.Select(c => c.CustomerCode), _numberingRuleService, NumberingRuleKeys.Customer, DateTime.Now)
             : request.CustomerCode.Trim();
 
         // Check customer code uniqueness
@@ -939,7 +931,7 @@ public class CustomerService : ICustomerService
             }
             catch (BusinessException) { /* 跳过不存在的客户 */ }
         }
-        return TablePrintHelper.GeneratePdf("客户档案列表", result, columns ?? []);
+        return TablePrintHelper.GeneratePdf("客户档案", result, columns ?? []);
     }
 
     /// <summary>列表打印（Mode A）：前端已按可见列把当前页转成字典行，服务端仅做表格渲染</summary>
@@ -947,7 +939,7 @@ public class CustomerService : ICustomerService
     {
         // 与订单列表打印同款：自适应列宽 + 单元格居中 + 表头自动换行
         return Task.FromResult(TablePrintHelper.GeneratePdf(
-            string.IsNullOrWhiteSpace(title) ? "客户列表" : title,
+            string.IsNullOrWhiteSpace(title) ? "客户" : title,
             items,
             columns ?? [],
             autoWidth: true,

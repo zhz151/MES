@@ -1,16 +1,6 @@
 @page "/mobile-report"
 @using MES.Blazor.Helpers
-@using MES.Core.Helpers
-@using MES.Core.Enums
-@using MES.Core.Constants
-@using MES.Blazor.Services
-@using MES.Core.DTOs.Batch
-@using MES.Core.DTOs.Configuration
-@using MES.Core.DTOs.Equipment
-@using MES.Core.DTOs.Infrastructure
-@using MES.Core.DTOs.Quality
 @using MES.Core.Interfaces.Quality
-@using Microsoft.AspNetCore.Authorization
 @implements IDisposable
 @inject ScanService ScanService
 @inject ProductionRecordService ProductionRecordService
@@ -34,7 +24,7 @@
             <CardHeaderContent>
                 <MudText Typo="Typo.h5" Class="font-weight-bold">
                     <MudIcon Icon="@Icons.Material.Filled.QrCodeScanner" Class="mr-2" Color="Color.Primary" />
-                    报工扫码
+                    扫码报工
                 </MudText>
             </CardHeaderContent>
             <CardHeaderActions>

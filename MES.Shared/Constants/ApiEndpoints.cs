@@ -113,6 +113,8 @@ public static class ApiEndpoints
     public const string ProcessCycleDefault = "api/process-cycle-default";
     public const string WorkCalendar = "api/work-calendar";
     public const string AttachmentRetentionConfig = "api/attachment-retention-config";
+    public const string PrintTitleConfig = "api/print-title-config";
+    public const string NumberingRuleConfig = "api/numbering-rule-config";
     public const string ConfigParameter = "api/config-parameter";
     public const string ProcessCardColumnDefinition = "api/process-card-column-definition";
     public const string ProcessCardStyleDefinition = "api/process-card-style-definition";

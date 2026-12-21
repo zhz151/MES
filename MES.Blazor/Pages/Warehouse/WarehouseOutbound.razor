@@ -1,14 +1,7 @@
 @page "/warehouse/outbound"
 @page "/warehouse/outbound/{Code}"
-@using MES.Core.Enums
-@using MES.Core.Constants
 @using MES.Blazor.Helpers
-@using MES.Blazor.Models
-@using MES.Blazor.Services
 @using MES.Core.Models
-@using MES.Core.DTOs.Warehouse
-@using MES.Blazor.Shared
-@using Microsoft.AspNetCore.Authorization
 @inject InventoryService InventoryService
 @inject WarehouseService WarehouseService
 @inject OutboundStateService OutboundState
@@ -17,7 +10,6 @@
 @inject IJSRuntime JS
 @inject ColumnPrefsService ColumnPrefs
 @inject MaterialPlanService MaterialPlanService
-@inject IDialogService DialogService
 @attribute [Authorize(Roles = Roles.Policies.WarehouseView)]
 
 
@@ -147,6 +139,7 @@
         public MES.Core.Enums.MaterialForm? MaterialForm { get; set; }
         public string PlantGrade { get; set; } = string.Empty;
         public string Specification { get; set; } = string.Empty;
+        public string? HeatNo { get; set; }
         public int RemainingQuantity { get; set; }
         public decimal RemainingWeight { get; set; }
         public decimal? RemainingMeters { get; set; }
@@ -188,24 +181,26 @@
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "InventoryBatchNo",             Label = "入库号", Width = "120" },
-        new() { Key = "PlantGrade",          Label = "工厂牌号", Width = "120" },
-        new() { Key = "Specification",       Label = "规格", Width = "120" },
-        new() { Key = "RemainingQuantity",   Label = "剩余支数", Width = "80" },
-        new() { Key = "RemainingWeight",     Label = "剩余重量(kg)", Width = "80" },
-        new() { Key = "RemainingMeters",     Label = "剩余米数", Width = "80" },
-        new() { Key = "OutboundDate",        Label = "出库日期", IsRequired = true, Width = "120" },
-        new() { Key = "OutboundQuantity",    Label = "出库支数", IsRequired = true, Width = "80" },
-        new() { Key = "OutboundWeight",      Label = "出库重量(kg)", IsRequired = true, Width = "80" },
-        new() { Key = "OutboundMeters",      Label = "出库米数", Width = "80" },
-        new() { Key = "OutboundType",        Label = "出库类型", IsRequired = true, Width = "120" },
-        new() { Key = "UsageDestination",    Label = "生产-领料类别", Width = "120" },
-        new() { Key = "WorkOrderNo",         Label = "出库工单号", Width = "120" },
-        new() { Key = "ReturnSourceInventoryBatchNo", Label = "退货-原采购(委外)号", Width = "160" },
-        new() { Key = "SourceOrderNo",       Label = "委外-委外单号", Width = "120" },
-        new() { Key = "TargetCompany",       Label = "目标单位", IsRequired = true, Width = "120" },
-        new() { Key = "TargetWarehouse",     Label = "转入仓库", Width = "140" },
-        new() { Key = "Remark",              Label = "备注", Width = "120" },
+        new() { Key = "InventoryBatchNo",     Label = "入库号", Width = "120" },
+        new() { Key = "MaterialForm",         Label = "物料形态", Width = "100" },
+        new() { Key = "PlantGrade",           Label = "工厂牌号", Width = "120" },
+        new() { Key = "Specification",        Label = "规格", Width = "120" },
+        new() { Key = "HeatNo",               Label = "炉号", Width = "100" },
+        new() { Key = "RemainingQuantity",    Label = "剩余支数", Width = "80" },
+        new() { Key = "RemainingWeight",      Label = "剩余重量(kg)", Width = "80" },
+        new() { Key = "RemainingMeters",      Label = "剩余米数", Width = "80" },
+        new() { Key = "OutboundDate",         Label = "出库日期", IsRequired = true, Width = "120" },
+        new() { Key = "OutboundQuantity",     Label = "出库支数", IsRequired = true, Width = "80" },
+        new() { Key = "OutboundWeight",       Label = "出库重量", IsRequired = true, Width = "80" },
+        new() { Key = "OutboundMeters",       Label = "出库米数", Width = "80" },
+        new() { Key = "OutboundType",         Label = "出库类型", IsRequired = true, Width = "120" },
+        new() { Key = "UsageDestination",     Label = "生产-领料类别", Width = "120" },
+        new() { Key = "WorkOrderNo",          Label = "工单号(产/销)", Width = "120" },
+        new() { Key = "SourceOrderNo",        Label = "委外-委外单号", Width = "120" },
+        new() { Key = "ReturnSourceInventoryBatchNo", Label = "退货-原采购/委外号", Width = "160" },
+        new() { Key = "TargetWarehouse",      Label = "转出-目标仓库", Width = "140" },
+        new() { Key = "TargetCompany",        Label = "目标单位", IsRequired = true, Width = "120" },
+        new() { Key = "Remark",               Label = "备注", Width = "120" },
     };
 
     // ========== 列适配（按仓库类型隐藏无关列） ==========
@@ -213,6 +208,10 @@
     private void ApplyWarehouseDefaults()
     {
         foreach (var c in _allColumns) { c.IsApplicable = true; c.Visible = true; }
+        // 默认隐藏列（入库号 / 炉号 / 剩余米数 / 出库米数）
+        foreach (var c in _allColumns)
+            if (c.Key is "InventoryBatchNo" or "HeatNo" or "RemainingMeters" or "OutboundMeters")
+                c.Visible = false;
         switch (_warehouseCode)
         {
             case WarehouseCodes.Raw:
@@ -261,6 +260,7 @@
     private async Task ResetColumnDisplay()
     {
         _allColumns = GetAllColumnDefs();
+        ApplyWarehouseDefaults();
         await SaveColumnPrefs();
     }
 
@@ -293,6 +293,16 @@
             case "Specification":
                 builder.OpenElement(0, "small");
                 builder.AddContent(1, item.Specification);
+                builder.CloseElement();
+                break;
+            case "MaterialForm":
+                builder.OpenElement(0, "small");
+                builder.AddContent(1, DisplayHelper.GetMaterialFormText(item.MaterialForm));
+                builder.CloseElement();
+                break;
+            case "HeatNo":
+                builder.OpenElement(0, "small");
+                builder.AddContent(1, item.HeatNo);
                 builder.CloseElement();
                 break;
             case "RemainingQuantity":
@@ -830,6 +840,7 @@
                 OrderMatch = s.OrderMatch,
                 PlantGrade = s.PlantGrade,
                 Specification = s.Specification,
+                HeatNo = s.HeatNo,
                 RemainingQuantity = s.RemainingQuantity,
                 RemainingWeight = s.RemainingWeight,
                 RemainingMeters = s.RemainingMeters,

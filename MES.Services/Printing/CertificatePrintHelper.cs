@@ -177,6 +177,7 @@ public static class CertificatePrintHelper
                 // 中：标题（整体居中，权重 2.4，中文第一行 + 英文第二行）
                 row.RelativeItem(2.4f).AlignCenter().AlignMiddle().Column(cc =>
                 {
+                    // 质量证明书标题豁免「系统-打印配置」统一标题前缀（标题由 CertificatePrintSetting 的 HeaderTitle 独立维护）
                     cc.Item().Text(GetString(settings, CertificatePrintKeys.HeaderTitle, "产品质量证明书"))
                         .FontSize(GetFloat(settings, CertificatePrintKeys.HeaderFontSize, 18)).Bold()
                         .FontFamily(GetString(settings, CertificatePrintKeys.HeaderFontFamily, "SimSun"));

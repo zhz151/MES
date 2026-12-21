@@ -26,6 +26,7 @@ public class FinishedPackagingService : IFinishedPackagingService
     private readonly IProductionRecordService _productionRecordService;
     private readonly IOperatorNameValidator? _operatorNameValidator;
     private readonly IConfigParameterService? _configService;
+    private readonly INumberingRuleConfigService? _numberingRuleService;
     private readonly Dictionary<string, Dictionary<string, decimal>> _configMaps = new(StringComparer.OrdinalIgnoreCase);
 
     public FinishedPackagingService(
@@ -34,7 +35,8 @@ public class FinishedPackagingService : IFinishedPackagingService
         IAttachmentStorage storage,
         IProductionRecordService productionRecordService,
         IOperatorNameValidator? operatorNameValidator = null,
-        IConfigParameterService? configService = null)
+        IConfigParameterService? configService = null,
+        INumberingRuleConfigService? numberingRuleService = null)
     {
         _context = context;
         _cache = cache;
@@ -42,6 +44,7 @@ public class FinishedPackagingService : IFinishedPackagingService
         _productionRecordService = productionRecordService;
         _operatorNameValidator = operatorNameValidator;
         _configService = configService;
+        _numberingRuleService = numberingRuleService;
     }
 
     /// <summary>读取配置参数（实例内按类别缓存；未注入配置服务时回退默认值，便于既有单测）</summary>
@@ -1163,25 +1166,17 @@ public class FinishedPackagingService : IFinishedPackagingService
         => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     /// <summary>
-    /// 包装编号：前缀字符 + 包装日期 yyMMdd + "-" + 指定位数当日流水号（默认 P + 3 位，如 P261115-001）。
-    /// 前缀字符 ASCII 码与流水位数取配置表 QualityThreshold（PackagingNoPrefixAscii / PackagingSeqDigits），
-    /// 非法值回退默认（'P' / 3 位）。序号按「同日期前缀」递增，取当日已有最大序号 +1。
+    /// 包装编号：按「系统-单据编号规则」中成品包装编号规则生成（默认 P + 包装日期 yyMMdd + "-" + 3 位当日流水号，如 P261115-001）。
+    /// 序号按「同日期前缀」递增，取当日已有最大序号 +1。
     /// </summary>
     private async Task<string> GeneratePackagingNoAsync(DateTime packagingDate)
         => await AllocatePackagingNoAsync(packagingDate, new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase));
 
     private async Task<string> AllocatePackagingNoAsync(DateTime packagingDate, Dictionary<string, int> nextByPrefix)
     {
-        var prefixChar = QualityThresholdKeys.ResolvePackagingPrefix(await GetConfigAsync(
-            QualityThresholdKeys.Category,
-            QualityThresholdKeys.PackagingNoPrefixAsciiKey,
-            QualityThresholdKeys.PackagingNoPrefixAsciiDefault));
-        var seqDigits = QualityThresholdKeys.ResolvePackagingSeqDigits(await GetConfigAsync(
-            QualityThresholdKeys.Category,
-            QualityThresholdKeys.PackagingSeqDigitsKey,
-            QualityThresholdKeys.PackagingSeqDigitsDefault));
-
-        var prefix = $"{prefixChar}{packagingDate.ToString(QualityThresholdKeys.PackagingNoDateFormat)}-";
+        var rule = await NumberingHelper.ResolveRuleAsync(_numberingRuleService, NumberingRuleKeys.Packaging);
+        var prefix = rule.BuildPrefix(packagingDate);
+        var seqDigits = rule.SeqDigits;
 
         if (!nextByPrefix.TryGetValue(prefix, out var next))
         {
@@ -1200,7 +1195,7 @@ public class FinishedPackagingService : IFinishedPackagingService
         }
 
         nextByPrefix[prefix] = next + 1;
-        return prefix + next.ToString($"D{seqDigits}");
+        return DocumentNumberHelper.FormatSequence(prefix, next, seqDigits);
     }
 
     /// <summary>解析工单 OrderItemIds（逗号分隔的项次序号）</summary>

@@ -102,6 +102,6 @@ public class EntrustedProcessingController : ControllerBase
             return BadRequest(ApiResponse<string>.Fail("请求参数无效"));
 
         var pdfBytes = await _service.PrintBatchAsync(request.Ids, request.Columns);
-        return File(pdfBytes, "application/pdf", "受托加工登记列表.pdf");
+        return File(pdfBytes, "application/pdf", "受托加工登记.pdf");
     }
 }

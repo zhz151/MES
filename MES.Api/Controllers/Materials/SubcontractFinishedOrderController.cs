@@ -141,6 +141,6 @@ public class SubcontractFinishedOrderController : ControllerBase
             return BadRequest(ApiResponse<string>.Fail("请求参数无效"));
 
         var pdfBytes = await _service.PrintBatchAsync(request.Ids, request.Columns);
-        return File(pdfBytes, "application/pdf", "委外制成品列表.pdf");
+        return File(pdfBytes, "application/pdf", "委外制成品.pdf");
     }
 }

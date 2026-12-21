@@ -3,7 +3,6 @@ using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
 using MES.Core.Constants;
-using MES.Core.DTOs.Configuration;
 using MES.Core.Helpers;
 
 namespace MES.Services.Printing;
@@ -51,7 +50,7 @@ public static class SalesOrderPrintHelper
         IReadOnlyDictionary<string, OrderPrintColumnDefinitionDto>? columnMap = null)
     {
         var fontFamily = GetString(styleMap, OrderPrintStyleKeys.PageFontFamily, "SimSun");
-        var title = GetString(styleMap, OrderPrintStyleKeys.OrderTitle, "销 售 订 单");
+        var title = PrintTitleResolver.ResolvePrefixOnly(GetString(styleMap, OrderPrintStyleKeys.OrderTitle, "销售订单"));
         var defaultFontSize = GetFloat(styleMap, OrderPrintStyleKeys.OrderTableCellFontSize, 10f);
 
         return Document.Create(container =>
@@ -81,7 +80,7 @@ public static class SalesOrderPrintHelper
         IReadOnlyDictionary<string, OrderPrintColumnDefinitionDto>? columnMap = null)
     {
         var fontFamily = GetString(styleMap, OrderPrintStyleKeys.PageFontFamily, "SimSun");
-        var title = GetString(styleMap, OrderPrintStyleKeys.RequirementTitle, "技 术 要 求");
+        var title = PrintTitleResolver.ResolvePrefixOnly(GetString(styleMap, OrderPrintStyleKeys.RequirementTitle, "技术要求"));
         var defaultFontSize = GetFloat(styleMap, OrderPrintStyleKeys.ReqFieldValueFontSize, 10f);
 
         return Document.Create(container =>
@@ -730,10 +729,11 @@ public static class SalesOrderPrintHelper
             .AlignMiddle();
     }
 
-    /// <summary>技术要求模板的无底色表头框（档名 / 字段名 / 组标题，不灰显）</summary>
+    /// <summary>技术要求模板的表头框（档名 / 字段名 / 组标题，浅灰底，与订单项次表头一致）</summary>
     private static IContainer SectionHeaderStyle(IContainer container)
     {
         return container.Border(0.5f).BorderColor(Colors.Black)
+            .Background(Colors.Grey.Lighten3)
             .PaddingVertical(3).PaddingHorizontal(2)
             .AlignMiddle();
     }

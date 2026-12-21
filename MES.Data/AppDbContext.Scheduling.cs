@@ -93,11 +93,33 @@ public partial class AppDbContext
             entity.Property(e => e.FlowSection).HasMaxLength(100);
             entity.Property(e => e.FlowCRType).HasMaxLength(100);
             entity.Property(e => e.FlowExecSpec).HasMaxLength(100);
+            entity.Property(e => e.TargetSequence).HasPrecision(18, 1);
+            entity.Property(e => e.ExecutionSequence).HasPrecision(18, 1);
             entity.Property(e => e.IsGrabOrder).IsRequired();
             entity.Property(e => e.PlanRemark).HasMaxLength(500);
+            entity.Property(e => e.IsManualAdjusted).IsRequired();
 
             // 唯一索引
             entity.HasIndex(e => e.BatchId).IsUnique().HasDatabaseName("UK_BPS_BatchId");
+        });
+    }
+    private static void ConfigureBatchColdRollPlan(ModelBuilder builder)
+    {
+        builder.Entity<BatchColdRollPlan>(entity =>
+        {
+            entity.ToTable("BatchColdRollPlans");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.BatchId).IsRequired();
+            entity.Property(e => e.IsFlow).IsRequired();
+            entity.Property(e => e.ScheduleTier).IsRequired();
+            entity.Property(e => e.TargetProcessType).HasMaxLength(100);
+            entity.Property(e => e.TargetSection).HasMaxLength(100);
+            entity.Property(e => e.TargetExecSpec).HasMaxLength(100);
+            entity.Property(e => e.TargetSequence).HasPrecision(18, 1);
+            entity.Property(e => e.OuterDiameterSpan).HasMaxLength(100);
+
+            // 唯一索引
+            entity.HasIndex(e => e.BatchId).IsUnique().HasDatabaseName("UK_BCRP_BatchId");
         });
     }
 }

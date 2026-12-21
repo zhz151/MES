@@ -4,6 +4,7 @@ using MES.Core.Exceptions;
 using MES.Core.Models;
 using MES.Core.Constants;
 using MES.Core.Helpers;
+using MES.Core.Interfaces.Scheduling;
 using MES.Data;
 using MES.Data.Entities.Order;
 using MES.Data.Entities.Batch;
@@ -39,8 +40,10 @@ public class BatchService : IBatchService
     private readonly IWorkOrderListSummaryRefreshService? _listSummaryService;
     private readonly IAttachmentStorage? _attachmentStorage;
     private readonly IFixedLengthWorkOrderService? _fixedLengthWorkOrderService;
+    private readonly INumberingRuleConfigService? _numberingRuleService;
+    private readonly IBatchPlanScheduleService? _batchPlanScheduleService;
 
-    public BatchService(AppDbContext context, ILogger<BatchService> logger, IProductionRecordService productionRecordService, IConfigParameterService configService, IWorkOrderExecutionService workOrderExecutionService, IOperationLogService operationLogService, ISectionNameDisplayService sectionNameDisplay, IProcessDefinitionService processDefService, IProcessCardColumnDefinitionService processCardColumnDefinitionService, IProcessCardStyleDefinitionService processCardStyleDefinitionService, IMemoryCache cache, IWorkOrderListSummaryRefreshService? listSummaryService = null, IAttachmentStorage? attachmentStorage = null, IFixedLengthWorkOrderService? fixedLengthWorkOrderService = null)
+    public BatchService(AppDbContext context, ILogger<BatchService> logger, IProductionRecordService productionRecordService, IConfigParameterService configService, IWorkOrderExecutionService workOrderExecutionService, IOperationLogService operationLogService, ISectionNameDisplayService sectionNameDisplay, IProcessDefinitionService processDefService, IProcessCardColumnDefinitionService processCardColumnDefinitionService, IProcessCardStyleDefinitionService processCardStyleDefinitionService, IMemoryCache cache, IWorkOrderListSummaryRefreshService? listSummaryService = null, IAttachmentStorage? attachmentStorage = null, IFixedLengthWorkOrderService? fixedLengthWorkOrderService = null, INumberingRuleConfigService? numberingRuleService = null, IBatchPlanScheduleService? batchPlanScheduleService = null)
     {
         _context = context;
         _logger = logger;
@@ -56,6 +59,8 @@ public class BatchService : IBatchService
         _listSummaryService = listSummaryService;
         _attachmentStorage = attachmentStorage;
         _fixedLengthWorkOrderService = fixedLengthWorkOrderService;
+        _numberingRuleService = numberingRuleService;
+        _batchPlanScheduleService = batchPlanScheduleService;
     }
 
     private async Task TryRefreshExecutionSummaryAsync(string? workOrderNo)
@@ -68,6 +73,32 @@ public class BatchService : IBatchService
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "工单执行状况刷新失败（不影响主流程）: WorkOrderNo={WorkOrderNo}", workOrderNo);
+        }
+
+        // 批次计划薄表刷新（该工单下全部活跃批次；新批次补自动行、完成/删除批次清行）
+        if (_batchPlanScheduleService != null)
+        {
+            try
+            {
+                await _batchPlanScheduleService.RefreshByWorkOrderNosAsync(new[] { workOrderNo });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "批次计划刷新失败（不影响主流程）: WorkOrderNo={WorkOrderNo}", workOrderNo);
+            }
+        }
+    }
+
+    private async Task TryRefreshBatchPlanByBatchIdAsync(int batchId)
+    {
+        if (_batchPlanScheduleService == null) return;
+        try
+        {
+            await _batchPlanScheduleService.RefreshBatchAsync(batchId);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "批次计划刷新失败（不影响主流程）: BatchId={BatchId}", batchId);
         }
     }
 
@@ -1367,6 +1398,8 @@ public class BatchService : IBatchService
         _logger.LogInformation("删除生产批次 {ProductionBatchNo} (Id={Id})", entity.ProductionBatchNo, id);
 
         await TryRefreshExecutionSummaryAsync(entity.WorkOrderNo);
+        // 已删除批次从薄表清理（G13 生产计划 + G11 关联冷轧排程）
+        await TryRefreshBatchPlanByBatchIdAsync(id);
         await TryRefreshListSummaryAsync(entity.SalesOrderNo);
     }
 
@@ -3379,7 +3412,7 @@ public class BatchService : IBatchService
         var sectionNameMap = await _sectionNameDisplay.GetSectionNameMapAsync();
         var processNameMap = await _processDefService.GetProcessNameMapAsync();
         var items = BuildBatchDictItems(entities, cols, summaryMap, flowJudgmentMap, sectionNameMap, processNameMap);
-        return TablePrintHelper.GeneratePdf("生产批次列表", items, cols);
+        return TablePrintHelper.GeneratePdf("生产批次", items, cols);
     }
 
     private static List<PrintColumnDef> GetDefaultBatchPrintColumns() => new()
@@ -3806,25 +3839,23 @@ public class BatchService : IBatchService
     private async Task<string> GenerateBatchNoAsync()
     {
         var now = DateTime.Now;
-        var monthPrefix = now.ToString("yyMM");
+        var rule = await NumberingHelper.ResolveRuleAsync(_numberingRuleService, NumberingRuleKeys.BatchNo);
+        var pattern = rule.BuildPrefix(now);
+        var seqDigits = rule.SeqDigits;
         var batchMaxSequence = (int)await GetConfigAsync("BatchSequence", "BatchMaxSequence", 9999m);
-        var seqDigits = MES.Core.Helpers.DocumentNumberHelper.ResolveDigits(
-            await GetConfigAsync(NumberingRuleKeys.Category, NumberingRuleKeys.BatchNoSeqDigitsKey, NumberingRuleKeys.BatchNoSeqDigitsDefault),
-            NumberingRuleKeys.BatchNoSeqDigitsDefault);
 
         // 查找当月最大序号
         var existingNos = await _context.ProductionBatches
-            .Where(b => b.ProductionBatchNo.StartsWith(monthPrefix))
+            .Where(b => b.ProductionBatchNo.StartsWith(pattern))
             .Select(b => b.ProductionBatchNo)
             .ToListAsync();
 
-        var pattern = $"{monthPrefix}-";
         int nextSeq = MES.Core.Helpers.DocumentNumberHelper.ComputeMaxSequence(existingNos, pattern, seqDigits) + 1;
 
         if (nextSeq > batchMaxSequence)
             throw new BusinessException($"当月生产批号已用尽（最大序号 {batchMaxSequence}）");
 
-        return $"{pattern}{nextSeq.ToString().PadLeft(seqDigits, '0')}";
+        return DocumentNumberHelper.FormatSequence(pattern, nextSeq, seqDigits);
     }
 
     public async Task<List<DefectRateBatchDto>> GetDefectRateAlertsAsync()

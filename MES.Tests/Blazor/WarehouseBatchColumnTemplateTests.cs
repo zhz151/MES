@@ -132,22 +132,19 @@ public class WarehouseBatchColumnTemplateTests
     [Fact]
     public void ApplyInventory_成品归属按各库默认口径显隐()
     {
-        // 订单成品 / 外来成品 / 备料成品 / 余料：成品归属默认显示
-        foreach (var wh in new[]
-                 {
-                     WarehouseCodes.FinishedGoods, WarehouseCodes.ExternalFinished,
-                     WarehouseCodes.FinishedStock, WarehouseCodes.WorkInProgress
-                 })
+        // 订单成品区：成品归属默认显示（2026-12-20 起仅该库显示）
         {
             var cols = WarehouseBatchColumnTemplate.Build(isCreatePage: false);
-            WarehouseBatchColumnTemplate.ApplyInventory(cols, wh);
-            cols.First(c => c.Key == "OrderMatch").Visible.Should().BeTrue($"{wh} 成品归属默认显示");
+            WarehouseBatchColumnTemplate.ApplyInventory(cols, WarehouseCodes.FinishedGoods);
+            cols.First(c => c.Key == "OrderMatch").Visible.Should().BeTrue("订单成品区 成品归属默认显示");
         }
 
-        // 圆棒 / 荒管 / 成次品：默认隐藏
+        // 其余七库：默认隐藏
         foreach (var wh in new[]
                  {
-                     WarehouseCodes.Raw, WarehouseCodes.SemiFinished, WarehouseCodes.RoundBar, WarehouseCodes.Defect
+                     WarehouseCodes.RoundBar, WarehouseCodes.Raw, WarehouseCodes.SemiFinished,
+                     WarehouseCodes.ExternalFinished, WarehouseCodes.FinishedStock,
+                     WarehouseCodes.WorkInProgress, WarehouseCodes.Defect
                  })
         {
             var cols = WarehouseBatchColumnTemplate.Build(isCreatePage: false);
@@ -242,7 +239,7 @@ public class WarehouseBatchColumnTemplateTests
         var roundBar = new[]
         {
             "InventoryBatchNo", "InboundDate", "InboundSource", "SourceOrderNo", "SourceRemark",
-            "WorkOrderNo", "SalesOrderNo",
+            "WorkOrderNo",
             "MaterialForm", "QualityStatus", "PlantGrade", "Specification", "ManufacturingStatus",
             "HeatNo", "SourceName", "LengthStatus",
             "InitialQuantity", "InitialWeight", "UnitWeight", "Meters",
@@ -253,7 +250,7 @@ public class WarehouseBatchColumnTemplateTests
         var raw = new[]
         {
             "InventoryBatchNo", "InboundDate", "InboundSource", "SourceOrderNo",
-            "ProductionBatchNo", "SourceRemark", "WorkOrderNo", "SalesOrderNo",
+            "ProductionBatchNo", "SourceRemark", "WorkOrderNo", "SourceWorkOrderNo",
             "MaterialForm", "QualityStatus", "PlantGrade", "Specification", "ManufacturingStatus",
             "HeatNo", "SourceName", "LengthStatus",
             "InitialQuantity", "InitialWeight", "UnitWeight", "Meters",
@@ -264,7 +261,7 @@ public class WarehouseBatchColumnTemplateTests
         var externalFinished = new[]
         {
             "InventoryBatchNo", "InboundDate", "InboundSource", "SourceOrderNo",
-            "SourceRemark", "WorkOrderNo", "SalesOrderNo", "OrderMatch",
+            "SourceRemark", "WorkOrderNo",
             "MaterialForm", "QualityStatus", "PlantGrade", "Specification",
             "ManufacturingStatus", "ManufacturingStatusAppendix", "HeatNo", "SourceName", "LengthStatus",
             "MinLength", "MaxLength",
@@ -277,7 +274,7 @@ public class WarehouseBatchColumnTemplateTests
         {
             "InventoryBatchNo", "InboundDate", "InboundSource", "ProductionBatchNo",
             "AdditionalBatchEntries", "PackagingNo", "SourceRemark",
-            "WorkOrderNo", "SalesOrderNo", "OrderMatch",
+            "WorkOrderNo", "OrderMatch",
             "MaterialForm", "QualityStatus", "PlantGrade", "StandardGrade", "Specification",
             "ActualSpecification", "ManufacturingStatus", "ManufacturingStatusAppendix",
             "HeatNo", "SourceName", "ProductionType", "LengthStatus", "MinLength", "MaxLength",
@@ -289,7 +286,7 @@ public class WarehouseBatchColumnTemplateTests
         var finishedStock = new[]
         {
             "InventoryBatchNo", "InboundDate", "InboundSource", "ProductionBatchNo",
-            "AdditionalBatchEntries", "PackagingNo", "SourceRemark", "SourceWorkOrderNo", "OrderMatch",
+            "AdditionalBatchEntries", "PackagingNo", "SourceRemark", "SourceWorkOrderNo",
             "MaterialForm", "QualityStatus", "PlantGrade", "Specification",
             "ActualSpecification", "ManufacturingStatus", "ManufacturingStatusAppendix",
             "HeatNo", "SourceName", "ProductionType", "LengthStatus", "MinLength", "MaxLength",
@@ -313,7 +310,7 @@ public class WarehouseBatchColumnTemplateTests
         var workInProgress = new[]
         {
             "InventoryBatchNo", "InboundDate", "InboundSource", "ProductionBatchNo",
-            "SourceRemark", "SourceWorkOrderNo", "OrderMatch",
+            "SourceRemark", "SourceWorkOrderNo",
             "MaterialForm", "QualityStatus", "PlantGrade", "Specification", "ActualSpecification",
             "ManufacturingStatus", "ManufacturingStatusAppendix", "HeatNo", "SourceName", "ProductionType",
             "LengthStatus", "MinLength", "MaxLength",

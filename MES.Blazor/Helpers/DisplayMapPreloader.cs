@@ -1,4 +1,6 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.JSInterop;
 using MES.Blazor.Services;
 using MES.Core.Constants;
 using MES.Core.Helpers;
@@ -90,5 +92,45 @@ public static class DisplayMapPreloader
         var contractWeightResp = await services.GetRequiredService<ConfigParameterService>()
             .GetConfigMapAsync(ContractWeightLimits.Category);
         ContractWeightLimits.ApplyConfig(contractWeightResp?.Success == true ? contractWeightResp.Data : null);
+
+        // 预加载打印配置（「系统-打印配置」）：统一标题前缀 + 细类覆盖 + 统一页脚 + 列表打印约定，
+        // 注入前端 Helper 并推给 JS（openPrintWindow 的窗口标题/h2/页脚、printRawHtmlWithStyles 的窗口标题、
+        // openPdfFromApi 的列数上限校验用）；失败回落默认配置
+        var printTitleResp = await services.GetRequiredService<PrintTitleConfigService>().GetAsync();
+        var printTitleDto = printTitleResp?.Success == true ? printTitleResp.Data : null;
+        PrintTitleDisplayHelper.ApplyConfig(printTitleDto);
+        var operatorName = ResolveOperatorName(authState.User);
+        PrintFooterDisplayHelper.ApplyConfig(printTitleDto, operatorName);
+        try
+        {
+            var js = services.GetRequiredService<IJSRuntime>();
+            await js.InvokeVoidAsync(
+                "setPrintTitleConfig",
+                printTitleDto?.TitlePrefix ?? string.Empty,
+                PrintTitleDisplayHelper.BuildOverridesByDefaultTitle(printTitleDto));
+            await js.InvokeVoidAsync(
+                "setPrintFooterConfig",
+                PrintFooterDisplayHelper.OperatorName,
+                printTitleDto?.FooterShowOperator ?? true,
+                printTitleDto?.FooterShowPrintTime ?? true);
+            await js.InvokeVoidAsync(
+                "setPrintListLayoutConfig",
+                PrintLayoutOrientations.Normalize(printTitleDto?.ListPageOrientation),
+                printTitleDto?.ListMinFontSize ?? PrintLayoutDefaults.ListMinFontSize,
+                printTitleDto?.ListShowSequenceColumn ?? PrintLayoutDefaults.ListShowSequenceColumn);
+        }
+        catch (Exception ex) { Console.WriteLine($"打印配置推送 JS 失败：{ex.Message}"); }
+    }
+
+    /// <summary>取当前登录用户名（与 JWT 原始键一致：name → ClaimTypes.Name → name → email）</summary>
+    private static string ResolveOperatorName(ClaimsPrincipal? user)
+    {
+        if (user?.Identity?.IsAuthenticated != true) return "system";
+        var name = user.Identity?.Name;
+        if (string.IsNullOrWhiteSpace(name)) name = user.FindFirst(ClaimTypes.Name)?.Value;
+        if (string.IsNullOrWhiteSpace(name)) name = user.FindFirst("name")?.Value;
+        if (string.IsNullOrWhiteSpace(name)) name = user.FindFirst(ClaimTypes.Email)?.Value;
+        if (string.IsNullOrWhiteSpace(name)) name = user.FindFirst("email")?.Value;
+        return string.IsNullOrWhiteSpace(name) ? "system" : name.Trim();
     }
 }

@@ -18,6 +18,7 @@ public class ProcessDefinitionService : IProcessDefinitionService
     private const string ColdRollOrDrawCacheKey = "ProcessDefinition:ColdRollOrDrawKeys";
     private const string SectionPrerequisiteCacheKey = "ProcessDefinition:SectionPrerequisiteMap";
     private const string MainSectionCacheKey = "ProcessDefinition:MainSectionMap";
+    private const string ProcessKeyAliasCacheKey = "ProcessDefinition:ProcessKeyAliasMap";
 
     private readonly AppDbContext _context;
     private readonly IMemoryCache _cache;
@@ -365,6 +366,38 @@ public class ProcessDefinitionService : IProcessDefinitionService
         }))!;
     }
 
+    public async Task<IReadOnlyDictionary<string, string>> GetProcessKeyAliasMapAsync()
+    {
+        return (await _cache.GetOrCreateAsync(ProcessKeyAliasCacheKey, async entry =>
+        {
+            entry.AbsoluteExpirationRelativeToNow = CacheDefaults.MemoryCacheExpiry;
+
+            var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            // 配置表全量（不过滤禁用，存量记录可能仍引用已禁用生产模式）→ Key 与显示名都登记为别名
+            var rows = await _context.ProcessDefinitions
+                .AsNoTracking()
+                .Select(w => new { w.ProcessKey, w.ProcessName })
+                .ToListAsync();
+
+            foreach (var row in rows)
+            {
+                if (string.IsNullOrWhiteSpace(row.ProcessKey)) continue;
+                map[row.ProcessKey] = row.ProcessKey;
+                if (!string.IsNullOrWhiteSpace(row.ProcessName))
+                    map[row.ProcessName] = row.ProcessKey;
+            }
+
+            // 兜底：ProcessKeys 固定 Key 自映射 + 旧规范中文/别名 → Key
+            foreach (var key in ProcessKeys.All)
+                map.TryAdd(key, key);
+            foreach (var kvp in ProcessKeys.ChineseToKey)
+                map.TryAdd(kvp.Key, kvp.Value);
+
+            return (IReadOnlyDictionary<string, string>)map;
+        }))!;
+    }
+
     /// <summary>默认工段首项为「其它变形」→ 该生产模式属于其它变形类（弯管/打波/打翅等）</summary>
     private static bool IsOtherDeformationProcess(string? defaultSectionsJson)
         => ParseDefaultSections(defaultSectionsJson) is { Count: > 0 } list
@@ -413,6 +446,7 @@ public class ProcessDefinitionService : IProcessDefinitionService
         _cache.Remove(ColdRollOrDrawCacheKey);
         _cache.Remove(SectionPrerequisiteCacheKey);
         _cache.Remove(MainSectionCacheKey);
+        _cache.Remove(ProcessKeyAliasCacheKey);
     }
 
     /// <summary>稳定 Key 格式校验：字母开头，仅含字母/数字/下划线（程序识别契约，禁中文/空格/特殊字符）</summary>

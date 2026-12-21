@@ -238,6 +238,6 @@ public class CertificateController : ControllerBase
     public async Task<IActionResult> PrintListFile([FromBody] CertificatePrintListRequest request)
     {
         var pdfBytes = await _service.PrintCertificateListAsync(request.Title, request.Items, request.Columns);
-        return File(pdfBytes, "application/pdf", "质量证明书列表.pdf");
+        return File(pdfBytes, "application/pdf", "质量证明书.pdf");
     }
 }

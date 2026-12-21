@@ -164,7 +164,7 @@ public class NcrController : ControllerBase
     public async Task<IActionResult> PrintListFile([FromBody] NcrPrintListRequest request)
     {
         var pdfBytes = await _ncrService.PrintNcrListAsync(request.Title, request.Items, request.Columns);
-        return File(pdfBytes, "application/pdf", "不合格报告列表.pdf");
+        return File(pdfBytes, "application/pdf", "不合格报告.pdf");
     }
 
 }

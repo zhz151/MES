@@ -1,9 +1,5 @@
 @page "/factory-inspection-requirements/create"
-@using MES.Blazor.Services
 @using MES.Core.Models
-@using MES.Core.DTOs.StandardRegister
-@using Microsoft.AspNetCore.Authorization
-@using MES.Blazor.Shared
 @attribute [Authorize(Roles = Roles.Policies.StandardEdit)]
 @inject FactoryInspectionRequirementService FactoryInspectionRequirementService
 @inject NavigationManager Navigation

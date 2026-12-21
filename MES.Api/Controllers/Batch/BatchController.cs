@@ -362,7 +362,7 @@ public class BatchController : ControllerBase
         if (!ModelState.IsValid)
             return BadRequest(ApiResponse<string>.Fail("请求参数无效"));
         var pdfBytes = await _service.PrintBatchSelectedAsync(request.Ids, request.Columns);
-        return File(pdfBytes, "application/pdf", "生产批次列表.pdf");
+        return File(pdfBytes, "application/pdf", "生产批次.pdf");
     }
 
     [HttpPost("print-process-card-file")]

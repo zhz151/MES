@@ -4,7 +4,7 @@
    另开纯 HTML 窗口打印；样式由 print.js 把当前页外链样式表（app.css / MES.Blazor.styles.css）+
    内联 <style> 一并搬过去（scoped CSS 的 [b-xxx] 属性随 DOM 克隆保留，故版式不丢）。 *@
 @namespace MES.Blazor.Shared
-@using MES.Core.DTOs.Order
+@using MES.Blazor.Helpers
 @inject IJSRuntime JS
 
 <MudDialog>
@@ -43,7 +43,10 @@
                 <div class="op-dialog-scroll">
                     <OrderProgressTree Tree="Tree" SingleWorkOrderNo="@WorkOrderNo" />
                 </div>
-                <div class="op-dialog-print-footer">打印日期：@_printDate.ToString("yyyy-MM-dd")</div>
+                @if (!string.IsNullOrWhiteSpace(PrintFooterDisplayHelper.BuildText(_printDate)))
+                {
+                    <div class="op-dialog-print-footer">@PrintFooterDisplayHelper.BuildText(_printDate)</div>
+                }
             </div>
         }
     </DialogContent>

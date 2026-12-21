@@ -1,8 +1,4 @@
 @page "/work-calendar"
-@using MES.Blazor.Services
-@using MES.Core.Constants
-@using Microsoft.AspNetCore.Authorization
-@using MES.Core.DTOs.Configuration
 @inject WorkCalendarService WorkCalendarService
 @inject ISnackbar Snackbar
 @attribute [Authorize(Roles = Roles.Policies.ProductionParamView)]

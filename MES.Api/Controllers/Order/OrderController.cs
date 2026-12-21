@@ -216,7 +216,7 @@ public class OrderController : ControllerBase
     public async Task<IActionResult> PrintListFile([FromBody] OrderPrintListRequest request)
     {
         var pdfBytes = await _orderService.PrintOrderListAsync(request.Title, request.Items, request.Columns);
-        return File(pdfBytes, "application/pdf", "订单列表.pdf");
+        return File(pdfBytes, "application/pdf", "订单.pdf");
     }
 
     [HttpPost("{orderId}/requirements/print-file")]

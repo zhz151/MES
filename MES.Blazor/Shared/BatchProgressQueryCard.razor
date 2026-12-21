@@ -7,6 +7,7 @@
    打印（2026-12-19 用户要求）：所见即所得 —— 克隆 #bpq-print-area → printRawHtmlWithStyles
    另开纯 HTML 窗口打印；纸张方向横版（与订单进度树等其它卡片一致）。 *@
 @namespace MES.Blazor.Shared
+@using MES.Blazor.Helpers
 
 <MudPaper Class="@CardClass" Elevation="@CardElevation">
     @* 打印区：点「打印」时整块克隆到新窗口（getElementHtml 剔除 .print-hide 后代） *@
@@ -30,7 +31,7 @@
 
         @if (_batchId > 0)
         {
-            <div class="bpq-print-title">批次执行进度 @_resolvedBatchNo</div>
+            <div class="bpq-print-title">@PrintTitleDisplayHelper.Resolve("批次执行进度") @_resolvedBatchNo</div>
         }
 
         <div class="home-query-bar print-hide">
@@ -81,9 +82,9 @@
             </div>
         }
 
-        @if (_batchId > 0)
+        @if (_batchId > 0 && !string.IsNullOrWhiteSpace(PrintFooterDisplayHelper.BuildText(_printDate)))
         {
-            <div class="bpq-print-footer">打印日期：@_printDate.ToString("yyyy-MM-dd")</div>
+            <div class="bpq-print-footer">@PrintFooterDisplayHelper.BuildText(_printDate)</div>
         }
     </div>
 </MudPaper>

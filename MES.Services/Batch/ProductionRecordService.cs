@@ -7,6 +7,7 @@ using MES.Data;
 using MES.Data.Entities.Batch;
 using MES.Data.Entities.Quality;
 using MES.Core.Constants;
+using MES.Core.Interfaces.Scheduling;
 using MES.Services.Extensions;
 using MES.Services.Helpers;
 using Microsoft.Extensions.Caching.Memory;
@@ -30,6 +31,7 @@ public class ProductionRecordService : IProductionRecordService
     private readonly IMemoryCache _cache;
     private readonly IOperatorNameValidator _operatorNameValidator;
     private readonly IAttachmentStorage _storage;
+    private readonly IBatchPlanScheduleService? _batchPlanScheduleService;
 
     /// <summary>
     /// 变形三工段：同一批次同一生产模式允许存在多条记录；
@@ -70,7 +72,8 @@ public class ProductionRecordService : IProductionRecordService
         IMemoryCache cache,
         IOperatorNameValidator operatorNameValidator,
         IAttachmentStorage storage,
-        IWorkOrderListSummaryRefreshService? listSummaryService = null)
+        IWorkOrderListSummaryRefreshService? listSummaryService = null,
+        IBatchPlanScheduleService? batchPlanScheduleService = null)
     {
         _context = context;
         _logger = logger;
@@ -84,6 +87,7 @@ public class ProductionRecordService : IProductionRecordService
         _operatorNameValidator = operatorNameValidator;
         _storage = storage;
         _listSummaryService = listSummaryService;
+        _batchPlanScheduleService = batchPlanScheduleService;
     }
 
     /// <summary>
@@ -294,15 +298,32 @@ public class ProductionRecordService : IProductionRecordService
         {
             _logger.LogWarning(ex, "工单执行摘要刷新失败（不影响主流程）: BatchId={BatchId}", batchId);
         }
+
+        // 批次计划薄表刷新（G13 生产计划 + G11 关联冷轧排程快照；生产记录/委外/批次写路径共用此入口）
+        await TryRefreshBatchPlanAsync(batchId);
+    }
+
+    private async Task TryRefreshBatchPlanAsync(int batchId)
+    {
+        if (_batchPlanScheduleService == null) return;
+        try
+        {
+            await _batchPlanScheduleService.RefreshBatchAsync(batchId);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "批次计划刷新失败（不影响主流程）: BatchId={BatchId}", batchId);
+        }
     }
 
     private async Task TryRefreshExecutionSummaryByBatchIdsAsync(IEnumerable<int> batchIds)
     {
+        IReadOnlyCollection<int> idList = batchIds as IReadOnlyCollection<int> ?? batchIds.ToList();
         try
         {
             var workOrderNos = await _context.ProductionBatches
                 .AsNoTracking()
-                .Where(b => batchIds.Contains(b.Id))
+                .Where(b => idList.Contains(b.Id))
                 .Select(b => b.WorkOrderNo)
                 .Distinct()
                 .Where(wo => wo != null)
@@ -313,6 +334,19 @@ public class ProductionRecordService : IProductionRecordService
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "工单执行摘要批量刷新失败（不影响主流程）");
+        }
+
+        // 批次计划薄表批量刷新（G13 + G11）
+        if (_batchPlanScheduleService != null && idList.Count > 0)
+        {
+            try
+            {
+                await _batchPlanScheduleService.RefreshBatchesAsync(idList);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "批次计划批量刷新失败（不影响主流程）");
+            }
         }
     }
 
@@ -4998,7 +5032,7 @@ public class ProductionRecordService : IProductionRecordService
                 throw new BusinessException($"打印列 {string.Join("/", missing)} 未在服务端打印投影中注册，请同步补 key，否则打印该列将空白");
         }
 
-        return TablePrintHelper.GeneratePdf("定尺数据列表", rows, columns ?? []);
+        return TablePrintHelper.GeneratePdf("定尺数据", rows, columns ?? []);
     }
 
     /// <summary>规格去零显示（与前端 DisplayHelper.FormatSpecification 一致）</summary>

@@ -48,11 +48,6 @@ public class SubcontractOrder : BaseEntity
     public MaterialForm OutMaterialCategory { get; set; }
 
     /// <summary>
-    /// 炉号
-    /// </summary>
-    public string? FurnaceNumber { get; set; }
-
-    /// <summary>
     /// 发出钢种（工厂牌号）
     /// </summary>
     public string OutPlantGrade { get; set; } = null!;

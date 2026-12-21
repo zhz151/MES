@@ -18,8 +18,12 @@ public class BatchPlanScheduleDto
     public string? FlowCRType { get; set; }
     public string? PlanOuterDiameterSpan { get; set; }
     public string? FlowExecSpec { get; set; }
-    public int? TargetSequence { get; set; }
-    public int? ExecutionSequence { get; set; }
+    public decimal? TargetSequence { get; set; }
+    public decimal? ExecutionSequence { get; set; }
+    /// <summary>完工目标：true=完工 / false=生产中 / null=不流转</summary>
+    public bool? CompletionGoal { get; set; }
     public bool IsGrabOrder { get; set; }
     public string? PlanRemark { get; set; }
+    /// <summary>手工调整标记</summary>
+    public bool IsManualAdjusted { get; set; }
 }

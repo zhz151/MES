@@ -143,6 +143,6 @@ public class OutsourceVendorProfileController : ControllerBase
     public async Task<IActionResult> PrintListFile([FromBody] OrderPrintListRequest request)
     {
         var pdfBytes = await _service.PrintOutsourceVendorListAsync(request.Title, request.Items, request.Columns);
-        return File(pdfBytes, "application/pdf", "委外单位列表.pdf");
+        return File(pdfBytes, "application/pdf", "委外单位.pdf");
     }
 }

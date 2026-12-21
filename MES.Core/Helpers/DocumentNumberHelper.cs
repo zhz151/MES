@@ -1,9 +1,9 @@
 namespace MES.Core.Helpers;
 
 /// <summary>
-/// 单据编号生成的共享助手（2026-12-16）。
-/// 统一「前缀 + 日期 + 流水号」的拼装与最大流水号解析，流水号位数由 ConfigParameter（类目 NumberingRule）驱动。
-/// 前缀字符与日期格式仍由各服务常量承载（仅位数可配置）。
+/// 单据编号生成的共享助手。
+/// 统一「前缀 + 日期 + 流水号」的拼装与最大流水号解析；编号格式（前缀/日期格式/分隔符/位数）
+/// 由独立配置表 NumberingRuleConfigs 驱动（MES.Core.Constants.NumberingRuleKeys 定义默认规则）。
 /// </summary>
 public static class DocumentNumberHelper
 {
@@ -28,8 +28,4 @@ public static class DocumentNumberHelper
         }
         return max;
     }
-
-    /// <summary>取有效流水号位数（非正回退默认、范围 1~9）</summary>
-    public static int ResolveDigits(decimal? configured, decimal defaultDigits)
-        => MES.Core.Constants.NumberingRuleKeys.ResolveSeqDigits(configured, defaultDigits);
 }

@@ -19,7 +19,9 @@ using MES.Data.Entities.Materials;
 using MES.Data.Entities.Order;
 using MES.Data.Entities.Quality;
 using MES.Data.Entities.StandardRegister;
+using MES.Services.Configuration;
 using MES.Services.Extensions;
+using MES.Services.Helpers;
 
 namespace MES.Services.DataExchange;
 
@@ -43,21 +45,8 @@ public class DataImportService : IDataImportService
     /// <summary>牌号对照表缓存（标准牌号 → 工厂牌号/密度），供订单项次系统自动计算字段一次性加载；每次导入前重置</summary>
     private Dictionary<string, StandardGradeMapping>? _gradeMap;
 
-    /// <summary>档案编码流水号位数（NumberingRule/ArchiveSeqDigits）导入期缓存；每次导入前重置</summary>
-    private int? _archiveSeqDigits;
-
-    /// <summary>档案编码流水号位数：读 ConfigParameter NumberingRule/ArchiveSeqDigits，缺省 4（与 CustomerService/SupplierService 同口径）</summary>
-    private async Task<int> GetArchiveSeqDigitsAsync()
-    {
-        if (_archiveSeqDigits.HasValue) return _archiveSeqDigits.Value;
-        var configured = await _context.ConfigParameters
-            .AsNoTracking()
-            .Where(c => c.Category == NumberingRuleKeys.Category && c.ParamKey == NumberingRuleKeys.ArchiveSeqDigitsKey)
-            .Select(c => (decimal?)c.ParamValue)
-            .FirstOrDefaultAsync();
-        _archiveSeqDigits = DocumentNumberHelper.ResolveDigits(configured, NumberingRuleKeys.ArchiveSeqDigitsDefault);
-        return _archiveSeqDigits.Value;
-    }
+    /// <summary>编号规则配置服务（2026-12-21 起档案编码生成改读 NumberingRuleConfigs 独立配置表）</summary>
+    private readonly INumberingRuleConfigService _numberingRuleService;
 
     /// <summary>字典配置表反向映射（懒加载，配置表优先；与导出 GetText 配置表优先语义对称）</summary>
     private Dictionary<string, Dictionary<string, string>> GetDictReverseMaps()
@@ -131,11 +120,12 @@ public class DataImportService : IDataImportService
         return _processNameToKey.TryGetValue(token, out var key) ? key : null;
     }
 
-    public DataImportService(AppDbContext context, ILogger<DataImportService> logger, IServiceScopeFactory? scopeFactory = null)
+    public DataImportService(AppDbContext context, ILogger<DataImportService> logger, IServiceScopeFactory? scopeFactory = null, INumberingRuleConfigService? numberingRuleService = null)
     {
         _context = context;
         _logger = logger;
         _scopeFactory = scopeFactory;
+        _numberingRuleService = numberingRuleService ?? new NumberingRuleConfigService(context);
         ExcelPackage.LicenseContext = LicenseContext.NonCommercial;
     }
 
@@ -228,9 +218,19 @@ public class DataImportService : IDataImportService
             }
             else if (rowKey.StartsWith("__ID__:"))
             {
-                rowAction = "ID不存在";
-                actionNote = "ID在库中不存在，无法覆盖";
-                errors.Add($"ID 为 {rowKey[7..]} 的记录在数据库中不存在");
+                if (IsGroupReplacedEntity(def.Type))
+                {
+                    // 整组替换实体（生产模式/订单项次/技术要求/委外子项/投料来源明细）：
+                    // 导入清理块按业务范围先删后插，行 ID 会变更；再次上传旧导出文件时旧 ID 已不在库
+                    rowAction = "新增";
+                    actionNote = "整组替换实体：ID在库中已不存在，导入时按业务键匹配更新或新增重建";
+                }
+                else
+                {
+                    rowAction = "ID不存在";
+                    actionNote = "ID在库中不存在，无法覆盖";
+                    errors.Add($"ID 为 {rowKey[7..]} 的记录在数据库中不存在");
+                }
             }
             else
             {
@@ -279,7 +279,6 @@ public class DataImportService : IDataImportService
 
         // 每次导入重置派生字段基础资料缓存（同一 scope 内可能连续导入多个实体）
         _gradeMap = null;
-        _archiveSeqDigits = null;
 
         // 构建FK查询缓存
         var fkCache = await BuildFkCacheAsync(def);
@@ -304,7 +303,7 @@ public class DataImportService : IDataImportService
                 // 2. 逐行累积到DbContext（不逐行保存）
                 // 跟踪批次内已分配的系统编码，避免重复
                 var pendingCodes = def.Columns
-                    .Where(c => c.IsSystem && c.Property != null && DataExchangeRegistry.CodePrefixMap.ContainsKey(c.Property))
+                    .Where(c => c.IsSystem && c.Property != null && DataExchangeRegistry.CodeRuleKeyMap.ContainsKey(c.Property))
                     .ToDictionary(c => c.Property!, _ => new HashSet<string>());
 
                 // "先删后插"类型实体（生产模式/订单项次/技术要求/委外子项）在下方清理块中删除旧记录。
@@ -366,13 +365,51 @@ public class DataImportService : IDataImportService
                                 .Select(p => p.ProcessGroupId!.Value).Distinct();
                             foreach (var id in piRefs) referencedIds.Add(id);
 
-                            // 有引用的生产模式：保留ID，按 (ProductionBatchId, SequenceNumber) 索引
-                            var referencedPgs = existing.Where(e => referencedIds.Contains(e.Id)).ToList();
+                            // 2026-12-21：补齐其余引用 ProcessGroup 的外键表，否则「无引用」删除会触发外键约束冲突
+                            var weighingRefs = (await QueryByIdsChunkedAsync(
+                                    _context.Set<BatchWeighing>(), existingIds, w => w.ProcessGroupId))
+                                .Select(w => w.ProcessGroupId).Distinct();
+                            foreach (var id in weighingRefs) referencedIds.Add(id);
+
+                            var cutLineRefs = (await QueryByIdsChunkedAsync(
+                                    _context.Set<ProductionRecordCutLine>(), existingIds, c => c.ProcessGroupId))
+                                .Select(c => c.ProcessGroupId).Distinct();
+                            foreach (var id in cutLineRefs) referencedIds.Add(id);
+
+                            var feedbackRefs = (await QueryByIdsChunkedAsync(
+                                    _context.Set<NonconformingFeedback>(), existingIds, f => f.ProcessGroupId))
+                                .Select(f => f.ProcessGroupId).Distinct();
+                            foreach (var id in feedbackRefs) referencedIds.Add(id);
+
+                            var patrolRefs = (await QueryByIdsChunkedAsync(
+                                    _context.Set<InspectionPatrol>(), existingIds, p => p.ProcessGroupId))
+                                .Select(p => p.ProcessGroupId).Distinct();
+                            foreach (var id in patrolRefs) referencedIds.Add(id);
+
+                            // 导入文件内的 (ProductionBatchId, SequenceNumber) 集合：
+                            // 无引用但文件内存在的生产模式也应原地更新（保留ID），
+                            // 否则先删后插会换新ID，再次导入同一文件时旧ID全部报「不存在」
+                            var seqCol = def.Columns.FirstOrDefault(c => c.Property == "SequenceNumber");
+                            var fileKeys = new HashSet<(int, int)>();
+                            foreach (var row in rows)
+                            {
+                                var rowBatchId = batchLookup.GetValueOrDefault(row.Values.GetValueOrDefault(batchNoCol.Header, ""));
+                                if (rowBatchId <= 0) continue;
+                                var rowSeqStr = seqCol != null ? row.Values.GetValueOrDefault(seqCol.Header, "") : "";
+                                if (int.TryParse(rowSeqStr, out var rowSeq)) fileKeys.Add((rowBatchId, rowSeq));
+                            }
+
+                            // 有引用的 + 文件内出现的生产模式：保留ID，按 (ProductionBatchId, SequenceNumber) 索引
+                            var referencedPgs = existing
+                                .Where(e => referencedIds.Contains(e.Id) || fileKeys.Contains((e.ProductionBatchId, e.SequenceNumber)))
+                                .ToList();
                             var pgByKey = referencedPgs.ToDictionary(
                                 pg => (pg.ProductionBatchId, pg.SequenceNumber));
 
-                            // 无引用的生产模式：安全删除
-                            var unreferencedPgs = existing.Where(e => !referencedIds.Contains(e.Id)).ToList();
+                            // 无引用且不在导入文件中的旧生产模式：安全删除
+                            var unreferencedPgs = existing
+                                .Where(e => !referencedIds.Contains(e.Id) && !fileKeys.Contains((e.ProductionBatchId, e.SequenceNumber)))
+                                .ToList();
                             if (unreferencedPgs.Count > 0)
                             {
                                 _context.Set<ProcessGroup>().RemoveRange(unreferencedPgs);
@@ -381,10 +418,9 @@ public class DataImportService : IDataImportService
                                 _logger.LogInformation("已清理 {Count} 个无引用的旧生产模式记录", unreferencedPgs.Count);
                             }
 
-                            // 对有引用的生产模式，从导入行中匹配并原地更新属性
+                            // 对有引用/文件内的生产模式，从导入行中匹配并原地更新属性
                             if (referencedPgs.Count > 0)
                             {
-                                var seqCol = def.Columns.FirstOrDefault(c => c.Property == "SequenceNumber");
                                 var propertyCache = BuildPropertyCache(def);
                                 var now = DateTimeOffset.Now;
                                 var rowsToSkip = new List<ImportRowData>();
@@ -434,6 +470,8 @@ public class DataImportService : IDataImportService
                                 // 从导入行中移除已原地更新的行，避免重复创建
                                 foreach (var row in rowsToSkip)
                                     rows.Remove(row);
+                                // 原地更新行同样计入成功数（否则成功数 < 总行数且失败为 0，易误判丢数据）
+                                result.SuccessCount += rowsToSkip.Count;
 
                                 _logger.LogInformation("已原地更新 {Count} 个有引用的生产模式记录", referencedPgs.Count);
                             }
@@ -1585,6 +1623,17 @@ public class DataImportService : IDataImportService
         return matches.Any(m => string.Equals(m, val, StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>
+    /// 整组替换类实体：导入清理块按业务范围整组清理重建（行 ID 会变更），
+    /// 文件里带「库中已不存在的旧 ID」属于正常替换语义，按新增写入而非报「ID 不存在」。
+    /// </summary>
+    private static bool IsGroupReplacedEntity(Type entityType) =>
+        entityType == typeof(ProcessGroup)
+        || entityType == typeof(OrderItem)
+        || entityType == typeof(ProductRequirement)
+        || entityType == typeof(SubcontractReturnItem)
+        || entityType == typeof(ProductionBatchInventory);
+
     private async Task<bool> ImportRowAsync(EntityDef def, ImportRowData row,
         Dictionary<string, Dictionary<string, int>> fkCache,
         Dictionary<string, List<long>> outboundCandidates, string? userName,
@@ -1611,10 +1660,12 @@ public class DataImportService : IDataImportService
         }
 
         // 带 ID 但库中不存在该记录 → 报错（防止静默变新增导致重复）
-        // 例外：该 ID 属于本次"先删后插"清理块删除的旧记录 → 整组替换语义，按新增写入
+        // 例外：该 ID 属于本次"先删后插"清理块删除的旧记录 → 整组替换语义，按新增写入；
+        //       整组替换实体的清理块每次导入都会重建行（ID 变更），再次上传旧导出文件时旧 ID 同样按新增写入
         if (existingEntity == null && rowKey != null && rowKey.StartsWith("__ID__:"))
         {
-            if (!int.TryParse(rowKey[7..], out var existedId) || !replacedIds.Contains(existedId))
+            if (!int.TryParse(rowKey[7..], out var existedId)
+                || (!replacedIds.Contains(existedId) && !IsGroupReplacedEntity(entityType)))
                 throw new BusinessException($"ID 为 {rowKey[7..]} 的记录在数据库中不存在，无法覆盖");
             rowKey = null;
         }
@@ -1655,12 +1706,13 @@ public class DataImportService : IDataImportService
                 entity = Activator.CreateInstance(entityType)!;
 
                 // 自动生成系统编码（如 SupplierCode → SU0001）
-                var archiveSeqDigits = await GetArchiveSeqDigitsAsync();
-                foreach (var sysCol in def.Columns.Where(c => c.IsSystem && c.Property != null && DataExchangeRegistry.CodePrefixMap.ContainsKey(c.Property)))
+                foreach (var sysCol in def.Columns.Where(c => c.IsSystem && c.Property != null && DataExchangeRegistry.CodeRuleKeyMap.ContainsKey(c.Property)))
                 {
                     if (sysCol.Property != null && propertyCache.TryGetValue(sysCol.Property, out var codeProp) && codeProp.CanWrite)
                     {
-                        var prefix = DataExchangeRegistry.CodePrefixMap[sysCol.Property];
+                        var rule = await NumberingHelper.ResolveRuleAsync(_numberingRuleService, DataExchangeRegistry.CodeRuleKeyMap[sysCol.Property]);
+                        var prefix = rule.BuildPrefix(DateTime.Now);
+                        var seqDigits = rule.SeqDigits;
 
                         // 查询数据库中所有已有编码
                         var dbCodes = await ((IQueryable)dbSet).Cast<BaseEntity>()
@@ -1670,9 +1722,9 @@ public class DataImportService : IDataImportService
                         // 合并批次内已分配的编码
                         var allCodes = dbCodes.Concat(pendingCodes[sysCol.Property]).ToList();
 
-                        // 计算下一个可用编码（与前端 CodeGenerator 同口径：仅匹配「前缀 + digits 位纯数字」，非数字/异位编码安全跳过）
-                        var max = DocumentNumberHelper.ComputeMaxSequence(allCodes, prefix, archiveSeqDigits);
-                        var newCode = DocumentNumberHelper.FormatSequence(prefix, max + 1, archiveSeqDigits);
+                        // 计算下一个可用编码（仅匹配「前缀 + digits 位纯数字」，非数字/异位编码安全跳过）
+                        var max = DocumentNumberHelper.ComputeMaxSequence(allCodes, prefix, seqDigits);
+                        var newCode = DocumentNumberHelper.FormatSequence(prefix, max + 1, seqDigits);
 
                         pendingCodes[sysCol.Property].Add(newCode);
                         codeProp.SetValue(entity, newCode);
@@ -1979,14 +2031,18 @@ public class DataImportService : IDataImportService
             return;
         }
 
-        var endProcessKey = ProcessKeys.ToKey(so.EndProcessName) ?? so.EndProcessName;
+        // so.EndProcessName 经导入归一后为 ProcessKey（如 ColdRoll50），
+        // 而 ProcessGroup.ProcessName 在库内存配置表显示名（如 LG50/荒抛检）→ 两侧统一按 ProcessKey 归一再比较
+        // （静态 ProcessKeys + 配置表 ProcessDefinitions 反查）
+        var endProcessKey = ResolveProcessKey(so.EndProcessName ?? "") ?? so.EndProcessName;
         var processGroups = await _context.Set<ProcessGroup>()
             .Where(pg => pg.ProductionBatchId == so.ProductionBatchId)
             .ToListAsync();
 
         var candidates = processGroups
             .Where(pg => string.IsNullOrWhiteSpace(endProcessKey)
-                || string.Equals(pg.ProcessName, endProcessKey, StringComparison.OrdinalIgnoreCase))
+                || string.Equals(pg.ProcessName, so.EndProcessName, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(ResolveProcessKey(pg.ProcessName ?? ""), endProcessKey, StringComparison.OrdinalIgnoreCase))
             .ToList();
 
         var matched = candidates
@@ -2003,7 +2059,8 @@ public class DataImportService : IDataImportService
 
         var (endPg, endSeq) = matched[0];
         so.EndProcessGroupId = endPg.Id;
-        so.EndProcessName = endPg.ProcessName;
+        // 与库内既有口径一致：SectionOutsource.ProcessName/EndProcessName 存 ProcessKey
+        so.EndProcessName = ResolveProcessKey(endPg.ProcessName ?? "") ?? endProcessKey ?? string.Empty;
         so.EndSectionName = endSectionKey;
         so.EndSequenceNumber = endSeq!.Value;
     }

@@ -154,6 +154,8 @@ builder.Services.AddScoped<StandardWorkDayService>();
 builder.Services.AddScoped<SectionStandardDayService>();
 builder.Services.AddScoped<ProcessCycleDefaultService>();
 builder.Services.AddScoped<AttachmentRetentionConfigService>();
+builder.Services.AddScoped<PrintTitleConfigService>();
+builder.Services.AddScoped<NumberingRuleConfigService>();
 builder.Services.AddScoped<ConfigParameterService>();
 builder.Services.AddScoped<DailyOutputEstimateService>();
 builder.Services.AddScoped<WorkCalendarService>();

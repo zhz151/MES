@@ -689,7 +689,7 @@ public class OutsourceVendorProfileServiceTests : TestBase
             new() { Key = "Pending", Label = "委外未回收" }
         };
 
-        var pdf = await svc.PrintOutsourceVendorListAsync("委外单位列表", items, columns);
+        var pdf = await svc.PrintOutsourceVendorListAsync("委外单位", items, columns);
 
         pdf.Should().NotBeNull();
         pdf.Length.Should().BeGreaterThan(0);

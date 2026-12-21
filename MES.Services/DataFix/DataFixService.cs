@@ -463,21 +463,23 @@ public class DataFixService : IDataFixService
         {
             bool changed = false;
 
-            var maxInspectionDate = maxInsDates.GetValueOrDefault(eq.Id);
+            // 三列在库内均为 date 类型（只存日期），写入前统一截断到日零点：
+            // 否则来源时间含时分秒（如 RepairEndTime）会与库内回读值恒不相等，导致每次修复都重复命中（非幂等）
+            var maxInspectionDate = maxInsDates.GetValueOrDefault(eq.Id)?.Date;
             if (maxInspectionDate != eq.LastInspectionDate)
             {
                 eq.LastInspectionDate = maxInspectionDate;
                 changed = true;
             }
 
-            var maxMaintDate = maxMaintDates.GetValueOrDefault(eq.Id);
+            var maxMaintDate = maxMaintDates.GetValueOrDefault(eq.Id)?.Date;
             if (maxMaintDate != eq.LastMaintDate)
             {
                 eq.LastMaintDate = maxMaintDate;
                 changed = true;
             }
 
-            var maxRepairDate = maxRepairDates.GetValueOrDefault(eq.Id);
+            var maxRepairDate = maxRepairDates.GetValueOrDefault(eq.Id)?.Date;
             if (maxRepairDate != eq.LastRepairDate)
             {
                 eq.LastRepairDate = maxRepairDate;

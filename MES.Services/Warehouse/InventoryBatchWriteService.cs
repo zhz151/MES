@@ -23,6 +23,7 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
     private readonly IFixedLengthWorkOrderService _fixedLengthWorkOrderService;
     private readonly IWorkOrderListSummaryRefreshService? _listSummaryService;
     private readonly IConfigParameterService? _configService;
+    private readonly INumberingRuleConfigService? _numberingRuleService;
     private static readonly SemaphoreSlim _batchNoLock = new(1, 1);
 
     private static InventoryBatchDto BatchToDto(
@@ -292,7 +293,8 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
         IFixedLengthWorkOrderService fixedLengthWorkOrderService,
         ILogger<InventoryBatchWriteService> logger,
         IWorkOrderListSummaryRefreshService? listSummaryService = null,
-        IConfigParameterService? configService = null)
+        IConfigParameterService? configService = null,
+        INumberingRuleConfigService? numberingRuleService = null)
     {
         _context = context;
         _workOrderExecutionService = workOrderExecutionService;
@@ -303,6 +305,7 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
         _logger = logger;
         _listSummaryService = listSummaryService;
         _configService = configService;
+        _numberingRuleService = numberingRuleService;
     }
 
     private async Task TryRefreshExecutionSummaryAsync(string? workOrderNo)
@@ -1788,26 +1791,14 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
         await TryRefreshBatchTrackingForBatchNosAsync(CollectRelatedBatchNos(entity));
     }
 
-    private async Task<int> ResolveInboundSeqDigitsAsync()
-    {
-        decimal? configured = null;
-        if (_configService != null)
-        {
-            var map = await _configService.GetConfigMapAsync(NumberingRuleKeys.Category);
-            if (map.TryGetValue(NumberingRuleKeys.WarehouseInboundSeqDigitsKey, out var v))
-                configured = v;
-        }
-        return DocumentNumberHelper.ResolveDigits(configured, NumberingRuleKeys.WarehouseInboundSeqDigitsDefault);
-    }
-
     private async Task<string> GenerateBatchNoAsync()
     {
         await _batchNoLock.WaitAsync();
         try
         {
-            var today = DateTime.Now.ToString("yyMMdd");
-            var prefix = $"CK{today}";
-            var seqDigits = await ResolveInboundSeqDigitsAsync();
+            var rule = await NumberingHelper.ResolveRuleAsync(_numberingRuleService, NumberingRuleKeys.WarehouseInbound);
+            var prefix = rule.BuildPrefix(DateTime.Now);
+            var seqDigits = rule.SeqDigits;
 
             var existingNos = await _context.InventoryBatches
                 .AsNoTracking()
@@ -1830,9 +1821,9 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
         await _batchNoLock.WaitAsync();
         try
         {
-            var today = DateTime.Now.ToString("yyMMdd");
-            var prefix = $"CK{today}";
-            var seqDigits = await ResolveInboundSeqDigitsAsync();
+            var rule = await NumberingHelper.ResolveRuleAsync(_numberingRuleService, NumberingRuleKeys.WarehouseInbound);
+            var prefix = rule.BuildPrefix(DateTime.Now);
+            var seqDigits = rule.SeqDigits;
 
             var existingNos = await _context.InventoryBatches
                 .AsNoTracking()

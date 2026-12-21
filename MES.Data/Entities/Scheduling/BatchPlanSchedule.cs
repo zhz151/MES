@@ -30,11 +30,11 @@ public class BatchPlanSchedule : BaseEntity
     /// <summary>执行规格</summary>
     public string? FlowExecSpec { get; set; }
 
-    /// <summary>目标序（计划安排的快照值）</summary>
-    public int? TargetSequence { get; set; }
+    /// <summary>目标序（计划安排的快照值；半档：完工目标=完工→N，=生产中→N-0.5）</summary>
+    public decimal? TargetSequence { get; set; }
 
-    /// <summary>执行序（计划安排的快照值）</summary>
-    public int? ExecutionSequence { get; set; }
+    /// <summary>执行序（计划安排的快照值；半档：工段完工=是→N，=否→N-0.5）</summary>
+    public decimal? ExecutionSequence { get; set; }
 
     /// <summary>完工目标（计划快照，2026-12-03 新增）：true=完工目标 / false=生产中目标 / null=不流转（与批次「工段完工」同型 bool?）</summary>
     public bool? CompletionGoal { get; set; }
@@ -44,4 +44,8 @@ public class BatchPlanSchedule : BaseEntity
 
     /// <summary>计划备注</summary>
     public string? PlanRemark { get; set; }
+
+    /// <summary>手工调整标记：5 个手工字段（目标道次/目标工段/完工目标/暂停/抢单）与系统自动值比对得出；
+    /// 「进度调整保留计划」据此保留手工调整行；备注不计入</summary>
+    public bool IsManualAdjusted { get; set; }
 }

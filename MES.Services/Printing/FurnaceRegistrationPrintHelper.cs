@@ -11,6 +11,6 @@ public static class FurnaceRegistrationPrintHelper
 
     public static byte[] GenerateBatchPdf(List<FurnaceRegistrationDto> items, List<PrintColumnDef> columns)
     {
-        return TablePrintHelper.GeneratePdf("来料炉号登记列表", items, columns, ValueResolvers);
+        return TablePrintHelper.GeneratePdf("来料炉号登记", items, columns, ValueResolvers);
     }
 }

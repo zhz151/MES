@@ -91,9 +91,9 @@ public partial class SubcontractOrders : IAsyncDisposable
         new() { Key = "OutMaterialCategory", Label = "物料分类",     SortKey = "OutMaterialCategory", FilterType = "enum",   Width = "100", EnumOptions = GetMaterialCategoryOptions() },
         new() { Key = "StandardGrade",       Label = "标准牌号",     SortKey = "StandardGrade",       FilterType = "string",   Width = "100" },
         new() { Key = "OutPlantGrade",       Label = "工厂牌号",     SortKey = "OutPlantGrade",       FilterType = "string",   Width = "100" },
-        new() { Key = "OutSpecification",    Label = "规格",         SortKey = "OutSpecification",    FilterType = "string",   Width = "120" },
-        new() { Key = "OutQuantity",         Label = "发出支数",     SortKey = "OutQuantity",                                  Width = "90"  },
-        new() { Key = "OutWeight",           Label = "发出重量",     SortKey = "OutWeight",                                    Width = "90"  },
+        new() { Key = "OutSpecification",    Label = "圆钢规格",     SortKey = "OutSpecification",    FilterType = "string",   Width = "120" },
+        new() { Key = "OutQuantity",         Label = "计划发出支数", SortKey = "OutQuantity",                                  Width = "90"  },
+        new() { Key = "OutWeight",           Label = "计划发出重量", SortKey = "OutWeight",                                    Width = "90"  },
         new() { Key = "ReturnDeadline",      Label = "收回期限",     SortKey = "ReturnDeadline",      FilterType = "date",     Width = "110" },
         new() { Key = "RequiredRecoveryRate",Label = "要求回收率(%)", SortKey = "requiredrecoveryrate",                         Width = "110" },
         new() { Key = "SupplierName",        Label = "供应商",       SortKey = "SupplierName",        FilterType = "string",   Width = "150" },
@@ -693,7 +693,7 @@ public partial class SubcontractOrders : IAsyncDisposable
 
     // ========== 打印 ==========
 
-    private async Task PrintSelected()
+    private async Task PrintSelected(bool includeAmounts = true)
     {
         if (!selectedIds.Any())
         {
@@ -704,7 +704,7 @@ public partial class SubcontractOrders : IAsyncDisposable
         {
             Snackbar.Add("正在生成PDF...", Severity.Info);
             var ids = selectedIds.ToArray();
-            var request = new OrderPrintBatchRequest { Ids = ids };
+            var request = new OrderPrintBatchRequest { Ids = ids, IncludeAmounts = includeAmounts };
             var apiUrl = $"{Navigation.BaseUri}{ApiEndpoints.Subcontract}/print-batch-file";
             var json = JsonSerializer.Serialize(request);
             await JS.InvokeVoidAsync("openPdfFromApi", apiUrl, json);
@@ -743,7 +743,7 @@ public partial class SubcontractOrders : IAsyncDisposable
 
             var request = new SubcontractOrderPrintListRequest
             {
-                Title = "圆棒穿孔列表",
+                Title = "圆棒穿孔",
                 Items = selectedItems,
                 Columns = GetPrintColumnDefs()
             };

@@ -4,6 +4,6 @@ public static class IntergranularCorrosionTestPrintHelper
 {
     public static byte[] GenerateBatchPdf(List<IntergranularCorrosionTestDto> items, List<PrintColumnDef> columns)
     {
-        return TablePrintHelper.GeneratePdf("晶间腐蚀检验列表", items, columns, null);
+        return TablePrintHelper.GeneratePdf("晶间腐蚀检验", items, columns, null);
     }
 }

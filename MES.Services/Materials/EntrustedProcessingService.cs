@@ -16,8 +16,6 @@ namespace MES.Services.Materials;
 /// </summary>
 public class EntrustedProcessingService : IEntrustedProcessingService
 {
-    private const string OrderNoPrefix = "JG";
-
     // 完成存疑阈值（配置表可调）：实时入库率(成品入库重量÷实收来料重量×100)超过此百分比判「完成存疑」。
     // 阈值键与状态派生/聚合口径统一在 EntrustedProcessingAggregateHelper（客户统计共用）。
     private const string ThresholdCategory = EntrustedProcessingAggregateHelper.ThresholdCategory;
@@ -26,12 +24,15 @@ public class EntrustedProcessingService : IEntrustedProcessingService
 
     private readonly AppDbContext _context;
     private readonly IConfigParameterService _configService;
+    private readonly INumberingRuleConfigService? _numberingRuleService;
     private readonly Dictionary<string, Dictionary<string, decimal>> _configMaps = new();
 
-    public EntrustedProcessingService(AppDbContext context, IConfigParameterService configService)
+    public EntrustedProcessingService(AppDbContext context, IConfigParameterService configService,
+        INumberingRuleConfigService? numberingRuleService = null)
     {
         _context = context;
         _configService = configService;
+        _numberingRuleService = numberingRuleService;
     }
 
     private async Task<decimal> GetConfigAsync(string category, string key, decimal defaultValue)
@@ -363,10 +364,9 @@ public class EntrustedProcessingService : IEntrustedProcessingService
 
     private async Task<string> GenerateOrderNoAsync()
     {
-        var prefix = $"{OrderNoPrefix}{DateTime.Now:yyMMdd}";
-        var seqDigits = DocumentNumberHelper.ResolveDigits(
-            await GetConfigAsync(NumberingRuleKeys.Category, NumberingRuleKeys.EntrustedProcessingSeqDigitsKey, NumberingRuleKeys.EntrustedProcessingSeqDigitsDefault),
-            NumberingRuleKeys.EntrustedProcessingSeqDigitsDefault);
+        var rule = await NumberingHelper.ResolveRuleAsync(_numberingRuleService, NumberingRuleKeys.EntrustedProcessing);
+        var prefix = rule.BuildPrefix(DateTime.Now);
+        var seqDigits = rule.SeqDigits;
         var existingNos = await _context.EntrustedProcessingOrders
             .Where(s => s.OrderNo.StartsWith(prefix) && s.OrderNo.Length == prefix.Length + seqDigits)
             .Select(s => s.OrderNo)
@@ -473,7 +473,7 @@ public class EntrustedProcessingService : IEntrustedProcessingService
                 throw new BusinessException($"打印列 {string.Join("/", missing)} 未在服务端打印投影(ToPrintDict)中注册，请同步补 key，否则打印该列将空白");
         }
 
-        return TablePrintHelper.GeneratePdf("受托加工登记列表", rows, columns ?? []);
+        return TablePrintHelper.GeneratePdf("受托加工登记", rows, columns ?? []);
     }
 
     /// <summary>打印投影（与前端 RenderCell 显示口径保持一致）</summary>

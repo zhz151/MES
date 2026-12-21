@@ -725,24 +725,6 @@ public class SubcontractOrderServiceTests : TestBase
     // ========== B11 专项测试 ==========
 
     [Fact]
-    public async Task GetPagedAsync_关键词搜索炉号_返回匹配()
-    {
-        var ctx = CreateDbContext();
-        var sid = await SeedSupplierAsync(ctx);
-        var order = await SeedOrderAsync(ctx, sid);
-        var entity = await ctx.SubcontractOrders.FindAsync(order.Id);
-        entity!.FurnaceNumber = "FUR-WW-001";
-        await ctx.SaveChangesAsync();
-        var svc = CreateService(ctx);
-
-        var result = await svc.GetPagedAsync(new SubcontractQueryParams
-        { PageIndex = 1, PageSize = 20, Keyword = "FUR-WW" });
-
-        result.Items.Should().HaveCount(1);
-        result.Items[0].FurnaceNumber.Should().Be("FUR-WW-001");
-    }
-
-    [Fact]
     public async Task GetPagedAsync_关键词搜索备注_返回匹配()
     {
         var ctx = CreateDbContext();

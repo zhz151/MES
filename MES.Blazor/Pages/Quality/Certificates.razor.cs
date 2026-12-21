@@ -544,7 +544,7 @@ public partial class Certificates
 
             var request = new CertificatePrintListRequest
             {
-                Title = "质量证明书列表",
+                Title = "质量证明书",
                 Items = selectedItems,
                 Columns = GetPrintColumnDefs()
             };

@@ -1003,7 +1003,7 @@ public partial class OutsourceVendors
 
             var request = new OrderPrintListRequest
             {
-                Title = "委外单位列表",
+                Title = "委外单位",
                 Items = selectedItems,
                 Columns = GetPrintColumnDefs()
             };

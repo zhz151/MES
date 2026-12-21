@@ -12,10 +12,10 @@ public static class OrderPrintStyleKeys
     /// <summary>页面默认字体族（默认 SimSun）</summary>
     public const string PageFontFamily = "PageFontFamily";
 
-    /// <summary>销售订单确认单页眉标题（默认「销 售 订 单」）</summary>
+    /// <summary>销售订单确认单页眉标题（默认「销售订单」）</summary>
     public const string OrderTitle = "OrderTitle";
 
-    /// <summary>技术要求确认单页眉标题（默认「技 术 要 求」）</summary>
+    /// <summary>技术要求确认单页眉标题（默认「技术要求」）</summary>
     public const string RequirementTitle = "RequirementTitle";
 
     /// <summary>页眉标题字号（默认 18）</summary>
@@ -23,7 +23,7 @@ public static class OrderPrintStyleKeys
 
     // ========== 销售订单确认单 ==========
 
-    /// <summary>订单概要行字号（订单编号/签订日期/业务员/客户简称，默认 10）</summary>
+    /// <summary>订单概要行字号（订单编号/签订日期/业务员/客户简称，默认 10，销售订单/技术要求两模板共用）</summary>
     public const string DocumentHeaderFontSize = "DocumentHeaderFontSize";
 
     /// <summary>项次明细表表头字号（默认 10）</summary>

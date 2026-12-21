@@ -336,8 +336,71 @@ public class DataExportService : IDataExportService
             }
         }
 
+        // 含复合引用（FkRequiresJoin）的实体：复合键各列必须彼此吻合，
+        // 独立占位示例值必然通不过预览校验 → 从首条实际导出数据回填相关列（其余列保持占位示例）
+        await FillCompositeFkSampleFromExistingAsync(entityKey, def, sheet, sampleRow, importColumns);
+
         sheet.Cells[1, 1, 2, importColumns.Count].AutoFitColumns();
         return await package.GetAsByteArrayAsync();
+    }
+
+    /// <summary>
+    /// 复合引用（FkRequiresJoin）示例列回填：按 FkEntityKey 映射复合键涉及的列头，
+    /// 用导出数据首条实际行的对应单元格覆盖模板示例行。无数据或导出失败时保留占位示例。
+    /// </summary>
+    private static readonly Dictionary<string, string[]> CompositeFkSampleHeaders = new(StringComparer.Ordinal)
+    {
+        ["ProcessGroup"] = new[] { "生产批号", "组内序号", "生产模式名称", "起始生产模式名称", "制造规格", "工段名称", "起始工段" },
+        ["SectionOutsource"] = new[] { "生产批号", "起始工段", "截止工段", "委外单位" },
+        ["OutboundRecord"] = new[] { "生产批号", "源生产批号", "入库号", "出库日期", "投料类型", "领料支数", "领料重量(kg)" },
+        ["OrderItem"] = new[] { "订单号", "项次号" },
+    };
+
+    private async Task FillCompositeFkSampleFromExistingAsync(string entityKey, EntityDef def, ExcelWorksheet sheet, int sampleRow, List<ColumnDef> importColumns)
+    {
+        var joinFkEntityKeys = def.Columns
+            .Where(c => c.FkRequiresJoin && c.FkEntityKey != null)
+            .Select(c => c.FkEntityKey!)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (joinFkEntityKeys.Count == 0) return;
+
+        var targetHeaders = joinFkEntityKeys
+            .SelectMany(k => CompositeFkSampleHeaders.TryGetValue(k, out var hs) ? hs : Array.Empty<string>())
+            .Where(h => importColumns.Any(c => c.Header == h))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (targetHeaders.Count == 0) return;
+
+        try
+        {
+            var dataBytes = await ExportAsync(entityKey);
+            using var dataPackage = new ExcelPackage(new MemoryStream(dataBytes));
+            var dataSheet = dataPackage.Workbook.Worksheets[0];
+            var lastRow = dataSheet.Dimension?.End.Row ?? 0;
+            for (var r = 2; r <= lastRow; r++)
+            {
+                var hasValue = false;
+                for (var c = 1; c <= importColumns.Count; c++)
+                {
+                    if (!string.IsNullOrWhiteSpace(dataSheet.Cells[r, c].Text)) { hasValue = true; break; }
+                }
+                if (!hasValue) continue;
+
+                foreach (var header in targetHeaders)
+                {
+                    var colIdx = importColumns.FindIndex(c => c.Header == header);
+                    if (colIdx < 0) continue;
+                    var text = dataSheet.Cells[r, colIdx + 1].Text;
+                    sheet.Cells[sampleRow, colIdx + 1].Value = string.IsNullOrEmpty(text) ? null : text;
+                }
+                break;
+            }
+        }
+        catch
+        {
+            // 导出失败或无数据时保留占位示例（空库模板仍需可解析）
+        }
     }
 
     #endregion

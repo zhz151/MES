@@ -626,8 +626,6 @@ public static class DbInitializer
                 // ===== QualityThreshold 质量阈值（2026-12-16）=====
                 new() { Category = "QualityThreshold", CategoryDisplay = "质量-质量阈值", Context = "质量", ParamKey = "PhotoMaxPerRecord", ParamValue = 4m, Remark = "质量照片张数上限（按记录计数）：过程检验/成品检验/自检反馈/成品包装 每条记录最多照片张数（默认 4）" },
                 new() { Category = "QualityThreshold", CategoryDisplay = "质量-质量阈值", Context = "质量", ParamKey = "PhotoMaxPerType", ParamValue = 4m, Remark = "质量照片张数上限（按照片类型计数）：巡检单每类照片最多张数（默认 4）" },
-                new() { Category = "QualityThreshold", CategoryDisplay = "质量-质量阈值", Context = "质量", ParamKey = "PackagingSeqDigits", ParamValue = 3m, Remark = "成品包装编号流水号位数（默认 3 位，如 P261115-001）" },
-                new() { Category = "QualityThreshold", CategoryDisplay = "质量-质量阈值", Context = "质量", ParamKey = "PackagingNoPrefixAscii", ParamValue = 80m, Remark = "成品包装编号前缀字符 ASCII 码（默认 80 = 字母 P）" },
 
                 // ===== 包装入库阈值（2026-12-16）=====
                 new() { Category = "PackagingThreshold", CategoryDisplay = "仓库-包装入库阈值", Context = "仓库", ParamKey = "WeightTolerance", ParamValue = 0.05m, Remark = "包装入库重量比较容差(kg)：入库容量校验与候选「已入完」判定共用" },
@@ -654,18 +652,7 @@ public static class DbInitializer
                 new() { Category = "ShiftThreshold", CategoryDisplay = "系统-班次阈值", Context = "系统", ParamKey = "DayShiftStartHour", ParamValue = 6m, Remark = "白班开始时刻(0~23 时)" },
                 new() { Category = "ShiftThreshold", CategoryDisplay = "系统-班次阈值", Context = "系统", ParamKey = "MiddleShiftStartHour", ParamValue = 18m, Remark = "中班开始时刻(0~23 时)" },
 
-                // ===== 单据编号规则（2026-12-16，仅流水号位数；前缀字符/日期格式由共享 Helper 常量承载）=====
-                new() { Category = "NumberingRule", CategoryDisplay = "系统-单据编号规则", Context = "系统", ParamKey = "PurchaseOrderSeqDigits", ParamValue = 3m, Remark = "采购订单号流水号位数（CG+yyMMdd+流水）" },
-                new() { Category = "NumberingRule", CategoryDisplay = "系统-单据编号规则", Context = "系统", ParamKey = "SubcontractOrderSeqDigits", ParamValue = 3m, Remark = "委外订单号流水号位数（WW+yyMMdd+流水）" },
-                new() { Category = "NumberingRule", CategoryDisplay = "系统-单据编号规则", Context = "系统", ParamKey = "SubcontractFinishedSeqDigits", ParamValue = 3m, Remark = "委外制成品单号流水号位数（WZ+yyMMdd+流水）" },
-                new() { Category = "NumberingRule", CategoryDisplay = "系统-单据编号规则", Context = "系统", ParamKey = "EntrustedProcessingSeqDigits", ParamValue = 2m, Remark = "受托加工单号流水号位数（JG+yyMMdd+流水）" },
-                new() { Category = "NumberingRule", CategoryDisplay = "系统-单据编号规则", Context = "系统", ParamKey = "EntrustedInventorySeqDigits", ParamValue = 3m, Remark = "受托加工台账单号流水号位数（DW+yyMMdd+流水）" },
-                new() { Category = "NumberingRule", CategoryDisplay = "系统-单据编号规则", Context = "系统", ParamKey = "WarehouseInboundSeqDigits", ParamValue = 3m, Remark = "仓库入库号流水号位数（CK+yyMMdd+流水）" },
-                new() { Category = "NumberingRule", CategoryDisplay = "系统-单据编号规则", Context = "系统", ParamKey = "EquipmentSeqDigits", ParamValue = 3m, Remark = "设备编号流水号位数（EQ-+流水）" },
-                new() { Category = "NumberingRule", CategoryDisplay = "系统-单据编号规则", Context = "系统", ParamKey = "EquipmentOrderSeqDigits", ParamValue = 3m, Remark = "设备域单据编号流水号位数（点检 DJ- / 保养 BY- / 维修 WX-）" },
-                new() { Category = "NumberingRule", CategoryDisplay = "系统-单据编号规则", Context = "系统", ParamKey = "ArchiveSeqDigits", ParamValue = 4m, Remark = "档案编码流水号位数（客户 CU / 供应商 SU / 委外单位 WV）" },
-                new() { Category = "NumberingRule", CategoryDisplay = "系统-单据编号规则", Context = "系统", ParamKey = "BatchNoSeqDigits", ParamValue = 4m, Remark = "生产批号流水号位数（yyMM-流水）" },
-                new() { Category = "NumberingRule", CategoryDisplay = "系统-单据编号规则", Context = "系统", ParamKey = "CertificateSeqDigits", ParamValue = 2m, Remark = "质量证明书编号流水号位数（订单号-流水）" },
+                // 单据编号规则（2026-12-21 起整体迁入独立配置表 NumberingRuleConfigs，见下方幂等补齐块，不再作为 ConfigParameters 键）
 
                 // ===== DefaultValue 默认值 =====
                 // ⚠️ 2026-11-04：StandardCycle / DefaultProcessCycle 已拆至「周期-默认天数」配置表（ProcessCycleDefaults，
@@ -711,6 +698,26 @@ public static class DbInitializer
                 DefaultProcessCycle = 22,
                 Remark = "库存使用默认 3 天；库料改制/无标准工时兜底默认 22 天",
             });
+            await context.SaveChangesAsync();
+        }
+
+        // ========== 10c. Initialize Numbering Rule Configs（单据编号规则，16 条，2026-12-21） ==========
+        // 放在 !Any() 种子块之外：迁移已回填 16 行（含旧 ConfigParameters 生效值），空表才按默认规则补齐
+        if (!context.NumberingRuleConfigs.Any())
+        {
+            var ruleRows = NumberingRuleKeys.Defaults.Select(d => new NumberingRuleConfig
+            {
+                RuleKey = d.RuleKey,
+                DisplayName = d.DisplayName,
+                Prefix = d.Prefix,
+                DateFormat = d.DateFormat,
+                PrefixDateSeparator = d.PrefixDateSeparator,
+                SeqSeparator = d.SeqSeparator,
+                SeqDigits = d.SeqDigits,
+                DisplayOrder = d.DisplayOrder,
+                Remark = d.Remark,
+            }).ToList();
+            await context.NumberingRuleConfigs.AddRangeAsync(ruleRows);
             await context.SaveChangesAsync();
         }
 
