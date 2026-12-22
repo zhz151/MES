@@ -9,12 +9,16 @@
             <MudIcon Icon="@Icons.Material.Filled.Assessment" Class="mr-2" Color="Color.Primary" />
             报表中心
         </MudText>
-        <div class="ml-auto">
-            <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
-                       StartIcon="@Icons.Material.Filled.Refresh" OnClick="RefreshAllAsync">
-                全部刷新
-            </MudButton>
-        </div>
+        @* 全部刷新：手机端不显示（2026-12-22 用户拍板） *@
+        @if (!IsMobile)
+        {
+            <div class="ml-auto">
+                <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                           StartIcon="@Icons.Material.Filled.Refresh" OnClick="RefreshAllAsync">
+                    全部刷新
+                </MudButton>
+            </div>
+        }
     </div>
 
     <MudTabs Position="Position.Top" ActivePanelIndex="_activeIndex" ActivePanelIndexChanged="OnActivePanelIndexChanged">
@@ -43,14 +47,13 @@
                                            Size="Size.Small" Color="@(IsCardCollapsed("report:inout-summary") ? Color.Default : Color.Primary)"
                                            OnClick="@(() => ToggleCardAsync("report:inout-summary"))" Title="展开/折叠" />
                             <MudText Typo="Typo.subtitle2" Class="ml-1"><span class="report-tt report-tt-2">订单接单·出库及现库存</span></MudText>
-                            <MudText Typo="Typo.caption" Class="text-hint ml-2">单元格：单数/工单数(蓝)/重量吨(绿)@(_showAmountInOut ? "/金额万元(橙)" : "")（源 kg 与元，均取整）｜接单量按订单（z单/x吨）；出库量、成品库存两行按工单（（x工单）/y吨）｜汇总列：接单量、出库量为本年 12 个月合计；成品库存两行为当前时点存量（数值居中跨 12 个月列、汇总列留空）</MudText>
                             <div class="ml-auto d-flex align-center" style="gap:8px;">
-                                <MudButton Variant="Variant.Text" Size="Size.Small"
+                                <MudButton Class="report-amount-btn" Variant="Variant.Text" Size="Size.Small"
                                            StartIcon="@(_showAmountInOut ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
                                            OnClick="@(() => ToggleAmountAsync(AmountCard.InOut))">
                                     @(_showAmountInOut ? "隐藏金额" : "显示金额")
                                 </MudButton>
-                                <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                                <MudButton Class="report-print-btn" Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
                                            StartIcon="@Icons.Material.Filled.Print"
                                            OnClick="@(() => PrintTableAsync("#report-inout-summary-table", "业务总况-订单接单出库及现库存", "report:inout-summary"))"
                                            Disabled="@(_inOutSummary == null)">
@@ -123,9 +126,6 @@
                                     </tr>
                                 </tbody>
                             </table>
-                            <MudText Typo="Typo.caption" Class="text-hint mt-2">
-                                注：单元格 = 单数/工单数(蓝)/重量吨(绿)@(_showAmountInOut ? "/金额万元(橙)" : "")，均取整显示。接单量按订单口径（z单/x吨）；出库量、成品库存两行按工单口径（（x工单）/y吨，权重为订单成品）。汇总列：接单量、出库量为本年 12 个月合计（出库工单数取本年出库涉及工单去重数）；成品库存两行为当前时点存量，故数值居中跨 12 个月列显示、汇总列留空。
-                            </MudText>
                             </div>
                         }
                         }
@@ -140,14 +140,13 @@
                                                Size="Size.Small" Color="@(IsCardCollapsed("report:current-load") ? Color.Default : Color.Primary)"
                                                OnClick="@(() => ToggleCardAsync("report:current-load"))" Title="展开/折叠" />
                                 <MudText Typo="Typo.subtitle2" Class="ml-1"><span class="report-tt report-tt-4">当前负荷</span></MudText>
-                                <MudText Typo="Typo.caption" Class="text-hint ml-2">当前时点存量（非按月，系统无订单级历史库存快照）｜单数 = 未完工订单数@(_showAmountLoad ? "｜交期预估金额 = 桶内订单项次计价总价合计（未计价订单计 0）" : "")</MudText>
                                 <div class="ml-auto d-flex align-center" style="gap:8px;">
-                                    <MudButton Variant="Variant.Text" Size="Size.Small"
+                                    <MudButton Class="report-amount-btn" Variant="Variant.Text" Size="Size.Small"
                                                StartIcon="@(_showAmountLoad ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
                                                OnClick="@(() => ToggleAmountAsync(AmountCard.Load))">
                                         @(_showAmountLoad ? "隐藏金额" : "显示金额")
                                     </MudButton>
-                                    <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                                    <MudButton Class="report-print-btn" Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
                                                StartIcon="@Icons.Material.Filled.Print"
                                                OnClick="PrintCurrentLoadAsync"
                                                Disabled="@(_inOutSummary == null)">
@@ -222,9 +221,6 @@
                                                 </div>
                                             </div>
                                         }
-                                        <MudText Typo="Typo.caption" Class="text-hint">
-                                            注：单元格 = 单数(蓝)/重量吨(绿)@(_showAmountLoad ? "/金额万元(橙)" : "")，均取整显示。@(_showAmountLoad ? "金额 = 桶内订单项次计价总价合计（未计价订单计 0）。" : "")
-                                        </MudText>
                                     }
                                 </div>
                             }
@@ -239,9 +235,15 @@
                                                Size="Size.Small" Color="@(IsCardCollapsed("report:throughput") ? Color.Default : Color.Primary)"
                                                OnClick="@(() => ToggleCardAsync("report:throughput"))" Title="展开/折叠" />
                                 <MudText Typo="Typo.subtitle2" Class="ml-1"><span class="report-tt report-tt-3">生产投料产出</span></MudText>
-                                <MudText Typo="Typo.caption" Class="text-hint ml-2">@ThroughputRangeCaption()</MudText>
+                                @if (_filterThroughputMonth != null)
+                                {
+                                    <MudChip T="string" Size="Size.Small" Color="Color.Secondary" Class="ml-2"
+                                             OnClose="@(() => ClearThroughputMonthFilter())">
+                                        完成月：@_filterThroughputMonth
+                                    </MudChip>
+                                }
                                 <div class="ml-auto">
-                                    <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                                    <MudButton Class="report-print-btn" Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
                                                StartIcon="@Icons.Material.Filled.Print"
                                                OnClick="@(() => PrintTableAsync("#report-throughput-table", "生产投料产出", "report:throughput"))"
                                                Disabled="@(_throughput == null)">
@@ -251,33 +253,37 @@
                             </div>
                             @if (!IsCardCollapsed("report:throughput"))
                             {
-                                <div class="d-flex align-center flex-wrap mb-2" style="gap: 12px;">
-                                    <MudSpacer />
-                                    @* 完成日期范围：2 输入框 + 应用 + 清除 为一个整体，靠右紧凑排列 *@
-                                    <div class="d-flex align-center" style="gap:8px;">
-                                        <MudTextField T="string" @bind-Value="_throughputDateFrom" Immediate="true" Placeholder="yyyy-MM-dd"
-                                                      Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense"
-                                                      Style="width:140px" Label="完成日期起" />
-                                        <MudTextField T="string" @bind-Value="_throughputDateTo" Immediate="true" Placeholder="yyyy-MM-dd"
-                                                      Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense"
-                                                      Style="width:140px" Label="完成日期止" />
-                                        <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
-                                                   OnClick="ApplyThroughputRangeAsync">
-                                            应用
-                                        </MudButton>
-                                        <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="@(!_throughputRangeMode)"
-                                                   OnClick="ClearThroughputRangeAsync">
-                                            清除
-                                        </MudButton>
+                                @* 日期搜索：手机端不显示（2026-12-22 用户拍板） *@
+                                @if (!IsMobile)
+                                {
+                                    <div class="d-flex align-center flex-wrap mb-2" style="gap: 12px;">
+                                        <MudSpacer />
+                                        @* 完成日期范围：2 输入框 + 应用 + 清除 为一个整体，靠右紧凑排列 *@
+                                        <div class="d-flex align-center" style="gap:8px;">
+                                            <MudTextField T="string" @bind-Value="_throughputDateFrom" Immediate="true" Placeholder="yyyy-MM-dd"
+                                                          Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense"
+                                                          Style="width:140px" Label="完成日期起" />
+                                            <MudTextField T="string" @bind-Value="_throughputDateTo" Immediate="true" Placeholder="yyyy-MM-dd"
+                                                          Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense"
+                                                          Style="width:140px" Label="完成日期止" />
+                                            <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                                                       OnClick="ApplyThroughputRangeAsync">
+                                                应用
+                                            </MudButton>
+                                            <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="@(!_throughputRangeMode)"
+                                                       OnClick="ClearThroughputRangeAsync">
+                                                清除
+                                            </MudButton>
+                                        </div>
                                     </div>
-                                </div>
+                                }
                                 @if (_throughput == null)
                                 {
                                     <MudText Typo="Typo.body2" Class="text-hint">暂无数据</MudText>
                                 }
                                 else
                                 {
-                                    var throughputRows = _throughputRows;
+                                    var throughputRows = GetVisibleThroughputRows();
                                     <div id="report-throughput-table" class="report-table-scroll" style="overflow-x:auto;">
                                         <table style="border-collapse: collapse; width: 100%; font-size: 0.8125rem;">
                                             <thead>
@@ -293,7 +299,9 @@
                                                 {
                                                     <tr>
                                                         <td colspan="12" style="padding:6px 10px; border:1px solid #e0e0e0; text-align:center;">
-                                                            @(_throughputRangeMode ? "该日期区间内暂无生产投料产出" : "近 12 个月暂无生产投料产出")
+                                                            @(_filterThroughputMonth != null
+                                                                ? "无符合筛选条件的完成月"
+                                                                : (_throughputRangeMode ? "该日期区间内暂无生产投料产出" : "近 12 个月暂无生产投料产出"))
                                                         </td>
                                                     </tr>
                                                 }
@@ -302,7 +310,9 @@
                                                     @foreach (var row in throughputRows)
                                                     {
                                                         <tr>
-                                                            <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:600; white-space:nowrap;">@row.Month</td>
+                                                            <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; white-space:nowrap; @GetFilterCellStyle(_filterThroughputMonth, row.Month)"
+                                                                title="点击按该完成月筛选"
+                                                                @onclick="@(() => ToggleThroughputMonthFilter(row.Month))">@row.Month</td>
                                                             <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; cursor:pointer;"
                                                                 title="查看该行订单明细及生产投料产出"
                                                                 @onclick="@(() => ShowThroughputOrdersAsync(row))">@row.WorkOrderCount</td>
@@ -322,9 +332,6 @@
                                             </tbody>
                                         </table>
                                     </div>
-                                    <MudText Typo="Typo.caption" Class="text-hint">
-                                        @ThroughputFootnote()
-                                    </MudText>
                                 }
                             }
                         </MudCardContent>
@@ -337,14 +344,34 @@
                                                Size="Size.Small" Color="@(IsCardCollapsed("report:customer-trade") ? Color.Default : Color.Primary)"
                                                OnClick="@(() => ToggleCardAsync("report:customer-trade"))" Title="展开/折叠" />
                                 <MudText Typo="Typo.subtitle2" Class="ml-1"><span class="report-tt report-tt-1">客户往来数据</span></MudText>
-                                <MudText Typo="Typo.caption" Class="text-hint ml-2">同源「客户管理」列表｜单数(蓝)/吨(绿)@(_showAmountCustomerTrade ? "/万元(橙)" : "") 取整，0 省略</MudText>
+                                @if (_filterCustomerSalesman != null)
+                                {
+                                    <MudChip T="string" Size="Size.Small" Color="Color.Secondary" Class="ml-2"
+                                             OnClose="@(() => ClearCustomerSalesmanFilter())">
+                                        业务员：@_filterCustomerSalesman
+                                    </MudChip>
+                                }
+                                @if (_filterCustomerBusinessType != null)
+                                {
+                                    <MudChip T="string" Size="Size.Small" Color="Color.Primary" Class="ml-2"
+                                             OnClose="@(() => ClearCustomerBusinessTypeFilter())">
+                                        业务类型：@_filterCustomerBusinessType
+                                    </MudChip>
+                                }
+                                @if (_filterCustomerShortName != null)
+                                {
+                                    <MudChip T="string" Size="Size.Small" Color="Color.Info" Class="ml-2"
+                                             OnClose="@(() => ClearCustomerShortNameFilter())">
+                                        客户简称：@_filterCustomerShortName
+                                    </MudChip>
+                                }
                                 <div class="ml-auto d-flex align-center" style="gap:8px;">
-                                    <MudButton Variant="Variant.Text" Size="Size.Small"
+                                    <MudButton Class="report-amount-btn" Variant="Variant.Text" Size="Size.Small"
                                                StartIcon="@(_showAmountCustomerTrade ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
                                                OnClick="@(() => ToggleAmountAsync(AmountCard.CustomerTrade))">
                                         @(_showAmountCustomerTrade ? "隐藏金额" : "显示金额")
                                     </MudButton>
-                                    <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                                    <MudButton Class="report-print-btn" Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
                                                StartIcon="@Icons.Material.Filled.Print"
                                                OnClick="@(() => PrintTableAsync("#report-customer-trade", "业务总况-客户往来数据", "report:customer-trade"))"
                                                Disabled="@(!_customerTradeRows.Any())">打印</MudButton>
@@ -354,9 +381,16 @@
                             {
                                 var customerRows = CustomerTradeShown();
                                 @* 工具栏：外层 gap 16px 作为「组间隔离」，组内 gap 6px 紧凑（参照「生产投料产出」日期范围组合） *@
+                                @* 工具栏（模糊搜索 / 日期搜索 / 显示行数）：手机端整体不渲染（2026-12-22 用户拍板） *@
+                                @if (!IsMobile)
+                                {
                                 <div class="d-flex align-center mb-2" style="gap:16px; flex-wrap:wrap;">
-                                    <MudTextField T="string" @bind-Value="_customerTradeKeyword" Immediate="true" Variant="Variant.Outlined"
-                                                  Dense="true" Margin="Margin.Dense" Style="width:220px" Label="搜索业务员/业务类型/客户简称" />
+                                    @* 模糊搜索：手机端不渲染（2026-12-22 用户拍板：手机端一律不用模糊搜索） *@
+                                    @if (!IsMobile)
+                                    {
+                                        <MudTextField T="string" @bind-Value="_customerTradeKeyword" Immediate="true" Variant="Variant.Outlined"
+                                                      Dense="true" Margin="Margin.Dense" Style="width:220px" Label="搜索业务员/业务类型/客户简称" />
+                                    }
                                     @* 接单日期区间（2026-09-14）：任一端填写即「区间接单」生效；起/止/应用/清除 = 一个整体 *@
                                     <div class="d-flex align-center" style="gap:6px;">
                                         <MudTextField T="string" @bind-Value="_customerTradeSignFrom" Immediate="true" Variant="Variant.Outlined"
@@ -386,7 +420,7 @@
                                                    OnClick="@(() => { _customerTradeShipFrom = ""; _customerTradeShipTo = ""; return OnCustomerTradeShipChangedAsync(); })"
                                                    Disabled="@(!CustomerTradeShipRangeMode)">清除</MudButton>
                                     </div>
-                                    @* 显示行数 + 计数注释 = 一个整体 *@
+                                    @* 显示行数 *@
                                     <div class="d-flex align-center" style="gap:6px;">
                                         <MudSelect T="int" @bind-Value="_customerTradeTake" Dense="true" Variant="Variant.Outlined"
                                                    Margin="Margin.Dense" Style="width:110px" Label="显示行数">
@@ -395,7 +429,6 @@
                                             <MudSelectItem T="int" Value="50">50 行</MudSelectItem>
                                             <MudSelectItem T="int" Value="0">全部</MudSelectItem>
                                         </MudSelect>
-                                        <MudText Typo="Typo.caption" Class="text-hint">显示 @customerRows.Count / 共 @CustomerTradeVisible().Count 条｜合计按显示行计</MudText>
                                     </div>
                                     @if (CustomerTradeAnyRangeMode)
                                     {
@@ -403,11 +436,6 @@
                                                    OnClick="ClearCustomerTradeRangeAsync">清空全部区间</MudButton>
                                     }
                                 </div>
-                                @if (CustomerTradeAnyRangeMode)
-                                {
-                                    <MudText Typo="Typo.caption" Class="text-hint mb-2">
-                                        @CustomerTradeRangeHint()
-                                    </MudText>
                                 }
                                 @if (customerRows.Count == 0)
                                 {
@@ -437,9 +465,15 @@
                                                 @foreach (var r in customerRows)
                                                 {
                                                     <tr>
-                                                        <td style="padding:4px 10px; border:1px solid #e0e0e0;">@r.Salesman</td>
-                                                        <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@EnumHelper.GetDisplayName(r.BusinessType)</td>
-                                                        <td style="padding:4px 10px; border:1px solid #e0e0e0;">@r.CustomerShortName</td>
+                                                        <td style="padding:4px 10px; border:1px solid #e0e0e0; @GetFilterCellStyle(_filterCustomerSalesman, r.Salesman)"
+                                                            title="点击按该业务员筛选"
+                                                            @onclick="@(() => ToggleCustomerSalesmanFilter(r.Salesman))">@r.Salesman</td>
+                                                        <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @GetFilterCellStyle(_filterCustomerBusinessType, EnumHelper.GetDisplayName(r.BusinessType))"
+                                                            title="点击按该业务类型筛选"
+                                                            @onclick="@(() => ToggleCustomerBusinessTypeFilter(EnumHelper.GetDisplayName(r.BusinessType)))">@EnumHelper.GetDisplayName(r.BusinessType)</td>
+                                                        <td style="padding:4px 10px; border:1px solid #e0e0e0; @GetFilterCellStyle(_filterCustomerShortName, r.CustomerShortName)"
+                                                            title="点击按该客户简称筛选"
+                                                            @onclick="@(() => ToggleCustomerShortNameFilter(r.CustomerShortName))">@r.CustomerShortName</td>
                                                         <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@CustomerTradeCell(r, "TotalOrder")</td>
                                                         <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@CustomerTradeCell(r, "YearOrder")</td>
                                                         <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@CustomerTradeCell(r, "ShippedDone")</td>
@@ -500,7 +534,7 @@
                         {
                             <div class="d-flex justify-space-between align-center mb-2">
                                 <MudText Typo="Typo.subtitle2"><b>待投料量汇总（原料锁定）</b></MudText>
-                                <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                                <MudButton Class="report-print-btn" Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
                                            StartIcon="@Icons.Material.Filled.Print"
                                            OnClick="PrintPendingSummaryAsync">
                                     打印
@@ -650,7 +684,7 @@
                                                OnClick="@(() => ToggleCardAsync("material:semi-pending"))" Title="展开/折叠" />
                                 <MudText Typo="Typo.subtitle2" Class="ml-1"><span class="report-tt report-tt-1">荒管待购实时数据</span></MudText>
                                 <div class="ml-auto">
-                                    <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                                    <MudButton Class="report-print-btn" Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
                                                StartIcon="@Icons.Material.Filled.Print" OnClick="@(() => PrintTableAsync("#report-semi-pending", "荒管待购实时数据"))">打印</MudButton>
                                 </div>
                             </div>
@@ -705,13 +739,21 @@
                                                    Size="Size.Small" Color="@(IsCardCollapsed("material:semi-in-progress") ? Color.Default : Color.Primary)"
                                                    OnClick="@(() => ToggleCardAsync("material:semi-in-progress"))" Title="展开/折叠" />
                                     <MudText Typo="Typo.subtitle2" Class="ml-1"><span class="report-tt report-tt-1">荒管在购实时数据</span></MudText>
+                                    @if (_filterSemiInProgressSupplier != null)
+                                    {
+                                        <MudChip T="string" Size="Size.Small" Color="Color.Secondary" Class="ml-2"
+                                                 OnClose="@(() => ClearSemiInProgressSupplierFilter())">
+                                            供应商：@_filterSemiInProgressSupplier
+                                        </MudChip>
+                                    }
                                     <div class="ml-auto">
-                                        <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                                        <MudButton Class="report-print-btn" Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
                                                    StartIcon="@Icons.Material.Filled.Print" OnClick="@(() => PrintTableAsync("#report-semi-in-progress", "荒管在购实时数据"))">打印</MudButton>
                                     </div>
                                 </div>
                                 @if (!IsCardCollapsed("material:semi-in-progress"))
                                 {
+                                var semiInProgressRows = GetVisibleSemiInProgressRows();
                                 <div id="report-semi-in-progress" class="report-table-scroll" style="overflow-x:auto;">
                                     <table style="border-collapse: collapse; width: 100%; font-size: 0.8125rem;">
                                         <thead>
@@ -725,11 +767,13 @@
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            @foreach (var r in _semiInProgressData.Rows)
+                                            @foreach (var r in semiInProgressRows)
                                             {
                                                 var isTotal = r.SupplierName == "合计";
                                                 <tr>
-                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "")">@r.SupplierName</td>
+                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "") @(isTotal ? "" : GetFilterCellStyle(_filterSemiInProgressSupplier, r.SupplierName))"
+                                                        title="@(isTotal ? "" : "点击按该供应商筛选")"
+                                                        @onclick="() => { if (!isTotal) ToggleSemiInProgressSupplierFilter(r.SupplierName); }">@r.SupplierName</td>
                                                     @foreach (var u in _semiInProgressData.UrgencyLevels)
                                                     {
                                                         var cellWeight = r.UrgencyCells.GetValueOrDefault(u);
@@ -738,6 +782,12 @@
                                                     }
                                                     <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; cursor:@(r.Total.TotalWeight > 0 ? "pointer" : "default"); @(isTotal ? "background:#eef3fa;" : "background:#fff8e1;")"
                                                         @onclick="() => OnPurchaseInProgressCellClickAsync(false, r.SupplierName, null, r.Total.TotalWeight)">@FormatTon(r.Total.TotalWeight)</td>
+                                                </tr>
+                                            }
+                                            @if (semiInProgressRows.Count == 0)
+                                            {
+                                                <tr>
+                                                    <td colspan="@(2 + _semiInProgressData.UrgencyLevels.Count)" style="padding:8px 10px; border:1px solid #e0e0e0; text-align:center; color:#999;">暂无数据</td>
                                                 </tr>
                                             }
                                         </tbody>
@@ -758,13 +808,21 @@
                                                    Size="Size.Small" Color="@(IsCardCollapsed("material:semi-monthly") ? Color.Default : Color.Primary)"
                                                    OnClick="@(() => ToggleCardAsync("material:semi-monthly"))" Title="展开/折叠" />
                                     <MudText Typo="Typo.subtitle2" Class="ml-1"><span class="report-tt report-tt-1">荒管月度采购数据</span></MudText>
+                                    @if (_filterSemiMonthlySupplier != null)
+                                    {
+                                        <MudChip T="string" Size="Size.Small" Color="Color.Secondary" Class="ml-2"
+                                                 OnClose="@(() => ClearSemiMonthlySupplierFilter())">
+                                            供应商：@_filterSemiMonthlySupplier
+                                        </MudChip>
+                                    }
                                     <div class="ml-auto">
-                                        <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                                        <MudButton Class="report-print-btn" Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
                                                    StartIcon="@Icons.Material.Filled.Print" OnClick="@(() => PrintTableAsync("#report-semi-monthly", "荒管月度采购数据"))">打印</MudButton>
                                     </div>
                                 </div>
                                 @if (!IsCardCollapsed("material:semi-monthly"))
                                 {
+                                var semiMonthlyRows = GetVisibleSemiMonthlyRows();
                                 <div id="report-semi-monthly" class="report-table-scroll" style="overflow-x:auto;">
                                     <table style="border-collapse: collapse; width: 100%; font-size: 0.8125rem;">
                                         <thead>
@@ -779,17 +837,25 @@
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            @foreach (var r in _semiMonthlyData.Rows)
+                                            @foreach (var r in semiMonthlyRows)
                                             {
                                                 var isTotal = r.SupplierName == "合计";
                                                 <tr>
-                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "")">@r.SupplierName</td>
+                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "") @(isTotal ? "" : GetFilterCellStyle(_filterSemiMonthlySupplier, r.SupplierName))"
+                                                        title="@(isTotal ? "" : "点击按该供应商筛选")"
+                                                        @onclick="() => { if (!isTotal) ToggleSemiMonthlySupplierFilter(r.SupplierName); }">@r.SupplierName</td>
                                                     @foreach (var mv in r.Months)
                                                     {
                                                         <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "")">@FormatPurchaseMonthlyCell(mv.BuyWeight, mv.ReturnWeight)</td>
                                                     }
                                                     <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; @(isTotal ? "background:#eef3fa;" : "background:#fff8e1;")">@FormatPurchaseMonthlyCell(r.Total.BuyWeight, r.Total.ReturnWeight)</td>
                                                     <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; @(isTotal ? "background:#ffe0b2;" : "background:#fff3e0;")">@FormatNowInProgress(r.NowInProgress)</td>
+                                                </tr>
+                                            }
+                                            @if (semiMonthlyRows.Count == 0)
+                                            {
+                                                <tr>
+                                                    <td colspan="@(3 + _semiMonthlyData.MonthLabels.Count)" style="padding:8px 10px; border:1px solid #e0e0e0; text-align:center; color:#999;">暂无数据</td>
                                                 </tr>
                                             }
                                         </tbody>
@@ -809,7 +875,7 @@
                                                OnClick="@(() => ToggleCardAsync("material:finished-pending"))" Title="展开/折叠" />
                                 <MudText Typo="Typo.subtitle2" Class="ml-1"><span class="report-tt report-tt-2">成品待购实时数据</span></MudText>
                                 <div class="ml-auto">
-                                    <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                                    <MudButton Class="report-print-btn" Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
                                                StartIcon="@Icons.Material.Filled.Print" OnClick="@(() => PrintTableAsync("#report-finished-pending", "成品待购实时数据"))">打印</MudButton>
                                 </div>
                             </div>
@@ -864,13 +930,21 @@
                                                    Size="Size.Small" Color="@(IsCardCollapsed("material:finished-in-progress") ? Color.Default : Color.Primary)"
                                                    OnClick="@(() => ToggleCardAsync("material:finished-in-progress"))" Title="展开/折叠" />
                                     <MudText Typo="Typo.subtitle2" Class="ml-1"><span class="report-tt report-tt-2">成品在购实时数据</span></MudText>
+                                    @if (_filterFinishedInProgressSupplier != null)
+                                    {
+                                        <MudChip T="string" Size="Size.Small" Color="Color.Secondary" Class="ml-2"
+                                                 OnClose="@(() => ClearFinishedInProgressSupplierFilter())">
+                                            供应商：@_filterFinishedInProgressSupplier
+                                        </MudChip>
+                                    }
                                     <div class="ml-auto">
-                                        <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                                        <MudButton Class="report-print-btn" Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
                                                    StartIcon="@Icons.Material.Filled.Print" OnClick="@(() => PrintTableAsync("#report-finished-in-progress", "成品在购实时数据"))">打印</MudButton>
                                     </div>
                                 </div>
                                 @if (!IsCardCollapsed("material:finished-in-progress"))
                                 {
+                                var finishedInProgressRows = GetVisibleFinishedInProgressRows();
                                 <div id="report-finished-in-progress" class="report-table-scroll" style="overflow-x:auto;">
                                     <table style="border-collapse: collapse; width: 100%; font-size: 0.8125rem;">
                                         <thead>
@@ -884,11 +958,13 @@
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            @foreach (var r in _finishedInProgressData.Rows)
+                                            @foreach (var r in finishedInProgressRows)
                                             {
                                                 var isTotal = r.SupplierName == "合计";
                                                 <tr>
-                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "")">@r.SupplierName</td>
+                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "") @(isTotal ? "" : GetFilterCellStyle(_filterFinishedInProgressSupplier, r.SupplierName))"
+                                                        title="@(isTotal ? "" : "点击按该供应商筛选")"
+                                                        @onclick="() => { if (!isTotal) ToggleFinishedInProgressSupplierFilter(r.SupplierName); }">@r.SupplierName</td>
                                                     @foreach (var u in _finishedInProgressData.UrgencyLevels)
                                                     {
                                                         var cellWeight = r.UrgencyCells.GetValueOrDefault(u);
@@ -897,6 +973,12 @@
                                                     }
                                                     <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; cursor:@(r.Total.TotalWeight > 0 ? "pointer" : "default"); @(isTotal ? "background:#eef3fa;" : "background:#fff8e1;")"
                                                         @onclick="() => OnPurchaseInProgressCellClickAsync(true, r.SupplierName, null, r.Total.TotalWeight)">@FormatTon(r.Total.TotalWeight)</td>
+                                                </tr>
+                                            }
+                                            @if (finishedInProgressRows.Count == 0)
+                                            {
+                                                <tr>
+                                                    <td colspan="@(2 + _finishedInProgressData.UrgencyLevels.Count)" style="padding:8px 10px; border:1px solid #e0e0e0; text-align:center; color:#999;">暂无数据</td>
                                                 </tr>
                                             }
                                         </tbody>
@@ -917,13 +999,21 @@
                                                    Size="Size.Small" Color="@(IsCardCollapsed("material:finished-monthly") ? Color.Default : Color.Primary)"
                                                    OnClick="@(() => ToggleCardAsync("material:finished-monthly"))" Title="展开/折叠" />
                                     <MudText Typo="Typo.subtitle2" Class="ml-1"><span class="report-tt report-tt-2">成品月度采购数据</span></MudText>
+                                    @if (_filterFinishedMonthlySupplier != null)
+                                    {
+                                        <MudChip T="string" Size="Size.Small" Color="Color.Secondary" Class="ml-2"
+                                                 OnClose="@(() => ClearFinishedMonthlySupplierFilter())">
+                                            供应商：@_filterFinishedMonthlySupplier
+                                        </MudChip>
+                                    }
                                     <div class="ml-auto">
-                                        <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                                        <MudButton Class="report-print-btn" Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
                                                    StartIcon="@Icons.Material.Filled.Print" OnClick="@(() => PrintTableAsync("#report-finished-monthly", "成品月度采购数据"))">打印</MudButton>
                                     </div>
                                 </div>
                                 @if (!IsCardCollapsed("material:finished-monthly"))
                                 {
+                                var finishedMonthlyRows = GetVisibleFinishedMonthlyRows();
                                 <div id="report-finished-monthly" class="report-table-scroll" style="overflow-x:auto;">
                                     <table style="border-collapse: collapse; width: 100%; font-size: 0.8125rem;">
                                         <thead>
@@ -938,17 +1028,25 @@
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            @foreach (var r in _finishedMonthlyData.Rows)
+                                            @foreach (var r in finishedMonthlyRows)
                                             {
                                                 var isTotal = r.SupplierName == "合计";
                                                 <tr>
-                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "")">@r.SupplierName</td>
+                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "") @(isTotal ? "" : GetFilterCellStyle(_filterFinishedMonthlySupplier, r.SupplierName))"
+                                                        title="@(isTotal ? "" : "点击按该供应商筛选")"
+                                                        @onclick="() => { if (!isTotal) ToggleFinishedMonthlySupplierFilter(r.SupplierName); }">@r.SupplierName</td>
                                                     @foreach (var mv in r.Months)
                                                     {
                                                         <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "")">@FormatPurchaseMonthlyCell(mv.BuyWeight, mv.ReturnWeight)</td>
                                                     }
                                                     <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; @(isTotal ? "background:#eef3fa;" : "background:#fff8e1;")">@FormatPurchaseMonthlyCell(r.Total.BuyWeight, r.Total.ReturnWeight)</td>
                                                     <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; @(isTotal ? "background:#ffe0b2;" : "background:#fff3e0;")">@FormatNowInProgress(r.NowInProgress)</td>
+                                                </tr>
+                                            }
+                                            @if (finishedMonthlyRows.Count == 0)
+                                            {
+                                                <tr>
+                                                    <td colspan="@(3 + _finishedMonthlyData.MonthLabels.Count)" style="padding:8px 10px; border:1px solid #e0e0e0; text-align:center; color:#999;">暂无数据</td>
                                                 </tr>
                                             }
                                         </tbody>
@@ -968,7 +1066,7 @@
                                                OnClick="@(() => ToggleCardAsync("material:piercing-pending"))" Title="展开/折叠" />
                                 <MudText Typo="Typo.subtitle2" Class="ml-1"><span class="report-tt report-tt-3">圆钢待穿孔实时数据</span></MudText>
                                 <div class="ml-auto">
-                                    <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                                    <MudButton Class="report-print-btn" Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
                                                StartIcon="@Icons.Material.Filled.Print" OnClick="@(() => PrintTableAsync("#report-piercing-pending", "圆钢待穿孔实时数据"))">打印</MudButton>
                                 </div>
                             </div>
@@ -1030,13 +1128,21 @@
                                                    Size="Size.Small" Color="@(IsCardCollapsed("material:piercing-in-progress") ? Color.Default : Color.Primary)"
                                                    OnClick="@(() => ToggleCardAsync("material:piercing-in-progress"))" Title="展开/折叠" />
                                     <MudText Typo="Typo.subtitle2" Class="ml-1"><span class="report-tt report-tt-3">圆钢在穿孔实时数据</span></MudText>
+                                    @if (_filterPiercingInProgressSupplier != null)
+                                    {
+                                        <MudChip T="string" Size="Size.Small" Color="Color.Secondary" Class="ml-2"
+                                                 OnClose="@(() => ClearPiercingInProgressSupplierFilter())">
+                                            委外单位：@_filterPiercingInProgressSupplier
+                                        </MudChip>
+                                    }
                                     <div class="ml-auto">
-                                        <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                                        <MudButton Class="report-print-btn" Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
                                                    StartIcon="@Icons.Material.Filled.Print" OnClick="@(() => PrintTableAsync("#report-piercing-in-progress", "圆钢在穿孔实时数据"))">打印</MudButton>
                                     </div>
                                 </div>
                                 @if (!IsCardCollapsed("material:piercing-in-progress"))
                                 {
+                                var piercingInProgressRows = GetVisiblePiercingInProgressRows();
                                 <div id="report-piercing-in-progress" class="report-table-scroll" style="overflow-x:auto;">
                                     <table style="border-collapse: collapse; width: 100%; font-size: 0.8125rem;">
                                         <thead>
@@ -1050,11 +1156,13 @@
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            @foreach (var r in _piercingInProgressData.Rows)
+                                            @foreach (var r in piercingInProgressRows)
                                             {
                                                 var isTotal = r.SupplierName == "合计";
                                                 <tr>
-                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "")">@r.SupplierName</td>
+                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "") @(isTotal ? "" : GetFilterCellStyle(_filterPiercingInProgressSupplier, r.SupplierName))"
+                                                        title="@(isTotal ? "" : "点击按该委外单位筛选")"
+                                                        @onclick="() => { if (!isTotal) TogglePiercingInProgressSupplierFilter(r.SupplierName); }">@r.SupplierName</td>
                                                     @foreach (var u in _piercingInProgressData.UrgencyLevels)
                                                     {
                                                         var cellWeight = r.UrgencyCells.GetValueOrDefault(u);
@@ -1063,6 +1171,12 @@
                                                     }
                                                     <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; cursor:@(r.Total.TotalWeight > 0 ? "pointer" : "default"); @(isTotal ? "background:#eef3fa;" : "background:#fff8e1;")"
                                                         @onclick="() => OnPiercingInProgressCellClickAsync(r.SupplierName, null, r.Total.TotalWeight)">@FormatTon(r.Total.TotalWeight)</td>
+                                                </tr>
+                                            }
+                                            @if (piercingInProgressRows.Count == 0)
+                                            {
+                                                <tr>
+                                                    <td colspan="@(2 + _piercingInProgressData.UrgencyLevels.Count)" style="padding:8px 10px; border:1px solid #e0e0e0; text-align:center; color:#999;">暂无数据</td>
                                                 </tr>
                                             }
                                         </tbody>
@@ -1083,13 +1197,21 @@
                                                    Size="Size.Small" Color="@(IsCardCollapsed("material:piercing-monthly") ? Color.Default : Color.Primary)"
                                                    OnClick="@(() => ToggleCardAsync("material:piercing-monthly"))" Title="展开/折叠" />
                                     <MudText Typo="Typo.subtitle2" Class="ml-1"><span class="report-tt report-tt-3">圆钢月度穿孔数据</span></MudText>
+                                    @if (_filterPiercingMonthlySupplier != null)
+                                    {
+                                        <MudChip T="string" Size="Size.Small" Color="Color.Secondary" Class="ml-2"
+                                                 OnClose="@(() => ClearPiercingMonthlySupplierFilter())">
+                                            委外单位：@_filterPiercingMonthlySupplier
+                                        </MudChip>
+                                    }
                                     <div class="ml-auto">
-                                        <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                                        <MudButton Class="report-print-btn" Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
                                                    StartIcon="@Icons.Material.Filled.Print" OnClick="@(() => PrintTableAsync("#report-piercing-monthly", "圆钢月度穿孔数据"))">打印</MudButton>
                                     </div>
                                 </div>
                                 @if (!IsCardCollapsed("material:piercing-monthly"))
                                 {
+                                var piercingMonthlyRows = GetVisiblePiercingMonthlyRows();
                                 <div id="report-piercing-monthly" class="report-table-scroll" style="overflow-x:auto;">
                                     <table style="border-collapse: collapse; width: 100%; font-size: 0.8125rem;">
                                         <thead>
@@ -1104,17 +1226,25 @@
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            @foreach (var r in _piercingMonthlyData.Rows)
+                                            @foreach (var r in piercingMonthlyRows)
                                             {
                                                 var isTotal = r.SupplierName == "合计";
                                                 <tr>
-                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "")">@r.SupplierName</td>
+                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "") @(isTotal ? "" : GetFilterCellStyle(_filterPiercingMonthlySupplier, r.SupplierName))"
+                                                        title="@(isTotal ? "" : "点击按该委外单位筛选")"
+                                                        @onclick="() => { if (!isTotal) TogglePiercingMonthlySupplierFilter(r.SupplierName); }">@r.SupplierName</td>
                                                     @foreach (var mv in r.Months)
                                                     {
                                                         <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "")">@FormatSendRecoverText(mv.SendWeight, mv.RecoverWeight)</td>
                                                     }
                                                     <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; @(isTotal ? "background:#eef3fa;" : "background:#fff8e1;")">@FormatSendRecoverText(r.Total.SendWeight, r.Total.RecoverWeight)</td>
                                                     <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; @(isTotal ? "background:#ffe0b2;" : "background:#fff3e0;")">@FormatTon(r.NowPiercing)</td>
+                                                </tr>
+                                            }
+                                            @if (piercingMonthlyRows.Count == 0)
+                                            {
+                                                <tr>
+                                                    <td colspan="@(3 + _piercingMonthlyData.MonthLabels.Count)" style="padding:8px 10px; border:1px solid #e0e0e0; text-align:center; color:#999;">暂无数据</td>
                                                 </tr>
                                             }
                                         </tbody>
@@ -1135,14 +1265,22 @@
                                                    Size="Size.Small" Color="@(IsCardCollapsed("material:finished-order-in-progress") ? Color.Default : Color.Primary)"
                                                    OnClick="@(() => ToggleCardAsync("material:finished-order-in-progress"))" Title="展开/折叠" />
                                     <MudText Typo="Typo.subtitle2" Class="ml-1"><span class="report-tt report-tt-5">委外制成品未完成实时数据</span></MudText>
+                                    @if (_filterFinishedOrderInProgressSupplier != null)
+                                    {
+                                        <MudChip T="string" Size="Size.Small" Color="Color.Secondary" Class="ml-2"
+                                                 OnClose="@(() => ClearFinishedOrderInProgressSupplierFilter())">
+                                            委外单位：@_filterFinishedOrderInProgressSupplier
+                                        </MudChip>
+                                    }
                                     <div class="ml-auto">
-                                        <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                                        <MudButton Class="report-print-btn" Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
                                                    StartIcon="@Icons.Material.Filled.Print"
                                                    OnClick="@(() => PrintTableAsync("#report-finished-order-in-progress", "委外制成品未完成实时数据", "material:finished-order-in-progress"))">打印</MudButton>
                                     </div>
                                 </div>
                                 @if (!IsCardCollapsed("material:finished-order-in-progress"))
                                 {
+                                var finishedOrderInProgressRows = GetVisibleFinishedOrderInProgressRows();
                                 <div id="report-finished-order-in-progress" class="report-table-scroll" style="overflow-x:auto;">
                                     <table style="border-collapse: collapse; width: 100%; font-size: 0.8125rem;">
                                         <thead>
@@ -1156,11 +1294,13 @@
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            @foreach (var r in _finishedOrderInProgressData.Rows)
+                                            @foreach (var r in finishedOrderInProgressRows)
                                             {
                                                 var isTotal = r.SupplierName == "合计";
                                                 <tr>
-                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "")">@r.SupplierName</td>
+                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "") @(isTotal ? "" : GetFilterCellStyle(_filterFinishedOrderInProgressSupplier, r.SupplierName))"
+                                                        title="@(isTotal ? "" : "点击按该委外单位筛选")"
+                                                        @onclick="() => { if (!isTotal) ToggleFinishedOrderInProgressSupplierFilter(r.SupplierName); }">@r.SupplierName</td>
                                                     @foreach (var u in _finishedOrderInProgressData.UrgencyLevels)
                                                     {
                                                         var v = r.UrgencyCells.GetValueOrDefault(u);
@@ -1169,6 +1309,12 @@
                                                     }
                                                     <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; cursor:@(r.TotalWeight > 0 ? "pointer" : "default"); @(isTotal ? "background:#eef3fa;" : "background:#fff8e1;")"
                                                         @onclick="() => OnFinishedOrderInProgressCellClickAsync(r.SupplierName, null, r.TotalWeight)">@FormatTon(r.TotalWeight)</td>
+                                                </tr>
+                                            }
+                                            @if (finishedOrderInProgressRows.Count == 0)
+                                            {
+                                                <tr>
+                                                    <td colspan="@(2 + _finishedOrderInProgressData.UrgencyLevels.Count)" style="padding:8px 10px; border:1px solid #e0e0e0; text-align:center; color:#999;">暂无数据</td>
                                                 </tr>
                                             }
                                         </tbody>
@@ -1189,14 +1335,20 @@
                                                    Size="Size.Small" Color="@(IsCardCollapsed("material:finished-order-monthly") ? Color.Default : Color.Primary)"
                                                    OnClick="@(() => ToggleCardAsync("material:finished-order-monthly"))" Title="展开/折叠" />
                                     <MudText Typo="Typo.subtitle2" Class="ml-1"><span class="report-tt report-tt-5">月度委外制成品</span></MudText>
+                                    @if (_filterFinishedOrderMonthlySupplier != null)
+                                    {
+                                        <MudChip T="string" Size="Size.Small" Color="Color.Secondary" Class="ml-2"
+                                                 OnClose="@(() => ClearFinishedOrderMonthlySupplierFilter())">委外单位：@_filterFinishedOrderMonthlySupplier</MudChip>
+                                    }
                                     <div class="ml-auto">
-                                        <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                                        <MudButton Class="report-print-btn" Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
                                                    StartIcon="@Icons.Material.Filled.Print"
                                                    OnClick="@(() => PrintTableAsync("#report-finished-order-monthly", "月度委外制成品", "material:finished-order-monthly"))">打印</MudButton>
                                     </div>
                                 </div>
                                 @if (!IsCardCollapsed("material:finished-order-monthly"))
                                 {
+                                var finishedOrderMonthlyRows = GetVisibleFinishedOrderMonthlyRows();
                                 <div id="report-finished-order-monthly" class="report-table-scroll" style="overflow-x:auto;">
                                     <table style="border-collapse: collapse; width: 100%; font-size: 0.8125rem;">
                                         <thead>
@@ -1211,17 +1363,25 @@
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            @foreach (var r in _finishedOrderMonthlyData.Rows)
+                                            @foreach (var r in finishedOrderMonthlyRows)
                                             {
                                                 var isTotal = r.SupplierName == "合计";
                                                 <tr>
-                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "")">@r.SupplierName</td>
+                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "") @(isTotal ? "" : GetFilterCellStyle(_filterFinishedOrderMonthlySupplier, r.SupplierName))"
+                                                        title="@(isTotal ? "" : "点击按该委外单位筛选")"
+                                                        @onclick="() => { if (!isTotal) ToggleFinishedOrderMonthlySupplierFilter(r.SupplierName); }">@r.SupplierName</td>
                                                     @foreach (var mv in r.Months)
                                                     {
                                                         <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "")">@FormatSendRecoverText(mv.SendWeight, mv.RecoverWeight)</td>
                                                     }
                                                     <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; @(isTotal ? "background:#eef3fa;" : "background:#fff8e1;")">@FormatSendRecoverText(r.Total.SendWeight, r.Total.RecoverWeight)</td>
                                                     <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; @(isTotal ? "background:#ffe0b2;" : "background:#fff3e0;")">@FormatTon(r.NowInProgress)</td>
+                                                </tr>
+                                            }
+                                            @if (finishedOrderMonthlyRows.Count == 0)
+                                            {
+                                                <tr>
+                                                    <td colspan="@(3 + _finishedOrderMonthlyData.MonthLabels.Count)" style="padding:8px 10px; border:1px solid #e0e0e0; text-align:center; color:#999;">暂无数据</td>
                                                 </tr>
                                             }
                                         </tbody>
@@ -1240,14 +1400,18 @@
                                                Size="Size.Small" Color="@(IsCardCollapsed("report:supplier-trade") ? Color.Default : Color.Primary)"
                                                OnClick="@(() => ToggleCardAsync("report:supplier-trade"))" Title="展开/折叠" />
                                 <MudText Typo="Typo.subtitle2" Class="ml-1"><span class="report-tt report-tt-4">供应商往来数据</span></MudText>
-                                <MudText Typo="Typo.caption" Class="text-hint ml-2">同源「供应商管理」列表｜单数(蓝)/吨(绿)@(_showAmountSupplierTrade ? "/万元(橙)" : "") 取整，0 省略</MudText>
+                                @if (_filterSupplierTradeName != null)
+                                {
+                                    <MudChip T="string" Size="Size.Small" Color="Color.Secondary" Class="ml-2"
+                                             OnClose="@(() => ClearSupplierTradeNameFilter())">供应商：@_filterSupplierTradeName</MudChip>
+                                }
                                 <div class="ml-auto d-flex align-center" style="gap:8px;">
-                                    <MudButton Variant="Variant.Text" Size="Size.Small"
+                                    <MudButton Class="report-amount-btn" Variant="Variant.Text" Size="Size.Small"
                                                StartIcon="@(_showAmountSupplierTrade ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
                                                OnClick="@(() => ToggleAmountAsync(AmountCard.SupplierTrade))">
                                         @(_showAmountSupplierTrade ? "隐藏金额" : "显示金额")
                                     </MudButton>
-                                    <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                                    <MudButton Class="report-print-btn" Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
                                                StartIcon="@Icons.Material.Filled.Print"
                                                OnClick="@(() => PrintTableAsync("#report-supplier-trade", "物料执行-供应商往来数据", "report:supplier-trade"))"
                                                Disabled="@(!_supplierTradeRows.Any())">打印</MudButton>
@@ -1257,9 +1421,16 @@
                             {
                                 var supplierRows = SupplierTradeShown();
                                 @* 工具栏：外层 gap 16px 作为「组间隔离」，组内 gap 6px 紧凑（参照「客户往来数据」/「生产投料产出」日期范围组合） *@
+                                @* 工具栏（模糊搜索 / 日期搜索 / 显示行数）：手机端整体不渲染（2026-12-22 用户拍板） *@
+                                @if (!IsMobile)
+                                {
                                 <div class="d-flex align-center mb-2" style="gap:16px; flex-wrap:wrap;">
-                                    <MudTextField T="string" @bind-Value="_supplierTradeKeyword" Immediate="true" Variant="Variant.Outlined"
-                                                  Dense="true" Margin="Margin.Dense" Style="width:220px" Label="搜索供应商/外购物料/合作类型" />
+                                    @* 模糊搜索：手机端不渲染（2026-12-22 用户拍板：手机端一律不用模糊搜索） *@
+                                    @if (!IsMobile)
+                                    {
+                                        <MudTextField T="string" @bind-Value="_supplierTradeKeyword" Immediate="true" Variant="Variant.Outlined"
+                                                      Dense="true" Margin="Margin.Dense" Style="width:220px" Label="搜索供应商/外购物料/合作类型" />
+                                    }
                                     @* 出单日期区间（2026-09-14）：任一端填写即「区间出单」生效；起/止/应用/清除 = 一个整体 *@
                                     <div class="d-flex align-center" style="gap:6px;">
                                         <MudTextField T="string" @bind-Value="_supplierTradeOrderFrom" Immediate="true" Variant="Variant.Outlined"
@@ -1289,7 +1460,7 @@
                                                    OnClick="@(() => { _supplierTradeArrivalFrom = ""; _supplierTradeArrivalTo = ""; return OnSupplierTradeArrivalChangedAsync(); })"
                                                    Disabled="@(!SupplierTradeArrivalRangeMode)">清除</MudButton>
                                     </div>
-                                    @* 显示行数 + 计数注释 = 一个整体 *@
+                                    @* 显示行数 *@
                                     <div class="d-flex align-center" style="gap:6px;">
                                         <MudSelect T="int" @bind-Value="_supplierTradeTake" Dense="true" Variant="Variant.Outlined"
                                                    Margin="Margin.Dense" Style="width:110px" Label="显示行数">
@@ -1298,7 +1469,6 @@
                                             <MudSelectItem T="int" Value="50">50 行</MudSelectItem>
                                             <MudSelectItem T="int" Value="0">全部</MudSelectItem>
                                         </MudSelect>
-                                        <MudText Typo="Typo.caption" Class="text-hint">显示 @supplierRows.Count / 共 @SupplierTradeVisible().Count 条｜合计按显示行计</MudText>
                                     </div>
                                     @if (SupplierTradeAnyRangeMode)
                                     {
@@ -1306,11 +1476,6 @@
                                                    OnClick="ClearSupplierTradeRangeAsync">清空全部区间</MudButton>
                                     }
                                 </div>
-                                @if (SupplierTradeAnyRangeMode)
-                                {
-                                    <MudText Typo="Typo.caption" Class="text-hint mb-2">
-                                        @SupplierTradeRangeHint()
-                                    </MudText>
                                 }
                                 @if (supplierRows.Count == 0)
                                 {
@@ -1338,7 +1503,9 @@
                                                 @foreach (var r in supplierRows)
                                                 {
                                                     <tr>
-                                                        <td style="padding:4px 10px; border:1px solid #e0e0e0;">@r.MatchName</td>
+                                                        <td style="padding:4px 10px; border:1px solid #e0e0e0; @GetFilterCellStyle(_filterSupplierTradeName, r.MatchName)"
+                                                            title="点击按该供应商筛选"
+                                                            @onclick="@(() => ToggleSupplierTradeNameFilter(r.MatchName))">@r.MatchName</td>
                                                         <td style="padding:4px 10px; border:1px solid #e0e0e0;">@SupplierMaterialText(r)</td>
                                                         <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@(r.IsOutsourcePiercing ? "是" : "否")</td>
                                                         <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@(r.IsOutsourceFinished ? "是" : "否")</td>
@@ -1370,7 +1537,7 @@
             </div>
         </MudTabPanel>
 
-        @* ========== Tab4 生产执行：段落/工段流转 + 近日/月度生产量 + 实时委外在产 + 月度委外 ========== *@
+        @* ========== Tab4 生产执行：近日/月度生产量 + 实时委外在产 + 月度委外 ========== *@
         <MudTabPanel Text="生产执行" Icon="@Icons.Material.Filled.Factory">
             <div class="pa-2">
                 @if (_loading[3])
@@ -1409,7 +1576,7 @@
                                     </MudChip>
                                 }
                                 <div class="ml-auto">
-                                    <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                                    <MudButton Class="report-print-btn" Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
                                                StartIcon="@Icons.Material.Filled.Print" OnClick="@(() => PrintTableAsync("#report-summary", "近日生产量数据"))">打印</MudButton>
                                 </div>
                             </div>
@@ -1487,7 +1654,7 @@
                                     </MudChip>
                                 }
                                 <div class="ml-auto">
-                                    <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                                    <MudButton Class="report-print-btn" Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
                                                StartIcon="@Icons.Material.Filled.Print" OnClick="@(() => PrintTableAsync("#report-monthly-production", "月度生产量数据"))">打印</MudButton>
                                 </div>
                             </div>
@@ -1571,13 +1738,24 @@
                                                    Size="Size.Small" Color="@(IsCardCollapsed("production:outsource-pending") ? Color.Default : Color.Primary)"
                                                    OnClick="@(() => ToggleCardAsync("production:outsource-pending"))" Title="展开/折叠" />
                                     <MudText Typo="Typo.subtitle2" Class="ml-1"><span class="report-tt report-tt-4">实时委外在产</span></MudText>
+                                    @if (_filterOutsourcePendingUnit != null)
+                                    {
+                                        <MudChip T="string" Size="Size.Small" Color="Color.Secondary" Class="ml-2"
+                                                 OnClose="@(() => ClearOutsourcePendingUnitFilter())">委外单位：@_filterOutsourcePendingUnit</MudChip>
+                                    }
+                                    @if (_filterOutsourcePendingSection != null)
+                                    {
+                                        <MudChip T="string" Size="Size.Small" Color="Color.Primary" Class="ml-2"
+                                                 OnClose="@(() => ClearOutsourcePendingSectionFilter())">工段：@SectionDisplayHelper.GetSummarySectionText(_filterOutsourcePendingSection)</MudChip>
+                                    }
                                     <div class="ml-auto">
-                                        <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                                        <MudButton Class="report-print-btn" Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
                                                    StartIcon="@Icons.Material.Filled.Print" OnClick="@(() => PrintTableAsync("#report-outsource-pending", "实时委外在产"))">打印</MudButton>
                                     </div>
                                 </div>
                                 @if (!IsCardCollapsed("production:outsource-pending"))
                                 {
+                                var outsourcePendingRows = GetVisibleOutsourcePendingRows();
                                 <div id="report-outsource-pending" class="report-table-scroll" style="overflow-x:auto;">
                                     <table style="border-collapse: collapse; width: 100%; font-size: 0.8125rem;">
                                         <thead>
@@ -1588,13 +1766,23 @@
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            @foreach (var r in _outsourcePendingData.Rows)
+                                            @foreach (var r in outsourcePendingRows)
                                             {
                                                 var isTotal = r.OutsourceUnit == "合计";
                                                 <tr>
-                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "")">@r.OutsourceUnit</td>
-                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "")">@SectionDisplayHelper.GetSummarySectionText(r.SectionName)</td>
+                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "") @(isTotal ? "" : GetFilterCellStyle(_filterOutsourcePendingUnit, r.OutsourceUnit))"
+                                                        title="@(isTotal ? "" : "点击按该委外单位筛选")"
+                                                        @onclick="() => { if (!isTotal) ToggleOutsourcePendingUnitFilter(r.OutsourceUnit); }">@r.OutsourceUnit</td>
+                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "") @(isTotal ? "" : GetFilterCellStyle(_filterOutsourcePendingSection, r.SectionName))"
+                                                        title="@(isTotal ? "" : "点击按该工段筛选")"
+                                                        @onclick="() => { if (!isTotal) ToggleOutsourcePendingSectionFilter(r.SectionName); }">@SectionDisplayHelper.GetSummarySectionText(r.SectionName)</td>
                                                     <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:@(isTotal ? "700" : "400"); @(isTotal ? "background:#eef3fa;" : "")">@FormatNowInProduction(r.NowInProduction)</td>
+                                                </tr>
+                                            }
+                                            @if (outsourcePendingRows.Count == 0)
+                                            {
+                                                <tr>
+                                                    <td colspan="3" style="padding:8px 10px; border:1px solid #e0e0e0; text-align:center; color:#999;">暂无数据</td>
                                                 </tr>
                                             }
                                         </tbody>
@@ -1615,13 +1803,24 @@
                                                    Size="Size.Small" Color="@(IsCardCollapsed("production:monthly-outsource") ? Color.Default : Color.Primary)"
                                                    OnClick="@(() => ToggleCardAsync("production:monthly-outsource"))" Title="展开/折叠" />
                                     <MudText Typo="Typo.subtitle2" Class="ml-1"><span class="report-tt report-tt-4">月度委外数据</span></MudText>
+                                    @if (_filterMonthlyOutsourceVendor != null)
+                                    {
+                                        <MudChip T="string" Size="Size.Small" Color="Color.Secondary" Class="ml-2"
+                                                 OnClose="@(() => ClearMonthlyOutsourceVendorFilter())">委外单位：@_filterMonthlyOutsourceVendor</MudChip>
+                                    }
+                                    @if (_filterMonthlyOutsourceSection != null)
+                                    {
+                                        <MudChip T="string" Size="Size.Small" Color="Color.Primary" Class="ml-2"
+                                                 OnClose="@(() => ClearMonthlyOutsourceSectionFilter())">工段：@SectionDisplayHelper.GetSummarySectionText(_filterMonthlyOutsourceSection)</MudChip>
+                                    }
                                     <div class="ml-auto">
-                                        <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                                        <MudButton Class="report-print-btn" Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
                                                    StartIcon="@Icons.Material.Filled.Print" OnClick="@(() => PrintTableAsync("#report-monthly-outsource", "月度委外数据"))">打印</MudButton>
                                     </div>
                                 </div>
                                 @if (!IsCardCollapsed("production:monthly-outsource"))
                                 {
+                                var monthlyOutsourceRows = GetVisibleMonthlyOutsourceRows();
                                 <div id="report-monthly-outsource" class="report-table-scroll" style="overflow-x:auto;">
                                     <table style="border-collapse: collapse; width: 100%; font-size: 0.8125rem;">
                                         <thead>
@@ -1637,22 +1836,26 @@
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            @for (var i = 0; i < _monthlyOutsourceRows.Count; i++)
+                                            @for (var i = 0; i < monthlyOutsourceRows.Count; i++)
                                             {
-                                                var r = _monthlyOutsourceRows[i];
+                                                var r = monthlyOutsourceRows[i];
                                                 var isTotal = r.OutsourceVendor == "合计";
-                                                var isVendorFirst = i == 0 || !string.Equals(_monthlyOutsourceRows[i - 1].OutsourceVendor, r.OutsourceVendor, StringComparison.OrdinalIgnoreCase);
+                                                var isVendorFirst = i == 0 || !string.Equals(monthlyOutsourceRows[i - 1].OutsourceVendor, r.OutsourceVendor, StringComparison.OrdinalIgnoreCase);
                                                 <tr>
                                                     @if (isVendorFirst)
                                                     {
-                                                        <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "")"
+                                                        <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "") @(isTotal ? "" : GetFilterCellStyle(_filterMonthlyOutsourceVendor, r.OutsourceVendor))"
+                                                            title="@(isTotal ? "" : "点击按该委外单位筛选")"
+                                                            @onclick="() => { if (!isTotal) ToggleMonthlyOutsourceVendorFilter(r.OutsourceVendor); }"
                                                             rowspan="@_vendorRowspans.GetValueOrDefault(r.OutsourceVendor, 1)">@r.OutsourceVendor</td>
                                                     }
                                                     else
                                                     {
                                                         <td style="display:none"></td>
                                                     }
-                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "")">@SectionDisplayHelper.GetSummarySectionText(r.SectionName)</td>
+                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "") @(isTotal ? "" : GetFilterCellStyle(_filterMonthlyOutsourceSection, r.SectionName))"
+                                                        title="@(isTotal ? "" : "点击按该工段筛选")"
+                                                        @onclick="() => { if (!isTotal) ToggleMonthlyOutsourceSectionFilter(r.SectionName); }">@SectionDisplayHelper.GetSummarySectionText(r.SectionName)</td>
                                                     @for (var m = 0; m < _monthlyLabels.Count; m++)
                                                     {
                                                         var mv = m < r.Months.Count ? r.Months[m] : null;
@@ -1660,6 +1863,12 @@
                                                     }
                                                     <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; @(isTotal ? "background:#eef3fa;" : "background:#fff8e1;")">@FormatSendRecoverText3(r.TotalSend, r.TotalRecover, r.TotalUnprocessed)</td>
                                                     <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; @(isTotal ? "background:#ffe0b2;" : "background:#fff3e0;")">@FormatNowInProduction(r.NowInProduction)</td>
+                                                </tr>
+                                            }
+                                            @if (monthlyOutsourceRows.Count == 0)
+                                            {
+                                                <tr>
+                                                    <td colspan="@(3 + _monthlyLabels.Count)" style="padding:8px 10px; border:1px solid #e0e0e0; text-align:center; color:#999;">暂无数据</td>
                                                 </tr>
                                             }
                                         </tbody>
@@ -1678,14 +1887,23 @@
                                                Size="Size.Small" Color="@(IsCardCollapsed("report:outsource-trade") ? Color.Default : Color.Primary)"
                                                OnClick="@(() => ToggleCardAsync("report:outsource-trade"))" Title="展开/折叠" />
                                 <MudText Typo="Typo.subtitle2" Class="ml-1"><span class="report-tt report-tt-5">委外单位往来数据</span></MudText>
-                                <MudText Typo="Typo.caption" Class="text-hint ml-2">同源「委外单位管理」列表（不含本厂）｜单数(蓝)/吨(绿)@(_showAmountOutsourceTrade ? "/万元(橙)" : "") 取整，0 省略</MudText>
+                                @if (_filterOutsourceTradeVendor != null)
+                                {
+                                    <MudChip T="string" Size="Size.Small" Color="Color.Secondary" Class="ml-2"
+                                             OnClose="@(() => ClearOutsourceTradeVendorFilter())">委外单位：@_filterOutsourceTradeVendor</MudChip>
+                                }
+                                @if (_filterOutsourceTradeSection != null)
+                                {
+                                    <MudChip T="string" Size="Size.Small" Color="Color.Primary" Class="ml-2"
+                                             OnClose="@(() => ClearOutsourceTradeSectionFilter())">工段：@SectionDisplayHelper.GetSectionNameText(_filterOutsourceTradeSection)</MudChip>
+                                }
                                 <div class="ml-auto d-flex align-center" style="gap:8px;">
-                                    <MudButton Variant="Variant.Text" Size="Size.Small"
+                                    <MudButton Class="report-amount-btn" Variant="Variant.Text" Size="Size.Small"
                                                StartIcon="@(_showAmountOutsourceTrade ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
                                                OnClick="@(() => ToggleAmountAsync(AmountCard.OutsourceTrade))">
                                         @(_showAmountOutsourceTrade ? "隐藏金额" : "显示金额")
                                     </MudButton>
-                                    <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                                    <MudButton Class="report-print-btn" Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
                                                StartIcon="@Icons.Material.Filled.Print"
                                                OnClick="@(() => PrintTableAsync("#report-outsource-trade", "生产执行-委外单位往来数据", "report:outsource-trade"))"
                                                Disabled="@(!_outsourceTradeRows.Any())">打印</MudButton>
@@ -1695,9 +1913,16 @@
                             {
                                 var outsourceRows = OutsourceTradeShown();
                                 @* 工具栏：外层 gap 16px 作为「组间隔离」，组内 gap 6px 紧凑（参照「客户往来数据」/「生产投料产出」日期范围组合） *@
+                                @* 工具栏（模糊搜索 / 日期搜索 / 显示行数）：手机端整体不渲染（2026-12-22 用户拍板） *@
+                                @if (!IsMobile)
+                                {
                                 <div class="d-flex align-center mb-2" style="gap:16px; flex-wrap:wrap;">
-                                    <MudTextField T="string" @bind-Value="_outsourceTradeKeyword" Immediate="true" Variant="Variant.Outlined"
-                                                  Dense="true" Margin="Margin.Dense" Style="width:220px" Label="搜索委外单位名/工段" />
+                                    @* 模糊搜索：手机端不渲染（2026-12-22 用户拍板：手机端一律不用模糊搜索） *@
+                                    @if (!IsMobile)
+                                    {
+                                        <MudTextField T="string" @bind-Value="_outsourceTradeKeyword" Immediate="true" Variant="Variant.Outlined"
+                                                      Dense="true" Margin="Margin.Dense" Style="width:220px" Label="搜索委外单位名/工段" />
+                                    }
                                     @* 发出日期区间（2026-09-14）：任一端填写即「区间委外」生效；起/止/应用/清除 = 一个整体 *@
                                     <div class="d-flex align-center" style="gap:6px;">
                                         <MudTextField T="string" @bind-Value="_outsourceTradeSendFrom" Immediate="true" Variant="Variant.Outlined"
@@ -1727,7 +1952,7 @@
                                                    OnClick="@(() => { _outsourceTradeRecoveryFrom = ""; _outsourceTradeRecoveryTo = ""; return OnOutsourceTradeRecoveryChangedAsync(); })"
                                                    Disabled="@(!OutsourceTradeRecoveryRangeMode)">清除</MudButton>
                                     </div>
-                                    @* 显示行数 + 计数注释 = 一个整体 *@
+                                    @* 显示行数 *@
                                     <div class="d-flex align-center" style="gap:6px;">
                                         <MudSelect T="int" @bind-Value="_outsourceTradeTake" Dense="true" Variant="Variant.Outlined"
                                                    Margin="Margin.Dense" Style="width:110px" Label="显示行数">
@@ -1736,7 +1961,6 @@
                                             <MudSelectItem T="int" Value="50">50 行</MudSelectItem>
                                             <MudSelectItem T="int" Value="0">全部</MudSelectItem>
                                         </MudSelect>
-                                        <MudText Typo="Typo.caption" Class="text-hint">显示 @outsourceRows.Count / 共 @OutsourceTradeVisible().Count 条｜合计按显示行计</MudText>
                                     </div>
                                     @if (OutsourceTradeAnyRangeMode)
                                     {
@@ -1744,11 +1968,6 @@
                                                    OnClick="ClearOutsourceTradeRangeAsync">清空全部区间</MudButton>
                                     }
                                 </div>
-                                @if (OutsourceTradeAnyRangeMode)
-                                {
-                                    <MudText Typo="Typo.caption" Class="text-hint mb-2">
-                                        @OutsourceTradeRangeHint()
-                                    </MudText>
                                 }
                                 @if (outsourceRows.Count == 0)
                                 {
@@ -1774,8 +1993,12 @@
                                                 @foreach (var r in outsourceRows)
                                                 {
                                                     <tr>
-                                                        <td style="padding:4px 10px; border:1px solid #e0e0e0;">@r.VendorName</td>
-                                                        <td style="padding:4px 10px; border:1px solid #e0e0e0;">@OutsourceSectionText(r)</td>
+                                                        <td style="padding:4px 10px; border:1px solid #e0e0e0; @GetFilterCellStyle(_filterOutsourceTradeVendor, r.VendorName)"
+                                                            title="点击按该委外单位筛选"
+                                                            @onclick="@(() => ToggleOutsourceTradeVendorFilter(r.VendorName))">@r.VendorName</td>
+                                                        <td style="padding:4px 10px; border:1px solid #e0e0e0; @GetFilterCellStyle(_filterOutsourceTradeSection, r.SectionName)"
+                                                            title="点击按该工段筛选"
+                                                            @onclick="@(() => ToggleOutsourceTradeSectionFilter(r.SectionName))">@OutsourceSectionText(r)</td>
                                                         <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@OutsourceTradeCell(r, "TotalOrder")</td>
                                                         <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@OutsourceTradeCell(r, "YearOrder")</td>
                                                         <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@OutsourceTradeCell(r, "YearRecovered")</td>
@@ -1829,7 +2052,7 @@
                                                OnClick="@(() => ToggleCardAsync("quality:ncr-pending"))" Title="展开/折叠" />
                                 <MudText Typo="Typo.subtitle2" Class="ml-1"><span class="report-tt report-tt-1">不合格品实时待处理</span></MudText>
                                 <div class="ml-auto">
-                                    <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                                    <MudButton Class="report-print-btn" Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
                                                StartIcon="@Icons.Material.Filled.Print" OnClick="@(() => PrintTableAsync("#report-ncr-pending", "不合格品实时待处理", "quality:ncr-pending"))">打印</MudButton>
                                 </div>
                             </div>
@@ -1885,9 +2108,6 @@
                                 </table>
                                 }
                             </div>
-                            <MudText Typo="Typo.body2" Class="text-hint" Style="margin-top:4px; font-size:0.75rem;">
-                                注：不合格品实时待处理列表（尚未建档不合格报告的检验批次，与不合格报告页待处理口径一致）；来源/工段取各来源记录自身字段，不合格占比仅检验记录来源有值（自检反馈/巡检不登记支数，显示「-」）。
-                            </MudText>
                             }
                         </MudCardContent>
                     </MudCard>
@@ -1900,8 +2120,23 @@
                                                Size="Size.Small" Color="@(IsCardCollapsed("quality:ncr-monthly") ? Color.Default : Color.Primary)"
                                                OnClick="@(() => ToggleCardAsync("quality:ncr-monthly"))" Title="展开/折叠" />
                                 <MudText Typo="Typo.subtitle2" Class="ml-1"><span class="report-tt report-tt-1">不合格品月度汇总</span></MudText>
+                                @if (_filterNcrSource != null)
+                                {
+                                    <MudChip T="string" Size="Size.Small" Color="Color.Secondary" Class="ml-2"
+                                             OnClose="@(() => ClearNcrSourceFilter())">来源类型：@_filterNcrSource</MudChip>
+                                }
+                                @if (_filterNcrCategory != null)
+                                {
+                                    <MudChip T="string" Size="Size.Small" Color="Color.Primary" Class="ml-2"
+                                             OnClose="@(() => ClearNcrCategoryFilter())">责任类别：@(_filterNcrCategory == "未填写" ? "-" : _filterNcrCategory)</MudChip>
+                                }
+                                @if (_filterNcrDept != null)
+                                {
+                                    <MudChip T="string" Size="Size.Small" Color="Color.Info" Class="ml-2"
+                                             OnClose="@(() => ClearNcrDeptFilter())">责任单位/工段：@(_filterNcrDept == "未填写" ? "-" : _filterNcrDept)</MudChip>
+                                }
                                 <div class="ml-auto">
-                                    <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                                    <MudButton Class="report-print-btn" Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
                                                StartIcon="@Icons.Material.Filled.Print" OnClick="PrintNcrMonthlySummaryAsync">打印</MudButton>
                                 </div>
                             </div>
@@ -1911,6 +2146,13 @@
                                 @if (_ncrMonthlySummary == null || _ncrMonthlyRows.Count == 0)
                                 {
                                     <MudText Typo="Typo.body2" Class="text-hint">暂无数据。</MudText>
+                                }
+                                else
+                                {
+                                var ncrMonthlyRows = GetVisibleNcrMonthlyRows();
+                                @if (ncrMonthlyRows.Count == 0)
+                                {
+                                    <MudText Typo="Typo.body2" Class="text-hint">暂无符合筛选条件的数据。</MudText>
                                 }
                                 else
                                 {
@@ -1929,9 +2171,9 @@
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        @for (var i = 0; i < _ncrMonthlyRows.Count; i++)
+                                        @for (var i = 0; i < ncrMonthlyRows.Count; i++)
                                         {
-                                            var r = _ncrMonthlyRows[i];
+                                            var r = ncrMonthlyRows[i];
                                             var srcRowspan = _ncrSourceRowspans[i];
                                             var catRowspan = _ncrCategoryRowspans[i];
                                             var deptRowspan = _ncrDeptRowspans[i];
@@ -1940,15 +2182,24 @@
                                             <tr>
                                                 @if (srcRowspan > 0)
                                                 {
-                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:600; white-space:nowrap;" rowspan="@srcRowspan">@r.SourceTypeDisplay</td>
+                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:600; white-space:nowrap; @GetFilterCellStyle(_filterNcrSource, r.SourceTypeDisplay)"
+                                                        title="点击按该来源类型筛选"
+                                                        @onclick="@(() => ToggleNcrSourceFilter(r.SourceTypeDisplay))"
+                                                        rowspan="@srcRowspan">@r.SourceTypeDisplay</td>
                                                 }
                                                 @if (catRowspan > 0)
                                                 {
-                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:600; white-space:nowrap;" rowspan="@catRowspan">@catLabel</td>
+                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:600; white-space:nowrap; @GetFilterCellStyle(_filterNcrCategory, r.CategoryDisplay)"
+                                                        title="点击按该责任类别筛选"
+                                                        @onclick="@(() => ToggleNcrCategoryFilter(r.CategoryDisplay))"
+                                                        rowspan="@catRowspan">@catLabel</td>
                                                 }
                                                 @if (deptRowspan > 0)
                                                 {
-                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:600; white-space:nowrap;" rowspan="@deptRowspan">@deptLabel</td>
+                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:600; white-space:nowrap; @GetFilterCellStyle(_filterNcrDept, r.ResponsibleDept)"
+                                                        title="点击按该责任单位/工段筛选"
+                                                        @onclick="@(() => ToggleNcrDeptFilter(r.ResponsibleDept))"
+                                                        rowspan="@deptRowspan">@deptLabel</td>
                                                 }
                                                 <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; white-space:nowrap;">@r.DisposalMethodDisplay</td>
                                                 @for (var m = 0; m < _ncrMonthlySummary.MonthLabels.Count; m++)
@@ -1960,12 +2211,7 @@
                                         }
                                     </tbody>
                                 </table>
-                                <MudText Typo="Typo.body2" Class="text-hint" Style="margin-top:4px; font-size:0.75rem;">
-                                    注：按（来源类型→责任类别→责任单位/工段→处置方式）四级分组，分月基准=反馈日期（本年，不含状态为「忽略」的报告）；
-                                    过程检验/成品检验单元格「X支/YKg」（为 0 的部分省略），自检反馈/巡检按「批」统计（每条报告 1 批，单元格「N批」）；
-                                    当前月份为 @(_ncrMonthlySummary.CurrentMonthIndex + 1) 月，之后月份尚未发生、单元格留空；责任类别/责任单位或工段为空显示「-」，来源类型为空归「人工录入」；
-                                    「合计」=该处置方式全年（12 个月）合计量（按批统计的来源为全年报告条数）。
-                                </MudText>
+                                }
                                 }
                             </div>
                             }
@@ -1995,7 +2241,7 @@
                                     </MudChip>
                                 }
                                 <div class="ml-auto">
-                                    <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                                    <MudButton Class="report-print-btn" Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
                                                StartIcon="@Icons.Material.Filled.Print" OnClick="@(() => PrintTableAsync("#report-recent-inspection", "近日检验数据"))">打印</MudButton>
                                 </div>
                             </div>
@@ -2047,9 +2293,6 @@
                                     </tbody>
                                 </table>
                             </div>
-                            <MudText Typo="Typo.body2" Class="text-hint" Style="margin-top:4px; font-size:0.75rem;">
-                                注：前6日/前3日均不含今日，今日列为实时数据（浅黄底色）；按「检验项目+生产模式」统计检验重量（成品检验记录与过程检验记录 Weight，与检验记录页口径一致）；点击检验项目可筛选该项目全部生产模式、点击生产模式可筛选该模式（两卡联动）；合计行=当前展示行之和；0 值留空。
-                            </MudText>
                             }
                         </MudCardContent>
                     </MudCard>
@@ -2077,7 +2320,7 @@
                                     </MudChip>
                                 }
                                 <div class="ml-auto">
-                                    <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                                    <MudButton Class="report-print-btn" Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
                                                StartIcon="@Icons.Material.Filled.Print" OnClick="@(() => PrintTableAsync("#report-monthly-inspection", "月度检验数据"))">打印</MudButton>
                                 </div>
                             </div>
@@ -2142,9 +2385,6 @@
                                     </tbody>
                                 </table>
                             </div>
-                            <MudText Typo="Typo.body2" Class="text-hint" Style="margin-top:4px; font-size:0.75rem;">
-                                注：按本年度各月份统计；按「检验项目+生产模式」统计检验重量（成品检验记录与过程检验记录 Weight，与检验记录页口径一致）；点击检验项目可筛选该项目全部生产模式、点击生产模式可筛选该模式（两卡联动）；合计行=当前展示行之和；末列"合计"=该行 1月~12月之和；0 值留空。
-                            </MudText>
                             }
                         </MudCardContent>
                     </MudCard>
@@ -2161,3 +2401,135 @@
 
     </MudTabs>
 </MudContainer>
+
+@* ===== 手机壳内报表中心适配（2026-12-22；桌面 MainLayout 无 .mh-shell → 零影响）=====
+   全站手机原则：保留全部列、不隐藏、不冻结列、接受大量左右移动。
+   2026-12-22 用户拍板：① 手机端清空所有备注说明；② 手机端一律不用模糊搜索（由页面 @if(!IsMobile) 不渲染）；
+   ③ 6 个页签入口改「块状样式」（2 列 × 3 行加宽卡片，6 色区分）；
+   ④ 手机端不显示日期搜索 / 显示行数 / 打印按钮 / 显示金额切换 / 全部刷新（工具栏 @if(!IsMobile) + CSS 隐藏按钮）。 *@
+<style>
+    /* 1. 页头 / 页签（2 列 × 3 行加宽卡片：保留图标、6 个入口各自底色、当前页签加深描边） */
+    .mh-shell .report-page > .d-flex.mb-4 {
+        margin-bottom: 8px !important;
+    }
+    .mh-shell .report-page .mud-typography-h5 {
+        font-size: 1.125rem;
+    }
+    .mh-shell .report-page .mud-tabs-toolbar {
+        background: transparent !important;
+    }
+    .mh-shell .report-page .mud-tabs-toolbar-inner {
+        min-height: 0;
+    }
+    .mh-shell .report-page .mud-tabs-toolbar-inner .mud-tabs-scroll-button {
+        display: none;
+    }
+    .mh-shell .report-page .mud-tabs-toolbar-content {
+        overflow: visible !important;
+        white-space: normal !important;
+    }
+    .mh-shell .report-page .mud-tabs-toolbar-content .mud-tabs-toolbar-wrapper {
+        width: 100% !important;
+        display: flex !important;
+        flex-wrap: wrap !important;
+        gap: 8px !important;
+        transform: none !important;
+        transition: none !important;
+        padding: 4px 4px 8px;
+    }
+    .mh-shell .report-page .mud-tabs-toolbar .mud-tab {
+        flex: 1 1 calc(50% - 4px) !important;
+        width: auto !important;
+        min-width: 0 !important;
+        min-height: 52px !important;
+        padding: 10px 6px !important;
+        font-size: 14px !important;
+        font-weight: 600;
+        letter-spacing: 0 !important;
+        line-height: 1.2;
+        text-transform: none;
+        justify-content: center !important;
+        align-items: center;
+        border-radius: 10px;
+        background: var(--tab-bg, #eef1f5);
+        color: var(--tab-fg, #37474f);
+        box-sizing: border-box;
+    }
+    /* 6 个入口不同底色（页签顺序：业务总况/原料需求/物料执行/生产执行/质量管理/仓库报表；
+       MudTabs 的 .mud-tab-slider 渲染在 wrapper 末尾，故页签为前 6 个 child） */
+    .mh-shell .report-page .mud-tabs-toolbar .mud-tab:nth-child(1) { --tab-bg: #e3f2fd; --tab-active-bg: #bbdefb; --tab-fg: #1565c0; }
+    .mh-shell .report-page .mud-tabs-toolbar .mud-tab:nth-child(2) { --tab-bg: #e8f5e9; --tab-active-bg: #c8e6c9; --tab-fg: #2e7d32; }
+    .mh-shell .report-page .mud-tabs-toolbar .mud-tab:nth-child(3) { --tab-bg: #fff3e0; --tab-active-bg: #ffe0b2; --tab-fg: #e65100; }
+    .mh-shell .report-page .mud-tabs-toolbar .mud-tab:nth-child(4) { --tab-bg: #f3e5f5; --tab-active-bg: #e1bee7; --tab-fg: #6a1b9a; }
+    .mh-shell .report-page .mud-tabs-toolbar .mud-tab:nth-child(5) { --tab-bg: #e0f7fa; --tab-active-bg: #b2ebf2; --tab-fg: #00838f; }
+    .mh-shell .report-page .mud-tabs-toolbar .mud-tab:nth-child(6) { --tab-bg: #fce4ec; --tab-active-bg: #f8bbd0; --tab-fg: #c2185b; }
+    .mh-shell .report-page .mud-tabs-toolbar .mud-tab.mud-tab-active {
+        background: var(--tab-active-bg, #e3f2fd);
+        color: var(--tab-fg, var(--mud-palette-primary));
+        font-weight: 700;
+        box-shadow: inset 0 0 0 2px var(--tab-fg, var(--mud-palette-primary));
+    }
+    .mh-shell .report-page .mud-tabs-toolbar .mud-tab-slider {
+        display: none !important;
+    }
+    .mh-shell .report-page .mud-tabs-toolbar .mud-tab .mud-tab-icon-text {
+        margin-right: 6px !important;
+    }
+
+    /* 1b. 打印按钮 / 显示金额切换按钮：手机端不显示（2026-12-22 用户拍板）
+       ms-print-btn = Tab6 内嵌「物料进出存报表」的打印按钮（MonthlyStock 自身页在手机壳内一并隐藏） */
+    .mh-shell .report-page .report-print-btn,
+    .mh-shell .report-page .report-amount-btn,
+    .mh-shell .monthly-stock-page .ms-print-btn {
+        display: none !important;
+    }
+
+    /* 2. 卡片 / 缩进收紧 */
+    .mh-shell .report-page .pa-2 {
+        padding: 4px !important;
+    }
+    .mh-shell .report-page .pa-3 {
+        padding: 8px !important;
+    }
+    .mh-shell .report-page .summary-card .mud-card-content {
+        padding: 8px;
+    }
+
+    /* 3. 表格：窄表铺满、宽表按内容宽展开（容器横向滚动），保留全列 */
+    .mh-shell .report-page table {
+        table-layout: auto !important;
+        width: max-content !important;
+        min-width: 100%;
+    }
+    .mh-shell .report-page .report-table-scroll,
+    .mh-shell .report-page #report-customer-trade,
+    .mh-shell .report-page #report-supplier-trade,
+    .mh-shell .report-page #report-outsource-trade {
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior: contain;
+    }
+    .mh-shell .report-page .report-table-scroll,
+    .mh-shell .report-page #report-inout-summary-table {
+        max-height: max(260px, calc(100dvh - 200px));
+    }
+    .mh-shell .report-page #report-customer-trade,
+    .mh-shell .report-page #report-supplier-trade,
+    .mh-shell .report-page #report-outsource-trade {
+        max-height: max(300px, calc(100dvh - 260px));
+    }
+    /* 业务总况首表原无滚动容器 → 手机端补为可横纵滚动容器，并把吸顶表头归位到容器顶部 */
+    .mh-shell .report-page #report-inout-summary-table {
+        overflow-x: auto;
+        overflow-y: auto;
+    }
+    .mh-shell .report-page #report-inout-summary-table thead th {
+        top: 0 !important;
+    }
+
+    /* 4. 原料需求：两矩阵上下堆叠（原 flex 1:1 + min-width:340px 在手机端并排变挤） */
+    .mh-shell .report-page #report-pending-summary-pending,
+    .mh-shell .report-page #report-pending-summary-purchase {
+        flex: 1 1 100% !important;
+        min-width: 0 !important;
+    }
+</style>

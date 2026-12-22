@@ -1,5 +1,4 @@
 using FluentAssertions;
-using Microsoft.EntityFrameworkCore;
 using MES.Core.Constants;
 using MES.Core.DTOs.Batch;
 using MES.Core.DTOs.Configuration;

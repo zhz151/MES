@@ -1,4 +1,4 @@
-@* 移动端布局 — 抽屉导航 + 紧凑 AppBar *@
+@* 移动端布局 — 精简 AppBar 入口（首页 / 扫码 / 更多）+ 路由白名单守卫 *@
 @using MES.Blazor.Helpers
 @inject NavigationManager Navigation
 @inject AuthenticationStateProvider AuthProvider
@@ -7,21 +7,23 @@
 @implements IDisposable
 
 <MudThemeProvider />
-<MudDialogProvider />
+@* 手机端弹窗壳：下钻弹窗 DOM 挂在 MudDialogProvider 下、不在 .mh-shell 内 →
+   用 .mh-dialog-shell 作为手机端弹窗样式钩子（桌面 MainLayout 不渲染本壳 → 桌面零影响） *@
+<div class="mh-dialog-shell">
+    <MudDialogProvider />
+</div>
 <MudSnackbarProvider />
 <MudLayout>
     <MudAppBar Elevation="1" Style="background-color: #1a1a2e; color: #fff;">
-        <AuthorizeView>
-            <Authorized>
-                <MudIconButton Icon="@Icons.Material.Filled.ViewList" Color="Color.Inherit" OnClick="@(() => _drawerOpen = !_drawerOpen)" />
-            </Authorized>
-        </AuthorizeView>
         <MudText Typo="Typo.subtitle1" Style="flex: 1; margin-left: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #fff;">
             MES
         </MudText>
         <AuthorizeView>
             <Authorized>
-                <MudText Typo="Typo.body2" Style="color: #ccc; margin-right: 4px; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">@context.User.Identity?.Name</MudText>
+                <MudIconButton Icon="@Icons.Material.Filled.Home" Color="Color.Inherit" Size="Size.Small" OnClick="@(() => Navigation.NavigateTo("/"))" />
+                <MudIconButton Icon="@Icons.Material.Filled.QrCodeScanner" Color="Color.Inherit" Size="Size.Small" OnClick="@(() => Navigation.NavigateTo("/mobile-report"))" />
+                <MudIconButton Icon="@Icons.Material.Filled.MoreVert" Color="Color.Inherit" Size="Size.Small" OnClick="@(() => _moreOpen = !_moreOpen)" />
+                <MudText Typo="Typo.body2" Style="color: #ccc; margin-left: 4px; margin-right: 4px; max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">@context.User.Identity?.Name</MudText>
                 <MudIconButton Icon="@Icons.Material.Filled.Logout" Color="Color.Inherit" Size="Size.Small" OnClick="Logout" />
             </Authorized>
             <NotAuthorized>
@@ -30,43 +32,27 @@
         </AuthorizeView>
     </MudAppBar>
 
-    @* 移动端菜单 = 纯 CSS 自绘遮罩 + 侧滑面板（不用 MudDrawer）：
-       闭合时 @if 不渲染 → DOM 无此元素 → 物理上不可能残留空深色窄条；
-       打开时点击汉堡 → @if 直接渲染遮罩+面板 → 100% 弹层，无 MudBlazor 挂载时序问题。 *@
+    @* 手机端「更多」精简菜单（自绘遮罩 + 右上角卡片，不用 MudDrawer）：
+       2026-12-22 用户拍板：手机侧只保留首页查询 + 扫码 + 看板/报表（与首页常用入口共用
+       AppShortcuts.Items 同一份清单），不再提供完整侧边栏菜单；其它业务操作不在手机端进行。
+       闭合时 @if 不渲染 → DOM 无此元素 → 物理上不可能残留空深色窄条。 *@
     <AuthorizeView>
-        <Authorized Context="mobileMenu">
-    @if (_drawerOpen)
-    {
-        <div @onclick="CloseDrawer" style="position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.45); z-index: 1300;"></div>
-        <div style="position: fixed; top: 0; left: 0; bottom: 0; width: 280px; max-width: 85vw; background: #1a1a2e; color: #ccc; overflow-y: auto; z-index: 1301;">
-            <MudText Typo="Typo.h6" Style="padding: 16px 16px 12px; color: #fff; border-bottom: 1px solid #333;">
-                MES 制造系统
-            </MudText>
-
-            <MudDivider Style="background: #333; margin: 4px 0;" />
-
-            <MudExpansionPanels>
-                @* 菜单树单一数据源：与桌面版共用 AppMenu.Root，见 Shared/AppMenu.cs *@
-                @foreach (var menuNode in AppMenu.Root)
-                {
-                    <MobileMenuNode Node="menuNode" OnNavigate="CloseDrawer" />
-                }
-            </MudExpansionPanels>
-
-            <div style="border-top: 1px solid #333; padding: 16px; margin-top: 8px;">
-                <AuthorizeView>
-                    <Authorized>
-                        <MudText Typo="Typo.body2" Style="color: #999;">
-                            @context.User.Identity?.Name
-                        </MudText>
-                        <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="Logout" Style="color: #f44336; padding: 0; margin-top: 8px;">
-                            退出登录
-                        </MudButton>
-                    </Authorized>
-                </AuthorizeView>
-            </div>
-        </div>
-    }
+        <Authorized Context="mobileMore">
+            @if (_moreOpen)
+            {
+                <div @onclick="CloseMore" style="position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.45); z-index: 1300;"></div>
+                <div style="position: fixed; top: 64px; right: 8px; width: 220px; max-width: calc(100vw - 16px); background: #fff; border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,0.25); z-index: 1301; overflow: hidden;">
+                    @foreach (var item in AppShortcuts.Items)
+                    {
+                        <AuthorizeView @key="item.Href" Roles="@item.Policy">
+                            <a href="@item.Href" @onclick="CloseMore" style="display: flex; align-items: center; gap: 8px; padding: 12px 14px; color: #333; text-decoration: none; border-bottom: 1px solid #f0f0f0;">
+                                <MudIcon Icon="@item.Icon" Size="Size.Small" Style="@($"color:{item.Accent}")" />
+                                <span>@item.Label</span>
+                            </a>
+                        </AuthorizeView>
+                    }
+                </div>
+            }
         </Authorized>
     </AuthorizeView>
 
@@ -89,24 +75,75 @@
     </MudMainContent>
 </MudLayout>
 
+<style>
+    /* 手机端弹窗（由链接打开的工单进度树 / 批次进度 / 下钻明细等）：隐藏「打印」按钮，保留「关闭」
+       钩子 .mh-dialog-shell 只在 MobileLayout 渲染 → 桌面 MainLayout 零影响 */
+    .mh-dialog-shell .dialog-print-btn {
+        display: none !important;
+    }
+</style>
+
 @code {
     [Parameter] public RenderFragment? ChildContent { get; set; }
-    private bool _drawerOpen;
+    private bool _moreOpen;
 
-    private void CloseDrawer()
+    /// <summary>
+    /// 手机端路由白名单 = 首页 + 登录页 + <see cref="AppShortcuts.Items"/>（报表中心 / 扫码报工 /
+    /// 扫码报维修 / 产检急单看板 / 急批跟踪看板）。非白名单路由（其它业务页面）在手机壳内
+    /// 一律重定向回首页；桌面 MainLayout 不进本壳 → 零影响。
+    /// </summary>
+    private static readonly HashSet<string> MobileAllowedPaths = BuildMobileAllowedPaths();
+
+    private static HashSet<string> BuildMobileAllowedPaths()
     {
-        _drawerOpen = false;
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "", "login" };
+        foreach (var s in AppShortcuts.Items)
+        {
+            if (!string.IsNullOrWhiteSpace(s.Href))
+            {
+                set.Add(s.Href.Trim('/'));
+            }
+        }
+        return set;
+    }
+
+    private void CloseMore()
+    {
+        _moreOpen = false;
+    }
+
+    private void EnsureMobileRouteAllowed()
+    {
+        var rel = Navigation.ToBaseRelativePath(Navigation.Uri);
+        var cut = rel.IndexOfAny(new[] { '?', '#' });
+        if (cut >= 0) rel = rel[..cut];
+        rel = rel.Trim('/');
+        if (MobileAllowedPaths.Contains(rel)) return;
+        Navigation.NavigateTo("/", replace: true);
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        _ = InvokeAsync(() =>
+        {
+            _moreOpen = false;
+            EnsureMobileRouteAllowed();
+            StateHasChanged();
+        });
     }
 
     protected override async Task OnInitializedAsync()
     {
         AuthProvider.AuthenticationStateChanged += OnAuthenticationStateChanged;
+        Navigation.LocationChanged += OnLocationChanged;
         await AuthProvider.GetAuthenticationStateAsync();
 
         // 显示映射预加载：与桌面 MainLayout 共用 DisplayMapPreloader（内部自带「未登录不预加载」守卫）。
         // 2026-09-27 前手机壳一个映射都没加载 → 配置表自定义工段（冷拔/切头尾/喷印/色标/倒角/其它变形）
         // 与所有被改过名的工段/生产模式/枚举/字典在手机端全部显示英文或旧名。
         await DisplayMapPreloader.InitializeAsync(Services);
+
+        EnsureMobileRouteAllowed();
     }
 
     private void OnAuthenticationStateChanged(Task<AuthenticationState> task)
@@ -123,6 +160,7 @@
     public void Dispose()
     {
         AuthProvider.AuthenticationStateChanged -= OnAuthenticationStateChanged;
+        Navigation.LocationChanged -= OnLocationChanged;
     }
 
     private void GoLogin() => Navigation.NavigateTo("/login");

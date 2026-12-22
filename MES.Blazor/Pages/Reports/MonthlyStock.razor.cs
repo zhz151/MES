@@ -27,6 +27,47 @@ public partial class MonthlyStock
     private MonthlyStockSummaryResultDto? _result;
     private List<MonthlyStockRowDto> _rows = new();
 
+    /// <summary>当前报表类型的全量行（未筛选），筛选在此基础上过滤</summary>
+    private List<MonthlyStockRowDto> _allRows = new();
+
+    // ========== 点击筛选（2026-12-22，参考「月度检验数据」交互；各字段独立保存、AND 组合、再点取消） ==========
+
+    /// <summary>筛选中库房名（null=全部）</summary>
+    private string? _filterWarehouse;
+
+    /// <summary>筛选中物料形态/质量等级组合键（MaterialForm\u001fQualityStatus；null=全部）</summary>
+    private string? _filterMaterial;
+
+    /// <summary>筛选中入库来源(in)/出库类型(out) 原始 Key（null=全部；库存/进出存报表无此字段）</summary>
+    private string? _filterSource;
+
+    private static string MaterialKey(MonthlyStockRowDto r)
+        => (r.MaterialForm?.ToString() ?? string.Empty) + "\u001f" + (r.QualityStatus?.ToString() ?? string.Empty);
+
+    private string? RowSourceKey(MonthlyStockRowDto r)
+        => _reportType == "in" ? r.InboundSource : r.OutboundType;
+
+    private string FilterMaterialLabel
+    {
+        get
+        {
+            var row = _allRows.FirstOrDefault(r =>
+                string.Equals(MaterialKey(r), _filterMaterial ?? string.Empty, StringComparison.OrdinalIgnoreCase));
+            return row != null ? DisplayMaterial(row) : (_filterMaterial ?? string.Empty);
+        }
+    }
+
+    private string FilterSourceLabel
+    {
+        get
+        {
+            if (string.IsNullOrEmpty(_filterSource)) return "-";
+            return _reportType == "in"
+                ? DisplayHelper.GetInboundSourceText(_filterSource)
+                : DisplayHelper.GetOutboundTypeText(_filterSource);
+        }
+    }
+
     /// <summary>行对齐库房合并单元格 rowspan：>0=该库房首行（rowspan 值），0=被合并隐藏</summary>
     private List<int> _warehouseRowspans = new();
 
@@ -102,18 +143,70 @@ public partial class MonthlyStock
     /// <summary>按当前报表类型切换数据源（in→来源粒度 / out→类型粒度 / 其余→全口径）并重算合并单元格</summary>
     private void ApplyRows()
     {
-        _rows = _reportType switch
+        _allRows = _reportType switch
         {
             "in" => _result?.InboundSourceRows ?? new(),
             "out" => _result?.OutboundTypeRows ?? new(),
             _ => _result?.Rows ?? new()
         };
+        // 数据重载 / 报表切换后清空筛选项，避免残留过期筛选（字段集随报表类型变化）
+        _filterWarehouse = null;
+        _filterMaterial = null;
+        _filterSource = null;
+        ApplyFilters();
+    }
+
+    /// <summary>按当前筛选条件生成可见行并重算合并单元格（rowspan）与物料汇总（均只按可见行）</summary>
+    private void ApplyFilters()
+    {
+        _rows = _allRows.Where(r =>
+                (_filterWarehouse == null || string.Equals(r.WarehouseName ?? string.Empty, _filterWarehouse, StringComparison.OrdinalIgnoreCase))
+                && (_filterMaterial == null || string.Equals(MaterialKey(r), _filterMaterial, StringComparison.OrdinalIgnoreCase))
+                && (_filterSource == null
+                    || ((_reportType == "in" || _reportType == "out")
+                        && string.Equals(RowSourceKey(r) ?? string.Empty, _filterSource, StringComparison.OrdinalIgnoreCase))))
+            .ToList();
         ComputeRowspans();
     }
+
+    private static bool SameFilter(string? current, string target)
+        => current != null && string.Equals(current, target, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>点击库房单元格：选中该库房，再点取消</summary>
+    private void ToggleWarehouseFilter(string? warehouseName)
+    {
+        var target = warehouseName ?? string.Empty;
+        _filterWarehouse = SameFilter(_filterWarehouse, target) ? null : target;
+        ApplyFilters();
+    }
+
+    /// <summary>点击物料形态/质量等级单元格：选中该组合，再点取消</summary>
+    private void ToggleMaterialFilter(MonthlyStockRowDto row)
+    {
+        var target = MaterialKey(row);
+        _filterMaterial = SameFilter(_filterMaterial, target) ? null : target;
+        ApplyFilters();
+    }
+
+    /// <summary>点击入库来源/出库类型单元格：选中该值，再点取消</summary>
+    private void ToggleSourceFilter(MonthlyStockRowDto row)
+    {
+        var target = RowSourceKey(row) ?? string.Empty;
+        _filterSource = SameFilter(_filterSource, target) ? null : target;
+        ApplyFilters();
+    }
+
+    private void ClearWarehouseFilter() { _filterWarehouse = null; ApplyFilters(); }
+    private void ClearMaterialFilter() { _filterMaterial = null; ApplyFilters(); }
+    private void ClearSourceFilter() { _filterSource = null; ApplyFilters(); }
+
+    /// <summary>单元格筛选高亮类（选中项加下划线加粗）</summary>
+    private string FilterCellClass(bool selected) => selected ? "ms-filter-cell ms-filter-active" : "ms-filter-cell";
 
     private void ResetRows()
     {
         _rows = new();
+        _allRows = new();
         _warehouseRowspans = new();
         _materialRowspans = new();
         _materialTotals = new();

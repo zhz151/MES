@@ -713,6 +713,7 @@ public class BatchPlanService : IBatchPlanService
     /// <param name="pgs">批次生产模式列表</param>
     /// <param name="attentionProcess">关注生产模式名（空则返回 null）</param>
     /// <param name="mainSectionMap">配置表映射：ProcessKey / ProcessName → MainSection（见 IProcessDefinitionService.GetMainSectionMapAsync）</param>
+    /// <param name="processAliasMap">生产模式名称别名映射（可空）</param>
     public static int? ComputeAttentionProcessSectionSequence(
         List<ProcessGroup> pgs,
         string? attentionProcess,

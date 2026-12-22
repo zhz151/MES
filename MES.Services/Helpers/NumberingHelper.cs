@@ -1,7 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using MES.Core.Constants;
 using MES.Core.Helpers;
-using MES.Core.Interfaces.Configuration;
 
 namespace MES.Services.Helpers;
 

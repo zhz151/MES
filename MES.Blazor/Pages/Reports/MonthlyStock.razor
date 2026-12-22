@@ -4,54 +4,80 @@
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
 
-<MudContainer MaxWidth="MaxWidth.False" Class="mt-4 pl-0">
-    <MudText Typo="Typo.h5" Class="mb-4 font-weight-bold">
-        <MudIcon Icon="@Icons.Material.Filled.Assessment" Class="mr-2" Color="Color.Primary" />
-        物料进出存报表
-    </MudText>
-
-    <!-- 报表切换工具栏 -->
-    <MudPaper Class="pa-3 mb-4" Elevation="0">
-        <MudGrid>
-            <MudItem xs="12" md="8" Class="d-flex align-center">
-                @foreach (var opt in ReportOptions)
-                {
-                    <MudButton Variant="@(_reportType == opt.Value ? Variant.Filled : Variant.Text)"
-                               Color="@(_reportType == opt.Value ? Color.Primary : Color.Default)"
-                               OnClick="@(() => OnReportTypeChanged(opt.Value))"
-                               Class="mr-2">
-                        @opt.Label
-                    </MudButton>
-                }
-            </MudItem>
-            <MudItem xs="12" md="4" Class="d-flex align-center justify-end">
+<MudContainer MaxWidth="MaxWidth.False" Class="mt-4 pl-0 monthly-stock-page">
+    <div class="ms-panel">
+        <div class="ms-head">
+            <div class="ms-title">
+                <MudIcon Icon="@Icons.Material.Filled.Assessment" Class="ms-title-icon" />
+                <span>物料进出存报表</span>
+            </div>
+            <div class="ms-actions">
+                <span class="ms-count">共 @(_rows.Count) 行</span>
                 <MudButton Variant="Variant.Filled"
                            Color="Color.Primary"
+                           Size="Size.Small"
+                           Class="ms-refresh-btn"
                            OnClick="LoadDataAsync"
                            Disabled="_loading"
-                           StartIcon="@Icons.Material.Filled.Search">
+                           StartIcon="@Icons.Material.Filled.Refresh">
                     刷新
                 </MudButton>
                 <MudButton Variant="Variant.Outlined"
-                           Color="Color.Info"
+                           Color="Color.Primary"
+                           Size="Size.Small"
                            OnClick="Print"
-                           Class="ml-2"
+                           Class="ms-print-btn"
                            StartIcon="@Icons.Material.Filled.Print">
                     打印
                 </MudButton>
-                <MudText Typo="Typo.body2" Class="ml-4">
-                    共 @(_rows.Count) 行
-                </MudText>
-            </MudItem>
-        </MudGrid>
-    </MudPaper>
+            </div>
+        </div>
+        <div class="ms-tabs">
+            @foreach (var opt in ReportOptions)
+            {
+                <button type="button"
+                        class="ms-tab @(_reportType == opt.Value ? "active" : null)"
+                        @onclick="() => OnReportTypeChanged(opt.Value)">
+                    @opt.Label
+                </button>
+            }
+        </div>
+    </div>
+
+    @if (_allRows.Count > 0 && (_filterWarehouse != null || _filterMaterial != null || _filterSource != null))
+    {
+        <div class="ms-filter-bar">
+            <span class="ms-filter-label">当前筛选</span>
+            @if (_filterWarehouse != null)
+            {
+                <MudChip T="string" Size="Size.Small" Color="Color.Primary"
+                         OnClose="@(() => ClearWarehouseFilter())">
+                    库房：@_filterWarehouse
+                </MudChip>
+            }
+            @if (_filterMaterial != null)
+            {
+                <MudChip T="string" Size="Size.Small" Color="Color.Secondary"
+                         OnClose="@(() => ClearMaterialFilter())">
+                    物料形态：@FilterMaterialLabel
+                </MudChip>
+            }
+            @if (_filterSource != null)
+            {
+                <MudChip T="string" Size="Size.Small" Color="Color.Info"
+                         OnClose="@(() => ClearSourceFilter())">
+                    @(_reportType == "in" ? "入库来源" : "出库类型")：@FilterSourceLabel
+                </MudChip>
+            }
+        </div>
+    }
 
     @if (_loading)
     {
-        <MudPaper Class="pa-8 text-center" Elevation="0">
+        <div class="ms-state">
             <MudProgressCircular Indeterminate="true" />
-            <MudText Class="mt-4">加载中...</MudText>
-        </MudPaper>
+            <span>加载中...</span>
+        </div>
     }
     else if (_rows.Count > 0)
     {
@@ -75,9 +101,9 @@
                         }
                         @if (_result != null)
                         {
-                            @foreach (var label in _result.MonthLabels)
+                            @for (var m = 0; m < _result.MonthLabels.Count; m++)
                             {
-                                <th class="monthly-stock-month-col">@label</th>
+                                <th class="monthly-stock-month-col @(m == _currentMonthIndex ? "ms-cur" : null)">@_result.MonthLabels[m]</th>
                             }
                         }
                         @if (_reportType == "inout")
@@ -104,15 +130,23 @@
                         <tr>
                             @if (whRowspan > 0)
                             {
-                                <td class="sticky-col-wh monthly-stock-wh" rowspan="@whRowspan">@r.WarehouseName</td>
+                                <td class="sticky-col-wh monthly-stock-wh @FilterCellClass(SameFilter(_filterWarehouse, r.WarehouseName ?? string.Empty))"
+                                    rowspan="@whRowspan"
+                                    title="点击按该库房筛选"
+                                    @onclick="() => ToggleWarehouseFilter(r.WarehouseName)">@r.WarehouseName</td>
                             }
                             @if (_reportType == "in" || _reportType == "out")
                             {
                                 @if (matRowspan > 0)
                                 {
-                                    <td class="sticky-col-mat monthly-stock-material" rowspan="@matRowspan">@DisplayMaterial(r)</td>
+                                    <td class="sticky-col-mat monthly-stock-material @FilterCellClass(SameFilter(_filterMaterial, MaterialKey(r)))"
+                                        rowspan="@matRowspan"
+                                        title="点击按该物料形态筛选"
+                                        @onclick="() => ToggleMaterialFilter(r)">@DisplayMaterial(r)</td>
                                 }
-                                <td class="monthly-stock-source">
+                                <td class="monthly-stock-source @FilterCellClass(SameFilter(_filterSource, RowSourceKey(r) ?? string.Empty))"
+                                    title="@(_reportType == "in" ? "点击按该入库来源筛选" : "点击按该出库类型筛选")"
+                                    @onclick="() => ToggleSourceFilter(r)">
                                     @(_reportType == "in" ? DisplayInboundSource(r) : DisplayOutboundType(r))
                                 </td>
                                 @for (var m = 0; m < 12; m++)
@@ -127,7 +161,9 @@
                             }
                             else
                             {
-                                <td class="sticky-col-mat monthly-stock-material">@DisplayMaterial(r)</td>
+                                <td class="sticky-col-mat monthly-stock-material @FilterCellClass(SameFilter(_filterMaterial, MaterialKey(r)))"
+                                    title="点击按该物料形态筛选"
+                                    @onclick="() => ToggleMaterialFilter(r)">@DisplayMaterial(r)</td>
                                 @if (_reportType == "inout" || _reportType == "stock")
                                 {
                                     <td>@FormatWeight(r.OpeningWeight)</td>
@@ -151,103 +187,306 @@
                 </tbody>
             </table>
         </div>
-
-        <MudText Typo="Typo.caption" Class="mt-3 text-medium">
-            注：单位为吨（kg/1000，保留 1 位小数）。当前月份为 @(_currentMonthIndex + 1) 月，之后月份尚未发生、单元格留空。
-            @if (_reportType == "in")
-            {
-                <text>入库报表按「入库来源」展开，「来源汇总(t)」为该来源截至当前月的合计，「物料汇总(t)」为该物料形态/质量等级截至当前月的合计（合并单元格）。</text>
-            }
-            else if (_reportType == "out")
-            {
-                <text>出库报表按「出库类型」展开，「出库类型汇总(t)」为该类型截至当前月的合计，「物料汇总(t)」为该物料形态/质量等级截至当前月的合计（合并单元格）。</text>
-            }
-            else if (_reportType == "stock")
-            {
-                <text>「实时结存」= 截至当前月的真实库存余额（期初+累计入−累计出，全口径）。</text>
-            }
-            else
-            {
-                <text>「入x/出y」= 当月全口径流量（吨）；「入」浅绿底标签、「出」浅红底标签，一眼区分，为 0 的一侧省略。「进出汇总」= 该行全年 入/出 流量合计（同格式）。「实时库存」= 只显示当前库存量（真实全口径结存）。</text>
-            }
-        </MudText>
     }
     else
     {
-        <MudPaper Class="pa-8 text-center" Elevation="0">
-            <MudText>暂无数据</MudText>
-        </MudPaper>
+        <div class="ms-state">
+            <span>@(_allRows.Count > 0 ? "无符合筛选条件的数据" : "暂无数据")</span>
+        </div>
     }
 </MudContainer>
 
 <style>
+    .monthly-stock-page {
+        color: #1e293b;
+    }
+
+    /* ===== 顶部工具面板 ===== */
+    .ms-panel {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 12px 14px;
+        margin-bottom: 12px;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+    }
+    .ms-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px 14px;
+        flex-wrap: wrap;
+    }
+    .ms-title {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 1.05rem;
+        font-weight: 700;
+        color: #1e293b;
+        white-space: nowrap;
+    }
+    .ms-title-icon {
+        color: #1976d2;
+    }
+    .ms-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+    .ms-count {
+        font-size: 0.78rem;
+        font-weight: 600;
+        color: #475569;
+        background: #f1f5f9;
+        border: 1px solid #e2e8f0;
+        border-radius: 999px;
+        padding: 2px 10px;
+        white-space: nowrap;
+    }
+
+    /* ===== 点击筛选（2026-12-22） ===== */
+    .ms-filter-bar {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-bottom: 8px;
+    }
+    .ms-filter-label {
+        font-size: 0.78rem;
+        font-weight: 600;
+        color: #64748b;
+        white-space: nowrap;
+    }
+    .ms-filter-cell {
+        cursor: pointer;
+    }
+    .ms-filter-cell:hover {
+        text-decoration: underline;
+    }
+    .ms-filter-cell.ms-filter-active {
+        text-decoration: underline;
+        font-weight: 700;
+        color: #0d47a1 !important;
+    }
+    .ms-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 10px;
+        padding-top: 10px;
+        border-top: 1px dashed #e2e8f0;
+    }
+    .ms-tab {
+        appearance: none;
+        border: 1px solid #cbd5e1;
+        background: #f8fafc;
+        color: #475569;
+        font-size: 0.82rem;
+        font-weight: 600;
+        line-height: 1.2;
+        padding: 7px 16px;
+        border-radius: 8px;
+        cursor: pointer;
+        transition: background-color .15s, border-color .15s, color .15s;
+        white-space: nowrap;
+    }
+    .ms-tab:hover {
+        background: #eff6ff;
+        border-color: #93c5fd;
+        color: #1d4ed8;
+    }
+    .ms-tab.active {
+        background: #1976d2;
+        border-color: #1976d2;
+        color: #ffffff;
+        box-shadow: 0 1px 3px rgba(25, 118, 210, 0.35);
+    }
+
+    /* ===== 加载 / 空态 ===== */
+    .ms-state {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 56px 0;
+        font-size: 0.9rem;
+        color: #64748b;
+    }
+
+    /* ===== 数据表 ===== */
     .monthly-stock-table-wrap {
         overflow-x: auto;
-        /* 2026-12-19：表头吸顶需要「有界高度 + 纵向可滚」的容器，否则下方 sticky th
-           永远不生效（容器无纵向滚动量） */
         overflow-y: auto;
-        max-height: 60vh;
+        max-height: calc(100vh - 220px);
         overscroll-behavior: contain;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
     }
     .monthly-stock-table {
         font-size: 0.8rem;
         border-collapse: separate;
         border-spacing: 0;
+        font-variant-numeric: tabular-nums;
     }
     .monthly-stock-table th,
     .monthly-stock-table td {
         text-align: center;
         white-space: nowrap;
-        /* 浅色表格线（独立边框模型，保证 sticky 表头/列边框不随折叠丢失） */
-        border-bottom: 1px solid #d0d0d0;
-        border-right: 1px solid #d0d0d0;
+        vertical-align: middle;
+        border-bottom: 1px solid #e2e8f0;
+        border-right: 1px solid #e2e8f0;
+        padding: 6px 8px;
     }
-    .monthly-stock-table tr:first-child th,
-    .monthly-stock-table tr:first-child td {
-        border-top: 1px solid #d0d0d0;
+    .monthly-stock-table th {
+        font-weight: 700;
+        color: #334155;
+        font-size: 0.78rem;
+        letter-spacing: 0.2px;
+        border-bottom: 2px solid #cbd5e1;
     }
-    .monthly-stock-table th:first-child,
-    .monthly-stock-table td:first-child {
-        border-left: 1px solid #d0d0d0;
+    .monthly-stock-table tbody tr:last-child td {
+        border-bottom: none;
+    }
+    .monthly-stock-table th:last-child,
+    .monthly-stock-table td:last-child {
+        border-right: none;
+    }
+    .monthly-stock-table tbody tr:nth-child(even) td:not(.sticky-col-wh):not(.sticky-col-mat) {
+        background: #fafbfd;
+    }
+    .monthly-stock-table tbody tr:hover td:not(.sticky-col-wh):not(.sticky-col-mat) {
+        background: #eef6ff;
     }
     .monthly-stock-table .monthly-stock-month-col,
     .monthly-stock-table .monthly-stock-cell {
-        min-width: 90px;
-    }
-    .sticky-col-wh {
-        position: sticky;
-        left: 0;
-        z-index: 3;
-        background-color: #f5f5f5;
-        /* auto 布局超宽表会把列压到内容最小宽，width 只是期望值不是下限；
-           min-width 拉高第 1 列硬下限，保证与 sticky-col-mat 的 left:110px 精确贴合 */
-        width: 110px;
-        min-width: 110px;
-        font-weight: 600;
-    }
-    .sticky-col-mat {
-        position: sticky;
-        left: 110px;
-        z-index: 2;
-        background-color: white;
-        width: 110px;
-        min-width: 110px;
-        font-weight: 600;
+        min-width: 84px;
     }
     .monthly-stock-table thead th {
         position: sticky;
         top: 0;
         z-index: 4;
-        background-color: #f5f5f5;
+        background: #eef2f7;
+    }
+    .monthly-stock-table .monthly-stock-month-col.ms-cur {
+        color: #0d47a1;
+        background: #dbeafe;
+        box-shadow: inset 0 -2px 0 #1976d2;
+    }
+    .sticky-col-wh {
+        position: sticky;
+        left: 0;
+        z-index: 3;
+        background: #edf2f7;
+        width: 110px;
+        min-width: 110px;
+        font-weight: 700;
+        color: #1e293b;
+        box-shadow: 1px 0 0 #cbd5e1;
+    }
+    .sticky-col-mat {
+        position: sticky;
+        left: 110px;
+        z-index: 2;
+        background: #f8fafc;
+        width: 130px;
+        min-width: 130px;
+        font-weight: 600;
+        color: #334155;
+        box-shadow: 1px 0 0 #cbd5e1;
     }
     .monthly-stock-table thead th.sticky-col-wh,
     .monthly-stock-table thead th.sticky-col-mat {
         z-index: 5;
+        background: #e8eef5;
     }
     .monthly-stock-wh {
+        font-weight: 700;
+    }
+    .monthly-stock-material {
         font-weight: 600;
     }
     .monthly-stock-source {
-        min-width: 90px;
+        min-width: 96px;
+        color: #475569;
+    }
+    .monthly-stock-material-total {
+        background: #fff7ed !important;
+        font-weight: 700;
+        color: #9a3412;
+    }
+    .monthly-stock-total-col {
+        background: #f8fafc;
+    }
+    .monthly-stock-now-col {
+        background: #eff6ff !important;
+        font-weight: 700;
+        color: #1565c0;
+    }
+
+    /* ===== 手机壳内适配（桌面 MainLayout 无 .mh-shell → 零影响）=====
+       全站手机原则：保留全部列、不冻结任何列、接受横向滚动；仅保留表头纵向吸顶 */
+    .mh-shell .monthly-stock-page {
+        margin-top: 8px !important;
+    }
+    .mh-shell .monthly-stock-page .ms-panel {
+        padding: 8px 10px;
+        margin-bottom: 8px;
+        border-radius: 8px;
+    }
+    .mh-shell .monthly-stock-page .ms-title {
+        font-size: 0.95rem;
+    }
+    .mh-shell .monthly-stock-page .ms-count {
+        font-size: 0.72rem;
+    }
+    /* 2026-12-22 用户拍板：手机端不要「共 N 行」与「刷新」按钮 */
+    .mh-shell .monthly-stock-page .ms-count,
+    .mh-shell .monthly-stock-page .ms-refresh-btn {
+        display: none !important;
+    }
+    .mh-shell .monthly-stock-page .ms-tabs {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px;
+        margin-top: 8px;
+        padding-top: 8px;
+    }
+    .mh-shell .monthly-stock-page .ms-tab {
+        padding: 8px 4px;
+        font-size: 0.8rem;
+        text-align: center;
+    }
+    .mh-shell .monthly-stock-page .ms-print-btn {
+        display: none !important;
+    }
+    .mh-shell .monthly-stock-table-wrap {
+        max-height: max(260px, calc(100dvh - 250px));
+        -webkit-overflow-scrolling: touch;
+    }
+    .mh-shell .monthly-stock-table {
+        width: max-content !important;
+        min-width: 100%;
+    }
+    .mh-shell .monthly-stock-table .sticky-col-wh,
+    .mh-shell .monthly-stock-table .sticky-col-mat {
+        position: static !important;
+        left: auto !important;
+        z-index: auto !important;
+        box-shadow: none;
+    }
+    .mh-shell .monthly-stock-table thead th.sticky-col-wh,
+    .mh-shell .monthly-stock-table thead th.sticky-col-mat {
+        position: sticky !important;
+        top: 0 !important;
+        left: auto !important;
+        z-index: 4 !important;
     }
 </style>

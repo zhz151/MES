@@ -88,9 +88,34 @@
         <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
                    StartIcon="@Icons.Material.Filled.Print"
                    OnClick="PrintAsync"
-                   Disabled="@(Items.Count == 0)">
+                   Disabled="@(Items.Count == 0)" Class="dialog-print-btn">
             打印
         </MudButton>
         <MudButton Variant="Variant.Text" OnClick="Close">关闭</MudButton>
     </DialogActions>
 </MudDialog>
+
+@* 手机壳内适配（2026-12-22；桌面 MainLayout 无 .mh-dialog-shell → 零影响） *@
+<style>
+    .mh-dialog-shell .mud-dialog-width-full {
+        width: calc(100% - 16px) !important;
+    }
+    .mh-dialog-shell .mud-dialog {
+        max-height: calc(100dvh - 16px) !important;
+    }
+    .mh-dialog-shell .mud-dialog-title {
+        padding: 8px 12px 4px !important;
+    }
+    .mh-dialog-shell .mud-dialog-content {
+        padding: 4px 8px 8px !important;
+    }
+    .mh-dialog-shell .report-table-scroll {
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior: contain;
+        max-height: max(240px, calc(100dvh - 220px)) !important;
+    }
+    .mh-dialog-shell #order-cell-orders-table {
+        width: max-content !important;
+        min-width: 100%;
+    }
+</style>

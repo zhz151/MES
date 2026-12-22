@@ -2,6 +2,100 @@
 @using MES.Blazor.Helpers
 
 @* 产检急单 · 单工单展示块（工单信息在上，产检执行 + 包装入库在下，两侧均横向）*@
+@if (IsMobile)
+{
+    @* 手机端：竖向卡片（工单号 + 执行阶段置顶，字段 2 列网格，产检信息按模式纵向小块） *@
+    <div class="uic-order uic-c@(ColorIndex)">
+        <div class="uic-m-head">
+            <span class="uic-m-wo">@Item.WorkOrderNo</span>
+            <span class="uic-m-stage @StageCellClass(Item.ScheduleStage)">@Item.ScheduleStageText</span>
+        </div>
+        <div class="uic-m-sub">
+            <span>@Dash(Item.Salesman)</span>
+            <span>·</span>
+            <span>@Dash(Item.CustomerShortName)</span>
+        </div>
+        <div class="uic-m-grid">
+            <div class="uic-m-field">
+                <span class="uic-m-label">交货日期</span>
+                <span class="uic-m-value">@DateText(Item.DeliveryDate)</span>
+            </div>
+            <div class="uic-m-field">
+                <span class="uic-m-label">预计完成日</span>
+                <span class="uic-m-value uic-m-est">@DateText(Item.EstimatedProcessCompletionDate)</span>
+            </div>
+            <div class="uic-m-field">
+                <span class="uic-m-label">工厂牌号</span>
+                <span class="uic-m-value">@Dash(Item.PlantGrade)</span>
+            </div>
+            <div class="uic-m-field">
+                <span class="uic-m-label">规格</span>
+                <span class="uic-m-value">@Dash(Item.Specification)</span>
+            </div>
+            <div class="uic-m-field">
+                <span class="uic-m-label">长度状态</span>
+                <span class="uic-m-value">@LengthStatusText(Item.LengthStatus)</span>
+            </div>
+            <div class="uic-m-field">
+                <span class="uic-m-label">总支数</span>
+                <span class="uic-m-value">@Item.TotalQuantity</span>
+            </div>
+            <div class="uic-m-field">
+                <span class="uic-m-label">总重量</span>
+                <span class="uic-m-value">@DisplayHelper.FormatWeight1(Item.TotalWeight)</span>
+            </div>
+        </div>
+        <div class="uic-m-section-title">产检信息</div>
+        <div class="uic-m-modes">
+            @foreach (var mode in Item.ProductionModes)
+            {
+                var state = ModeStateText(mode);
+                <div class="uic-m-mode @ModeColorClass(mode.ProcessKey)">
+                    <div class="uic-m-mode-head">
+                        <span class="uic-mode-name">@mode.ProcessName</span>
+                        @if (!string.IsNullOrWhiteSpace(mode.CurrentSectionName))
+                        {
+                            <span class="uic-mode-section">@mode.CurrentSectionName</span>
+                        }
+                        @if (!string.IsNullOrEmpty(state))
+                        {
+                            <span class="uic-m-mode-state">@state</span>
+                        }
+                        @if (mode.ExecTime.HasValue)
+                        {
+                            <span class="uic-m-mode-time">@mode.ExecTime.Value.ToString("MM-dd HH:mm")</span>
+                        }
+                    </div>
+                    <div class="uic-m-mode-body">
+                        <span class="uic-batch">@mode.BatchCount 批</span>
+                        <span class="uic-weight">@DisplayHelper.FormatWeight1(mode.WeightKg) kg</span>
+                        @if (mode.BatchNos != null && mode.BatchNos.Count > 0)
+                        {
+                            <span class="uic-batch-nos">[@string.Join(",", mode.BatchNos)]</span>
+                        }
+                    </div>
+                </div>
+            }
+            @if (Item.PackagingWeight > 0)
+            {
+                <div class="uic-m-mode uic-m-pack">
+                    <div class="uic-m-mode-head">
+                        <span class="uic-mode-name">包装入库</span>
+                        @if (Item.PackagingDate.HasValue)
+                        {
+                            <span class="uic-m-mode-time">@Item.PackagingDate.Value.ToString("MM-dd HH:mm")</span>
+                        }
+                    </div>
+                    <div class="uic-m-mode-body">
+                        <span class="uic-packing-cell">@DisplayHelper.FormatWeight1(Item.PackagingWeight) kg</span>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+}
+else
+{
 <div class="uic-order uic-c@(ColorIndex)">
     <div class="uic-block uic-wo-block">
         <div class="uic-block-label">工单信息</div>
@@ -102,12 +196,17 @@
         </div>
     </div>
 </div>
+}
 
 @code {
     [Parameter] public UrgentInspectionOrderDto Item { get; set; } = default!;
 
     /// <summary>看板页内主题色序号（0~4；浅色卡片页不生效）</summary>
     [Parameter] public int ColorIndex { get; set; }
+
+    /// <summary>手机端壳（MobileLayout）下传 IsMobile=true；桌面端 MainLayout 不提供 → 默认 false。</summary>
+    [CascadingParameter(Name = "IsMobile")]
+    private bool IsMobile { get; set; }
 
     private static string Dash(string? s) => string.IsNullOrWhiteSpace(s) ? "-" : s;
     private static string DateText(DateTime? d) => d.HasValue ? d.Value.ToString("yyyy-MM-dd") : "-";

@@ -23,6 +23,9 @@ namespace MES.Blazor.Pages.Reports;
 /// </summary>
 public partial class ReportOverview
 {
+    /// <summary>手机壳（MobileLayout）下传标记：手机端隐藏模糊搜索框 / 日期搜索 / 显示行数</summary>
+    [CascadingParameter(Name = "IsMobile")] private bool IsMobile { get; set; }
+
     [Inject] private OrderService OrderService { get; set; } = null!;
     /// <summary>「生产投料产出-工单数」下钻卡片内「查看进度树」用（api/order/progress 已为仅需登录）</summary>
     [Inject] private OrderProgressService OrderProgressSvc { get; set; } = null!;
@@ -31,7 +34,7 @@ public partial class ReportOverview
     /// <summary>委外制成品页（未完成实时 + 月度）同源服务</summary>
     [Inject] private SubcontractFinishedOrderService SubcontractFinishedSvc { get; set; } = null!;
     [Inject] private RawMaterialLockPlanAndExecutionService RawMaterialLockPlanService { get; set; } = null!;
-    /// <summary>Tab3 原料需求下钻弹窗内点「在途量」→ 在途明细卡片（与工单用料页同端点）</summary>
+    /// <summary>Tab2 原料需求下钻弹窗内点「在途量」→ 在途明细卡片（与工单用料页同端点）</summary>
     [Inject] private WorkOrderService WorkOrderService { get; set; } = null!;
     /// <summary>生产量汇总（近日/月度）：核心域，不走计划排程端点</summary>
     [Inject] private ProductionSummaryService ProductionSummarySvc { get; set; } = null!;
@@ -157,8 +160,8 @@ public partial class ReportOverview
         _ => AmountOutsourceTradeStorageKey,
     };
 
-    /// <summary>该卡当前是否显示金额成分</summary>
-    private bool ShowAmount(AmountCard card) => card switch
+    /// <summary>该卡当前是否显示金额成分（手机端恒不显示金额：2026-12-22 用户拍板）</summary>
+    private bool ShowAmount(AmountCard card) => IsMobile ? false : card switch
     {
         AmountCard.InOut => _showAmountInOut,
         AmountCard.Load => _showAmountLoad,
@@ -181,6 +184,8 @@ public partial class ReportOverview
 
     private async Task LoadAmountTogglesAsync()
     {
+        // 手机端不显示金额（亦无切换按钮）：不读 localStorage，恒保持默认 false（2026-12-22 用户拍板）
+        if (IsMobile) return;
         foreach (var card in Enum.GetValues<AmountCard>())
         {
             try { SetShowAmount(card, await LocalStorage.GetItemAsync<bool?>(AmountStorageKey(card)) ?? false); }
@@ -382,6 +387,10 @@ public partial class ReportOverview
     private string _customerTradeSignTo = "";     // 接单区间-结束（yyyy-MM-dd，闭区间含当天）
     private string _customerTradeShipFrom = "";   // 发货区间-开始（yyyy-MM-dd，空=不限）
     private string _customerTradeShipTo = "";     // 发货区间-结束（yyyy-MM-dd，闭区间含当天）
+    // 点击筛选（2026-12-22）：业务员 / 业务类型显示名 / 客户简称，各自独立、AND 组合
+    private string? _filterCustomerSalesman;
+    private string? _filterCustomerBusinessType;
+    private string? _filterCustomerShortName;
 
     /// <summary>
     /// 是否处于「接单区间」模式（任一端填写即生效）。生效时服务端把「本年接单」改按 <c>SalesOrder.SignDate</c> 落区间重算。
@@ -435,6 +444,9 @@ public partial class ReportOverview
             _customerTradeRows = OkData(r)?.Items ?? new List<CustomerProfileDto>();
         }
         catch { _customerTradeRows = new List<CustomerProfileDto>(); }
+        ResetFilterIfNoMatch(ref _filterCustomerSalesman, _customerTradeRows.Select(r => r.Salesman));
+        ResetFilterIfNoMatch(ref _filterCustomerBusinessType, _customerTradeRows.Select(r => EnumHelper.GetDisplayName(r.BusinessType)));
+        ResetFilterIfNoMatch(ref _filterCustomerShortName, _customerTradeRows.Select(r => r.CustomerShortName));
     }
 
     /// <summary>解析区间日期文本（yyyy-MM-dd；空或非法一律返回 null，该端不参与过滤）</summary>
@@ -475,16 +487,6 @@ public partial class ReportOverview
         _ => col
     };
 
-    /// <summary>区间生效时的口径提示条（说明哪些列有值、哪些列置「—」、存量列不受影响）</summary>
-    private string CustomerTradeRangeHint()
-    {
-        if (CustomerTradeSignRangeMode && CustomerTradeShipRangeMode)
-            return "接单 + 发货区间模式：「区间接单」「区间已发货(整单/非整单)」按各自所选日期区间统计；其余列置「—」（口径与所选区间的维度不同源）；待发货/待在产为当前存量，不受区间影响；列表只显示所选区间内有数据的客户。";
-        if (CustomerTradeSignRangeMode)
-            return "接单区间模式：仅「区间接单」按所选接单日期区间统计；其余列置「—」（口径为自然年/全时段/当前存量，与区间不同源）；列表只显示该区间内有接单数据的客户。";
-        return "发货区间模式：仅「区间已发货(整单/非整单)」按所选发货日期区间统计；其余列置「—」（口径为自然年/全时段/当前存量，与区间不同源）；列表只显示该区间内有发货数据的客户。";
-    }
-
     /// <summary>区间/累计模式下的空值占位（灰色破折号，避免与真实 0 混淆）</summary>
     private static readonly MarkupString CustomerTradeDash = new("<span style=\"color:#9e9e9e\">—</span>");
 
@@ -507,7 +509,10 @@ public partial class ReportOverview
             }));
         }
 
-        if (!string.IsNullOrWhiteSpace(_customerTradeKeyword))
+        // 点击筛选（2026-12-22）：业务员 / 业务类型 / 客户简称，各自独立、AND 组合
+        q = q.Where(MatchCustomerTradeFilter);
+
+        if (!IsMobile && !string.IsNullOrWhiteSpace(_customerTradeKeyword))
             q = q.Where(r => OrderOverviewFormatter.MatchesCustomerTradeKeyword(r, _customerTradeKeyword));
         if (_customerTradeSortBy != null)
         {
@@ -527,12 +532,13 @@ public partial class ReportOverview
         _ => r => r.Salesman
     };
 
-    /// <summary>客户往来显示行：过滤排序后按行数设置截取（0=全部；无翻页，显示前 N 条）</summary>
+    /// <summary>客户往来显示行：过滤排序后按行数设置截取（0=全部；无翻页，显示前 N 条；手机端无「显示行数」→ 显示全部）</summary>
     private List<CustomerProfileDto> CustomerTradeShown()
     {
         var all = CustomerTradeVisible();
-        return _customerTradeTake > 0 && all.Count > _customerTradeTake
-            ? all.Take(_customerTradeTake).ToList()
+        var take = IsMobile ? 0 : _customerTradeTake;
+        return take > 0 && all.Count > take
+            ? all.Take(take).ToList()
             : all;
     }
 
@@ -591,6 +597,8 @@ public partial class ReportOverview
     private string _throughputDateFrom = string.Empty;
     /// <summary>完成日期范围-止（yyyy-MM-dd；含当天）</summary>
     private string _throughputDateTo = string.Empty;
+    /// <summary>点击筛选：完成月（null=全部；2026-12-22）</summary>
+    private string? _filterThroughputMonth;
 
     /// <summary>是否处于完成日期区间模式（任一端有值）</summary>
     private bool _throughputRangeMode =>
@@ -607,6 +615,7 @@ public partial class ReportOverview
                 _throughput = result.Data;
         }
         catch { /* 不阻断业务总况主表 */ }
+        ResetFilterIfNoMatch(ref _filterThroughputMonth, _throughputRows.Select(r => r.Month));
     }
 
     /// <summary>应用完成日期区间（重新取数，服务端按「订单真实完成日落入区间」过滤）</summary>
@@ -624,35 +633,6 @@ public partial class ReportOverview
     private static DateTime? ParseThroughputDate(string text)
         => DateTime.TryParseExact(text.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture,
             DateTimeStyles.None, out var d) ? d : null;
-
-    /// <summary>卡头口径说明（随日期区间模式切换文案）</summary>
-    private string ThroughputRangeCaption()
-        => _throughputRangeMode ? "口径对齐订单进度树（仅荒管/半成品/库料改制三类）｜按完成日落入所选区间，整区间聚合为 1 行"
-                                : "口径对齐订单进度树（仅荒管/半成品/库料改制三类）｜行 = 订单完成月（默认近 12 个月）";
-
-    /// <summary>
-    /// 卡内脚注（随日期区间模式切换）：区间模式须显式提示「按真实完成日过滤」与
-    /// 「各列为命中订单的全生命周期合计（含区间外投料/产出量）」，避免被误读为区间内发生量。
-    /// </summary>
-    private string ThroughputFootnote()
-        => _throughputRangeMode
-            ? "注：行 = 所选完成日期范围（按订单真实完成日落入该区间过滤，起止当日均含；整区间聚合为 1 行）。"
-              + "各列为命中订单的全生命周期合计、与完成日不相关——投料量 = 三类生产批次领料重之和，产出按库存批批号归属工单，"
-              + "故区间之外发生的投料/产出量也会计入本行。重量 kg 四舍五入取整，比率 0~1（分母 ≤0 显示 —）。"
-              + "工单数 = 区间内完成订单中拥有三类生产批次的工单数（非区间内完成工单总数）。"
-              + ThroughputNote
-            : "注：行 = 订单完成月（该订单全部工单最终入库完成日所在月；默认近 12 个月，无工单的月不显示）；"
-              + "重量 kg 四舍五入取整，比率 0~1（分母 ≤0 显示 —）。"
-              + "工单数 = 该完成月中完成订单里拥有三类生产批次的工单数（非该月完成工单总数）。"
-              + ThroughputNote;
-
-    /// <summary>口径说明（两模式共用，对齐订单进度树简化版）</summary>
-    private const string ThroughputNote =
-        "口径（对齐订单进度树）：仅统计「荒管生产 / 半成品生产 / 库料改制」三类生产批次；投料量 = 批次侧领料重（不扣退货）；"
-        + "产出成品 = 订单成品区合格成品（订单成品+临界成品合计）、备料 = 备料成品区合格成品、余料 = 余料库合格、"
-        + "次品/废品 = 相关库房次品/报废合计（不扣退货）。"
-        + "总产出率 =（产出成品+备料+余料+次品+废品）÷ 投料量；正品率 = 产出成品 ÷ 投料量；"
-        + "余备率 =（余料+备料）÷ 投料量；次废率 =（次品+废品）÷ 投料量。";
 
     /// <summary>服务端返回的月度行（日期过滤已在服务端完成）</summary>
     private List<OrderThroughputMonthDto> _throughputRows => _throughput?.Months ?? new List<OrderThroughputMonthDto>();
@@ -714,12 +694,12 @@ public partial class ReportOverview
             new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true, CloseButton = true });
     }
 
-    // ========== Tab3 原料需求：原锁待投料量汇总 ==========
+    // ========== Tab2 原料需求：原锁待投料量汇总 ==========
 
     private RawMaterialLockPendingSummaryDto? _pendingSummary;
 
     /// <summary>
-    /// 矩阵行 Key（与 MatrixRowLabels 同序）——报表 Tab3 用**拆行版 11 行**（2026-12 改版）
+    /// 矩阵行 Key（与 MatrixRowLabels 同序）——报表 Tab2 用**拆行版 11 行**（2026-12 改版）
     /// （待投料 7 行 = 完善用料单行 + 执行用料 5 阶段 + 质量补料；成购 4 行 = 未购/已购未至/已至在库/已出库未开卡）；
     /// ⚠️ 原锁计划页仍为基础 3 行（工单用料计划总览页亦传 splitRows: true）。
     /// ⚠️ 行号 = 本数组下标，两个矩阵各自按行键**子集**渲染（见 <see cref="PendingMatrixRowIndices"/> /
@@ -748,7 +728,7 @@ public partial class ReportOverview
             throw new InvalidOperationException(result.Message ?? "待投料量汇总获取失败");
     }
 
-    // ========== Tab3 原料需求单元格下钻（2026-09-17：点击格 → 该格工单清单弹窗） ==========
+    // ========== Tab2 原料需求单元格下钻（2026-09-17：点击格 → 该格工单清单弹窗） ==========
     // 2026-12 改版：待投料 7 行**全部可点**（完善用料 / 执行 5 阶段 / 质量补料）；
     // 成购矩阵 4 行（未购 / 已购未至 / 已至在库 / 已出库未开卡）按 purchaseOnly 口径可点。
     // ⚠️ 与服务端矩阵格同源（GetPendingOrderDetailsAsync）：待投料行排除「单一成品采购」、成购行包含。
@@ -818,7 +798,7 @@ public partial class ReportOverview
             new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true, CloseButton = true });
     }
 
-    // ========== Tab4「物料执行」：在购 / 在穿孔 二维表单元格下钻（2026-09-17 用户指定） ==========
+    // ========== Tab3「物料执行」：在购 / 在穿孔 二维表单元格下钻（2026-09-17 用户指定） ==========
 
     /// <summary>二维表合计行名（服务端固定写入，与三张在购/在穿孔表一致）</summary>
     private const string TotalRowName = "合计";
@@ -890,7 +870,7 @@ public partial class ReportOverview
             new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true, CloseButton = true });
     }
 
-    // ========== Tab4「物料执行」：委外制成品未完成二维表单元格下钻 ==========
+    // ========== Tab3「物料执行」：委外制成品未完成二维表单元格下钻 ==========
 
     /// <summary>
     /// 委外制成品未完成二维表单元格点击（含合计行/合计列）——
@@ -948,7 +928,7 @@ public partial class ReportOverview
             new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true, CloseButton = true });
     }
 
-    // ========== Tab4 物料执行：采购 6 卡 + 穿孔 3 卡 + 委外制成品 2 卡 + 供应商往来 1 卡 ==========
+    // ========== Tab3 物料执行：采购 6 卡 + 穿孔 3 卡 + 委外制成品 2 卡 + 供应商往来 1 卡 ==========
 
     private List<PurchasePendingDto> _semiPendingItems = new();
     private PurchaseInProgressResultDto? _semiInProgressData;
@@ -961,6 +941,15 @@ public partial class ReportOverview
     private SubcontractPiercingMonthlyResultDto? _piercingMonthlyData;
     private SubcontractFinishedInProgressResultDto? _finishedOrderInProgressData;
     private SubcontractFinishedMonthlyResultDto? _finishedOrderMonthlyData;
+    // 点击筛选（2026-12-22）：物料执行 8 张二维表各 1 字段（首列 供应商 / 委外单位；null=全部）
+    private string? _filterSemiInProgressSupplier;
+    private string? _filterSemiMonthlySupplier;
+    private string? _filterFinishedInProgressSupplier;
+    private string? _filterFinishedMonthlySupplier;
+    private string? _filterPiercingInProgressSupplier;
+    private string? _filterPiercingMonthlySupplier;
+    private string? _filterFinishedOrderInProgressSupplier;
+    private string? _filterFinishedOrderMonthlySupplier;
 
     private async Task LoadTab4Async()
     {
@@ -988,10 +977,18 @@ public partial class ReportOverview
         _piercingMonthlyData = OkData(await t9);
         _finishedOrderInProgressData = OkData(await t10);
         _finishedOrderMonthlyData = OkData(await t11);
+        ResetFilterIfNoMatch(ref _filterSemiInProgressSupplier, _semiInProgressData?.Rows.Select(r => r.SupplierName));
+        ResetFilterIfNoMatch(ref _filterSemiMonthlySupplier, _semiMonthlyData?.Rows.Select(r => r.SupplierName));
+        ResetFilterIfNoMatch(ref _filterFinishedInProgressSupplier, _finishedInProgressData?.Rows.Select(r => r.SupplierName));
+        ResetFilterIfNoMatch(ref _filterFinishedMonthlySupplier, _finishedMonthlyData?.Rows.Select(r => r.SupplierName));
+        ResetFilterIfNoMatch(ref _filterPiercingInProgressSupplier, _piercingInProgressData?.Rows.Select(r => r.SupplierName));
+        ResetFilterIfNoMatch(ref _filterPiercingMonthlySupplier, _piercingMonthlyData?.Rows.Select(r => r.SupplierName));
+        ResetFilterIfNoMatch(ref _filterFinishedOrderInProgressSupplier, _finishedOrderInProgressData?.Rows.Select(r => r.SupplierName));
+        ResetFilterIfNoMatch(ref _filterFinishedOrderMonthlySupplier, _finishedOrderMonthlyData?.Rows.Select(r => r.SupplierName));
         await LoadSupplierTradeAsync();
     }
 
-    // ========== Tab4 物料执行·供应商往来数据（同源供应商管理列表：整表加载 + 身份列排序 + 搜索） ==========
+    // ========== Tab3 物料执行·供应商往来数据（同源供应商管理列表：整表加载 + 身份列排序 + 搜索） ==========
 
     private List<SupplierProfileDto> _supplierTradeRows = new();
     private string _supplierTradeKeyword = "";
@@ -1002,6 +999,8 @@ public partial class ReportOverview
     private string _supplierTradeOrderTo = "";       // 出单区间-结束（yyyy-MM-dd，闭区间含当天）
     private string _supplierTradeArrivalFrom = "";   // 到货区间-开始（yyyy-MM-dd，空=不限）
     private string _supplierTradeArrivalTo = "";     // 到货区间-结束（yyyy-MM-dd，闭区间含当天）
+    /// <summary>点击筛选：供应商（档案显示名 MatchName；null=全部；2026-12-22）</summary>
+    private string? _filterSupplierTradeName;
 
     /// <summary>是否处于「出单区间」模式（任一端填写即生效）。生效时把「本年出单」改按采购/委外单 <c>OrderDate</c> 落区间重算。</summary>
     private bool SupplierTradeOrderRangeMode => !string.IsNullOrWhiteSpace(_supplierTradeOrderFrom) || !string.IsNullOrWhiteSpace(_supplierTradeOrderTo);
@@ -1048,6 +1047,7 @@ public partial class ReportOverview
             _supplierTradeRows = OkData(r)?.Items ?? new List<SupplierProfileDto>();
         }
         catch { _supplierTradeRows = new List<SupplierProfileDto>(); }
+        ResetFilterIfNoMatch(ref _filterSupplierTradeName, _supplierTradeRows.Select(r => r.MatchName));
     }
 
     /// <summary>出单区间变更：按新口径重新拉取统计（该区间两端皆空则回到「本年出单」口径）</summary>
@@ -1082,16 +1082,6 @@ public partial class ReportOverview
         _ => col
     };
 
-    /// <summary>区间生效时的口径提示条（说明哪些列有值、哪些列置「—」、存量列不受影响）</summary>
-    private string SupplierTradeRangeHint()
-    {
-        if (SupplierTradeOrderRangeMode && SupplierTradeArrivalRangeMode)
-            return "出单 + 到货区间模式：「区间出单」「区间到货[扣除退货]」「区间退货」按各自所选日期区间统计；其余列置「—」（口径与所选区间的维度不同源）；待收货为当前存量，不受区间影响；列表只显示所选区间内有数据的供应商。";
-        if (SupplierTradeOrderRangeMode)
-            return "出单区间模式：仅「区间出单」按所选出单日期区间统计；其余列置「—」（口径为自然年/全时段/当前存量，与区间不同源）；列表只显示该区间内有出单数据的供应商。";
-        return "到货区间模式：仅「区间到货[扣除退货]」「区间退货」按所选到货日期区间统计；其余列置「—」（口径为自然年/全时段/当前存量，与区间不同源）；列表只显示该区间内有到货数据的供应商。";
-    }
-
     /// <summary>区间/累计模式下的空值占位（灰色破折号，避免与真实 0 混淆）</summary>
     private static readonly MarkupString SupplierTradeDash = new("<span style=\"color:#9e9e9e\">—</span>");
 
@@ -1112,7 +1102,10 @@ public partial class ReportOverview
             }));
         }
 
-        if (!string.IsNullOrWhiteSpace(_supplierTradeKeyword))
+        // 点击筛选（2026-12-22）：供应商（MatchName）
+        q = q.Where(r => MatchFilterValue(_filterSupplierTradeName, r.MatchName));
+
+        if (!IsMobile && !string.IsNullOrWhiteSpace(_supplierTradeKeyword))
         {
             var kw = _supplierTradeKeyword.Trim();
             q = q.Where(r => r.MatchName.Contains(kw, StringComparison.OrdinalIgnoreCase)
@@ -1133,12 +1126,13 @@ public partial class ReportOverview
         return q.ToList();
     }
 
-    /// <summary>供应商往来显示行：过滤排序后按行数设置截取（0=全部；无翻页）</summary>
+    /// <summary>供应商往来显示行：过滤排序后按行数设置截取（0=全部；无翻页；手机端无「显示行数」→ 显示全部）</summary>
     private List<SupplierProfileDto> SupplierTradeShown()
     {
         var all = SupplierTradeVisible();
-        return _supplierTradeTake > 0 && all.Count > _supplierTradeTake
-            ? all.Take(_supplierTradeTake).ToList()
+        var take = IsMobile ? 0 : _supplierTradeTake;
+        return take > 0 && all.Count > take
+            ? all.Take(take).ToList()
             : all;
     }
 
@@ -1187,7 +1181,7 @@ public partial class ReportOverview
         return OrderOverviewFormatter.RenderTradeMarkup(c, w, a, withCount, _showAmountSupplierTrade);
     }
 
-    // ========== Tab5 生产执行：近日/月度生产量 + 实时委外在产 + 月度委外 ==========
+    // ========== Tab4 生产执行：近日/月度生产量 + 实时委外在产 + 月度委外 ==========
 
     private List<BatchPlanSummaryRowDto> _summaryRows = new();
     private List<BatchPlanMonthlySummaryRowDto> _monthlyProductionRows = new();
@@ -1195,6 +1189,11 @@ public partial class ReportOverview
     private List<SectionOutsourceMonthlyRowDto> _monthlyOutsourceRows = new();
     private List<string> _monthlyLabels = new();
     private Dictionary<string, int> _vendorRowspans = new();
+    // 点击筛选（2026-12-22）：实时委外在产 / 月度委外数据 各 2 字段
+    private string? _filterOutsourcePendingUnit;
+    private string? _filterOutsourcePendingSection;
+    private string? _filterMonthlyOutsourceVendor;
+    private string? _filterMonthlyOutsourceSection;
 
     private async Task LoadTab5Async()
     {
@@ -1212,6 +1211,10 @@ public partial class ReportOverview
 
         var monthlyResult = await monthlyOutsourceTask;
         _monthlyOutsourceRows = monthlyResult.Success && monthlyResult.Data != null ? monthlyResult.Data : new();
+        ResetFilterIfNoMatch(ref _filterOutsourcePendingUnit, _outsourcePendingData.Rows.Select(r => r.OutsourceUnit));
+        ResetFilterIfNoMatch(ref _filterOutsourcePendingSection, _outsourcePendingData.Rows.Select(r => r.SectionName));
+        ResetFilterIfNoMatch(ref _filterMonthlyOutsourceVendor, _monthlyOutsourceRows.Select(r => r.OutsourceVendor));
+        ResetFilterIfNoMatch(ref _filterMonthlyOutsourceSection, _monthlyOutsourceRows.Select(r => r.SectionName));
         BuildVendorRowspans();
         _monthlyLabels = Enumerable.Range(1, 12)
             .Select(m => new DateTime(DateTime.Today.Year, m, 1).ToString("yyyy-MM"))
@@ -1220,7 +1223,7 @@ public partial class ReportOverview
         await LoadOutsourceTradeAsync();
     }
 
-    // ========== Tab5 生产执行：近日/月度生产数据点击筛选（与生产记录页同交互，两卡联动） ==========
+    // ========== Tab4 生产执行：近日/月度生产数据点击筛选（与生产记录页同交互，两卡联动） ==========
 
     /// <summary>生产执行卡当前筛选的工段（近日/月度两卡共用；null=全部工段）</summary>
     private string? _selectedProdSection;
@@ -1319,7 +1322,7 @@ public partial class ReportOverview
             : "cursor:pointer;color:#212121;font-weight:700;";
     }
 
-    // ========== Tab5 生产执行·委外单位往来数据（同源委外单位档案：排除本厂 IsWorkshop，整表加载 + 身份列排序 + 搜索） ==========
+    // ========== Tab4 生产执行·委外单位往来数据（同源委外单位档案：排除本厂 IsWorkshop，整表加载 + 身份列排序 + 搜索） ==========
 
     private List<OutsourceVendorProfileDto> _outsourceTradeRows = new();
     private string _outsourceTradeKeyword = "";
@@ -1330,6 +1333,9 @@ public partial class ReportOverview
     private string _outsourceTradeSendTo = "";        // 发出区间-结束（yyyy-MM-dd，闭区间含当天）
     private string _outsourceTradeRecoveryFrom = "";  // 回收区间-开始（yyyy-MM-dd，空=不限）
     private string _outsourceTradeRecoveryTo = "";    // 回收区间-结束（yyyy-MM-dd，闭区间含当天）
+    // 点击筛选（2026-12-22）：委外单位 / 工段（原始 Key）
+    private string? _filterOutsourceTradeVendor;
+    private string? _filterOutsourceTradeSection;
 
     /// <summary>是否处于「发出区间」模式（任一端填写即生效）。生效时把「本年委外」改按工段委外单 <c>SendOutDate</c> 落区间重算。</summary>
     private bool OutsourceTradeSendRangeMode => !string.IsNullOrWhiteSpace(_outsourceTradeSendFrom) || !string.IsNullOrWhiteSpace(_outsourceTradeSendTo);
@@ -1377,6 +1383,8 @@ public partial class ReportOverview
                 .Where(v => !v.IsWorkshop).ToList();
         }
         catch { _outsourceTradeRows = new List<OutsourceVendorProfileDto>(); }
+        ResetFilterIfNoMatch(ref _filterOutsourceTradeVendor, _outsourceTradeRows.Select(r => r.VendorName));
+        ResetFilterIfNoMatch(ref _filterOutsourceTradeSection, _outsourceTradeRows.Select(r => r.SectionName));
     }
 
     /// <summary>发出区间变更：按新口径重新拉取统计（该区间两端皆空则回到「本年委外」口径）</summary>
@@ -1411,16 +1419,6 @@ public partial class ReportOverview
         _ => col
     };
 
-    /// <summary>区间生效时的口径提示条（说明哪些列有值、哪些列置「—」、存量列不受影响）</summary>
-    private string OutsourceTradeRangeHint()
-    {
-        if (OutsourceTradeSendRangeMode && OutsourceTradeRecoveryRangeMode)
-            return "发出 + 回收区间模式：「区间委外」「区间回收」「区间退回」按各自所选日期区间统计；其余列置「—」（口径与所选区间的维度不同源）；在委外未回收为当前存量，不受区间影响；列表只显示所选区间内有数据的委外单位。";
-        if (OutsourceTradeSendRangeMode)
-            return "发出区间模式：仅「区间委外」按所选发出日期区间统计；其余列置「—」（口径为自然年/全时段/当前存量，与区间不同源）；列表只显示该区间内有发出数据的委外单位。";
-        return "回收区间模式：仅「区间回收」「区间退回」按所选回收日期区间统计；其余列置「—」（口径为自然年/全时段/当前存量，与区间不同源）；列表只显示该区间内有回收数据的委外单位。";
-    }
-
     /// <summary>区间/累计模式下的空值占位（灰色破折号，避免与真实 0 混淆）</summary>
     private static readonly MarkupString OutsourceTradeDash = new("<span style=\"color:#9e9e9e\">—</span>");
 
@@ -1441,7 +1439,11 @@ public partial class ReportOverview
             }));
         }
 
-        if (!string.IsNullOrWhiteSpace(_outsourceTradeKeyword))
+        // 点击筛选（2026-12-22）：委外单位 / 工段（原始 Key）
+        q = q.Where(r => MatchFilterValue(_filterOutsourceTradeVendor, r.VendorName)
+                      && MatchFilterValue(_filterOutsourceTradeSection, r.SectionName));
+
+        if (!IsMobile && !string.IsNullOrWhiteSpace(_outsourceTradeKeyword))
         {
             var kw = _outsourceTradeKeyword.Trim();
             q = q.Where(r => r.VendorName.Contains(kw, StringComparison.OrdinalIgnoreCase)
@@ -1459,12 +1461,13 @@ public partial class ReportOverview
         return q.ToList();
     }
 
-    /// <summary>委外单位往来显示行：过滤排序后按行数设置截取（0=全部；无翻页）</summary>
+    /// <summary>委外单位往来显示行：过滤排序后按行数设置截取（0=全部；无翻页；手机端无「显示行数」→ 显示全部）</summary>
     private List<OutsourceVendorProfileDto> OutsourceTradeShown()
     {
         var all = OutsourceTradeVisible();
-        return _outsourceTradeTake > 0 && all.Count > _outsourceTradeTake
-            ? all.Take(_outsourceTradeTake).ToList()
+        var take = IsMobile ? 0 : _outsourceTradeTake;
+        return take > 0 && all.Count > take
+            ? all.Take(take).ToList()
             : all;
     }
 
@@ -1513,23 +1516,24 @@ public partial class ReportOverview
         return OrderOverviewFormatter.RenderTradeMarkup(c, w, a, withCount, _showAmountOutsourceTrade);
     }
 
-    /// <summary>预计算同委外单位连续行数（后端已保证同单位相邻），供「委外单位」列合并单元格 rowspan</summary>
+    /// <summary>预计算同委外单位连续行数（后端已保证同单位相邻；按筛选后可见行计算，2026-12-22），供「委外单位」列合并单元格 rowspan</summary>
     private void BuildVendorRowspans()
     {
+        var rows = GetVisibleMonthlyOutsourceRows();
         _vendorRowspans.Clear();
-        for (var i = 0; i < _monthlyOutsourceRows.Count; i++)
+        for (var i = 0; i < rows.Count; i++)
         {
-            var vendor = _monthlyOutsourceRows[i].OutsourceVendor;
+            var vendor = rows[i].OutsourceVendor;
             var count = 1;
-            while (i + count < _monthlyOutsourceRows.Count
-                   && string.Equals(_monthlyOutsourceRows[i + count].OutsourceVendor, vendor, StringComparison.OrdinalIgnoreCase))
+            while (i + count < rows.Count
+                   && string.Equals(rows[i + count].OutsourceVendor, vendor, StringComparison.OrdinalIgnoreCase))
                 count++;
             _vendorRowspans[vendor] = count;
             i += count - 1;
         }
     }
 
-    // ========== Tab6 质量管理：近日检验数据 + 月度检验数据 ==========
+    // ========== Tab5 质量管理：近日检验数据 + 月度检验数据 ==========
 
     private List<QualityInspectionRecentSummaryRowDto> _recentInspectionRows = new();
     private List<QualityInspectionMonthlySummaryRowDto> _monthlyInspectionRows = new();
@@ -1539,7 +1543,7 @@ public partial class ReportOverview
     private static string FormatSummaryProcessDisplay(string? processName)
         => string.IsNullOrWhiteSpace(processName) ? "-" : ProcessDisplayHelper.GetProcessNameText(processName);
 
-    // ========== Tab6 质量管理：近日/月度检验数据点击筛选（与检验记录页同交互，两卡联动） ==========
+    // ========== Tab5 质量管理：近日/月度检验数据点击筛选（与检验记录页同交互，两卡联动） ==========
 
     /// <summary>质量管理卡当前筛选的检验项目（近日/月度两卡共用；null=全部）</summary>
     private string? _selectedInspectItem;
@@ -1646,6 +1650,11 @@ public partial class ReportOverview
     private List<int> _ncrCategoryRowspans = new();
     private List<int> _ncrDeptRowspans = new();
 
+    // 点击筛选（2026-12-22）：来源类型 / 责任类别 / 责任单位或工段，各自独立、AND 组合
+    private string? _filterNcrSource;
+    private string? _filterNcrCategory;
+    private string? _filterNcrDept;
+
     private async Task LoadTab6Async()
     {
         var t2 = FinalInspectionSvc.GetRecentSummaryAsync();
@@ -1669,23 +1678,27 @@ public partial class ReportOverview
         var r5 = await t5;
         _ncrMonthlySummary = OkData(r5);
         _ncrMonthlyRows = _ncrMonthlySummary?.Rows ?? new();
+        ResetFilterIfNoMatch(ref _filterNcrSource, _ncrMonthlyRows.Select(r => r.SourceTypeDisplay));
+        ResetFilterIfNoMatch(ref _filterNcrCategory, _ncrMonthlyRows.Select(r => r.CategoryDisplay));
+        ResetFilterIfNoMatch(ref _filterNcrDept, _ncrMonthlyRows.Select(r => r.ResponsibleDept));
         ComputeNcrMonthlyRowspans();
     }
 
-    /// <summary>计算月度汇总 来源类型/责任类别/责任单位或工段 合并 rowspan（后端已按四级排序，同组相邻）</summary>
+    /// <summary>计算月度汇总 来源类型/责任类别/责任单位或工段 合并 rowspan（按可见行重算；后端已按四级排序，同组相邻）</summary>
     private void ComputeNcrMonthlyRowspans()
     {
-        _ncrSourceRowspans = new List<int>(new int[_ncrMonthlyRows.Count]);
-        _ncrCategoryRowspans = new List<int>(new int[_ncrMonthlyRows.Count]);
-        _ncrDeptRowspans = new List<int>(new int[_ncrMonthlyRows.Count]);
+        var rows = GetVisibleNcrMonthlyRows();
+        _ncrSourceRowspans = new List<int>(new int[rows.Count]);
+        _ncrCategoryRowspans = new List<int>(new int[rows.Count]);
+        _ncrDeptRowspans = new List<int>(new int[rows.Count]);
 
         var i = 0;
-        while (i < _ncrMonthlyRows.Count)
+        while (i < rows.Count)
         {
-            var source = _ncrMonthlyRows[i].SourceType;
+            var source = rows[i].SourceType;
             var srcCount = 1;
-            while (i + srcCount < _ncrMonthlyRows.Count
-                   && string.Equals(_ncrMonthlyRows[i + srcCount].SourceType, source, StringComparison.Ordinal))
+            while (i + srcCount < rows.Count
+                   && string.Equals(rows[i + srcCount].SourceType, source, StringComparison.Ordinal))
                 srcCount++;
             _ncrSourceRowspans[i] = srcCount;
 
@@ -1693,10 +1706,10 @@ public partial class ReportOverview
             var srcEnd = i + srcCount;
             while (s < srcEnd)
             {
-                var category = _ncrMonthlyRows[s].ResponsibilityCategory;
+                var category = rows[s].ResponsibilityCategory;
                 var catCount = 1;
                 while (s + catCount < srcEnd
-                       && string.Equals(_ncrMonthlyRows[s + catCount].ResponsibilityCategory, category, StringComparison.Ordinal))
+                       && string.Equals(rows[s + catCount].ResponsibilityCategory, category, StringComparison.Ordinal))
                     catCount++;
                 _ncrCategoryRowspans[s] = catCount;
 
@@ -1704,10 +1717,10 @@ public partial class ReportOverview
                 var catEnd = s + catCount;
                 while (j < catEnd)
                 {
-                    var dept = _ncrMonthlyRows[j].ResponsibleDept;
+                    var dept = rows[j].ResponsibleDept;
                     var deptCount = 1;
                     while (j + deptCount < catEnd
-                           && string.Equals(_ncrMonthlyRows[j + deptCount].ResponsibleDept, dept, StringComparison.Ordinal))
+                           && string.Equals(rows[j + deptCount].ResponsibleDept, dept, StringComparison.Ordinal))
                         deptCount++;
                     _ncrDeptRowspans[j] = deptCount;
                     j += deptCount;
@@ -1745,6 +1758,464 @@ public partial class ReportOverview
 
     /// <summary>按批统计单元格格式化（自检反馈/巡检）：3批；0 返回空串</summary>
     private static string FormatNcrBatchCell(int count) => count > 0 ? $"{count}批" : "";
+
+    // ========== 报表点击筛选（2026-12-22）：各字段独立保存、AND 组合、再点取消、按可见行重算合计/合并 ==========
+
+    private static bool MatchFilterValue(string? filter, string? value)
+        => filter == null || string.Equals(value ?? string.Empty, filter, StringComparison.OrdinalIgnoreCase);
+
+    private static string? ToggleFilterValue(string? current, string? value)
+    {
+        var target = value ?? string.Empty;
+        return current != null && string.Equals(current, target, StringComparison.OrdinalIgnoreCase)
+            ? null
+            : target;
+    }
+
+    private static void ResetFilterIfNoMatch(ref string? filter, IEnumerable<string>? values)
+    {
+        if (filter == null) return;
+        if (values == null)
+        {
+            filter = null;
+            return;
+        }
+        var current = filter;
+        var matched = false;
+        foreach (var v in values)
+        {
+            if (string.Equals(v ?? string.Empty, current, StringComparison.OrdinalIgnoreCase))
+            {
+                matched = true;
+                break;
+            }
+        }
+        if (!matched) filter = null;
+    }
+
+    private static string GetFilterCellStyle(string? selected, string? value)
+    {
+        var isSelected = selected != null && string.Equals(selected, value ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+        return isSelected
+            ? "cursor:pointer;color:#212121;font-weight:700;text-decoration:underline;"
+            : "cursor:pointer;color:#212121;font-weight:600;";
+    }
+
+    // ---- 业务总况：生产投料产出（完成月 1 字段） ----
+    private List<OrderThroughputMonthDto> GetVisibleThroughputRows()
+        => _throughputRows.Where(r => MatchFilterValue(_filterThroughputMonth, r.Month)).ToList();
+
+    private void ToggleThroughputMonthFilter(string? month)
+        => _filterThroughputMonth = ToggleFilterValue(_filterThroughputMonth, month);
+
+    private void ClearThroughputMonthFilter() => _filterThroughputMonth = null;
+
+    // ---- 业务总况：客户往来数据（业务员 / 业务类型 / 客户简称 3 字段） ----
+    private bool MatchCustomerTradeFilter(CustomerProfileDto r)
+        => MatchFilterValue(_filterCustomerSalesman, r.Salesman)
+        && MatchFilterValue(_filterCustomerBusinessType, EnumHelper.GetDisplayName(r.BusinessType))
+        && MatchFilterValue(_filterCustomerShortName, r.CustomerShortName);
+
+    private void ToggleCustomerSalesmanFilter(string? v)
+        => _filterCustomerSalesman = ToggleFilterValue(_filterCustomerSalesman, v);
+
+    private void ClearCustomerSalesmanFilter() => _filterCustomerSalesman = null;
+
+    private void ToggleCustomerBusinessTypeFilter(string? v)
+        => _filterCustomerBusinessType = ToggleFilterValue(_filterCustomerBusinessType, v);
+
+    private void ClearCustomerBusinessTypeFilter() => _filterCustomerBusinessType = null;
+
+    private void ToggleCustomerShortNameFilter(string? v)
+        => _filterCustomerShortName = ToggleFilterValue(_filterCustomerShortName, v);
+
+    private void ClearCustomerShortNameFilter() => _filterCustomerShortName = null;
+
+    // ---- 物料执行：8 张供应商/委外单位维度表（供应商 1 字段；筛选后合计行按可见行重算） ----
+    private static Dictionary<string, decimal> SumDecimalDicts(IEnumerable<Dictionary<string, decimal>> dicts)
+    {
+        var result = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+        foreach (var dict in dicts)
+            foreach (var kv in dict)
+                result[kv.Key] = result.GetValueOrDefault(kv.Key) + kv.Value;
+        return result;
+    }
+
+    private static List<PurchaseInProgressRowDto> FilterPurchaseInProgressRows(IEnumerable<PurchaseInProgressRowDto>? source, string? filter)
+    {
+        var rows = source?.ToList() ?? new List<PurchaseInProgressRowDto>();
+        if (filter == null) return rows;
+        var matched = rows.Where(r => r.SupplierName != "合计" && MatchFilterValue(filter, r.SupplierName)).ToList();
+        if (matched.Count > 0)
+        {
+            var cells = new Dictionary<string, PurchaseInProgressCellDto>(StringComparer.OrdinalIgnoreCase);
+            foreach (var r in matched)
+                foreach (var kv in r.Cells)
+                {
+                    if (!cells.TryGetValue(kv.Key, out var cell))
+                    {
+                        cell = new PurchaseInProgressCellDto();
+                        cells[kv.Key] = cell;
+                    }
+                    cell.TotalWeight += kv.Value.TotalWeight;
+                    cell.UrgentWeight += kv.Value.UrgentWeight;
+                }
+            matched.Add(new PurchaseInProgressRowDto
+            {
+                SupplierName = "合计",
+                Cells = cells,
+                UrgencyCells = SumDecimalDicts(matched.Select(r => r.UrgencyCells)),
+                Total = new PurchaseInProgressCellDto
+                {
+                    TotalWeight = matched.Sum(r => r.Total.TotalWeight),
+                    UrgentWeight = matched.Sum(r => r.Total.UrgentWeight)
+                }
+            });
+        }
+        return matched;
+    }
+
+    private static List<PurchaseMonthlyRowDto> FilterPurchaseMonthlyRows(IEnumerable<PurchaseMonthlyRowDto>? source, string? filter)
+    {
+        var rows = source?.ToList() ?? new List<PurchaseMonthlyRowDto>();
+        if (filter == null) return rows;
+        var matched = rows.Where(r => r.SupplierName != "合计" && MatchFilterValue(filter, r.SupplierName)).ToList();
+        if (matched.Count > 0)
+        {
+            var monthCount = matched.Max(r => r.Months.Count);
+            var months = new List<PurchaseMonthlyValueDto>(monthCount);
+            for (var i = 0; i < monthCount; i++)
+                months.Add(new PurchaseMonthlyValueDto
+                {
+                    BuyWeight = matched.Sum(r => i < r.Months.Count ? r.Months[i].BuyWeight : 0m),
+                    ReturnWeight = matched.Sum(r => i < r.Months.Count ? r.Months[i].ReturnWeight : 0m)
+                });
+            matched.Add(new PurchaseMonthlyRowDto
+            {
+                SupplierName = "合计",
+                Months = months,
+                Total = new PurchaseMonthlyValueDto
+                {
+                    BuyWeight = matched.Sum(r => r.Total.BuyWeight),
+                    ReturnWeight = matched.Sum(r => r.Total.ReturnWeight)
+                },
+                NowInProgress = matched.Sum(r => r.NowInProgress)
+            });
+        }
+        return matched;
+    }
+
+    private static List<SubcontractPiercingInProgressRowDto> FilterPiercingInProgressRows(IEnumerable<SubcontractPiercingInProgressRowDto>? source, string? filter)
+    {
+        var rows = source?.ToList() ?? new List<SubcontractPiercingInProgressRowDto>();
+        if (filter == null) return rows;
+        var matched = rows.Where(r => r.SupplierName != "合计" && MatchFilterValue(filter, r.SupplierName)).ToList();
+        if (matched.Count > 0)
+        {
+            var cells = new Dictionary<string, SubcontractPiercingInProgressCellDto>(StringComparer.OrdinalIgnoreCase);
+            foreach (var r in matched)
+                foreach (var kv in r.Cells)
+                {
+                    if (!cells.TryGetValue(kv.Key, out var cell))
+                    {
+                        cell = new SubcontractPiercingInProgressCellDto();
+                        cells[kv.Key] = cell;
+                    }
+                    cell.TotalWeight += kv.Value.TotalWeight;
+                }
+            matched.Add(new SubcontractPiercingInProgressRowDto
+            {
+                SupplierName = "合计",
+                Cells = cells,
+                UrgencyCells = SumDecimalDicts(matched.Select(r => r.UrgencyCells)),
+                Total = new SubcontractPiercingInProgressCellDto
+                {
+                    TotalWeight = matched.Sum(r => r.Total.TotalWeight)
+                }
+            });
+        }
+        return matched;
+    }
+
+    private static List<SubcontractPiercingMonthlyRowDto> FilterPiercingMonthlyRows(IEnumerable<SubcontractPiercingMonthlyRowDto>? source, string? filter)
+    {
+        var rows = source?.ToList() ?? new List<SubcontractPiercingMonthlyRowDto>();
+        if (filter == null) return rows;
+        var matched = rows.Where(r => r.SupplierName != "合计" && MatchFilterValue(filter, r.SupplierName)).ToList();
+        if (matched.Count > 0)
+        {
+            var monthCount = matched.Max(r => r.Months.Count);
+            var months = new List<SubcontractPiercingMonthlyValueDto>(monthCount);
+            for (var i = 0; i < monthCount; i++)
+                months.Add(new SubcontractPiercingMonthlyValueDto
+                {
+                    SendWeight = matched.Sum(r => i < r.Months.Count ? r.Months[i].SendWeight : 0m),
+                    RecoverWeight = matched.Sum(r => i < r.Months.Count ? r.Months[i].RecoverWeight : 0m)
+                });
+            matched.Add(new SubcontractPiercingMonthlyRowDto
+            {
+                SupplierName = "合计",
+                Months = months,
+                Total = new SubcontractPiercingMonthlyValueDto
+                {
+                    SendWeight = matched.Sum(r => r.Total.SendWeight),
+                    RecoverWeight = matched.Sum(r => r.Total.RecoverWeight)
+                },
+                NowPiercing = matched.Sum(r => r.NowPiercing)
+            });
+        }
+        return matched;
+    }
+
+    private static List<SubcontractFinishedInProgressRowDto> FilterFinishedOrderInProgressRows(IEnumerable<SubcontractFinishedInProgressRowDto>? source, string? filter)
+    {
+        var rows = source?.ToList() ?? new List<SubcontractFinishedInProgressRowDto>();
+        if (filter == null) return rows;
+        var matched = rows.Where(r => r.SupplierName != "合计" && MatchFilterValue(filter, r.SupplierName)).ToList();
+        if (matched.Count > 0)
+        {
+            matched.Add(new SubcontractFinishedInProgressRowDto
+            {
+                SupplierName = "合计",
+                UrgencyCells = SumDecimalDicts(matched.Select(r => r.UrgencyCells)),
+                TotalWeight = matched.Sum(r => r.TotalWeight)
+            });
+        }
+        return matched;
+    }
+
+    private static List<SubcontractFinishedMonthlyRowDto> FilterFinishedOrderMonthlyRows(IEnumerable<SubcontractFinishedMonthlyRowDto>? source, string? filter)
+    {
+        var rows = source?.ToList() ?? new List<SubcontractFinishedMonthlyRowDto>();
+        if (filter == null) return rows;
+        var matched = rows.Where(r => r.SupplierName != "合计" && MatchFilterValue(filter, r.SupplierName)).ToList();
+        if (matched.Count > 0)
+        {
+            var monthCount = matched.Max(r => r.Months.Count);
+            var months = new List<SubcontractFinishedMonthlyValueDto>(monthCount);
+            for (var i = 0; i < monthCount; i++)
+                months.Add(new SubcontractFinishedMonthlyValueDto
+                {
+                    SendWeight = matched.Sum(r => i < r.Months.Count ? r.Months[i].SendWeight : 0m),
+                    RecoverWeight = matched.Sum(r => i < r.Months.Count ? r.Months[i].RecoverWeight : 0m)
+                });
+            matched.Add(new SubcontractFinishedMonthlyRowDto
+            {
+                SupplierName = "合计",
+                Months = months,
+                Total = new SubcontractFinishedMonthlyValueDto
+                {
+                    SendWeight = matched.Sum(r => r.Total.SendWeight),
+                    RecoverWeight = matched.Sum(r => r.Total.RecoverWeight)
+                },
+                NowInProgress = matched.Sum(r => r.NowInProgress)
+            });
+        }
+        return matched;
+    }
+
+    private List<PurchaseInProgressRowDto> GetVisibleSemiInProgressRows()
+        => FilterPurchaseInProgressRows(_semiInProgressData?.Rows, _filterSemiInProgressSupplier);
+
+    private List<PurchaseMonthlyRowDto> GetVisibleSemiMonthlyRows()
+        => FilterPurchaseMonthlyRows(_semiMonthlyData?.Rows, _filterSemiMonthlySupplier);
+
+    private List<PurchaseInProgressRowDto> GetVisibleFinishedInProgressRows()
+        => FilterPurchaseInProgressRows(_finishedInProgressData?.Rows, _filterFinishedInProgressSupplier);
+
+    private List<PurchaseMonthlyRowDto> GetVisibleFinishedMonthlyRows()
+        => FilterPurchaseMonthlyRows(_finishedMonthlyData?.Rows, _filterFinishedMonthlySupplier);
+
+    private List<SubcontractPiercingInProgressRowDto> GetVisiblePiercingInProgressRows()
+        => FilterPiercingInProgressRows(_piercingInProgressData?.Rows, _filterPiercingInProgressSupplier);
+
+    private List<SubcontractPiercingMonthlyRowDto> GetVisiblePiercingMonthlyRows()
+        => FilterPiercingMonthlyRows(_piercingMonthlyData?.Rows, _filterPiercingMonthlySupplier);
+
+    private List<SubcontractFinishedInProgressRowDto> GetVisibleFinishedOrderInProgressRows()
+        => FilterFinishedOrderInProgressRows(_finishedOrderInProgressData?.Rows, _filterFinishedOrderInProgressSupplier);
+
+    private List<SubcontractFinishedMonthlyRowDto> GetVisibleFinishedOrderMonthlyRows()
+        => FilterFinishedOrderMonthlyRows(_finishedOrderMonthlyData?.Rows, _filterFinishedOrderMonthlySupplier);
+
+    private void ToggleSemiInProgressSupplierFilter(string? v)
+        => _filterSemiInProgressSupplier = ToggleFilterValue(_filterSemiInProgressSupplier, v);
+    private void ClearSemiInProgressSupplierFilter() => _filterSemiInProgressSupplier = null;
+
+    private void ToggleSemiMonthlySupplierFilter(string? v)
+        => _filterSemiMonthlySupplier = ToggleFilterValue(_filterSemiMonthlySupplier, v);
+    private void ClearSemiMonthlySupplierFilter() => _filterSemiMonthlySupplier = null;
+
+    private void ToggleFinishedInProgressSupplierFilter(string? v)
+        => _filterFinishedInProgressSupplier = ToggleFilterValue(_filterFinishedInProgressSupplier, v);
+    private void ClearFinishedInProgressSupplierFilter() => _filterFinishedInProgressSupplier = null;
+
+    private void ToggleFinishedMonthlySupplierFilter(string? v)
+        => _filterFinishedMonthlySupplier = ToggleFilterValue(_filterFinishedMonthlySupplier, v);
+    private void ClearFinishedMonthlySupplierFilter() => _filterFinishedMonthlySupplier = null;
+
+    private void TogglePiercingInProgressSupplierFilter(string? v)
+        => _filterPiercingInProgressSupplier = ToggleFilterValue(_filterPiercingInProgressSupplier, v);
+    private void ClearPiercingInProgressSupplierFilter() => _filterPiercingInProgressSupplier = null;
+
+    private void TogglePiercingMonthlySupplierFilter(string? v)
+        => _filterPiercingMonthlySupplier = ToggleFilterValue(_filterPiercingMonthlySupplier, v);
+    private void ClearPiercingMonthlySupplierFilter() => _filterPiercingMonthlySupplier = null;
+
+    private void ToggleFinishedOrderInProgressSupplierFilter(string? v)
+        => _filterFinishedOrderInProgressSupplier = ToggleFilterValue(_filterFinishedOrderInProgressSupplier, v);
+    private void ClearFinishedOrderInProgressSupplierFilter() => _filterFinishedOrderInProgressSupplier = null;
+
+    private void ToggleFinishedOrderMonthlySupplierFilter(string? v)
+        => _filterFinishedOrderMonthlySupplier = ToggleFilterValue(_filterFinishedOrderMonthlySupplier, v);
+    private void ClearFinishedOrderMonthlySupplierFilter() => _filterFinishedOrderMonthlySupplier = null;
+
+    // ---- 生产执行：实时委外在产（委外单位 / 工段 2 字段，筛选时按可见行重算合计） ----
+    private List<SectionOutsourcePendingRowDto> GetVisibleOutsourcePendingRows()
+    {
+        var rows = _outsourcePendingData.Rows;
+        if (_filterOutsourcePendingUnit == null && _filterOutsourcePendingSection == null) return rows;
+        var matched = rows.Where(r => r.OutsourceUnit != "合计" && r.SectionName != "合计"
+            && MatchFilterValue(_filterOutsourcePendingUnit, r.OutsourceUnit)
+            && MatchFilterValue(_filterOutsourcePendingSection, r.SectionName)).ToList();
+        if (matched.Count > 0)
+            matched.Add(new SectionOutsourcePendingRowDto
+            {
+                OutsourceUnit = "合计",
+                SectionName = "合计",
+                NowInProduction = matched.Sum(r => r.NowInProduction)
+            });
+        return matched;
+    }
+
+    private void ToggleOutsourcePendingUnitFilter(string? v)
+        => _filterOutsourcePendingUnit = ToggleFilterValue(_filterOutsourcePendingUnit, v);
+    private void ClearOutsourcePendingUnitFilter() => _filterOutsourcePendingUnit = null;
+
+    private void ToggleOutsourcePendingSectionFilter(string? v)
+        => _filterOutsourcePendingSection = ToggleFilterValue(_filterOutsourcePendingSection, v);
+    private void ClearOutsourcePendingSectionFilter() => _filterOutsourcePendingSection = null;
+
+    // ---- 生产执行：月度委外数据（委外单位 / 工段 2 字段，筛选时按可见行重算 rowspan 与合计） ----
+    private List<SectionOutsourceMonthlyRowDto> GetVisibleMonthlyOutsourceRows()
+    {
+        var rows = _monthlyOutsourceRows;
+        if (_filterMonthlyOutsourceVendor == null && _filterMonthlyOutsourceSection == null) return rows;
+        var matched = rows.Where(r => r.OutsourceVendor != "合计" && r.SectionName != "合计"
+            && MatchFilterValue(_filterMonthlyOutsourceVendor, r.OutsourceVendor)
+            && MatchFilterValue(_filterMonthlyOutsourceSection, r.SectionName)).ToList();
+        if (matched.Count > 0)
+        {
+            var monthCount = matched.Max(r => r.Months.Count);
+            var months = new List<SectionOutsourceMonthValueDto>(monthCount);
+            for (var m = 0; m < monthCount; m++)
+            {
+                decimal send = 0m, recover = 0m, unprocessed = 0m;
+                foreach (var r in matched)
+                {
+                    if (m < r.Months.Count && r.Months[m] != null)
+                    {
+                        send += r.Months[m].Send;
+                        recover += r.Months[m].Recover;
+                        unprocessed += r.Months[m].Unprocessed;
+                    }
+                }
+                months.Add(new SectionOutsourceMonthValueDto { Send = send, Recover = recover, Unprocessed = unprocessed });
+            }
+            matched.Add(new SectionOutsourceMonthlyRowDto
+            {
+                OutsourceVendor = "合计",
+                SectionName = "合计",
+                Months = months,
+                TotalSend = matched.Sum(r => r.TotalSend),
+                TotalRecover = matched.Sum(r => r.TotalRecover),
+                TotalUnprocessed = matched.Sum(r => r.TotalUnprocessed),
+                NowInProduction = matched.Sum(r => r.NowInProduction)
+            });
+        }
+        return matched;
+    }
+
+    private void ToggleMonthlyOutsourceVendorFilter(string? v)
+    {
+        _filterMonthlyOutsourceVendor = ToggleFilterValue(_filterMonthlyOutsourceVendor, v);
+        BuildVendorRowspans();
+    }
+
+    private void ClearMonthlyOutsourceVendorFilter()
+    {
+        _filterMonthlyOutsourceVendor = null;
+        BuildVendorRowspans();
+    }
+
+    private void ToggleMonthlyOutsourceSectionFilter(string? v)
+    {
+        _filterMonthlyOutsourceSection = ToggleFilterValue(_filterMonthlyOutsourceSection, v);
+        BuildVendorRowspans();
+    }
+
+    private void ClearMonthlyOutsourceSectionFilter()
+    {
+        _filterMonthlyOutsourceSection = null;
+        BuildVendorRowspans();
+    }
+
+    // ---- 生产执行：委外单位往来数据（委外单位 / 工段 2 字段） ----
+    private void ToggleOutsourceTradeVendorFilter(string? v)
+        => _filterOutsourceTradeVendor = ToggleFilterValue(_filterOutsourceTradeVendor, v);
+    private void ClearOutsourceTradeVendorFilter() => _filterOutsourceTradeVendor = null;
+
+    private void ToggleOutsourceTradeSectionFilter(string? v)
+        => _filterOutsourceTradeSection = ToggleFilterValue(_filterOutsourceTradeSection, v);
+    private void ClearOutsourceTradeSectionFilter() => _filterOutsourceTradeSection = null;
+
+    // ---- 物料执行：供应商往来数据（供应商 1 字段） ----
+    private void ToggleSupplierTradeNameFilter(string? v)
+        => _filterSupplierTradeName = ToggleFilterValue(_filterSupplierTradeName, v);
+    private void ClearSupplierTradeNameFilter() => _filterSupplierTradeName = null;
+
+    // ---- 质量管理：不合格月度汇总（来源类型 / 责任类别 / 责任单位 3 字段，切换后按可见行重算 rowspan） ----
+    private List<NcrMonthlyRowDto> GetVisibleNcrMonthlyRows()
+        => _ncrMonthlyRows.Where(r =>
+            MatchFilterValue(_filterNcrSource, r.SourceTypeDisplay)
+            && MatchFilterValue(_filterNcrCategory, r.CategoryDisplay)
+            && MatchFilterValue(_filterNcrDept, r.ResponsibleDept)).ToList();
+
+    private void ToggleNcrSourceFilter(string? v)
+    {
+        _filterNcrSource = ToggleFilterValue(_filterNcrSource, v);
+        ComputeNcrMonthlyRowspans();
+    }
+
+    private void ClearNcrSourceFilter()
+    {
+        _filterNcrSource = null;
+        ComputeNcrMonthlyRowspans();
+    }
+
+    private void ToggleNcrCategoryFilter(string? v)
+    {
+        _filterNcrCategory = ToggleFilterValue(_filterNcrCategory, v);
+        ComputeNcrMonthlyRowspans();
+    }
+
+    private void ClearNcrCategoryFilter()
+    {
+        _filterNcrCategory = null;
+        ComputeNcrMonthlyRowspans();
+    }
+
+    private void ToggleNcrDeptFilter(string? v)
+    {
+        _filterNcrDept = ToggleFilterValue(_filterNcrDept, v);
+        ComputeNcrMonthlyRowspans();
+    }
+
+    private void ClearNcrDeptFilter()
+    {
+        _filterNcrDept = null;
+        ComputeNcrMonthlyRowspans();
+    }
 
     // ========== 通用数据解包 ==========
 
@@ -1878,10 +2349,10 @@ public partial class ReportOverview
     private MarkupString RenderYearTotalWorkOrderCell(int count, decimal[] weightKgByMonth, decimal[] amountYuanByMonth)
         => OrderOverviewFormatter.RenderInOutWorkOrderCell(count, weightKgByMonth.Sum(), amountYuanByMonth.Sum(), _showAmountInOut);
 
-    // Tab4 采购待购（kg 取整，0 空）
+    // Tab3 采购待购（kg 取整，0 空）
     private static string FormatPendingWeight(decimal kg) => kg > 0 ? ((int)kg).ToString() : string.Empty;
 
-    // Tab4 采购月度「购X/回Y」（t）
+    // Tab3 采购月度「购X/回Y」（t）
     private static string FormatPurchaseMonthlyCell(decimal buy, decimal ret)
     {
         if (buy <= 0 && ret <= 0) return string.Empty;
@@ -1892,7 +2363,7 @@ public partial class ReportOverview
     }
     private static string FormatNowInProgress(decimal kg) => kg > 0 ? (kg / 1000m).ToString("F1") : string.Empty;
 
-    // Tab4 穿孔：吨(t)/kg 取整/月度「发X/回Y」
+    // Tab3 穿孔：吨(t)/kg 取整/月度「发X/回Y」
     private static string FormatTon(decimal kg) => kg > 0 ? (kg / 1000m).ToString("F1") : string.Empty;
     private static string FormatKg(decimal kg) => kg > 0 ? ((int)kg).ToString() : string.Empty;
     private static string FormatSendRecoverText(decimal send, decimal rec)
@@ -1904,10 +2375,10 @@ public partial class ReportOverview
         return string.Join("/", parts);
     }
 
-    // Tab5 近日/月度生产量（t）
+    // Tab4 近日/月度生产量（t）
     private static string FormatT(decimal kg) => kg > 0 ? (kg / 1000m).ToString("F1") : string.Empty;
 
-    // Tab5 月度委外「发X/回Y[退Z]」（t）
+    // Tab4 月度委外「发X/回Y[退Z]」（t）
     private static string FormatSendRecoverText3(decimal send, decimal recover, decimal unprocessed)
     {
         if (send <= 0 && recover <= 0 && unprocessed <= 0) return string.Empty;
@@ -1919,7 +2390,7 @@ public partial class ReportOverview
     }
     private static string FormatNowInProduction(decimal weight) => weight > 0 ? (weight / 1000m).ToString("F1") : string.Empty;
 
-    // Tab3 待投料矩阵（工单数 + 待投料吨）——⚠️ 计数口径是「工单数」，故文案显式写「工单」
+    // Tab2 待投料矩阵（工单数 + 待投料吨）——⚠️ 计数口径是「工单数」，故文案显式写「工单」
     private static string FormatMatrixPending(int count, decimal weight)
         => count > 0 ? $"{count} 工单 / {weight / 1000m:F1}吨" : "-";
     private static string FormatMatrixPurchase(int count, decimal weight)

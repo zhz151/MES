@@ -1980,6 +1980,9 @@
 </style>
 
 @code {
+    /// <summary>手机壳下传标记（MobileLayout 提供）；手机端「返回」回首页（手机侧不开放批次列表等业务页）</summary>
+    [CascadingParameter(Name = "IsMobile")] private bool IsMobile { get; set; }
+
     /// <summary>扫码步骤（PickAction 仅入缸出缸/委外收发使用）</summary>
     private enum ScanStep { ScanWorkstation, PickAction, ScanEmployee, ScanBatch, FillForm, Done }
 
@@ -2249,7 +2252,7 @@
 
     private void GoBack()
     {
-        Navigation.NavigateTo("/batches");
+        Navigation.NavigateTo(IsMobile ? "/" : "/batches");
     }
 
     public void Dispose()

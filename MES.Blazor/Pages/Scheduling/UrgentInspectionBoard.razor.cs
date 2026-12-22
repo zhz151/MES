@@ -1,16 +1,19 @@
 using Microsoft.AspNetCore.Components;
-using MES.Blazor.Services;
 using MES.Core.DTOs.Scheduling;
 
 namespace MES.Blazor.Pages.Scheduling;
 
 public partial class UrgentInspectionBoard : IDisposable
 {
-    /// <summary>每页条数</summary>
-    private const int PageSize = 4;
+    /// <summary>每页条数（手机端卡片较高，每页少于桌面；2026-12-22 用户确认）</summary>
+    private int PageSize => IsMobile ? 2 : 4;
     /// <summary>翻页间隔（秒）</summary>
     private const int PageFlipSeconds = 15;
     private const int TickSeconds = 1;
+
+    /// <summary>手机端壳（MobileLayout）下传 IsMobile=true；桌面端 MainLayout 不提供 → 默认 false。</summary>
+    [CascadingParameter(Name = "IsMobile")]
+    private bool IsMobile { get; set; }
 
     private List<UrgentInspectionOrderDto> _all = new();
     private DateTime _now = DateTime.Now;
@@ -21,6 +24,22 @@ public partial class UrgentInspectionBoard : IDisposable
     private CancellationTokenSource? _cts;
 
     private int TotalPages => Math.Max(1, (int)Math.Ceiling(_all.Count / (double)PageSize));
+
+    private bool HasPrevPage => _page > 0;
+    private bool HasNextPage => _page + 1 < TotalPages;
+
+    /// <summary>手动翻页（2026-12-22）：不循环，首/末页按钮禁用；点击后重置自动翻页计时</summary>
+    private void PrevPage()
+    {
+        _tickCount = 0;
+        if (_page > 0) _page--;
+    }
+
+    private void NextPage()
+    {
+        _tickCount = 0;
+        if (_page + 1 < TotalPages) _page++;
+    }
 
     private List<UrgentInspectionOrderDto> GetPageItems()
         => _all.Skip(_page * PageSize).Take(PageSize).ToList();

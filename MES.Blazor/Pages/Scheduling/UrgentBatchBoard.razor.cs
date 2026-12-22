@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Components;
-using MES.Blazor.Services;
 using MES.Core.Constants;
 using MES.Core.DTOs.Scheduling;
 
@@ -7,12 +6,16 @@ namespace MES.Blazor.Pages.Scheduling;
 
 public partial class UrgentBatchBoard : IDisposable
 {
-    /// <summary>每页条数</summary>
-    private const int PageSize = 10;
+    /// <summary>每页条数（手机端卡片较高，每页默认 2 条；2026-12-22 用户确认）</summary>
+    private int PageSize => IsMobile ? 2 : 10;
     /// <summary>翻页间隔（秒）</summary>
     private const int PageFlipSeconds = 15;
     /// <summary>时钟与延迟时间刷新间隔（秒）</summary>
     private const int TickSeconds = 1;
+
+    /// <summary>手机端壳（MobileLayout）下传 IsMobile=true；桌面端 MainLayout 不提供 → 默认 false。</summary>
+    [CascadingParameter(Name = "IsMobile")]
+    private bool IsMobile { get; set; }
 
     private List<UrgentBatchBoardDto> _all = new();
     private DateTime _now = DateTime.Now;
@@ -23,6 +26,22 @@ public partial class UrgentBatchBoard : IDisposable
     private CancellationTokenSource? _cts;
 
     private int TotalPages => Math.Max(1, (int)Math.Ceiling(_all.Count / (double)PageSize));
+
+    private bool HasPrevPage => _page > 0;
+    private bool HasNextPage => _page + 1 < TotalPages;
+
+    /// <summary>手动翻页（2026-12-22）：不循环，首/末页按钮禁用；点击后重置自动翻页计时</summary>
+    private void PrevPage()
+    {
+        _tickCount = 0;
+        if (_page > 0) _page--;
+    }
+
+    private void NextPage()
+    {
+        _tickCount = 0;
+        if (_page + 1 < TotalPages) _page++;
+    }
 
     private List<UrgentBatchBoardDto> GetPageItems()
         => _all.Skip(_page * PageSize).Take(PageSize).ToList();

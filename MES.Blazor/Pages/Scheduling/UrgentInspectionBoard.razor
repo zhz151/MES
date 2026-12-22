@@ -4,18 +4,42 @@
 @inject WorkOrderScheduleService WorkOrderScheduleSvc
 @implements IDisposable
 
-<div class="ubb-root">
-    <div class="ubb-header">
-        <div class="ubb-title-wrap">
-            <MudIcon Icon="@Icons.Material.Filled.LocalFireDepartment" Size="Size.Large" Style="color: #ffd54f;" />
-            <span class="ubb-title">产检急单看板</span>
-            <span class="ubb-subtitle">执行阶段：生产执行 / 成品检验 ｜ 紧急性 A+急 / A急 ｜ 催单 · 共 @_all.Count 单 · 每页 @PageSize 单 · 每 @PageFlipSeconds 秒自动翻页</span>
+<div class="ubb-root @(IsMobile ? "ubb-mobile" : null)">
+    @if (IsMobile)
+    {
+        <div class="ubb-m-header">
+            <div class="ubb-m-title-line">
+                <MudIcon Icon="@Icons.Material.Filled.LocalFireDepartment" Size="Size.Small" Style="color: #ffd54f;" />
+                <span class="ubb-m-title">产检急单看板</span>
+                <span class="ubb-m-page">第 @(_page + 1) / @TotalPages 页</span>
+            </div>
+            <div class="ubb-m-meta-line">
+                <span>共 @_all.Count 单 · 每页 @PageSize 单 · 每 @PageFlipSeconds 秒自动翻页</span>
+                <span class="ubb-m-clock">@_now.ToString("MM-dd HH:mm:ss")</span>
+            </div>
+            @* 手动翻页（2026-12-22）：不循环，首/末页按钮禁用；点击重置自动翻页计时 *@
+            <div class="ubb-m-nav">
+                <button class="ubb-nav-btn" disabled="@(!HasPrevPage)" @onclick="PrevPage">‹ 上一页</button>
+                <button class="ubb-nav-btn" disabled="@(!HasNextPage)" @onclick="NextPage">下一页 ›</button>
+            </div>
         </div>
-        <div class="ubb-meta">
-            <span class="ubb-clock">@_now.ToString("yyyy-MM-dd HH:mm:ss")</span>
-            <span class="ubb-page">第 @(_page + 1) / @TotalPages 页</span>
+    }
+    else
+    {
+        <div class="ubb-header">
+            <div class="ubb-title-wrap">
+                <MudIcon Icon="@Icons.Material.Filled.LocalFireDepartment" Size="Size.Large" Style="color: #ffd54f;" />
+                <span class="ubb-title">产检急单看板</span>
+                <span class="ubb-subtitle">执行阶段：生产执行 / 成品检验 ｜ 紧急性 A+急 / A急 ｜ 催单 · 共 @_all.Count 单 · 每页 @PageSize 单 · 每 @PageFlipSeconds 秒自动翻页</span>
+            </div>
+            <div class="ubb-meta">
+                <span class="ubb-clock">@_now.ToString("yyyy-MM-dd HH:mm:ss")</span>
+                <button class="ubb-nav-btn" disabled="@(!HasPrevPage)" @onclick="PrevPage">‹ 上一页</button>
+                <span class="ubb-page">第 @(_page + 1) / @TotalPages 页</span>
+                <button class="ubb-nav-btn" disabled="@(!HasNextPage)" @onclick="NextPage">下一页 ›</button>
+            </div>
         </div>
-    </div>
+    }
 
     @if (_loading)
     {
@@ -111,5 +135,124 @@
         text-align: center;
         font-size: 24px;
         color: #90caf9;
+    }
+
+    /* ---- 手机端适配（MobileLayout 下传 IsMobile=true；桌面版零影响） ---- */
+    /* 2026-12-22：手机端看板改为「视口固定高度 + 纵向 flex」——标题区（含翻页按钮）冻结在顶部，
+       数据列表在自身容器内纵向滚动，避免数据下移后标题/翻页按钮被顶出屏幕 */
+    .ubb-root.ubb-mobile {
+        margin: 0;
+        padding: 0;
+        height: calc(100vh - 64px);
+        height: calc(100dvh - 64px);
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+    }
+
+    .ubb-m-header {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        flex: 0 0 auto;
+        padding: 8px 10px 6px;
+        margin-bottom: 0;
+        background: #0d1d32;
+        border-bottom: 2px solid rgba(100, 181, 246, 0.35);
+        box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
+        z-index: 2;
+    }
+
+    .ubb-m-title-line {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .ubb-m-title {
+        font-size: 18px;
+        font-weight: 700;
+        letter-spacing: 1px;
+        color: #ffffff;
+        white-space: nowrap;
+    }
+
+    .ubb-m-page {
+        margin-left: auto;
+        font-size: 12px;
+        font-weight: 600;
+        color: #90caf9;
+        padding: 2px 8px;
+        border: 1px solid rgba(100, 181, 246, 0.5);
+        border-radius: 12px;
+        white-space: nowrap;
+    }
+
+    .ubb-m-meta-line {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 2px 8px;
+        font-size: 11px;
+        color: #90caf9;
+    }
+
+    .ubb-m-clock {
+        font-weight: 600;
+        color: #ffd54f;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+
+    .ubb-mobile .ubb-empty {
+        flex: 1 1 auto;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        font-size: 18px;
+    }
+
+    .ubb-mobile .ubb-list {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior: contain;
+        padding: 8px 10px 12px;
+        gap: 10px;
+    }
+    /* 2026-12-22：卡片不得被 flex 压缩（默认 flex-shrink:1 + 卡片 overflow:hidden 会把产检信息裁掉），
+       保持内容自然高度，放不下则由列表容器纵向滚动 */
+    .ubb-mobile .ubb-list > * {
+        flex: 0 0 auto;
+    }
+
+    /* ---- 手动翻页按钮（手机 / 桌面共用） ---- */
+    .ubb-nav-btn {
+        padding: 5px 12px;
+        font-size: 14px;
+        font-weight: 600;
+        color: #e8f0fb;
+        background: rgba(100, 181, 246, 0.18);
+        border: 1px solid rgba(100, 181, 246, 0.5);
+        border-radius: 8px;
+        cursor: pointer;
+    }
+    .ubb-nav-btn:disabled {
+        opacity: 0.35;
+        cursor: default;
+    }
+    .ubb-m-nav {
+        display: flex;
+        gap: 8px;
+        margin-top: 6px;
+    }
+    .ubb-m-nav .ubb-nav-btn {
+        flex: 1;
+        padding: 8px 0;
+        font-size: 14px;
     }
 </style>
