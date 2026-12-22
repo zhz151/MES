@@ -20,12 +20,14 @@
                 </MudText>
             </CardHeaderContent>
             <CardHeaderActions>
-                <MudButton Variant="Variant.Filled"
-                           Color="Color.Primary"
-                           StartIcon="@Icons.Material.Filled.Add"
-                           OnClick="AddNew">
-                    新建
-                </MudButton>
+                <AuthorizeView Roles="@Roles.Policies.ProductionParamEdit">
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.Add"
+                               OnClick="AddNew">
+                        新建
+                    </MudButton>
+                </AuthorizeView>
             </CardHeaderActions>
         </MudCardHeader>
 
@@ -153,12 +155,16 @@
                     <MudTd Style="white-space: nowrap; width: 90px;">
                         @if (rowEditing)
                         {
-                            <MudIconButton Icon="@Icons.Material.Filled.Check" Color="Color.Success" Size="Size.Small" OnClick="() => SaveEdit(item)" Disabled="@_isSaving" />
-                            <MudIconButton Icon="@Icons.Material.Filled.Close" Color="Color.Default" Size="Size.Small" OnClick="() => CancelEdit(item)" />
+                            <AuthorizeView Roles="@Roles.Policies.ProductionParamEdit">
+                                <MudIconButton Icon="@Icons.Material.Filled.Check" Color="Color.Success" Size="Size.Small" OnClick="() => SaveEdit(item)" Disabled="@_isSaving" />
+                                <MudIconButton Icon="@Icons.Material.Filled.Close" Color="Color.Default" Size="Size.Small" OnClick="() => CancelEdit(item)" />
+                            </AuthorizeView>
                         }
                         else
                         {
-                            <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Info" Size="Size.Small" OnClick="() => StartEdit(item)" />
+                            <AuthorizeView Roles="@Roles.Policies.ProductionParamEdit">
+                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Info" Size="Size.Small" OnClick="() => StartEdit(item)" />
+                            </AuthorizeView>
                         <AuthorizeView Roles="@Roles.Policies.ProductionParamDelete">
                             <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" Title="删除" OnClick="() => DeleteItem(item)" />
                         </AuthorizeView>

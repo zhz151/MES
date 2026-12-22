@@ -6,7 +6,7 @@ namespace MES.Tests;
 /// <summary>
 /// 用户管理界面角色展示 helper 测试（纯一级模型，2026-08-26 用户决策取消二级）：
 ///  角色 = {菜单前缀}{档位}（Viewer/Editor/Full），Admin 隐式全权。
-///  新建默认：9 业务域菜单 = 查；系统菜单（报表/数据工具/扫码/基础资料/系统参数/用户）= 无。
+///  新建默认：10 业务域菜单 = 查；系统菜单（报表/数据工具/扫码/基础资料/系统参数/用户）= 无。
 /// </summary>
 public class UserRoleDisplayHelperTests
 {
@@ -16,7 +16,7 @@ public class UserRoleDisplayHelperTests
         var tiers = UserRoleDisplayHelper.GetDefaultTiers();
 
         tiers.Should().HaveCount(UserRoleDisplayHelper.MenuTiers.Count);
-        // 9 业务域菜单（含仓库）= Viewer（查）
+        // 10 业务域菜单（含仓库、受托加工库）= Viewer（查）
         foreach (var prefix in UserRoleDisplayHelper.DefaultViewerMenus)
             tiers[prefix].Should().Be(UserRoleDisplayHelper.TierViewer, $"{prefix} 默认应为「查」");
         // 系统菜单（Report/DataTool/Scan/BasicData/Configuration/User）= None（无，基础资料默认不授权）
@@ -28,10 +28,11 @@ public class UserRoleDisplayHelperTests
     }
 
     [Fact]
-    public void GetDefaultTiers_业务域恰为9个()
+    public void GetDefaultTiers_业务域恰为10个()
     {
-        UserRoleDisplayHelper.DefaultViewerMenus.Should().HaveCount(9);
+        UserRoleDisplayHelper.DefaultViewerMenus.Should().HaveCount(10);
         UserRoleDisplayHelper.DefaultViewerMenus.Should().Contain("Warehouse");
+        UserRoleDisplayHelper.DefaultViewerMenus.Should().Contain("EntrustedWarehouse");
     }
 
     [Fact]
@@ -83,6 +84,20 @@ public class UserRoleDisplayHelperTests
         prefixes.IndexOf("ProductionParam").Should().Be(prefixes.IndexOf("Configuration") + 1);
         // 2026-12-19：受托加工库紧接仓库管理之后
         prefixes.IndexOf("EntrustedWarehouse").Should().Be(prefixes.IndexOf("Warehouse") + 1);
+    }
+
+    [Fact]
+    public void MenuTiers_系统参数为超管专属_不参与角色分配()
+    {
+        // 2026-12-22 系统参数整组改为超级管理员专属（AdminOnly）：不渲染档位行、BuildRoles 不输出该组角色
+        var config = UserRoleDisplayHelper.MenuTiers.Single(m => m.Prefix == "Configuration");
+        config.AdminOnly.Should().BeTrue();
+        UserRoleDisplayHelper.MenuTiers.Where(m => m.AdminOnly).Should().ContainSingle();
+
+        var tiers = UserRoleDisplayHelper.GetDefaultTiers();
+        tiers["Configuration"] = UserRoleDisplayHelper.TierFull;
+        var roles = UserRoleDisplayHelper.BuildRoles(tiers, isAdmin: false);
+        roles.Should().NotContain(r => r.StartsWith("Configuration"));
     }
 
     [Fact]
@@ -149,5 +164,27 @@ public class UserRoleDisplayHelperTests
         UserRoleDisplayHelper.GetRoleDisplayName("StandardViewer").Should().Be("产品标准-查"); // 2026-09-15 原「生产标准-查」
         UserRoleDisplayHelper.GetRoleDisplayName("Admin").Should().Be("超级管理员");
         UserRoleDisplayHelper.GetRoleDisplayName("UnknownRole").Should().Be("UnknownRole");
+    }
+
+    [Fact]
+    public void FormatRoles_无角色返回短横线()
+    {
+        UserRoleDisplayHelper.FormatRoles(null).Should().Be("-");
+        UserRoleDisplayHelper.FormatRoles(Enumerable.Empty<string>()).Should().Be("-");
+        UserRoleDisplayHelper.FormatRoles(new[] { "", "  " }).Should().Be("-");
+    }
+
+    [Fact]
+    public void FormatRoles_管理员显示超级管理员()
+    {
+        UserRoleDisplayHelper.FormatRoles(new[] { "Admin", "OrderViewer" }).Should().Be("超级管理员");
+    }
+
+    [Fact]
+    public void FormatRoles_多角色按菜单顺序中文顿号拼接()
+    {
+        var roles = new List<string> { "WarehouseViewer", "OrderFull", "QualityEditor" };
+        UserRoleDisplayHelper.FormatRoles(roles)
+            .Should().Be("订单管理-查增改删、质量管理-查增改、仓库管理-查");
     }
 }

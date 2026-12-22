@@ -59,9 +59,11 @@
                     <MudButton Variant="Variant.Text" Color="Color.Warning" Size="Size.Small"
                                StartIcon="@Icons.Material.Filled.History"
                                OnClick="GoOutboundHistory">出库历史</MudButton>
-                    <MudButton Variant="Variant.Filled" Color="Color.Primary"
-                               StartIcon="@Icons.Material.Filled.AddCircleOutline"
-                               OnClick="GoInbound">@(Stage == EntrustedInventoryStage.Raw ? "来料进库" : "成品入库")</MudButton>
+                    <AuthorizeView Roles="@Roles.Policies.EntrustedWarehouseEdit">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.AddCircleOutline"
+                                   OnClick="GoInbound">@(Stage == EntrustedInventoryStage.Raw ? "来料进库" : "成品入库")</MudButton>
+                    </AuthorizeView>
                 }
             </CardHeaderActions>
         </MudCardHeader>
@@ -84,27 +86,29 @@
                 </MudItem>
                 @if (!HistoryMode)
                 {
-                    <MudItem xs="12" Class="d-flex align-center justify-end">
-                        <MudButton Variant="@(_outboundMode ? Variant.Filled : Variant.Outlined)"
-                                   Color="Color.Warning"
-                                   StartIcon="@Icons.Material.Filled.FilterList"
-                                   OnClick="ToggleOutboundMode"
-                                   Size="Size.Small"
-                                   Class="mr-2">
-                            @(_outboundMode ? "退出筛选" : "出库筛选")
-                        </MudButton>
-                        @if (_outboundMode)
-                        {
-                            <MudButton Variant="Variant.Filled"
+                    <AuthorizeView Roles="@Roles.Policies.EntrustedWarehouseEdit">
+                        <MudItem xs="12" Class="d-flex align-center justify-end">
+                            <MudButton Variant="@(_outboundMode ? Variant.Filled : Variant.Outlined)"
                                        Color="Color.Warning"
-                                       StartIcon="@Icons.Material.Filled.ExitToApp"
-                                       Disabled="@(_selectedIds.Count == 0)"
-                                       OnClick="NavigateToOutbound"
-                                       Size="Size.Small">
-                                @OutboundActionText (@_selectedIds.Count)
+                                       StartIcon="@Icons.Material.Filled.FilterList"
+                                       OnClick="ToggleOutboundMode"
+                                       Size="Size.Small"
+                                       Class="mr-2">
+                                @(_outboundMode ? "退出筛选" : "出库筛选")
                             </MudButton>
-                        }
-                    </MudItem>
+                            @if (_outboundMode)
+                            {
+                                <MudButton Variant="Variant.Filled"
+                                           Color="Color.Warning"
+                                           StartIcon="@Icons.Material.Filled.ExitToApp"
+                                           Disabled="@(_selectedIds.Count == 0)"
+                                           OnClick="NavigateToOutbound"
+                                           Size="Size.Small">
+                                    @OutboundActionText (@_selectedIds.Count)
+                                </MudButton>
+                            }
+                        </MudItem>
+                    </AuthorizeView>
                 }
             </MudGrid>
 
@@ -268,8 +272,10 @@
                             @if (ShowOperationColumn)
                             {
                                 <MudTd Style="min-width:150px; white-space:nowrap;" Class="text-center">
-                                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small"
-                                                   Title="更改" OnClick="() => StartEdit(item)" />
+                                    <AuthorizeView Roles="@Roles.Policies.EntrustedWarehouseEdit">
+                                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small"
+                                                       Title="更改" OnClick="() => StartEdit(item)" />
+                                    </AuthorizeView>
                                     <AuthorizeView Roles="@Roles.Policies.EntrustedWarehouseDelete">
                                         <MudIconButton Icon="@Icons.Material.Filled.DeleteForever" Color="Color.Error" Size="Size.Small"
                                                        Title="物理删除" OnClick="() => DeleteRowAsync(item)" />

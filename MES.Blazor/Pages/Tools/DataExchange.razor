@@ -70,10 +70,7 @@
         <MudPaper Class="pa-4 mb-4">
             <MudText Typo="Typo.subtitle1" Class="mb-3">
                 <MudIcon Icon="@Icons.Material.Filled.FileUpload" Class="mr-1" Size="Size.Small" />
-                Ⅱ. 导入数据（编辑及以上）
-            </MudText>
-            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
-                本区域 DataToolEditor（编辑）/ DataToolFull（管理）/ 超级管理员 可操作，非仅限管理员。
+                Ⅱ. 导入数据
             </MudText>
 
             <MudFileUpload T="IBrowserFile"
@@ -97,13 +94,6 @@
                     已选择: @selectedFile.Name (@(selectedFile.Size.ToString("N0")) bytes)
                 </MudText>
 
-                <MudText Class="mt-3" Typo="Typo.body2" Color="Color.Secondary">
-                    导入模式：覆盖（含新增）——有 ID 行按 ID 覆盖；无 ID 行若业务键命中仍会覆盖，未命中则新增。
-                </MudText>
-                <MudText Class="mt-1" Typo="Typo.body2" Color="Color.Error">
-                    ⚠ 覆盖更新时，空白单元格将清空对应字段（可空字段置空、文本置空串）；如需保留原值，请勿清空该单元格。
-                </MudText>
-
                 <MudButton Variant="Variant.Filled"
                            Color="Color.Primary"
                            StartIcon="@Icons.Material.Filled.UploadFile"
@@ -114,10 +104,6 @@
                     上传并预览
                 </MudButton>
             }
-
-            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mt-3">
-                支持 .xlsx 格式，表头须与模板一致。导入在事务内执行：先禁用外键约束 → 写入数据 → 校验约束 → 通过则提交，失败则回滚。
-            </MudText>
         </MudPaper>
     }
 
@@ -189,7 +175,7 @@
                 @if (previewResult.AddCount > 0)
                 {
                     <MudExpansionPanels Class="mt-3">
-                        <MudExpansionPanel Text="@($"将新增 {previewResult.AddCount} 行（无ID或业务键未命中；重复上传会重复插入，请仔细核对）")" Class="pa-3" Color="Color.Success">
+                        <MudExpansionPanel Text="@($"将新增 {previewResult.AddCount} 行")" Class="pa-3" Color="Color.Success">
                             <MudTable Breakpoint="Breakpoint.None" Items="@previewResult.RowResults.Where(r => r.RowAction == "新增" && r.IsValid).ToList()"
                                       Dense="true"
                                       Hover="true"
@@ -218,7 +204,7 @@
                 @if (previewResult.OverwriteCount > 0)
                 {
                     <MudExpansionPanels Class="mt-3">
-                        <MudExpansionPanel Text="@($"将覆盖 {previewResult.OverwriteCount} 行（命中已存在记录；更新后空白单元格将清空对应字段）")" Class="pa-3">
+                        <MudExpansionPanel Text="@($"将覆盖 {previewResult.OverwriteCount} 行")" Class="pa-3">
                             <MudTable Breakpoint="Breakpoint.None" Items="@previewResult.RowResults.Where(r => r.RowAction == "覆盖" && r.IsValid).ToList()"
                                       Dense="true"
                                       Hover="true"
@@ -245,10 +231,6 @@
 
                 @if (previewResult.ValidCount > 0)
                 {
-                    <MudText Typo="Typo.subtitle2" Class="mt-3 mb-2">
-                        当前模式：覆盖（含新增）——有 ID 覆盖，无 ID 且业务键命中覆盖，业务键未命中新增
-                    </MudText>
-
                     <MudButton Variant="Variant.Filled"
                                Color="Color.Success"
                                StartIcon="@Icons.Material.Filled.CloudUpload"
@@ -324,11 +306,6 @@
                 <MudText Typo="Typo.subtitle1" Class="mb-3">
                     <MudIcon Icon="@Icons.Material.Filled.Build" Class="mr-1" Size="Size.Small" />
                     Ⅳ. 数据修复
-                </MudText>
-
-                <MudText Typo="Typo.body2" Class="mb-3">
-                    部分系统计算字段可能因数据导入被错误覆盖。点击下方按钮可一键重新计算所有系统推导字段：
-                    生产模式工段步骤号、组内序号、工段委外状态、批次当前跟踪信息（规格/生产模式/工段）与有效投料量、采购/委外订单状态、设备日期/运行状态、订单快照、订单项次/工单派生字段、委外制成品单状态、库存批次定尺切割匹配标识、用料计划派生字段等。
                 </MudText>
 
                 <MudButton Variant="Variant.Filled"

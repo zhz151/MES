@@ -107,6 +107,20 @@ public class CustomAuthStateProviderTests
     }
 
     [Fact]
+    public async Task NameClaim_PopulatesIdentityName()
+    {
+        // 后端 JWT 用短名 "name" 签发用户名；Identity.Name 须按 nameType="name" 解析出来（退出按钮前显示用）
+        var (provider, storage) = CreateProvider();
+        var token = MakeJwt(@"{""sub"":""u1"",""name"":""admin01"",""role"":""Admin""}");
+        storage.Setup(s => s.GetItemAsync<string>("authToken", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(token);
+
+        var state = await provider.GetAuthenticationStateAsync();
+
+        state.User.Identity!.Name.Should().Be("admin01");
+    }
+
+    [Fact]
     public async Task EmptyToken_ReturnsAnonymous()
     {
         var (provider, storage) = CreateProvider();

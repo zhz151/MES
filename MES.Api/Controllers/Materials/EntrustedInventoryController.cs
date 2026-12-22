@@ -103,7 +103,7 @@ public class EntrustedInventoryController : ControllerBase
     }
 
     [HttpGet("order-line")]
-    [Authorize(Roles = Roles.Policies.EntrustedWarehouseView)]
+    [Authorize(Roles = Roles.Policies.EntrustedOrderLineView)]
     public async Task<ActionResult<ApiResponse<EntrustedOrderLineDto?>>> LookupOrderLine([FromQuery] string fullOrderNo)
     {
         var result = await _service.LookupOrderLineAsync(fullOrderNo);

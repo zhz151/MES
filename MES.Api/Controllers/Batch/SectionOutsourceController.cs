@@ -313,7 +313,7 @@ public class SectionOutsourceController : ControllerBase
     /// 现在产口径对齐「月度委外数据」：当前未回收的委外发出记录发出重量。
     /// </summary>
     [HttpGet("pending-summary")]
-    [Authorize(Roles = Roles.Policies.BatchView)]
+    [Authorize(Roles = Roles.Policies.BatchPlanSummaryView)]
     public async Task<ActionResult<ApiResponse<SectionOutsourcePendingDto>>> GetPendingSummary()
     {
         var result = await _pendingQuery.GetPendingSummaryAsync();

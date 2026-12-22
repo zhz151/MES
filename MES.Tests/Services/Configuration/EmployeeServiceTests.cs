@@ -19,7 +19,7 @@ namespace MES.Tests.Services;
 /// </summary>
 public class EmployeeServiceTests : TestBase
 {
-    /// <summary>默认 mock：FindId 返回 null、Create 返回成功、Delete 返回成功</summary>
+    /// <summary>默认 mock：FindId 返回 null、Create 返回成功、Delete 返回成功、Sync 返回成功</summary>
     private static Mock<IUserManagementService> CreateUserMock()
     {
         var mock = new Mock<IUserManagementService>();
@@ -27,6 +27,9 @@ public class EmployeeServiceTests : TestBase
         mock.Setup(x => x.CreateAsync(It.IsAny<CreateUserRequest>()))
             .ReturnsAsync((CreateUserRequest r) => ApiResponse<UserDto>.Ok(new UserDto { UserName = r.UserName ?? "" }, "ok"));
         mock.Setup(x => x.DeleteAsync(It.IsAny<string>()))
+            .ReturnsAsync(ApiResponse<object>.Ok(new object(), "ok"));
+        mock.Setup(x => x.SyncAccountByEmployeeAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<bool>()))
             .ReturnsAsync(ApiResponse<object>.Ok(new object(), "ok"));
         return mock;
     }
@@ -923,6 +926,63 @@ public class EmployeeServiceTests : TestBase
         await svc.SaveAsync(new EmployeeDto { Id = emp.Id, Code = "EMP001", Name = "张三(改)" });
 
         userMock.Verify(x => x.CreateAsync(It.IsAny<CreateUserRequest>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task SaveAsync_更新_工号变更同步登录账号用户名()
+    {
+        var ctx = CreateDbContext();
+        var emp = await SeedEmployeeAsync(ctx, "EMP001", "张三");
+        var userMock = CreateUserMock();
+        var svc = CreateService(ctx, userMock);
+
+        await svc.SaveAsync(new EmployeeDto { Id = emp.Id, Code = "EMP002", Name = "张三", IsActive = true });
+
+        userMock.Verify(x => x.SyncAccountByEmployeeAsync("EMP001", "EMP002", "张三", true), Times.Once);
+    }
+
+    [Fact]
+    public async Task SaveAsync_更新_停用员工同步停用登录账号()
+    {
+        var ctx = CreateDbContext();
+        var emp = await SeedEmployeeAsync(ctx, "EMP001", "张三");
+        var userMock = CreateUserMock();
+        var svc = CreateService(ctx, userMock);
+
+        await svc.SaveAsync(new EmployeeDto { Id = emp.Id, Code = "EMP001", Name = "张三", IsActive = false });
+
+        userMock.Verify(x => x.SyncAccountByEmployeeAsync("EMP001", "EMP001", "张三", false), Times.Once);
+    }
+
+    [Fact]
+    public async Task SaveAsync_更新_账号同步失败_抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        var emp = await SeedEmployeeAsync(ctx, "EMP001", "张三");
+        var userMock = CreateUserMock();
+        userMock.Setup(x => x.SyncAccountByEmployeeAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<bool>()))
+            .ReturnsAsync(ApiResponse<object>.Fail("工号 EMP002 已存在登录账号"));
+        var svc = CreateService(ctx, userMock);
+
+        var act = () => svc.SaveAsync(new EmployeeDto { Id = emp.Id, Code = "EMP002", Name = "张三", IsActive = true });
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*同步登录账号失败*");
+    }
+
+    [Fact]
+    public async Task DeleteAsync_删除关联账号失败_抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        var emp = await SeedEmployeeAsync(ctx, "EMP001");
+        var userMock = CreateUserMock();
+        userMock.Setup(x => x.FindIdByUserNameAsync("EMP001")).ReturnsAsync("user-abc");
+        userMock.Setup(x => x.DeleteAsync("user-abc")).ReturnsAsync(ApiResponse<object>.Fail("不能删除管理员账号"));
+        var svc = CreateService(ctx, userMock);
+
+        var act = () => svc.DeleteAsync(emp.Id);
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*删除关联登录账号失败*");
     }
 
     [Fact]

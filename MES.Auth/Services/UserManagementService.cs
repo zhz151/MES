@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using MES.Core.DTOs.Auth;
@@ -5,6 +6,7 @@ using MES.Core.Interfaces.Auth;
 using MES.Core.Models;
 using MES.Data;
 using MES.Data.Entities.Auth;
+using MES.Shared.Constants;
 
 namespace MES.Auth.Services;
 
@@ -12,18 +14,47 @@ public class UserManagementService : IUserManagementService
 {
     private readonly UserManager<AppUser> _userManager;
     private readonly AppDbContext _context;
+    private readonly IHttpContextAccessor _httpContextAccessor;
 
     public UserManagementService(
         UserManager<AppUser> userManager,
-        AppDbContext context)
+        AppDbContext context,
+        IHttpContextAccessor httpContextAccessor)
     {
         _userManager = userManager;
         _context = context;
+        _httpContextAccessor = httpContextAccessor;
     }
+
+    /// <summary>当前操作者是否为超级管理员（无 HttpContext 时按非超管处理，fail-closed）</summary>
+    private bool IsCurrentUserAdmin()
+        => _httpContextAccessor.HttpContext?.User?.IsInRole(Roles.Admin) == true;
+
+    /// <summary>角色集合是否含超管专属/受限角色（系统参数 Configuration*、数据工具写档）</summary>
+    private static bool ContainsRestrictedRole(IEnumerable<string> roles)
+        => roles.Any(Roles.IsRestrictedRole);
+
+    /// <summary>受限角色中文提示（用于报错）</summary>
+    private static string DescribeRestrictedRoles(IEnumerable<string> roles)
+        => string.Join("、", roles.Where(Roles.IsRestrictedRole).Distinct(StringComparer.OrdinalIgnoreCase));
+
+    /// <summary>除指定用户外，持有某角色且处于启用状态的用户数（末位管理员保护用）</summary>
+    private async Task<int> CountOtherActiveUsersInRoleAsync(string excludeUserId, string roleName)
+    {
+        var role = await _context.Roles.AsNoTracking().FirstOrDefaultAsync(r => r.Name == roleName);
+        if (role == null) return 0;
+        return await (from ur in _context.UserRoles
+                      join u in _context.Users on ur.UserId equals u.Id
+                      where ur.RoleId == role.Id && u.Id != excludeUserId && u.IsActive
+                      select u.Id).CountAsync();
+    }
+
+    private static bool HasRole(IEnumerable<string> roles, string role)
+        => roles.Any(r => string.Equals(r, role, StringComparison.OrdinalIgnoreCase));
 
     public async Task<ApiResponse<PagedResult<UserDto>>> GetPagedAsync(
         int pageIndex, int pageSize,
-        string? keyword = null, string? sortBy = null, bool isDescending = true)
+        string? keyword = null, string? sortBy = null, bool isDescending = false)
     {
         var query = _context.Users.AsQueryable();
 
@@ -33,10 +64,23 @@ public class UserManagementService : IUserManagementService
             query = query.Where(u => u.UserName!.Contains(kw) || (u.Email ?? "").Contains(kw) || (u.FullName ?? "").Contains(kw) || (u.Remark ?? "").Contains(kw));
         }
 
+        // 甲方管理员（非超管）在用户管理列表中不可见超级管理员账号（过滤在 Count 之前，保证 TotalCount/分页口径一致）
+        if (!IsCurrentUserAdmin())
+        {
+            var adminRoleId = await _context.Roles.AsNoTracking()
+                .Where(r => r.Name == Roles.Admin)
+                .Select(r => r.Id)
+                .FirstOrDefaultAsync();
+            if (adminRoleId != null)
+            {
+                query = query.Where(u => !_context.UserRoles.Any(ur => ur.UserId == u.Id && ur.RoleId == adminRoleId));
+            }
+        }
+
         var totalCount = await query.CountAsync();
 
-        // 排序（IdentityUser 无 CreatedTime，默认按邮箱排序）
-        sortBy = sortBy?.ToLower() ?? "email";
+        // 排序（IdentityUser 无 CreatedTime；默认按用户名升序，与前端默认排序一致）
+        sortBy = sortBy?.ToLower() ?? "username";
         query = sortBy switch
         {
             "username" => isDescending ? query.OrderByDescending(u => u.UserName) : query.OrderBy(u => u.UserName),
@@ -45,7 +89,7 @@ public class UserManagementService : IUserManagementService
             "remark" => isDescending ? query.OrderByDescending(u => u.Remark) : query.OrderBy(u => u.Remark),
             "isactive" => isDescending ? query.OrderByDescending(u => u.IsActive) : query.OrderBy(u => u.IsActive),
             "lastloginat" => isDescending ? query.OrderByDescending(u => u.LastLoginAt) : query.OrderBy(u => u.LastLoginAt),
-            _ => isDescending ? query.OrderByDescending(u => u.Email) : query.OrderBy(u => u.Email),
+            _ => isDescending ? query.OrderByDescending(u => u.UserName) : query.OrderBy(u => u.UserName),
         };
 
         var users = await query
@@ -53,22 +97,31 @@ public class UserManagementService : IUserManagementService
             .Take(pageSize)
             .ToListAsync();
 
-        var dtos = new List<UserDto>();
-        foreach (var user in users)
+        // 批量查询本页用户的角色（一次 JOIN 查询，避免逐用户 GetRolesAsync 的 N+1）
+        var userIds = users.Select(u => u.Id).ToList();
+        var roleRows = userIds.Count == 0
+            ? new List<RoleRow>()
+            : await (from ur in _context.UserRoles
+                     join r in _context.Roles on ur.RoleId equals r.Id
+                     where userIds.Contains(ur.UserId)
+                     select new RoleRow { UserId = ur.UserId, RoleName = r.Name })
+                .ToListAsync();
+        var rolesByUser = roleRows
+            .Where(x => !string.IsNullOrWhiteSpace(x.RoleName))
+            .GroupBy(x => x.UserId, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Select(x => x.RoleName!).ToList(), StringComparer.Ordinal);
+
+        var dtos = users.Select(user => new UserDto
         {
-            var roles = await _userManager.GetRolesAsync(user);
-            dtos.Add(new UserDto
-            {
-                Id = user.Id,
-                UserName = user.UserName ?? "",
-                Email = user.Email ?? "",
-                FullName = user.FullName,
-                Remark = user.Remark,
-                IsActive = user.IsActive,
-                Roles = roles.ToList(),
-                LastLoginAt = user.LastLoginAt
-            });
-        }
+            Id = user.Id,
+            UserName = user.UserName ?? "",
+            Email = user.Email ?? "",
+            FullName = user.FullName,
+            Remark = user.Remark,
+            IsActive = user.IsActive,
+            Roles = rolesByUser.GetValueOrDefault(user.Id) ?? new List<string>(),
+            LastLoginAt = user.LastLoginAt
+        }).ToList();
 
         return ApiResponse<PagedResult<UserDto>>.Ok(new PagedResult<UserDto>
         {
@@ -88,40 +141,69 @@ public class UserManagementService : IUserManagementService
 
         // 用户名为主标识（必填唯一）；邮箱选填（若填写则需唯一）
         var userName = request.UserName.Trim();
+        var email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim();
+        var requestedRoles = (request.Roles ?? new List<string>())
+            .Where(r => !string.IsNullOrWhiteSpace(r))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        // 登录标识命名空间校验：登录时先按用户名再按邮箱匹配 → 禁止用户名与已有用户邮箱互相冲突
         var existingByName = await _userManager.FindByNameAsync(userName);
         if (existingByName != null)
             return ApiResponse<UserDto>.Fail("该用户名已被注册");
-        if (!string.IsNullOrWhiteSpace(request.Email))
+        var existingByEmail = email == null ? null : await _userManager.FindByEmailAsync(email);
+        if (existingByEmail != null)
+            return ApiResponse<UserDto>.Fail("该邮箱已被注册");
+        if (await _userManager.FindByEmailAsync(userName) != null)
+            return ApiResponse<UserDto>.Fail("该用户名与已有用户的邮箱相同，请更换用户名");
+        if (email != null && await _userManager.FindByNameAsync(email) != null)
+            return ApiResponse<UserDto>.Fail("该邮箱与已有用户的用户名相同，请更换邮箱");
+
+        // 角色存在性校验（先校验再写库，避免创建后分配失败）
+        var invalidRoles = await FindInvalidRolesAsync(requestedRoles);
+        if (invalidRoles.Count > 0)
+            return ApiResponse<UserDto>.Fail($"角色不存在：{string.Join("、", invalidRoles)}");
+
+        // 超级管理员身份与受限角色（系统参数整组 + 数据工具写档）仅超级管理员可授予
+        if (!IsCurrentUserAdmin())
         {
-            var existingByEmail = await _userManager.FindByEmailAsync(request.Email.Trim());
-            if (existingByEmail != null)
-                return ApiResponse<UserDto>.Fail("该邮箱已被注册");
+            if (HasRole(requestedRoles, Roles.Admin))
+                return ApiResponse<UserDto>.Fail("仅超级管理员可创建超级管理员账号");
+            if (ContainsRestrictedRole(requestedRoles))
+                return ApiResponse<UserDto>.Fail($"仅超级管理员可授予受限角色：{DescribeRestrictedRoles(requestedRoles)}");
         }
 
         var user = new AppUser
         {
             UserName = userName,
-            Email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim(),
+            Email = email,
             FullName = request.FullName?.Trim(),
             Remark = request.Remark?.Trim(),
             IsActive = true,
             EmailConfirmed = true
         };
 
+        await using var tx = await _context.Database.BeginTransactionAsync();
+
         var result = await _userManager.CreateAsync(user, request.Password);
         if (!result.Succeeded)
-            return ApiResponse<UserDto>.Fail(string.Join("; ", result.Errors.Select(e => e.Description)));
+        {
+            await tx.RollbackAsync();
+            return ApiResponse<UserDto>.Fail(DescribeErrors(result));
+        }
 
         // 分配角色
-        if (request.Roles.Count > 0)
+        if (requestedRoles.Count > 0)
         {
-            var roleResult = await _userManager.AddToRolesAsync(user, request.Roles);
+            var roleResult = await _userManager.AddToRolesAsync(user, requestedRoles);
             if (!roleResult.Succeeded)
             {
-                await _userManager.DeleteAsync(user);
-                return ApiResponse<UserDto>.Fail(string.Join("; ", roleResult.Errors.Select(e => e.Description)));
+                await tx.RollbackAsync();
+                return ApiResponse<UserDto>.Fail(DescribeErrors(roleResult));
             }
         }
+
+        await tx.CommitAsync();
 
         var dto = new UserDto
         {
@@ -131,7 +213,7 @@ public class UserManagementService : IUserManagementService
             FullName = user.FullName,
             Remark = user.Remark,
             IsActive = user.IsActive,
-            Roles = request.Roles.ToList(),
+            Roles = requestedRoles,
         };
         return ApiResponse<UserDto>.Ok(dto, "创建成功");
     }
@@ -142,29 +224,91 @@ public class UserManagementService : IUserManagementService
         if (user == null)
             return ApiResponse<UserDto>.Fail("用户不存在");
 
+        var requestedRoles = (request.Roles ?? new List<string>())
+            .Where(r => !string.IsNullOrWhiteSpace(r))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        // 角色存在性校验（先校验再动数据）
+        var invalidRoles = await FindInvalidRolesAsync(requestedRoles);
+        if (invalidRoles.Count > 0)
+            return ApiResponse<UserDto>.Fail($"角色不存在：{string.Join("、", invalidRoles)}");
+
+        var currentRoles = await _userManager.GetRolesAsync(user);
+
+        // 超级管理员身份与受限角色仅超级管理员可操作/授予
+        if (!IsCurrentUserAdmin())
+        {
+            if (HasRole(currentRoles, Roles.Admin))
+                return ApiResponse<UserDto>.Fail("仅超级管理员可修改超级管理员账号");
+            if (ContainsRestrictedRole(currentRoles))
+                return ApiResponse<UserDto>.Fail("仅超级管理员可修改持有超级管理员专属权限的账号");
+            if (HasRole(requestedRoles, Roles.Admin))
+                return ApiResponse<UserDto>.Fail("仅超级管理员可授予超级管理员身份");
+            if (ContainsRestrictedRole(requestedRoles))
+                return ApiResponse<UserDto>.Fail($"仅超级管理员可授予受限角色：{DescribeRestrictedRoles(requestedRoles)}");
+        }
+
+        // 末位启用管理员保护：不能把最后一个启用的超级管理员 / 用户管理员降级或停用
+        var wasActiveAdmin = user.IsActive && HasRole(currentRoles, Roles.Admin);
+        var willStayActiveAdmin = request.IsActive && HasRole(requestedRoles, Roles.Admin);
+        if (wasActiveAdmin && !willStayActiveAdmin
+            && await CountOtherActiveUsersInRoleAsync(user.Id, Roles.Admin) == 0)
+            return ApiResponse<UserDto>.Fail("系统必须保留至少一个启用的超级管理员账号");
+
+        var wasActiveUserAdmin = user.IsActive && HasRole(currentRoles, Roles.Menus.UserFull);
+        var willStayActiveUserAdmin = request.IsActive && HasRole(requestedRoles, Roles.Menus.UserFull);
+        if (wasActiveUserAdmin && !willStayActiveUserAdmin
+            && await CountOtherActiveUsersInRoleAsync(user.Id, Roles.Menus.UserFull) == 0)
+            return ApiResponse<UserDto>.Fail("系统必须保留至少一个启用的用户管理员账号");
+
+        // 用户信息 + 角色变更放在同一事务：角色更新失败时整体回滚，不留「无角色」用户
+        await using var tx = await _context.Database.BeginTransactionAsync();
+
         user.FullName = request.FullName?.Trim();
         user.Remark = request.Remark?.Trim();
         user.IsActive = request.IsActive;
 
         var updateResult = await _userManager.UpdateAsync(user);
         if (!updateResult.Succeeded)
-            return ApiResponse<UserDto>.Fail(string.Join("; ", updateResult.Errors.Select(e => e.Description)));
-
-        // 更新角色：移除现有角色，分配新角色
-        var currentRoles = await _userManager.GetRolesAsync(user);
-        if (currentRoles.Any())
         {
-            var removeResult = await _userManager.RemoveFromRolesAsync(user, currentRoles);
+            await tx.RollbackAsync();
+            return ApiResponse<UserDto>.Fail(DescribeErrors(updateResult));
+        }
+
+        // 更新角色：按差量增删（不先清空再重建）
+        var toRemove = currentRoles
+            .Where(r => !requestedRoles.Contains(r, StringComparer.OrdinalIgnoreCase))
+            .ToList();
+        var toAdd = requestedRoles
+            .Where(r => !currentRoles.Contains(r, StringComparer.OrdinalIgnoreCase))
+            .ToList();
+
+        if (toRemove.Count > 0)
+        {
+            var removeResult = await _userManager.RemoveFromRolesAsync(user, toRemove);
             if (!removeResult.Succeeded)
-                return ApiResponse<UserDto>.Fail("角色更新失败");
+            {
+                await tx.RollbackAsync();
+                return ApiResponse<UserDto>.Fail(DescribeErrors(removeResult));
+            }
         }
 
-        if (request.Roles.Count > 0)
+        if (toAdd.Count > 0)
         {
-            var addResult = await _userManager.AddToRolesAsync(user, request.Roles);
+            var addResult = await _userManager.AddToRolesAsync(user, toAdd);
             if (!addResult.Succeeded)
-                return ApiResponse<UserDto>.Fail(string.Join("; ", addResult.Errors.Select(e => e.Description)));
+            {
+                await tx.RollbackAsync();
+                return ApiResponse<UserDto>.Fail(DescribeErrors(addResult));
+            }
         }
+
+        // 停用账号：吊销全部刷新令牌（已签发 JWT 由 OnTokenValidated 实时校验 IsActive 拦截）
+        if (!user.IsActive)
+            await RevokeRefreshTokensAsync(user.Id, save: false);
+
+        await tx.CommitAsync();
 
         var dto = new UserDto
         {
@@ -174,7 +318,7 @@ public class UserManagementService : IUserManagementService
             FullName = user.FullName,
             Remark = user.Remark,
             IsActive = user.IsActive,
-            Roles = request.Roles.ToList(),
+            Roles = requestedRoles,
             LastLoginAt = user.LastLoginAt
         };
         return ApiResponse<UserDto>.Ok(dto, "更新成功");
@@ -189,10 +333,22 @@ public class UserManagementService : IUserManagementService
         if (user == null)
             return ApiResponse<object>.Fail("用户不存在");
 
+        // 超管/受限角色账号的密码仅超级管理员可重置
+        if (!IsCurrentUserAdmin())
+        {
+            var targetRoles = await _userManager.GetRolesAsync(user);
+            if (HasRole(targetRoles, Roles.Admin) || ContainsRestrictedRole(targetRoles))
+                return ApiResponse<object>.Fail("仅超级管理员可重置该账号的密码");
+        }
+
         var token = await _userManager.GeneratePasswordResetTokenAsync(user);
         var result = await _userManager.ResetPasswordAsync(user, token, request.NewPassword);
         if (!result.Succeeded)
-            return ApiResponse<object>.Fail(string.Join("; ", result.Errors.Select(e => e.Description)));
+            return ApiResponse<object>.Fail(DescribeErrors(result));
+
+        // 密码重置后更换安全戳（旧 JWT 由安全戳校验拦截）+ 吊销全部刷新令牌
+        await _userManager.UpdateSecurityStampAsync(user);
+        await RevokeRefreshTokensAsync(user.Id);
 
         return ApiResponse<object>.Ok(new object(), "密码重置成功");
     }
@@ -205,12 +361,27 @@ public class UserManagementService : IUserManagementService
 
         // 不允许删除 admin 账号
         var roles = await _userManager.GetRolesAsync(user);
-        if (roles.Any(r => r == "Admin"))
+        if (HasRole(roles, Roles.Admin))
             return ApiResponse<object>.Fail("不能删除管理员账号");
+
+        // 超管专属权限账号仅超级管理员可删除；末位启用用户管理员不可删除
+        if (!IsCurrentUserAdmin() && ContainsRestrictedRole(roles))
+            return ApiResponse<object>.Fail("仅超级管理员可删除持有超级管理员专属权限的账号");
+        if (user.IsActive && HasRole(roles, Roles.Menus.UserFull)
+            && await CountOtherActiveUsersInRoleAsync(user.Id, Roles.Menus.UserFull) == 0)
+            return ApiResponse<object>.Fail("系统必须保留至少一个启用的用户管理员账号");
 
         var result = await _userManager.DeleteAsync(user);
         if (!result.Succeeded)
-            return ApiResponse<object>.Fail(string.Join("; ", result.Errors.Select(e => e.Description)));
+            return ApiResponse<object>.Fail(DescribeErrors(result));
+
+        // 清理该用户的刷新令牌（无外键关联，避免残留孤儿行）
+        var tokens = await _context.RefreshTokens.Where(rt => rt.UserId == userId).ToListAsync();
+        if (tokens.Count > 0)
+        {
+            _context.RefreshTokens.RemoveRange(tokens);
+            await _context.SaveChangesAsync();
+        }
 
         return ApiResponse<object>.Ok(new object(), "删除成功");
     }
@@ -221,4 +392,109 @@ public class UserManagementService : IUserManagementService
         var user = await _userManager.FindByNameAsync(userName.Trim());
         return user?.Id;
     }
+
+    /// <summary>
+    /// 员工档案变更时同步其登录账号（用户名 = 工号）：工号变更同名、姓名/启用状态同步。
+    /// 关联账号不存在（旧工号无账号 / 账号已被手工改名）时跳过并返回成功。
+    /// </summary>
+    public async Task<ApiResponse<object>> SyncAccountByEmployeeAsync(
+        string oldUserName, string newUserName, string? fullName, bool isActive)
+    {
+        var oldName = oldUserName?.Trim() ?? string.Empty;
+        var newName = newUserName?.Trim() ?? string.Empty;
+        if (oldName.Length == 0)
+            return ApiResponse<object>.Ok(new object(), "无关联账号，跳过同步");
+
+        var user = await _userManager.FindByNameAsync(oldName);
+        if (user == null)
+            return ApiResponse<object>.Ok(new object(), "无关联账号，跳过同步");
+
+        // 超管/受限角色账号不由非超管经员工档案变更同步；末位启用管理员不可被停用
+        var syncedRoles = await _userManager.GetRolesAsync(user);
+        if (!IsCurrentUserAdmin() && (HasRole(syncedRoles, Roles.Admin) || ContainsRestrictedRole(syncedRoles)))
+            return ApiResponse<object>.Ok(new object(), "关联账号持有超级管理员专属权限，跳过同步");
+        if (!isActive && user.IsActive)
+        {
+            if (HasRole(syncedRoles, Roles.Admin)
+                && await CountOtherActiveUsersInRoleAsync(user.Id, Roles.Admin) == 0)
+                return ApiResponse<object>.Ok(new object(), "系统必须保留至少一个启用的超级管理员账号，跳过同步");
+            if (HasRole(syncedRoles, Roles.Menus.UserFull)
+                && await CountOtherActiveUsersInRoleAsync(user.Id, Roles.Menus.UserFull) == 0)
+                return ApiResponse<object>.Ok(new object(), "系统必须保留至少一个启用的用户管理员账号，跳过同步");
+        }
+
+        if (!string.Equals(oldName, newName, StringComparison.OrdinalIgnoreCase))
+        {
+            if (newName.Length == 0)
+                return ApiResponse<object>.Fail("工号不能为空，无法同步登录账号用户名");
+            var conflict = await _userManager.FindByNameAsync(newName);
+            if (conflict != null && !string.Equals(conflict.Id, user.Id, StringComparison.Ordinal))
+                return ApiResponse<object>.Fail($"工号 {newName} 已存在登录账号，无法同步用户名");
+            user.UserName = newName;
+        }
+
+        user.FullName = fullName?.Trim();
+        user.IsActive = isActive;
+
+        var result = await _userManager.UpdateAsync(user);
+        if (!result.Succeeded)
+            return ApiResponse<object>.Fail(DescribeErrors(result));
+
+        if (!isActive)
+            await RevokeRefreshTokensAsync(user.Id);
+
+        return ApiResponse<object>.Ok(new object(), "同步成功");
+    }
+
+    /// <summary>吊销指定用户的全部未吊销刷新令牌</summary>
+    private async Task RevokeRefreshTokensAsync(string userId, bool save = true)
+    {
+        var tokens = await _context.RefreshTokens
+            .Where(rt => rt.UserId == userId && !rt.IsRevoked)
+            .ToListAsync();
+        if (tokens.Count == 0) return;
+        foreach (var token in tokens)
+            token.IsRevoked = true;
+        if (save)
+            await _context.SaveChangesAsync();
+    }
+
+    private sealed class RoleRow
+    {
+        public string UserId { get; set; } = string.Empty;
+        public string? RoleName { get; set; }
+    }
+
+    /// <summary>找出请求角色中不存在的角色名</summary>
+    private async Task<List<string>> FindInvalidRolesAsync(List<string> roles)
+    {
+        if (roles.Count == 0) return new List<string>();
+        var existingNames = await _context.Roles.AsNoTracking()
+            .Select(r => r.Name)
+            .ToListAsync();
+        var existingSet = existingNames
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return roles.Where(r => !existingSet.Contains(r)).ToList();
+    }
+
+    /// <summary>Identity 错误码 → 中文提示（接口对外提示必须中文）</summary>
+    private static string DescribeErrors(IdentityResult result)
+        => string.Join("；", result.Errors.Select(e => TranslateIdentityError(e.Code, e.Description)));
+
+    private static string TranslateIdentityError(string code, string fallbackDescription) => code switch
+    {
+        "PasswordTooShort" => "密码长度至少 6 位",
+        "PasswordRequiresDigit" => "密码必须包含数字",
+        "PasswordRequiresLower" => "密码必须包含小写字母",
+        "PasswordRequiresUpper" => "密码必须包含大写字母",
+        "PasswordRequiresNonAlphanumeric" => "密码必须包含特殊字符",
+        "PasswordRequiresUniqueChars" => "密码需要更多不重复的字符",
+        "DuplicateUserName" => "该用户名已被注册",
+        "DuplicateEmail" => "该邮箱已被注册",
+        "InvalidUserName" => "用户名包含非法字符",
+        "InvalidEmail" => "邮箱格式不正确",
+        "InvalidToken" => "重置令牌无效",
+        _ => fallbackDescription.Any(c => c >= 0x4E00 && c <= 0x9FFF) ? fallbackDescription : $"操作失败（{code}）"
+    };
 }

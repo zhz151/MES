@@ -30,6 +30,9 @@ public partial class WorkOrderSchedules
 
     private HashSet<WorkOrderScheduleDto> _selectedItems = new();
 
+    /// <summary>排程字段内联编辑权限（SchedulingEditor/Full/Admin）；无权限时只读展示</summary>
+    private bool _canEdit;
+
     private void SelectAllItems(bool selected)
     {
         var pageItems = CurrentPageItems();
@@ -814,6 +817,12 @@ public partial class WorkOrderSchedules
     {
         await LoadDictOptionsAsync();
 
+        // 排程字段内联编辑权限（SchedulingViewer 只读，无写入权限）
+        var authState = await AuthProvider.GetAuthenticationStateAsync();
+        _canEdit = Roles.Policies.SchedulingEdit
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Any(authState.User.IsInRole);
+
         _allColumns = GetAllColumnDefs();
 
         // 从 ColumnPrefsService 恢复列顺序和显隐
@@ -1092,6 +1101,11 @@ public partial class WorkOrderSchedules
                 break;
 
             case "PlanUrgencyLevel":
+                if (!_canEdit)
+                {
+                    builder.AddContent(0, DictValueDisplayHelper.GetText(DictValueDefaults.UrgencyLevelKey, item.PlanUrgencyLevel) ?? "-");
+                    break;
+                }
                 builder.OpenComponent<MudSelect<string>>(0);
                 builder.AddAttribute(1, "Value", item.PlanUrgencyLevel ?? "");
                 builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<string>(this, async v =>
@@ -1121,6 +1135,11 @@ public partial class WorkOrderSchedules
                 break;
 
             case "PlanProductionAttentionProcess":
+                if (!_canEdit)
+                {
+                    builder.AddContent(0, ProcessDisplayHelper.GetProcessNameTextOrDash(item.PlanProductionAttentionProcess));
+                    break;
+                }
                 builder.OpenComponent<MudSelect<string>>(0);
                 builder.AddAttribute(1, "Value", item.PlanProductionAttentionProcess ?? "");
                 builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<string>(this, async v =>
@@ -1155,6 +1174,11 @@ public partial class WorkOrderSchedules
                 break;
 
             case "PlanProductionFlowProperty":
+                if (!_canEdit)
+                {
+                    builder.AddContent(0, DictValueDisplayHelper.GetText(DictValueDefaults.ProductionFlowKey, item.PlanProductionFlowProperty) ?? "-");
+                    break;
+                }
                 builder.OpenElement(0, "div");
                 builder.AddAttribute(1, "style", item.PlanProductionFlowProperty == ProductionFlowKeys.Doubt
                     ? "background-color:#ffebee;border-radius:4px;padding:2px;"

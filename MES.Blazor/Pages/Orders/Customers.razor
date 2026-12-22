@@ -21,12 +21,14 @@
                 </MudText>
             </CardHeaderContent>
             <CardHeaderActions>
-                <MudButton Variant="Variant.Filled"
-                           Color="Color.Primary"
-                           StartIcon="@Icons.Material.Filled.Add"
-                           OnClick="NavigateToCreate">
-                    新建客户
-                </MudButton>
+                <AuthorizeView Roles="@Roles.Policies.OrderEdit">
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.Add"
+                               OnClick="NavigateToCreate">
+                        新建客户
+                    </MudButton>
+                </AuthorizeView>
             </CardHeaderActions>
         </MudCardHeader>
 
@@ -163,7 +165,9 @@
                         }
                         else
                         {
-                            <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Info" Size="Size.Small" OnClick="() => StartEdit(item)" Title="编辑" />
+                            <AuthorizeView Roles="@Roles.Policies.OrderEdit">
+                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Info" Size="Size.Small" OnClick="() => StartEdit(item)" Title="编辑" />
+                            </AuthorizeView>
                         <AuthorizeView Roles="@Roles.Policies.OrderDelete">
                             <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="() => DeleteItem(item)" Title="删除" />
                         </AuthorizeView>

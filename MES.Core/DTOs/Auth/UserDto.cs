@@ -10,7 +10,6 @@ public class UserDto
     public bool IsActive { get; set; }
     public List<string> Roles { get; set; } = new();
     public DateTime? LastLoginAt { get; set; }
-    public DateTime CreatedTime { get; set; }
 }
 
 public class CreateUserRequest

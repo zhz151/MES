@@ -41,7 +41,7 @@ public class WarehouseController : ControllerBase
     }
 
     [HttpGet("all")]
-    [Authorize(Roles = Roles.Policies.WarehouseView)]
+    [Authorize(Roles = Roles.Policies.InventoryLookupView)]
     public async Task<ActionResult<ApiResponse<List<WarehouseDto>>>> GetAll([FromQuery] bool onlyActive = true)
     {
         var result = await _service.GetAllAsync(onlyActive);

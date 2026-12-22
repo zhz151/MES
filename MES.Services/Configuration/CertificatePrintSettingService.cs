@@ -4,6 +4,7 @@ using MES.Core.Constants;
 using MES.Core.Exceptions;
 using MES.Data;
 using MES.Data.Entities.Configuration;
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace MES.Services.Configuration;
@@ -78,6 +79,8 @@ public class CertificatePrintSettingService : ICertificatePrintSettingService
             if (dto.Value.Length > 500)
                 throw new BusinessException("配置值不能超过 500 字符");
 
+            ValidateNumericRange(dto.Key, dto.Value);
+
             if (!seen.Add(dto.Key))
                 throw new BusinessException($"配置列表中存在重复锚点：{dto.Key}");
         }
@@ -109,6 +112,42 @@ public class CertificatePrintSettingService : ICertificatePrintSettingService
         var written = await _context.SaveChangesAsync();
         _cache.Remove(MapCacheKey);
         return written;
+    }
+
+    /// <summary>
+    /// 数值类配置键的取值范围：值为数字且须落在区间内，
+    /// 防止极端字号/间距导致打印布局异常。
+    /// </summary>
+    private static readonly Dictionary<string, (float Min, float Max)> NumericRanges = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [CertificatePrintKeys.PageFontSize] = (4f, 48f),
+        [CertificatePrintKeys.HeaderFontSize] = (4f, 48f),
+        [CertificatePrintKeys.HeaderCompanyNameFontSize] = (4f, 48f),
+        [CertificatePrintKeys.HeaderCompanyNameEnFontSize] = (4f, 48f),
+        [CertificatePrintKeys.HeaderAddressFontSize] = (4f, 48f),
+        [CertificatePrintKeys.HeaderAddressEnFontSize] = (4f, 48f),
+        [CertificatePrintKeys.HeaderContactFontSize] = (4f, 48f),
+        [CertificatePrintKeys.HeaderTitleEnFontSize] = (4f, 48f),
+        [CertificatePrintKeys.BasicInfoLabelFontSize] = (4f, 48f),
+        [CertificatePrintKeys.BasicInfoValueFontSize] = (4f, 48f),
+        [CertificatePrintKeys.SectionTitleFontSize] = (4f, 48f),
+        [CertificatePrintKeys.MaterialTableFontSize] = (4f, 48f),
+        [CertificatePrintKeys.ChemistryTableFontSize] = (4f, 48f),
+        [CertificatePrintKeys.InspectionTableFontSize] = (4f, 48f),
+        [CertificatePrintKeys.FooterStatementFontSize] = (4f, 48f),
+        [CertificatePrintKeys.FooterTextFontSize] = (4f, 48f),
+        [CertificatePrintKeys.TableHeaderFontSizeDelta] = (-10f, 10f),
+        [CertificatePrintKeys.SectionSpacing] = (0f, 50f)
+    };
+
+    /// <summary>数值类配置键值校验：非数字或超出取值范围时抛业务异常（非数值键不校验）</summary>
+    private static void ValidateNumericRange(string key, string value)
+    {
+        if (!NumericRanges.TryGetValue(key, out var range)) return;
+        if (!float.TryParse(value.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
+            throw new BusinessException($"配置「{key}」的值「{value}」不是有效数字");
+        if (number < range.Min || number > range.Max)
+            throw new BusinessException($"配置「{key}」的值须在 {range.Min:0.##} ~ {range.Max:0.##} 之间（当前：{number:0.##}）");
     }
 
     /// <summary>配置键格式校验：字母开头，仅含字母/数字/下划线</summary>

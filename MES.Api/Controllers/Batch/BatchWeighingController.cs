@@ -104,7 +104,7 @@ public class BatchWeighingController : ControllerBase
     /// 批量创建轧拉坯称重（列表式录入页一次提交多行）
     /// </summary>
     [HttpPost("batch")]
-    [Authorize(Roles = Roles.Policies.BatchEdit)]
+    [Authorize]
     public async Task<ActionResult<ApiResponse<List<BatchWeighingDto>>>> CreateMany([FromBody] CreateBatchWeighingsRequest request)
     {
         if (!ModelState.IsValid)
@@ -148,7 +148,7 @@ public class BatchWeighingController : ControllerBase
 
     /// <summary>上传照片（单条上限 4 张，超限返回业务错误）</summary>
     [HttpPost("{id}/attachments")]
-    [Authorize(Roles = Roles.Policies.BatchEdit)]
+    [Authorize]
     [RequestSizeLimit(20 * 1024 * 1024)]
     public async Task<ActionResult<ApiResponse<BatchWeighingAttachmentDto>>> UploadAttachment(
         int id, [FromForm] IFormFile? file)

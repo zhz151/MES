@@ -62,8 +62,12 @@ public class AuthService : IAuthService
             return ApiResponse<LoginResponse>.Fail("用户名或密码错误");
         }
 
-        // Verify password
-        var result = await _signInManager.CheckPasswordSignInAsync(user, request.Password, false);
+        // Verify password（lockoutOnFailure: true → 连续失败达上限自动锁定账号）
+        var result = await _signInManager.CheckPasswordSignInAsync(user, request.Password, lockoutOnFailure: true);
+        if (result.IsLockedOut)
+        {
+            return ApiResponse<LoginResponse>.Fail("登录失败次数过多，账号已被锁定，请 15 分钟后再试");
+        }
         if (!result.Succeeded)
         {
             return ApiResponse<LoginResponse>.Fail("用户名或密码错误");
@@ -85,7 +89,8 @@ public class AuthService : IAuthService
             Email = user.Email ?? string.Empty,
             UserName = user.UserName ?? string.Empty,
             FullName = user.FullName,
-            Roles = roles
+            Roles = roles,
+            SecurityStamp = user.SecurityStamp
         });
 
         // Update last login time
@@ -188,7 +193,8 @@ public class AuthService : IAuthService
             Email = user.Email ?? string.Empty,
             UserName = user.UserName ?? string.Empty,
             FullName = user.FullName,
-            Roles = roles
+            Roles = roles,
+            SecurityStamp = user.SecurityStamp
         });
 
         // Get JWT settings

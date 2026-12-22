@@ -199,7 +199,7 @@ public class WorkOrderController : ControllerBase
     }
 
     [HttpGet("by-workorder-no/{workOrderNo}")]
-    [Authorize(Roles = Roles.Policies.WorkOrderView)]
+    [Authorize(Roles = Roles.Policies.WorkOrderLookupView)]
     public async Task<ActionResult<ApiResponse<WorkOrderDetailDto>>> GetByWorkOrderNo(string workOrderNo)
     {
         if (string.IsNullOrWhiteSpace(workOrderNo))

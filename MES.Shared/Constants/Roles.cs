@@ -157,9 +157,11 @@ public static class Roles
         public const string StandardEdit = "StandardEditor,StandardFull,Admin";
         public const string StandardDelete = "StandardFull,Admin";
 
-        public const string ConfigurationView = "ConfigurationViewer,ConfigurationEditor,ConfigurationFull,Admin";
-        public const string ConfigurationEdit = "ConfigurationEditor,ConfigurationFull,Admin";
-        public const string ConfigurationDelete = "ConfigurationFull,Admin";
+        // 系统参数（2026-12-22 改为超级管理员专属：整组 8 页仅 Admin 可访问，对甲方完全隐藏/不可见；
+        //   Configuration* 三档角色保留在 AspNetRoles 中兼容存量数据，但不再授予任何权限、不可再分配）
+        public const string ConfigurationView = "Admin";
+        public const string ConfigurationEdit = "Admin";
+        public const string ConfigurationDelete = "Admin";
 
         /// <summary>生产参数（周期类配置：工段天数 / 规格日产预估 / 默认天数；非报表域）</summary>
         public const string ProductionParamView = "ProductionParamViewer,ProductionParamEditor,ProductionParamFull,Admin";
@@ -201,6 +203,43 @@ public static class Roles
         public const string InspectionSummaryView = "QualityViewer,QualityEditor,QualityFull,SchedulingViewer,SchedulingEditor,SchedulingFull,ReportViewer,ReportEditor,ReportFull,Admin";
         /// <summary>受托加工库可领用「对外料投产」出库记录（受托加工库域 + 生产执行域并集：建批页选择对外加工来料时调用）</summary>
         public const string EntrustedRawIssueAvailableView = "EntrustedWarehouseViewer,EntrustedWarehouseEditor,EntrustedWarehouseFull,BatchViewer,BatchEditor,BatchFull,Admin";
+        /// <summary>工单只读查询（工单域 + 物料域 + 生产执行域 + 报表域并集：采购/委外新建页「工单信息」卡与建批/编辑批次页工单字段回填）</summary>
+        public const string WorkOrderLookupView = "WorkOrderViewer,WorkOrderEditor,WorkOrderFull,MaterialViewer,MaterialEditor,MaterialFull,BatchViewer,BatchEditor,BatchFull,ReportViewer,ReportEditor,ReportFull,Admin";
+        /// <summary>包装入库选项（仓库域 + 受托加工库域 + 报表域并集：仓库入库页与受托加工库入/出库页共用包装记录下拉）</summary>
+        public const string PackagingOptionsView = "WarehouseViewer,WarehouseEditor,WarehouseFull,EntrustedWarehouseViewer,EntrustedWarehouseEditor,EntrustedWarehouseFull,ReportViewer,ReportEditor,ReportFull,Admin";
+        /// <summary>订单技术要求只读（订单域 + 生产执行域 + 报表域并集：建批/编辑批次页开卡预填「工单技术要求」卡与备注3）</summary>
+        public const string OrderRequirementReadView = "OrderViewer,OrderEditor,OrderFull,BatchViewer,BatchEditor,BatchFull,ReportViewer,ReportEditor,ReportFull,Admin";
+        /// <summary>受托加工库订单行查询（受托加工库域 + 生产执行域 + 报表域并集：建批页按订单号带出来料区订单行信息）</summary>
+        public const string EntrustedOrderLineView = "EntrustedWarehouseViewer,EntrustedWarehouseEditor,EntrustedWarehouseFull,BatchViewer,BatchEditor,BatchFull,ReportViewer,ReportEditor,ReportFull,Admin";
+        /// <summary>站内通知（工单域 + 生产执行域 + 仓库域 + 报表域并集：仓库库存页/生产批次页/工单页读「工单变更」等通知并标已读）</summary>
+        public const string NotificationView = "WorkOrderViewer,WorkOrderEditor,WorkOrderFull,BatchViewer,BatchEditor,BatchFull,WarehouseViewer,WarehouseEditor,WarehouseFull,ReportViewer,ReportEditor,ReportFull,Admin";
+        /// <summary>仓库与库存只读查询（仓库域 + 物料域 + 报表域并集：物料管理「委外制成品」新建页选择出库仓库与库存批次）</summary>
+        public const string InventoryLookupView = "WarehouseViewer,WarehouseEditor,WarehouseFull,MaterialViewer,MaterialEditor,MaterialFull,ReportViewer,ReportEditor,ReportFull,Admin";
+        /// <summary>NCR 字典维护（质量管理域编辑档 + Admin：NCR 页面内处置方式/责任类别字典维护；端点仅放行 NcrDisposalKey / NcrResponsibilityKey 两个字典键，控制器按 DictKey 白名单二次校验）</summary>
+        public const string NcrDictionaryEdit = "QualityEditor,QualityFull,Admin";
+    }
+
+    /// <summary>
+    /// 超管专属角色（系统参数整组 Configuration* 三档）：仅超级管理员可访问系统参数页面与接口，
+    /// 非 Admin 不可授予/持有。
+    /// </summary>
+    public static bool IsAdminOnlyRole(string? role)
+    {
+        if (string.IsNullOrWhiteSpace(role)) return false;
+        return string.Equals(role, Menus.ConfigurationViewer, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(role, Menus.ConfigurationEditor, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(role, Menus.ConfigurationFull, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// 非超级管理员不可授予/持有的受限角色：系统参数三档 + 数据工具写档（DataToolEditor/DataToolFull）。
+    /// 数据工具只读档 DataToolViewer 不受限。
+    /// </summary>
+    public static bool IsRestrictedRole(string? role)
+    {
+        if (IsAdminOnlyRole(role)) return true;
+        return string.Equals(role, Menus.DataToolEditor, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(role, Menus.DataToolFull, StringComparison.OrdinalIgnoreCase);
     }
 
     public static string[] GetAllRoles()

@@ -226,7 +226,7 @@
                                     <MudSelectItem Value="@opt.Value">@opt.DisplayName</MudSelectItem>
                                 }
                             </MudSelect>
-                            <AuthorizeView Roles="@Roles.Policies.ConfigurationEdit">
+                            <AuthorizeView Roles="@Roles.Policies.QualityEdit">
                                 <MudIconButton Icon="@Icons.Material.Filled.EditNote"
                                                Size="Size.Small" Color="Color.Primary"
                                                Title="编辑处置方式字典"
@@ -286,7 +286,7 @@
                                     <MudSelectItem Value="@opt.Value">@opt.DisplayName</MudSelectItem>
                                 }
                             </MudSelect>
-                            <AuthorizeView Roles="@Roles.Policies.ConfigurationEdit">
+                            <AuthorizeView Roles="@Roles.Policies.QualityEdit">
                                 <MudIconButton Icon="@Icons.Material.Filled.EditNote"
                                                Size="Size.Small" Color="Color.Primary"
                                                Title="编辑责任类别字典"
@@ -363,15 +363,17 @@
                 <MudGrid Class="mt-4">
                     <MudItem xs="12" Class="d-flex justify-end gap-2">
                         <MudButton Variant="Variant.Text" Color="Color.Default" OnClick="GoBack">取消</MudButton>
-                        <MudButton Variant="Variant.Filled" Color="Color.Error"
-                                   OnClick="Save" Disabled="@_isSaving"
-                                   StartIcon="@Icons.Material.Filled.Save">
-                            @if (_isSaving)
-                            {
-                                <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="ml-1" />
-                            }
-                            保存
-                        </MudButton>
+                        <AuthorizeView Roles="@Roles.Policies.QualityEdit">
+                            <MudButton Variant="Variant.Filled" Color="Color.Error"
+                                       OnClick="Save" Disabled="@_isSaving"
+                                       StartIcon="@Icons.Material.Filled.Save">
+                                @if (_isSaving)
+                                {
+                                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="ml-1" />
+                                }
+                                保存
+                            </MudButton>
+                        </AuthorizeView>
                     </MudItem>
                 </MudGrid>
             </MudForm>

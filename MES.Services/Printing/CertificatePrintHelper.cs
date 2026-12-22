@@ -23,6 +23,9 @@ namespace MES.Services.Printing;
 /// </summary>
 public static class CertificatePrintHelper
 {
+    /// <summary>内容区可用宽（pt）：A4 横向页宽 841.89 − 左右页边距 20×2</summary>
+    private const float PageContentWidth = 841.89f - 40f;
+
     /// <summary>Logo 图片最大尺寸（px）</summary>
     private const float LogoSize = 46;
 
@@ -300,11 +303,20 @@ public static class CertificatePrintHelper
             // 7 字段列表：表头行（字段名中英文）+ 数据行，样式与三张明细表一致（无标题条）
             if (visible.Count > 0)
             {
+                // 权重总和很大时小权重列会被压到不足「单字符 + 内边距 + 边框」→ 分不到的列固定为最小宽，其余按原权重分剩余宽度
+                var weights = visible.Select(d => (float)Math.Max(1, d.ColumnWeight)).ToList();
+                var minColWidth = PrintColumnWidthHelper.MinColumnWidth(Math.Max(headerFont, valueFont), 2f, 0.3f);
+                var columnPlan = PrintColumnWidthHelper.Resolve(weights, visible.Select(_ => minColWidth).ToList(), PageContentWidth);
+
                 col.Item().PaddingTop(2).Table(table =>
                 {
                     table.ColumnsDefinition(cd =>
                     {
-                        foreach (var d in visible) cd.RelativeColumn(Math.Max(1, d.ColumnWeight));
+                        for (int i = 0; i < visible.Count; i++)
+                        {
+                            if (columnPlan[i] is float fixedWidth) cd.ConstantColumn(fixedWidth);
+                            else cd.RelativeColumn(weights[i]);
+                        }
                     });
 
                     table.Header(header =>
@@ -410,15 +422,25 @@ public static class CertificatePrintHelper
                     }
                 });
 
+            var headerFont = dataFontSize + GetFloat(settings, CertificatePrintKeys.TableHeaderFontSizeDelta, 0.5f);
+
+            // 权重总和很大时小权重列会被压到不足「单字符 + 内边距 + 边框」→ 分不到的列固定为最小宽，其余按原权重分剩余宽度
+            var weights = new List<float> { 1.2f }; // 首列 = 序号列
+            weights.AddRange(visible.Select(d => (float)Math.Max(1, d.ColumnWeight)));
+            var minColWidth = PrintColumnWidthHelper.MinColumnWidth(Math.Max(headerFont, dataFontSize), 2f, 0.3f);
+            var columnPlan = PrintColumnWidthHelper.Resolve(weights, weights.Select(_ => minColWidth).ToList(), PageContentWidth);
+
             col.Item().Table(table =>
             {
                 table.ColumnsDefinition(cd =>
                 {
-                    cd.RelativeColumn(1.2f); // 序号列（「序号/No.」两行表头需容纳 2 个汉字宽度）
-                    foreach (var d in visible) cd.RelativeColumn(Math.Max(1, d.ColumnWeight));
+                    for (int i = 0; i < weights.Count; i++)
+                    {
+                        if (columnPlan[i] is float fixedWidth) cd.ConstantColumn(fixedWidth);
+                        else cd.RelativeColumn(weights[i]);
+                    }
                 });
 
-                var headerFont = dataFontSize + GetFloat(settings, CertificatePrintKeys.TableHeaderFontSizeDelta, 0.5f);
                 table.Header(header =>
                 {
                     header.Cell().Element(HeaderCellStyle).Column(hc =>

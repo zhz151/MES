@@ -24,14 +24,16 @@ public class CustomAuthStateProvider : AuthenticationStateProvider
             return new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity()));
 
         _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("bearer", token);
-        var identity = new ClaimsIdentity(ParseClaimsFromJwt(token), "jwt");
+        // nameType 显式取 JWT 短名 "name"（后端 JwtService 用 JwtRegisteredClaimNames.Name 签发）：
+        // ClaimsIdentity 默认 NameClaimType 是 ClaimTypes.Name 完整 URI，不指定则 Identity.Name 恒 null
+        var identity = new ClaimsIdentity(ParseClaimsFromJwt(token), "jwt", "name", ClaimTypes.Role);
         var user = new ClaimsPrincipal(identity);
         return new AuthenticationState(user);
     }
 
     public void MarkUserAsLoggedIn(string token)
     {
-        var identity = new ClaimsIdentity(ParseClaimsFromJwt(token), "jwt");
+        var identity = new ClaimsIdentity(ParseClaimsFromJwt(token), "jwt", "name", ClaimTypes.Role);
         var user = new ClaimsPrincipal(identity);
         NotifyAuthenticationStateChanged(Task.FromResult(new AuthenticationState(user)));
     }

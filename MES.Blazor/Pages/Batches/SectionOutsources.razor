@@ -65,19 +65,21 @@
                            OnClick="ToggleMonthlyCard">
                     月度委外数据
                 </MudButton>
-                <MudButton Variant="Variant.Filled"
-                           Color="Color.Warning"
-                           StartIcon="@Icons.Material.Filled.Add"
-                           OnClick="NavigateToCreate">
-                    新建委外
-                </MudButton>
-                <MudButton Variant="Variant.Filled"
-                           Color="Color.Success"
-                           StartIcon="@Icons.Material.Filled.Recycling"
-                           Disabled="@(!selectedIds.Any())"
-                           OnClick="NavigateToBatchRecovery">
-                    登记回收 (@selectedIds.Count)
-                </MudButton>
+                <AuthorizeView Roles="@Roles.Policies.BatchEdit">
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Warning"
+                               StartIcon="@Icons.Material.Filled.Add"
+                               OnClick="NavigateToCreate">
+                        新建委外
+                    </MudButton>
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Success"
+                               StartIcon="@Icons.Material.Filled.Recycling"
+                               Disabled="@(!selectedIds.Any())"
+                               OnClick="NavigateToBatchRecovery">
+                        登记回收 (@selectedIds.Count)
+                    </MudButton>
+                </AuthorizeView>
                 <MudButton Variant="Variant.Outlined"
                            Color="Color.Default"
                            StartIcon="@Icons.Material.Filled.List"
@@ -382,12 +384,16 @@
                         }
                         @if (isEditing)
                         {
-                            <MudIconButton Icon="@Icons.Material.Filled.Check" Color="Color.Success" Size="Size.Small" Title="保存" OnClick="() => SaveEdit(item)" Disabled="@_isSaving" />
-                            <MudIconButton Icon="@Icons.Material.Filled.Close" Color="Color.Default" Size="Size.Small" Title="取消" OnClick="() => CancelEdit(item)" />
+                            <AuthorizeView Roles="@Roles.Policies.BatchEdit">
+                                <MudIconButton Icon="@Icons.Material.Filled.Check" Color="Color.Success" Size="Size.Small" Title="保存" OnClick="() => SaveEdit(item)" Disabled="@_isSaving" />
+                                <MudIconButton Icon="@Icons.Material.Filled.Close" Color="Color.Default" Size="Size.Small" Title="取消" OnClick="() => CancelEdit(item)" />
+                            </AuthorizeView>
                         }
                         else
                         {
-                            <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Warning" Size="Size.Small" Title="编辑" OnClick="() => StartEdit(item)" />
+                            <AuthorizeView Roles="@Roles.Policies.BatchEdit">
+                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Warning" Size="Size.Small" Title="编辑" OnClick="() => StartEdit(item)" />
+                            </AuthorizeView>
                         <AuthorizeView Roles="@Roles.Policies.BatchDelete">
                             <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" Title="删除" OnClick="() => DeleteItem(item)" />
                         </AuthorizeView>

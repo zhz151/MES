@@ -41,16 +41,18 @@
                 </CardHeaderContent>
                 <CardHeaderActions>
                     <MudButton Variant="Variant.Text" OnClick="GoBack">返回</MudButton>
-                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SubmitWorkOrders" Disabled="@isSubmitting">
-                        @if (isSubmitting)
-                        {
-                            <MudProgressCircular Size="Size.Small" Color="Color.Inherit" />
-                        }
-                        else
-                        {
-                            <span>生成工单</span>
-                        }
-                    </MudButton>
+                    <AuthorizeView Roles="@Roles.Policies.WorkOrderEdit">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SubmitWorkOrders" Disabled="@isSubmitting">
+                            @if (isSubmitting)
+                            {
+                                <MudProgressCircular Size="Size.Small" Color="Color.Inherit" />
+                            }
+                            else
+                            {
+                                <span>生成工单</span>
+                            }
+                        </MudButton>
+                    </AuthorizeView>
                 </CardHeaderActions>
             </MudCardHeader>
 

@@ -12,7 +12,7 @@ namespace MES.Api.Controllers.WorkOrder;
 /// </summary>
 [ApiController]
 [Route("api/notification")]
-[Authorize(Roles = Roles.Policies.WorkOrderView)]
+[Authorize(Roles = Roles.Policies.NotificationView)]
 public class NotificationController : ControllerBase
 {
     private readonly INotificationService _notificationService;

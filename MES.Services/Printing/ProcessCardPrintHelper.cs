@@ -67,6 +67,17 @@ public static class ProcessCardPrintHelper
             .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (titleLines.Length == 0) titleLines = new[] { title };
 
+        // 中间区可用宽 = (页宽 − 左右边距) × 3/5 − 左右二维码 − 标题两侧留白。
+        // 主标题行超宽时（如叠加「神能-」统一前缀后 15 字 × 18pt ≈ 266pt > 242.7pt）会把 Row 撑爆，
+        // QuestPDF 抛 DocumentLayoutException（conflicting size constraints）致整页打印失败（2026-12-22 真库实证）→
+        // 按可用宽同比缩小主标题字号（下限 6pt），同时标题容器改用 RelativeItem 由引擎兜底换行，双保险不溢出。
+        const float pageContentWidth = 841.89f - 24f;
+        var headerCenterWidth = pageContentWidth * 3f / 5f;
+        var titleAvailableWidth = headerCenterWidth - HeaderQrSize * 2 - HeaderTitleGap * 2;
+        var maxLineWidth = titleLines.Max(l => EstimateTextWidth(l, headerFontSize));
+        if (maxLineWidth > titleAvailableWidth)
+            headerFontSize = Math.Max(6f, headerFontSize * titleAvailableWidth / maxLineWidth);
+
         container.Column(col =>
         {
             col.Item().Row(row =>
@@ -77,7 +88,7 @@ public static class ProcessCardPrintHelper
                 row.RelativeItem(3).AlignCenter().Row(inner =>
                 {
                     inner.AutoItem().Width(HeaderQrSize).Height(HeaderQrSize).Image(qrBytes);
-                    inner.AutoItem().PaddingLeft(HeaderTitleGap).PaddingRight(HeaderTitleGap).AlignMiddle().Column(titleCol =>
+                    inner.RelativeItem().PaddingLeft(HeaderTitleGap).PaddingRight(HeaderTitleGap).AlignMiddle().Column(titleCol =>
                     {
                         foreach (var line in titleLines)
                         {
@@ -184,6 +195,10 @@ public static class ProcessCardPrintHelper
     {
         if (fields.Count == 0) return;
 
+        var headerFontSize = GetStyleFloat(style, ProcessCardStyleKeys.TableHeaderFontSize, 10f);
+        var cellFontSize = GetStyleFloat(style, ProcessCardStyleKeys.CellFontSize, 12f);
+        var minColWidth = PrintColumnWidthHelper.MinColumnWidth(Math.Max(headerFontSize, cellFontSize), 6f, CellBorderWidth);
+
         container.Column(col =>
         {
             // 标题行
@@ -195,23 +210,30 @@ public static class ProcessCardPrintHelper
             {
                 var rowItems = rowFields.OrderBy(f => f.ColumnIndex).ToList();
 
+                // 权重总和很大时小权重列会被压到不足「单字符 + 内边距 + 边框」→ 分不到的列固定为最小宽，其余按原权重分剩余宽度
+                var weights = rowItems.Select(f => (float)Math.Max(1, f.ColumnWeight)).ToList();
+                var columnPlan = PrintColumnWidthHelper.Resolve(weights, rowItems.Select(_ => minColWidth).ToList(), PageContentWidth);
+
                 col.Item().Table(tb =>
                 {
                     tb.ColumnsDefinition(cd =>
                     {
-                        foreach (var f in rowItems)
-                            cd.RelativeColumn(Math.Max(1, f.ColumnWeight));
+                        for (int i = 0; i < rowItems.Count; i++)
+                        {
+                            if (columnPlan[i] is float fixedWidth) cd.ConstantColumn(fixedWidth);
+                            else cd.RelativeColumn(weights[i]);
+                        }
                     });
 
                     // 表头子行
                     foreach (var f in rowItems)
                         tb.Cell().Element(HeaderCellStyle).Text(f.Label)
-                            .FontSize(GetStyleFloat(style, ProcessCardStyleKeys.TableHeaderFontSize, 10f)).Bold().AlignCenter();
+                            .FontSize(headerFontSize).Bold().AlignCenter();
 
                     // 数据子行
                     foreach (var f in rowItems)
                         tb.Cell().Element(DataCellStyle).Text(f.Value)
-                            .FontSize(GetStyleFloat(style, ProcessCardStyleKeys.CellFontSize, 12f)).AlignCenter();
+                            .FontSize(cellFontSize).AlignCenter();
                 });
             }
         });
@@ -224,18 +246,24 @@ public static class ProcessCardPrintHelper
 
         // 列数可达 33 列（8 基础 + 16 启用工段 + 9 检验项），窄列按权重分到的宽可能放不下一个汉字，
         // 此时 QuestPDF 直接抛 DocumentLayoutException（conflicting size constraints）致整页打印失败 →
-        // 按「可用宽度 ÷ 权重总和 − 内边距」反算最窄列可用宽，必要时同比缩小本表字号（下限 6pt）。
-        var narrowest = GetNarrowestColumnContentWidth(columns.Select(c => c.ColumnWeight).ToList());
-        var headerFontSize = FitFontSize(GetStyleFloat(style, ProcessCardStyleKeys.TableHeaderFontSize, 10f), narrowest);
-        var cellFontSize = FitFontSize(GetStyleFloat(style, ProcessCardStyleKeys.CellFontSize, 12f), narrowest);
+        // 权重分不到最小宽的列固定为最小宽（其余按原权重分剩余宽度），必要时再同比缩小本表字号（下限 6pt）。
+        var configuredHeaderFontSize = GetStyleFloat(style, ProcessCardStyleKeys.TableHeaderFontSize, 10f);
+        var configuredCellFontSize = GetStyleFloat(style, ProcessCardStyleKeys.CellFontSize, 12f);
+        var (columnPlan, narrowest) = ResolveProcessGroupColumns(columns, Math.Max(configuredHeaderFontSize, configuredCellFontSize));
+        var headerFontSize = FitFontSize(configuredHeaderFontSize, narrowest);
+        var cellFontSize = FitFontSize(configuredCellFontSize, narrowest);
+        var weights = columns.Select(c => (float)Math.Max(1, c.ColumnWeight)).ToList();
 
         container.Table(table =>
         {
             table.ColumnsDefinition(cd =>
             {
                 cd.ConstantColumn(SeqColumnWidth);
-                foreach (var (_, _, _, weight) in columns)
-                    cd.RelativeColumn(Math.Max(1, weight));
+                for (int i = 0; i < columns.Count; i++)
+                {
+                    if (columnPlan[i] is float fixedWidth) cd.ConstantColumn(fixedWidth);
+                    else cd.RelativeColumn(weights[i]);
+                }
             });
 
             // 表头
@@ -274,7 +302,10 @@ public static class ProcessCardPrintHelper
     /// <summary>页眉二维码与主标题之间的水平间距（pt）</summary>
     private const float HeaderTitleGap = 24f;
 
-    /// <summary>生产模式表格「#」序号固定列宽（pt），与 <see cref="GetNarrowestColumnContentWidth"/> 共用同一常量</summary>
+    /// <summary>内容区可用宽（pt）：A4 横向页宽 841.89 − 左右页边距 12×2</summary>
+    private const float PageContentWidth = 841.89f - 24f;
+
+    /// <summary>生产模式表格「#」序号固定列宽（pt）</summary>
     private const float SeqColumnWidth = 20f;
 
     /// <summary>生产模式表格单元格左右内边距（pt，单侧）；加宽会挤压窄列可用宽、可能重新触发布局异常</summary>
@@ -293,17 +324,45 @@ public static class ProcessCardPrintHelper
     private const float BlockGap = 2f;
 
     /// <summary>
-    /// 生产模式表格「最窄列」的内容可用宽（pt）：A4 横向页宽 − 左右页边距 − 序号固定列，再按权重总和均分、
-    /// 扣除单元格左右内边距。用于判断配置字号是否排得下一个汉字。
+    /// 生产模式表格列宽分配：按配置字号求每列最小宽（单字符 + 内边距 + 边框），
+    /// 权重分不到最小宽的列固定为最小宽（ConstantColumn），其余列保持相对权重（RelativeColumn）；
+    /// 若所有列的最小宽合计已超可用宽（列数过多或配置字号过大），则不做固定、保持原比例，
+    /// 并返回按比例计算的最窄列可用宽供字号自适应使用。
+    /// 返回：列宽计划（null = 保持原相对权重）+ 最窄列内容可用宽（pt，用于 FitFontSize）。
     /// </summary>
-    private static float GetNarrowestColumnContentWidth(List<int> weights)
+    private static (float?[] ColumnPlan, float NarrowestContentWidth) ResolveProcessGroupColumns(
+        List<(string Key, string Label, int ColumnIndex, int ColumnWeight)> columns, float configuredMaxFont)
     {
-        const float pageContentWidth = 841.89f - 24f;   // A4 横向 841.89pt − 页边距 12×2
+        var weights = columns.Select(c => (float)Math.Max(1, c.ColumnWeight)).ToList();
+        var availableWidth = PageContentWidth - SeqColumnWidth;
+        var minColWidth = PrintColumnWidthHelper.MinColumnWidth(configuredMaxFont, ProcessGroupCellPadding, CellBorderWidth);
 
-        var totalWeight = weights.Sum(w => Math.Max(1, w));
-        if (totalWeight <= 0) return pageContentWidth;
+        if (minColWidth * weights.Count >= availableWidth)
+        {
+            // 全部列都固定为最小宽也放不下：保持原权重比例，交给字号自适应（下限 6pt）兜底
+            var totalWeight = weights.Sum();
+            var narrowestColumnWidth = availableWidth * weights.Min() / totalWeight;
+            return (new float?[weights.Count], Math.Max(0f, narrowestColumnWidth - ProcessGroupCellPadding * 2 - CellBorderWidth * 2));
+        }
 
-        return (pageContentWidth - SeqColumnWidth) / totalWeight - ProcessGroupCellPadding * 2 - CellBorderWidth * 2;
+        var plan = PrintColumnWidthHelper.Resolve(weights, weights.Select(_ => minColWidth).ToList(), availableWidth);
+        var fixedCount = plan.Count(p => p.HasValue);
+        var remainingWidth = availableWidth - fixedCount * minColWidth;
+        var remainingWeight = 0f;
+        var minFreeWeight = float.MaxValue;
+        for (int i = 0; i < weights.Count; i++)
+        {
+            if (plan[i].HasValue) continue;
+            remainingWeight += weights[i];
+            minFreeWeight = Math.Min(minFreeWeight, weights[i]);
+        }
+
+        // 固定列宽 = minColWidth；未固定列中最窄者 = 剩余宽 × 最小权重 / 剩余权重和
+        var narrowestWidth = minColWidth;
+        if (remainingWeight > 0f && minFreeWeight < float.MaxValue)
+            narrowestWidth = Math.Min(minColWidth, remainingWidth * minFreeWeight / remainingWeight);
+
+        return (plan, Math.Max(0f, narrowestWidth - ProcessGroupCellPadding * 2 - CellBorderWidth * 2));
     }
 
     /// <summary>
@@ -314,6 +373,18 @@ public static class ProcessCardPrintHelper
     {
         var floor = Math.Min(6f, configured);
         return Math.Clamp(Math.Min(configured, availableWidth), floor, configured);
+    }
+
+    /// <summary>
+    /// 估算一行文本的渲染宽度（pt）：中文/全角字符按 1.02em、其余字符按 0.62em 保守估算，
+    /// 用于页眉主标题按可用宽自适应缩字号，避免超宽撑爆 Row 触发布局异常。
+    /// </summary>
+    private static float EstimateTextWidth(string text, float fontSize)
+    {
+        float em = 0;
+        foreach (var ch in text)
+            em += ch >= 0x2E80 ? 1.02f : 0.62f;
+        return em * fontSize;
     }
 
     // ========== 单元格样式 ==========

@@ -57,7 +57,7 @@ public class GradeMappingController : ControllerBase
     /// 获取所有牌号对照（用于下拉框）
     /// </summary>
     [HttpGet("all")]
-    [Authorize(Roles = Roles.Policies.StandardView)]
+    [Authorize]
     public async Task<ActionResult<ApiResponse<List<StandardGradeMappingDto>>>> GetAll()
     {
         var result = await _service.GetAllAsync();

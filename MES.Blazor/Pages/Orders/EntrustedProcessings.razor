@@ -17,7 +17,9 @@
                 <MudText Typo="Typo.h5" Class="font-weight-bold"><MudIcon Icon="@Icons.Material.Filled.PrecisionManufacturing" Class="mr-2" Color="Color.Primary" />受托加工登记</MudText>
             </CardHeaderContent>
             <CardHeaderActions>
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="NavigateToCreate">新建受托加工</MudButton>
+                <AuthorizeView Roles="@Roles.Policies.OrderEdit">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="NavigateToCreate">新建受托加工</MudButton>
+                </AuthorizeView>
             </CardHeaderActions>
         </MudCardHeader>
         <MudCardContent>
@@ -137,8 +139,12 @@
                         <MudTd Class="@($"{_cellClass} {_cellAlignClass}")">@RenderCell(item, col)</MudTd>
                     }
                     <MudTd Style="min-width:100px; white-space:nowrap;">
-                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" Title="编辑整单" OnClick="() => NavigateToEdit(item.OrderNo)" />
-                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" Title="删除" OnClick="() => DeleteOrder(item)" />
+                        <AuthorizeView Roles="@Roles.Policies.OrderEdit">
+                            <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" Title="编辑整单" OnClick="() => NavigateToEdit(item.OrderNo)" />
+                        </AuthorizeView>
+                        <AuthorizeView Roles="@Roles.Policies.OrderDelete">
+                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" Title="删除" OnClick="() => DeleteOrder(item)" />
+                        </AuthorizeView>
                     </MudTd>
                 </RowTemplate>
                 <FooterContent>

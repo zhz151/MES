@@ -41,6 +41,10 @@ public class JwtService : IJwtService
             new Claim("fullName", request.FullName ?? string.Empty)
         };
 
+        // 安全戳（用于服务端校验：重置密码等操作后旧令牌失效）
+        if (!string.IsNullOrEmpty(request.SecurityStamp))
+            claims.Add(new Claim("sstamp", request.SecurityStamp));
+
         // Add role claims
         foreach (var role in request.Roles)
         {

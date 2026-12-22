@@ -95,14 +95,16 @@
                             </div>
                         }
                         <div class="mt-3">
-                            <MudButton Variant="Variant.Filled" Color="Color.Primary"
-                                       StartIcon="@Icons.Material.Filled.Save" OnClick="SaveFormatSettings">
-                                保存格式设置
-                            </MudButton>
-                            <MudButton Variant="Variant.Text" Color="Color.Warning"
-                                       StartIcon="@Icons.Material.Filled.Refresh" OnClick="ResetColumnDefaults" Class="ml-2">
-                                恢复默认
-                            </MudButton>
+                            <AuthorizeView Roles="@Roles.Policies.BatchEdit">
+                                <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                                           StartIcon="@Icons.Material.Filled.Save" OnClick="SaveFormatSettings">
+                                    保存格式设置
+                                </MudButton>
+                                <MudButton Variant="Variant.Text" Color="Color.Warning"
+                                           StartIcon="@Icons.Material.Filled.Refresh" OnClick="ResetColumnDefaults" Class="ml-2">
+                                    恢复默认
+                                </MudButton>
+                            </AuthorizeView>
                         </div>
                     </MudTabPanel>
                     <MudTabPanel Text="打印版式">
@@ -137,14 +139,16 @@
                             }
                         </div>
                         <div class="mt-3">
-                            <MudButton Variant="Variant.Filled" Color="Color.Primary"
-                                       StartIcon="@Icons.Material.Filled.Save" OnClick="SaveStyleSettings">
-                                保存版式设置
-                            </MudButton>
-                            <MudButton Variant="Variant.Text" Color="Color.Warning"
-                                       StartIcon="@Icons.Material.Filled.Refresh" OnClick="ResetStyleDefaults" Class="ml-2">
-                                恢复默认
-                            </MudButton>
+                            <AuthorizeView Roles="@Roles.Policies.BatchEdit">
+                                <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                                           StartIcon="@Icons.Material.Filled.Save" OnClick="SaveStyleSettings">
+                                    保存版式设置
+                                </MudButton>
+                                <MudButton Variant="Variant.Text" Color="Color.Warning"
+                                           StartIcon="@Icons.Material.Filled.Refresh" OnClick="ResetStyleDefaults" Class="ml-2">
+                                    恢复默认
+                                </MudButton>
+                            </AuthorizeView>
                         </div>
                     </MudTabPanel>
                 </MudTabs>

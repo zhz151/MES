@@ -1,10 +1,11 @@
-@* 用户创建/编辑弹窗：15 主菜单 × 3 档（无/查/查增改/查增改删）+ Admin 隐式全权开关
+@* 用户创建/编辑弹窗：17 主菜单 × 3 档（无/查/查增改/查增改删）+ Admin 隐式全权开关
    纯一级模型（2026-08-26 用户决策，取消全部二级菜单权限）*@
 @namespace MES.Blazor.Shared
 @using MES.Core.Models
 @using MES.Blazor.Helpers
 @inject ISnackbar Snackbar
 @inject UserService UserService
+@inject AuthenticationStateProvider AuthStateProvider
 
 <MudDialog>
     <TitleContent>
@@ -71,13 +72,25 @@
                             一键填充
                         </MudButton>
                     </div>
-                    <MudText Typo="Typo.caption" Class="mt-1 text-secondary">填充后新用户权限与参考用户完全相同，可微调；参考用户若为超级管理员，将一并复制管理员身份。</MudText>
+                    <MudText Typo="Typo.caption" Class="mt-1 text-secondary">填充后新用户权限与参考用户完全相同，可微调；参考用户若为超级管理员，将一并复制管理员身份（无权限的项目会被自动剔除）。</MudText>
                 </MudPaper>
             }
 
-            <MudText Typo="Typo.subtitle2" Class="mb-2">角色分配（15 主菜单 × 3 档）</MudText>
+            <div class="d-flex align-center mb-2">
+                <MudText Typo="Typo.subtitle2">角色分配（@VisibleMenus.Count 主菜单 × 3 档）</MudText>
+                @if (_isCurrentUserAdmin)
+                {
+                    <MudSpacer />
+                    <MudButton Variant="Variant.Outlined"
+                               Color="Color.Secondary"
+                               Size="Size.Small"
+                               OnClick="ApplyClientAdminPreset">
+                        填入甲方管理员预设
+                    </MudButton>
+                }
+            </div>
             <MudPaper Elevation="0" Class="pa-3" Style="border: 1px solid #e0e0e0; max-height: 420px; overflow-y: auto;">
-                @foreach (var menu in UserRoleDisplayHelper.MenuTiers)
+                @foreach (var menu in VisibleMenus)
                 {
                     <div class="d-flex align-center mb-1" Style="min-height: 40px;">
                         <div Style="width: 120px; flex-shrink: 0; text-align: right; padding-right: 12px;">
@@ -89,20 +102,26 @@
                                    Variant="Variant.Outlined"
                                    Dense="true"
                                    Style="width: 200px; flex-shrink: 0; margin: 0;">
-                            @foreach (var tier in UserRoleDisplayHelper.TierOptions)
+                            @foreach (var tier in GetTierOptions(menu))
                             {
                                 <MudSelectItem Value="@tier">@UserRoleDisplayHelper.GetTierDisplayName(tier)</MudSelectItem>
                             }
                         </MudSelect>
                     </div>
                 }
-                <MudDivider Class="my-2" />
-                <div class="d-flex align-center">
-                    <MudSwitch @bind-Value="_isAdmin"
-                               Label="超级管理员（隐式全权，可操作所有菜单）"
-                               Color="Color.Error"
-                               Disabled="@(!IsCreate && _originalIsAdmin)" />
-                </div>
+                @if (_isCurrentUserAdmin)
+                {
+                    <MudDivider Class="my-2" />
+                    <div class="d-flex align-center">
+                        <MudSwitch @bind-Value="_isAdmin"
+                                   Label="超级管理员（隐式全权，可操作所有菜单）"
+                                   Color="Color.Error"
+                                   Disabled="@(!IsCreate && _originalIsAdmin)" />
+                    </div>
+                }
+                <MudText Typo="Typo.caption" Class="mt-2 text-secondary">
+                    系统参数整组为超级管理员专属，不参与角色分配；超级管理员身份仅超级管理员可授予。
+                </MudText>
             </MudPaper>
 
             @if (!string.IsNullOrEmpty(_errorMessage))
@@ -147,6 +166,18 @@
     private Dictionary<string, string> _tierByMenu = new();
     private bool _isAdmin;
     private bool _originalIsAdmin;
+    // 当前操作者是否超级管理员（决定是否渲染超级管理员开关/预设按钮，并净化参考用户复制）
+    private bool _isCurrentUserAdmin;
+
+    /// <summary>可分配档位的主菜单（排除超级管理员专属菜单：系统参数整组）</summary>
+    private List<UserRoleDisplayHelper.MenuTier> VisibleMenus
+        => UserRoleDisplayHelper.MenuTiers.Where(m => !m.AdminOnly).ToList();
+
+    /// <summary>某菜单当前可选档位：非超管的数据工具只提供「无 / 查」两档（写档仅超级管理员可授予，服务端同样拦截）</summary>
+    private IReadOnlyList<string> GetTierOptions(UserRoleDisplayHelper.MenuTier menu)
+        => !_isCurrentUserAdmin && menu.Prefix == "DataTool"
+            ? new[] { UserRoleDisplayHelper.TierNone, UserRoleDisplayHelper.TierViewer }
+            : UserRoleDisplayHelper.TierOptions;
 
     // 参考用户复制：新建时可选一个老用户，其权限作为新用户初始权限（复用 GetPagedAsync 返回的 UserDto.Roles）
     private List<UserDto> _referenceUsers = new();
@@ -174,10 +205,21 @@
         }
 
         var parsed = UserRoleDisplayHelper.ParseRoles(roles);
-        // 新建用户：9 业务域菜单默认「查」，其余系统菜单默认「无」
+        // 新建用户：10 业务域菜单默认「查」，其余系统菜单默认「无」
         _tierByMenu = IsCreate ? UserRoleDisplayHelper.GetDefaultTiers() : parsed.TierByMenu;
         _isAdmin = parsed.IsAdmin;
         _originalIsAdmin = parsed.IsAdmin;
+
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        _isCurrentUserAdmin = authState.User.IsInRole(Roles.Admin);
+
+        // 非超管编辑时，数据工具若为写档（历史存量/异常）统一显示为「查」，避免下拉值不在可选档位内
+        if (!_isCurrentUserAdmin)
+        {
+            var dataToolTier = _tierByMenu.GetValueOrDefault("DataTool");
+            if (dataToolTier is UserRoleDisplayHelper.TierEditor or UserRoleDisplayHelper.TierFull)
+                _tierByMenu["DataTool"] = UserRoleDisplayHelper.TierViewer;
+        }
 
         // 新建模式加载参考用户列表（供复制权限）
         if (IsCreate)
@@ -205,7 +247,7 @@
         }
     }
 
-    /// <summary>一键填充：将参考用户的权限整体覆盖当前设置（含 Admin 身份，用户可手动调整）</summary>
+    /// <summary>一键填充：将参考用户的权限整体覆盖当前设置（超管专属/受限项按操作者权限净化）</summary>
     private void ApplyReferenceUser()
     {
         var refUser = _referenceUsers.FirstOrDefault(u => u.Id == _selectedReferenceUserId);
@@ -214,11 +256,42 @@
         try
         {
             var parsed = UserRoleDisplayHelper.ParseRoles(refUser.Roles);
-            _tierByMenu = parsed.TierByMenu;
-            _isAdmin = parsed.IsAdmin;
+            var tierByMenu = parsed.TierByMenu;
+            var isAdmin = parsed.IsAdmin;
+            var sanitized = false;
+
+            // 超级管理员专属菜单（系统参数整组）不参与分配
+            foreach (var menu in UserRoleDisplayHelper.MenuTiers.Where(m => m.AdminOnly))
+            {
+                if (tierByMenu.GetValueOrDefault(menu.Prefix) != UserRoleDisplayHelper.TierNone)
+                {
+                    tierByMenu[menu.Prefix] = UserRoleDisplayHelper.TierNone;
+                    sanitized = true;
+                }
+            }
+            // 非超管不可复制超级管理员身份与受限角色（数据工具写档降为只读）
+            if (!_isCurrentUserAdmin)
+            {
+                if (isAdmin)
+                {
+                    isAdmin = false;
+                    sanitized = true;
+                }
+                var dataToolTier = tierByMenu.GetValueOrDefault("DataTool");
+                if (dataToolTier is UserRoleDisplayHelper.TierEditor or UserRoleDisplayHelper.TierFull)
+                {
+                    tierByMenu["DataTool"] = UserRoleDisplayHelper.TierViewer;
+                    sanitized = true;
+                }
+            }
+
+            _tierByMenu = tierByMenu;
+            _isAdmin = isAdmin;
             _errorMessage = "";
             StateHasChanged();
-            if (parsed.IsAdmin)
+            if (sanitized)
+                Snackbar.Add($"已复制「{refUser.UserName}」的权限，已自动剔除超出您权限范围的项目", Severity.Warning);
+            else if (isAdmin)
                 Snackbar.Add($"已复制「{refUser.UserName}」的权限（含超级管理员身份，请确认）", Severity.Warning);
             else
                 Snackbar.Add($"已复制「{refUser.UserName}」的权限，可微调", Severity.Success);
@@ -231,6 +304,27 @@
         {
             _isFillingReference = false;
         }
+    }
+
+    /// <summary>甲方管理员预设（仅超级管理员可用）：全部业务域 + 生产参数 + 基础资料 + 用户管理 = 查增改删；
+    /// 报表/扫码及看板/数据工具（只读）= 查；不授予系统参数整组与数据工具写档、非超级管理员。</summary>
+    private void ApplyClientAdminPreset()
+    {
+        var tiers = UserRoleDisplayHelper.MenuTiers.ToDictionary(m => m.Prefix, _ => UserRoleDisplayHelper.TierNone);
+        foreach (var prefix in new[]
+                 {
+                     "Order", "WorkOrder", "Scheduling", "Batch", "Quality", "Material", "Warehouse",
+                     "EntrustedWarehouse", "Equipment", "Standard", "ProductionParam", "BasicData", "User"
+                 })
+            tiers[prefix] = UserRoleDisplayHelper.TierFull;
+        foreach (var prefix in new[] { "Report", "Scan", "DataTool" })
+            tiers[prefix] = UserRoleDisplayHelper.TierViewer;
+
+        _tierByMenu = tiers;
+        _isAdmin = false;
+        _errorMessage = "";
+        StateHasChanged();
+        Snackbar.Add("已填入甲方管理员预设（业务域+生产参数+基础资料+用户管理=查增改删，报表/扫码/数据工具只读），可微调", Severity.Success);
     }
 
     /// <summary>一级档位变更：同步字典</summary>
@@ -263,7 +357,7 @@
 
         try
         {
-            var selectedRoles = UserRoleDisplayHelper.BuildRoles(_tierByMenu, _isAdmin);
+            var selectedRoles = UserRoleDisplayHelper.BuildRoles(_tierByMenu, _isCurrentUserAdmin && _isAdmin);
 
             if (IsCreate)
             {

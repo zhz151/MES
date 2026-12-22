@@ -26,7 +26,9 @@
                            Color="@(_showMonthly ? Color.Primary : Color.Default)"
                            StartIcon="@(_showMonthly ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
                            OnClick="ToggleMonthly">月度委外制成品</MudButton>
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="NavigateToCreate">新建委外制成品</MudButton>
+                <AuthorizeView Roles="@Roles.Policies.MaterialEdit">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="NavigateToCreate">新建委外制成品</MudButton>
+                </AuthorizeView>
             </CardHeaderActions>
         </MudCardHeader>
         <MudCardContent>
@@ -284,8 +286,12 @@
                         <MudTd Class="@($"{_cellClass} {_cellAlignClass}")">@RenderCell(item, col)</MudTd>
                     }
                     <MudTd Style="min-width:90px;">
-                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Warning" Size="Size.Small" Title="编辑" OnClick="() => NavigateToEdit(item.Id)" />
-                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" Title="删除" OnClick="() => DeleteOrder(item)" />
+                        <AuthorizeView Roles="@Roles.Policies.MaterialEdit">
+                            <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Warning" Size="Size.Small" Title="编辑" OnClick="() => NavigateToEdit(item.Id)" />
+                        </AuthorizeView>
+                        <AuthorizeView Roles="@Roles.Policies.MaterialDelete">
+                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" Title="删除" OnClick="() => DeleteOrder(item)" />
+                        </AuthorizeView>
                     </MudTd>
                 </RowTemplate>
                 <FooterContent>

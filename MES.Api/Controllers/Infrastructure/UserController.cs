@@ -25,7 +25,7 @@ public class UserController : ControllerBase
         [FromQuery] int pageSize = 20,
         [FromQuery] string? keyword = null,
         [FromQuery] string? sortBy = null,
-        [FromQuery] bool isDescending = true)
+        [FromQuery] bool isDescending = false)
     {
         if (pageSize > 5000) pageSize = 5000;
         var result = await _userManagementService.GetPagedAsync(pageIndex, pageSize, keyword, sortBy, isDescending);
@@ -37,10 +37,8 @@ public class UserController : ControllerBase
     public async Task<ActionResult<ApiResponse<UserDto>>> Create([FromBody] CreateUserRequest request)
     {
         if (!ModelState.IsValid)
-            return BadRequest(ApiResponse<UserDto>.Fail("请求参数无效"));
+            return Ok(ApiResponse<UserDto>.Fail("请求参数无效"));
         var result = await _userManagementService.CreateAsync(request);
-        if (!result.Success)
-            return BadRequest(result);
         return Ok(result);
     }
 
@@ -49,10 +47,8 @@ public class UserController : ControllerBase
     public async Task<ActionResult<ApiResponse<UserDto>>> Update(string userId, [FromBody] UpdateUserRequest request)
     {
         if (!ModelState.IsValid)
-            return BadRequest(ApiResponse<UserDto>.Fail("请求参数无效"));
+            return Ok(ApiResponse<UserDto>.Fail("请求参数无效"));
         var result = await _userManagementService.UpdateAsync(userId, request);
-        if (!result.Success)
-            return BadRequest(result);
         return Ok(result);
     }
 
@@ -61,10 +57,8 @@ public class UserController : ControllerBase
     public async Task<ActionResult<ApiResponse<object>>> ResetPassword(string userId, [FromBody] ResetPasswordRequest request)
     {
         if (!ModelState.IsValid)
-            return BadRequest(ApiResponse<object>.Fail("请求参数无效"));
+            return Ok(ApiResponse<object>.Fail("请求参数无效"));
         var result = await _userManagementService.ResetPasswordAsync(userId, request);
-        if (!result.Success)
-            return BadRequest(result);
         return Ok(result);
     }
 
@@ -73,8 +67,6 @@ public class UserController : ControllerBase
     public async Task<ActionResult<ApiResponse<object>>> Delete(string userId)
     {
         var result = await _userManagementService.DeleteAsync(userId);
-        if (!result.Success)
-            return BadRequest(result);
         return Ok(result);
     }
 }

@@ -17,12 +17,14 @@
                 </MudText>
             </CardHeaderContent>
             <CardHeaderActions>
-                <MudButton Variant="Variant.Filled"
-                           Color="Color.Primary"
-                           StartIcon="@Icons.Material.Filled.Add"
-                           OnClick="OpenCreateDialog">
-                    新建用户
-                </MudButton>
+                <AuthorizeView Roles="@Roles.Policies.UserEdit">
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.Add"
+                               OnClick="OpenCreateDialog">
+                        新建用户
+                    </MudButton>
+                </AuthorizeView>
             </CardHeaderActions>
         </MudCardHeader>
 
@@ -112,7 +114,7 @@
                                         @(string.IsNullOrWhiteSpace(item.Remark) ? "-" : item.Remark)
                                         break;
                                     case "Roles":
-                                        @(item.Roles.Contains(Roles.Admin) ? "超级管理员" : "-")
+                                        @FormatRoles(item)
                                         break;
                                     case "IsActive":
                                         <MudChip Size="Size.Small" Color="@(item.IsActive ? Color.Success : Color.Error)">
@@ -129,12 +131,14 @@
                             </MudTd>
                         }
                         <MudTd DataLabel="操作">
-                            <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small"
-                                           Color="Color.Primary" Title="编辑"
-                                           OnClick="@(() => OpenEditDialog(item))" />
-                            <MudIconButton Icon="@Icons.Material.Filled.LockReset" Size="Size.Small"
-                                           Color="Color.Warning" Title="重置密码"
-                                           OnClick="@(() => OpenResetPasswordDialog(item))" />
+                            <AuthorizeView Roles="@Roles.Policies.UserEdit">
+                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small"
+                                               Color="Color.Primary" Title="编辑"
+                                               OnClick="@(() => OpenEditDialog(item))" />
+                                <MudIconButton Icon="@Icons.Material.Filled.LockReset" Size="Size.Small"
+                                               Color="Color.Warning" Title="重置密码"
+                                               OnClick="@(() => OpenResetPasswordDialog(item))" />
+                            </AuthorizeView>
                             <AuthorizeView Roles="@Roles.Policies.UserDelete">
                                 <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small"
                                                Color="Color.Error" Title="删除"

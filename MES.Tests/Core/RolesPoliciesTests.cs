@@ -54,7 +54,6 @@ public class RolesPoliciesTests
     [InlineData("DataTool")]
     [InlineData("Scan")]
     [InlineData("BasicData")]
-    [InlineData("Configuration")]
     [InlineData("User")]
     public void MenuTierPolicies_AreConsistent(string prefix)
     {
@@ -79,6 +78,53 @@ public class RolesPoliciesTests
         view.Should().Contain(full);
         edit.Should().Contain(full);
         del.Should().Contain(full);
+    }
+
+    /// <summary>系统参数整组（Configuration*）2026-12-22 改为超级管理员专属：三档策略均只含 Admin</summary>
+    [Fact]
+    public void ConfigurationPolicies_仅Admin()
+    {
+        GetPolicy("ConfigurationView").Should().Be("Admin");
+        GetPolicy("ConfigurationEdit").Should().Be("Admin");
+        GetPolicy("ConfigurationDelete").Should().Be("Admin");
+    }
+
+    /// <summary>超管专属/受限角色判定：Configuration* 与 DataTool 写档受限，DataToolViewer 与普通菜单档不受限</summary>
+    [Fact]
+    public void RestrictedRoles_判定()
+    {
+        Roles.IsAdminOnlyRole("ConfigurationViewer").Should().BeTrue();
+        Roles.IsAdminOnlyRole("ConfigurationFull").Should().BeTrue();
+        Roles.IsAdminOnlyRole("ConfigurationEditor").Should().BeTrue();
+        Roles.IsAdminOnlyRole("DataToolEditor").Should().BeFalse();
+
+        Roles.IsRestrictedRole("ConfigurationViewer").Should().BeTrue();
+        Roles.IsRestrictedRole("DataToolEditor").Should().BeTrue();
+        Roles.IsRestrictedRole("DataToolFull").Should().BeTrue();
+        Roles.IsRestrictedRole("DataToolViewer").Should().BeFalse();
+        Roles.IsRestrictedRole("UserFull").Should().BeFalse();
+        Roles.IsRestrictedRole("Admin").Should().BeFalse();
+        Roles.IsRestrictedRole(null).Should().BeFalse();
+    }
+
+    /// <summary>跨域并集策略：应同时覆盖调用方所属菜单档位与报表域</summary>
+    [Fact]
+    public void CrossDomainUnionPolicies_包含预期菜单档位()
+    {
+        GetPolicy("WorkOrderLookupView").Split(',').Should()
+            .Contain("WorkOrderViewer").And.Contain("MaterialViewer").And.Contain("BatchViewer").And.Contain("ReportViewer").And.Contain("Admin");
+        GetPolicy("PackagingOptionsView").Split(',').Should()
+            .Contain("WarehouseViewer").And.Contain("EntrustedWarehouseViewer").And.Contain("ReportViewer").And.Contain("Admin");
+        GetPolicy("OrderRequirementReadView").Split(',').Should()
+            .Contain("OrderViewer").And.Contain("BatchViewer").And.Contain("ReportViewer").And.Contain("Admin");
+        GetPolicy("EntrustedOrderLineView").Split(',').Should()
+            .Contain("EntrustedWarehouseViewer").And.Contain("BatchViewer").And.Contain("ReportViewer").And.Contain("Admin");
+        GetPolicy("NotificationView").Split(',').Should()
+            .Contain("WorkOrderViewer").And.Contain("BatchViewer").And.Contain("WarehouseViewer").And.Contain("ReportViewer").And.Contain("Admin");
+        GetPolicy("BatchPlanSummaryView").Split(',').Should()
+            .Contain("BatchViewer").And.Contain("SchedulingViewer").And.Contain("ReportViewer").And.Contain("Admin");
+        GetPolicy("InventoryLookupView").Split(',').Should()
+            .Contain("WarehouseViewer").And.Contain("MaterialViewer").And.Contain("ReportViewer").And.Contain("Admin");
     }
 
     [Fact]

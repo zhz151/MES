@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.JSInterop;
 using MudBlazor;
 using MES.Blazor.Components;
@@ -28,6 +29,9 @@ public partial class OrderDemandAdjustment
     private int _loadVersion;
     private bool _resetToFirstPage;
     private int _pageSize = 10;
+
+    // 是否具备工单编辑权限（无权限时催单/暂停/强制完成/备注仅只读展示）
+    private bool _canEdit;
 
     // 选中行（WorkOrderId）
     private HashSet<int> _selectedIds = new();
@@ -557,6 +561,11 @@ public partial class OrderDemandAdjustment
 
     protected override async Task OnInitializedAsync()
     {
+        var authState = await AuthProvider.GetAuthenticationStateAsync();
+        _canEdit = Roles.Policies.WorkOrderEdit
+            .Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Any(r => authState.User.IsInRole(r.Trim()));
+
         _allColumns = GetAllColumnDefs();
 
         // 恢复排序/筛选/列显隐状态
@@ -730,6 +739,11 @@ public partial class OrderDemandAdjustment
                 builder.AddContent(0, DictValueDisplayHelper.GetText(DictValueDefaults.RawMaterialLockRemarkKey, item.RawMaterialLockRemark) ?? "-");
                 break;
             case "IsUrging":
+                if (!_canEdit)
+                {
+                    builder.AddContent(0, item.IsUrging ? "是" : "否");
+                    break;
+                }
                 // 内联编辑：Switch 切换催单状态
                 builder.OpenElement(0, "div");
                 builder.AddAttribute(1, "style", "display:flex; align-items:center; gap:4px;");
@@ -747,6 +761,11 @@ public partial class OrderDemandAdjustment
                 builder.CloseElement();
                 break;
             case "IsBatchDelivery":
+                if (!_canEdit)
+                {
+                    builder.AddContent(0, item.IsBatchDelivery ? "是" : "否");
+                    break;
+                }
                 // 内联编辑：Switch 切换分批交货
                 builder.OpenElement(0, "div");
                 builder.AddAttribute(1, "style", "display:flex; align-items:center; gap:4px;");
@@ -764,6 +783,11 @@ public partial class OrderDemandAdjustment
                 builder.CloseElement();
                 break;
             case "IsPaused":
+                if (!_canEdit)
+                {
+                    builder.AddContent(0, item.IsPaused ? "是" : "否");
+                    break;
+                }
                 // 内联编辑：Switch 切换暂停状态（与强制完成互斥）
                 builder.OpenElement(0, "div");
                 builder.AddAttribute(1, "style", "display:flex; align-items:center; gap:4px;");
@@ -782,6 +806,11 @@ public partial class OrderDemandAdjustment
                 builder.CloseElement();
                 break;
             case "IsForceCompleted":
+                if (!_canEdit)
+                {
+                    builder.AddContent(0, item.IsForceCompleted ? "是" : "否");
+                    break;
+                }
                 // 内联编辑：Switch 切换强制完成状态（与暂停互斥，置是后执行阶段=工单完成）
                 builder.OpenElement(0, "div");
                 builder.AddAttribute(1, "style", "display:flex; align-items:center; gap:4px;");
@@ -800,6 +829,11 @@ public partial class OrderDemandAdjustment
                 builder.CloseElement();
                 break;
             case "AdjustmentRemark":
+                if (!_canEdit)
+                {
+                    builder.AddContent(0, item.AdjustmentRemark ?? "-");
+                    break;
+                }
                 // 内联编辑：文本框
                 builder.OpenComponent<MudTextField<string?>>(0);
                 builder.AddAttribute(1, "Value", item.AdjustmentRemark);

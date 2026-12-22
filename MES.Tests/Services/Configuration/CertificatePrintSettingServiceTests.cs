@@ -269,4 +269,42 @@ public class CertificatePrintSettingServiceTests : TestBase
         after.Should().ContainKey("PageFontSize");
         after["CompanyName"].Should().Be("新名");
     }
+
+    // ========== 数值范围校验（2026-12-22） ==========
+
+    [Theory]
+    [InlineData("PageFontSize", "3")]      // 低于下限 4
+    [InlineData("PageFontSize", "49")]     // 高于上限 48
+    [InlineData("PageFontSize", "abc")]    // 非数字
+    [InlineData("TableHeaderFontSizeDelta", "-11")]
+    [InlineData("TableHeaderFontSizeDelta", "11")]
+    [InlineData("SectionSpacing", "-1")]
+    [InlineData("SectionSpacing", "51")]
+    public async Task SaveAllAsync_数值类配置越界或非数字_抛业务异常(string key, string value)
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        await FluentActions.Invoking(() => svc.SaveAllAsync(new List<CertificatePrintSettingDto>
+            {
+                Dto(key, value, "测试")
+            }))
+            .Should().ThrowAsync<MES.Core.Exceptions.BusinessException>();
+    }
+
+    [Fact]
+    public async Task SaveAllAsync_数值类配置在范围内_可保存()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var written = await svc.SaveAllAsync(new List<CertificatePrintSettingDto>
+        {
+            Dto("PageFontSize", "4", "正文字号"),
+            Dto("TableHeaderFontSizeDelta", "-10", "表头字号差"),
+            Dto("SectionSpacing", "0", "分区间距")
+        });
+
+        written.Should().Be(3);
+    }
 }

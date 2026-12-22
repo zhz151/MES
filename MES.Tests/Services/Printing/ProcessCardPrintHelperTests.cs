@@ -20,14 +20,15 @@ public class ProcessCardPrintHelperTests
         QuestPDF.Settings.License = LicenseType.Community;
     }
 
-    /// <summary>真库 ProcessCardStyleDefinitions 实测值（字体族/字号）</summary>
-    private static Dictionary<string, string> RealStyle(int pageFontSize = 10, int tableHeaderFontSize = 10) => new()
+    /// <summary>真库 ProcessCardStyleDefinitions 实测值（2026-12-22：正文字号 18 / 数据字号 12 / 表头 10 / 主标题 2 行）</summary>
+    private static Dictionary<string, string> RealStyle(int pageFontSize = 18, int tableHeaderFontSize = 10) => new()
     {
-        ["BatchNoFontSize"] = "10",
+        ["BatchNoFontSize"] = "16",
         ["BlockTitleFontSize"] = "10",
-        ["CellFontSize"] = "10",
+        ["CellFontSize"] = "12",
         ["HeaderFontFamily"] = "SimSun",
         ["HeaderFontSize"] = "18",
+        ["HeaderTitle"] = "常州神能金属制品有限公司\n工艺流转卡",
         ["PageFontFamily"] = "华文仿宋",
         ["PageFontSize"] = pageFontSize.ToString(),
         ["TableHeaderFontSize"] = tableHeaderFontSize.ToString(),
@@ -242,5 +243,35 @@ public class ProcessCardPrintHelperTests
         style2[ProcessCardStyleKeys.HeaderTitle] = "XXXX公司\n工艺流转卡";
         var pdf2 = Generate(style2);
         Assert.True(pdf2.Length > 0);
+    }
+
+    [Fact]
+    public void GeneratePdf_长主标题叠加统一前缀_自适应缩字号不抛布局异常()
+    {
+        // 2026-12-22 线上实证：真库版式 + 「神能-」统一前缀叠加后首行 15 字 × 18pt ≈ 266pt，
+        // 页眉中间区（左右二维码占位后）标题可用宽仅约 242.7pt → 不缩字号会撑爆 Row 抛 DocumentLayoutException
+        var style = RealStyle();
+        style[ProcessCardStyleKeys.HeaderTitle] = "神能-常州神能金属制品有限公司\n工艺流转卡";
+
+        var pdf = Generate(style);
+
+        Assert.True(pdf.Length > 0);
+        Assert.Equal((byte)'%', pdf[0]);
+    }
+
+    [Fact]
+    public void GeneratePdf_极端权重列_窄列固定最小宽度不抛布局异常()
+    {
+        // 单列权重 9999、其余列权重 1：旧逻辑按比例分配会把其余列压到近 0 宽 → 布局异常；
+        // 新逻辑由最小宽度保护把窄列固定，宽列吃剩余空间
+        var columns = RealColumns();
+        columns.First(c => c.BlockKey == "BatchInfo" && c.Key == "Remark").ColumnWeight = 9999;
+        var style = RealStyle();
+
+        var pdf = ProcessCardPrintHelper.GeneratePdf(
+            new List<ProductionBatch> { BuildBatch() }, columns, companyName: null, style: style);
+
+        Assert.True(pdf.Length > 0);
+        Assert.Equal((byte)'%', pdf[0]);
     }
 }

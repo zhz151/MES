@@ -45,7 +45,9 @@
                            Color="@(_showFinishedMonthly ? Color.Primary : Color.Default)"
                            StartIcon="@(_showFinishedMonthly ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
                            OnClick="ToggleFinishedMonthly">成品月度采购</MudButton>
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="NavigateToCreate">新建采购单</MudButton>
+                <AuthorizeView Roles="@Roles.Policies.MaterialEdit">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="NavigateToCreate">新建采购单</MudButton>
+                </AuthorizeView>
             </CardHeaderActions>
         </MudCardHeader>
         <MudCardContent>
@@ -500,10 +502,12 @@
                                         </MudChip>
                                     </MudTd>
                                     <MudTd>
-                                        <MudIconButton Icon="@Icons.Material.Filled.AddCircle"
-                                                       Color="Color.Primary" Size="Size.Small"
-                                                       Title="新建采购订单"
-                                                       OnClick="NavigateToCreate" />
+                                        <AuthorizeView Roles="@Roles.Policies.MaterialEdit" Context="auth">
+                                            <MudIconButton Icon="@Icons.Material.Filled.AddCircle"
+                                                           Color="Color.Primary" Size="Size.Small"
+                                                           Title="新建采购订单"
+                                                           OnClick="NavigateToCreate" />
+                                        </AuthorizeView>
                                     </MudTd>
                                 </RowTemplate>
                             </MudTable>
@@ -614,13 +618,21 @@
                     <MudTd>
                         @if (item.Status != PurchaseOrderStatus.Completed)
                         {
-                            <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Warning" Size="Size.Small" Title="编辑" OnClick="() => NavigateToEdit(item.Id)" />
-                            <MudIconButton Icon="@Icons.Material.Filled.Cancel" Color="Color.Error" Size="Size.Small" Title="取消订单" OnClick="() => CancelOrder(item)" />
+                            <AuthorizeView Roles="@Roles.Policies.MaterialEdit">
+                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Warning" Size="Size.Small" Title="编辑" OnClick="() => NavigateToEdit(item.Id)" />
+                            </AuthorizeView>
+                            <AuthorizeView Roles="@Roles.Policies.MaterialDelete">
+                                <MudIconButton Icon="@Icons.Material.Filled.Cancel" Color="Color.Error" Size="Size.Small" Title="取消订单" OnClick="() => CancelOrder(item)" />
+                            </AuthorizeView>
                         }
                         else if (_isAdmin)
                         {
-                            <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Warning" Size="Size.Small" OnClick="() => NavigateToEdit(item.Id)" Title="管理员强制编辑" />
-                            <MudIconButton Icon="@Icons.Material.Filled.Cancel" Color="Color.Error" Size="Size.Small" OnClick="() => CancelOrder(item)" Title="管理员强制取消" />
+                            <AuthorizeView Roles="@Roles.Policies.MaterialEdit">
+                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Warning" Size="Size.Small" OnClick="() => NavigateToEdit(item.Id)" Title="管理员强制编辑" />
+                            </AuthorizeView>
+                            <AuthorizeView Roles="@Roles.Policies.MaterialDelete">
+                                <MudIconButton Icon="@Icons.Material.Filled.Cancel" Color="Color.Error" Size="Size.Small" OnClick="() => CancelOrder(item)" Title="管理员强制取消" />
+                            </AuthorizeView>
                         }
                     </MudTd>
                 </RowTemplate>

@@ -1,6 +1,7 @@
 @page "/quality/ncr"
 @using MES.Blazor.Helpers
 @using MES.Core.Models
+@attribute [Authorize(Roles = Roles.Policies.QualityView)]
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4 pl-0">
     <MudCard>
@@ -155,10 +156,12 @@
                                     <MudTd>@(item.DefectDescription ?? "")</MudTd>
                                     <MudTd>@(string.IsNullOrWhiteSpace(item.OnSiteAction) ? "-" : item.OnSiteAction)</MudTd>
                                     <MudTd>
-                                        <MudIconButton Icon="@Icons.Material.Filled.AddCircle"
-                                                       Color="Color.Primary" Size="Size.Small"
-                                                       Title="新建不合格报告"
-                                                       OnClick="() => CreateFromPending(item)" />
+                                        <AuthorizeView Roles="@Roles.Policies.QualityEdit">
+                                            <MudIconButton Icon="@Icons.Material.Filled.AddCircle"
+                                                           Color="Color.Primary" Size="Size.Small"
+                                                           Title="新建不合格报告"
+                                                           OnClick="() => CreateFromPending(item)" />
+                                        </AuthorizeView>
                                     </MudTd>
                                 </RowTemplate>
                             </MudTable>
@@ -207,10 +210,12 @@
                                     <MudTd>@(item.DefectDescription ?? "")</MudTd>
                                     <MudTd>@item.DefectQuantity / @item.TotalQuantity</MudTd>
                                     <MudTd>
-                                        <MudIconButton Icon="@Icons.Material.Filled.AddCircle"
-                                                       Color="Color.Primary" Size="Size.Small"
-                                                       Title="新建不合格报告"
-                                                       OnClick="() => CreateFromPending(item)" />
+                                        <AuthorizeView Roles="@Roles.Policies.QualityEdit">
+                                            <MudIconButton Icon="@Icons.Material.Filled.AddCircle"
+                                                           Color="Color.Primary" Size="Size.Small"
+                                                           Title="新建不合格报告"
+                                                           OnClick="() => CreateFromPending(item)" />
+                                        </AuthorizeView>
                                     </MudTd>
                                 </RowTemplate>
                             </MudTable>
@@ -363,11 +368,13 @@
                         </MudTd>
                     }
                     <MudTd Class="@GetCellGroupCss(null, false)">
-                        <AuthorizeView Roles="@Roles.Policies.QualityDelete">
+                        <AuthorizeView Roles="@Roles.Policies.QualityEdit">
                             <MudIconButton Icon="@Icons.Material.Filled.Edit"
                                            Size="Size.Small" Color="Color.Warning"
                                            Title="编辑"
                                            OnClick='() => EditItem(item.Id)' />
+                        </AuthorizeView>
+                        <AuthorizeView Roles="@Roles.Policies.QualityDelete">
                             <MudIconButton Icon="@Icons.Material.Filled.Delete"
                                            Size="Size.Small" Color="Color.Error"
                                            Title="删除"

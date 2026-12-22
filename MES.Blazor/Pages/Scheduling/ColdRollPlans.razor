@@ -21,16 +21,18 @@
                            OnClick="ToggleSuggestion">
                     排程建议[自动]
                 </MudButton>
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
-                           Class="ml-2" OnClick="@EnterSchedulingModeAsync">编辑排程[手动]</MudButton>
-                @* 保存排程/取消 属于「编辑排程[手动]」的一部分，必须紧随其后、不被「排程汇总」隔开 *@
-                @if (_isSchedulingMode)
-                {
-                    <MudButton Variant="Variant.Filled" Color="Color.Success" Size="Size.Small"
-                               Class="ml-2" OnClick="@SaveScheduleAsync">保存排程</MudButton>
-                    <MudButton Variant="Variant.Outlined" Color="Color.Error" Size="Size.Small"
-                               OnClick="@CancelSchedule">取消</MudButton>
-                }
+                <AuthorizeView Roles="@Roles.Policies.SchedulingEdit">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
+                               Class="ml-2" OnClick="@EnterSchedulingModeAsync">编辑排程[手动]</MudButton>
+                    @* 保存排程/取消 属于「编辑排程[手动]」的一部分，必须紧随其后、不被「排程汇总」隔开 *@
+                    @if (_isSchedulingMode)
+                    {
+                        <MudButton Variant="Variant.Filled" Color="Color.Success" Size="Size.Small"
+                                   Class="ml-2" OnClick="@SaveScheduleAsync">保存排程</MudButton>
+                        <MudButton Variant="Variant.Outlined" Color="Color.Error" Size="Size.Small"
+                                   OnClick="@CancelSchedule">取消</MudButton>
+                    }
+                </AuthorizeView>
                 @if (_showScheduleSummary)
                 {
                     <MudIconButton Icon="@Icons.Material.Filled.Close"
@@ -289,10 +291,12 @@
                                     <td style="white-space: nowrap;">
                                         @if (rowEditing)
                                         {
-                                            <MudIconButton Icon="@Icons.Material.Filled.Check" Color="Color.Success" Size="Size.Small"
-                                                           OnClick="() => SaveMachineConfigEdit(item)" Disabled="@_machineConfigSaving" />
-                                            <MudIconButton Icon="@Icons.Material.Filled.Close" Color="Color.Default" Size="Size.Small"
-                                                           OnClick="() => CancelMachineConfigEdit(item)" />
+                                            <AuthorizeView Roles="@Roles.Policies.SchedulingEdit">
+                                                <MudIconButton Icon="@Icons.Material.Filled.Check" Color="Color.Success" Size="Size.Small"
+                                                               OnClick="() => SaveMachineConfigEdit(item)" Disabled="@_machineConfigSaving" />
+                                                <MudIconButton Icon="@Icons.Material.Filled.Close" Color="Color.Default" Size="Size.Small"
+                                                               OnClick="() => CancelMachineConfigEdit(item)" />
+                                            </AuthorizeView>
                                         }
                                         else
                                         {
@@ -323,15 +327,17 @@
             <MudCardContent>
                 <div class="d-flex justify-space-between align-center mb-2">
                     <MudText Typo="Typo.subtitle2"><b>冷轧排程建议</b></MudText>
-                    <MudButton Variant="Variant.Filled" Size="Size.Small" Color="Color.Secondary"
-                               StartIcon="@Icons.Material.Filled.DoneAll" OnClick="ApplySuggestionAsync"
-                               Disabled="@(_suggestionLoading || _suggestionApplying)">
-                        @if (_suggestionApplying)
-                        {
-                            <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-1" />
-                        }
-                        一键采用建议
-                    </MudButton>
+                    <AuthorizeView Roles="@Roles.Policies.SchedulingEdit">
+                        <MudButton Variant="Variant.Filled" Size="Size.Small" Color="Color.Secondary"
+                                   StartIcon="@Icons.Material.Filled.DoneAll" OnClick="ApplySuggestionAsync"
+                                   Disabled="@(_suggestionLoading || _suggestionApplying)">
+                            @if (_suggestionApplying)
+                            {
+                                <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-1" />
+                            }
+                            一键采用建议
+                        </MudButton>
+                    </AuthorizeView>
                 </div>
                 @if (_suggestionLoading)
                 {

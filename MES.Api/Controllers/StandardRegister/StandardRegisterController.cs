@@ -68,7 +68,7 @@ public class StandardRegisterController : ControllerBase
     }
 
     [HttpGet("all")]
-    [Authorize(Roles = Roles.Policies.StandardView)]
+    [Authorize]
     public async Task<ActionResult<ApiResponse<List<StandardRegisterDto>>>> GetAll()
     {
         var result = await _service.GetAllAsync();

@@ -4,6 +4,7 @@ using MES.Core.Constants;
 using MES.Core.Exceptions;
 using MES.Data;
 using MES.Data.Entities.Configuration;
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace MES.Services.Configuration;
@@ -78,6 +79,8 @@ public class OrderPrintSettingService : IOrderPrintSettingService
             if (dto.Value.Length > 500)
                 throw new BusinessException("配置值不能超过 500 字符");
 
+            ValidateNumericRange(dto.Key, dto.Value);
+
             if (!seen.Add(dto.Key))
                 throw new BusinessException($"配置列表中存在重复锚点：{dto.Key}");
         }
@@ -109,6 +112,35 @@ public class OrderPrintSettingService : IOrderPrintSettingService
         var written = await _context.SaveChangesAsync();
         _cache.Remove(MapCacheKey);
         return written;
+    }
+
+    /// <summary>
+    /// 数值类配置键的取值范围：值为数字且须落在区间内，
+    /// 防止极端字号/列宽（如 0.1pt 字号或 700pt 档名列宽）导致打印布局异常。
+    /// </summary>
+    private static readonly Dictionary<string, (float Min, float Max)> NumericRanges = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [OrderPrintStyleKeys.TitleFontSize] = (4f, 48f),
+        [OrderPrintStyleKeys.DocumentHeaderFontSize] = (4f, 48f),
+        [OrderPrintStyleKeys.OrderTableHeaderFontSize] = (4f, 48f),
+        [OrderPrintStyleKeys.OrderTableCellFontSize] = (4f, 48f),
+        [OrderPrintStyleKeys.OrderSummaryFontSize] = (4f, 48f),
+        [OrderPrintStyleKeys.FooterFontSize] = (4f, 48f),
+        [OrderPrintStyleKeys.ReqGroupTitleFontSize] = (4f, 48f),
+        [OrderPrintStyleKeys.ReqSectionNameFontSize] = (4f, 48f),
+        [OrderPrintStyleKeys.ReqFieldNameFontSize] = (4f, 48f),
+        [OrderPrintStyleKeys.ReqFieldValueFontSize] = (4f, 48f),
+        [OrderPrintStyleKeys.ReqSectionNameWidth] = (20f, 400f)
+    };
+
+    /// <summary>数值类配置键值校验：非数字或超出取值范围时抛业务异常（非数值键不校验）</summary>
+    private static void ValidateNumericRange(string key, string value)
+    {
+        if (!NumericRanges.TryGetValue(key, out var range)) return;
+        if (!float.TryParse(value.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
+            throw new BusinessException($"配置「{key}」的值「{value}」不是有效数字");
+        if (number < range.Min || number > range.Max)
+            throw new BusinessException($"配置「{key}」的值须在 {range.Min:0.##} ~ {range.Max:0.##} 之间（当前：{number:0.##}）");
     }
 
     /// <summary>配置键格式校验：字母开头，仅含字母/数字/下划线</summary>

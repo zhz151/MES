@@ -15,6 +15,9 @@ namespace MES.Services.Printing;
 /// </summary>
 public static class SalesOrderPrintHelper
 {
+    /// <summary>内容区可用宽（pt）：A4 横向页宽 841.89 − 左右页边距 30×2</summary>
+    private const float PageContentWidth = 841.89f - 60f;
+
     // ========== 列布局区块 Key ==========
 
     public const string BlockOrderItems = "OrderItems";
@@ -224,12 +227,20 @@ public static class SalesOrderPrintHelper
         var headerFontSize = GetFloat(styleMap, OrderPrintStyleKeys.OrderTableHeaderFontSize, 10f);
         var cellFontSize = GetFloat(styleMap, OrderPrintStyleKeys.OrderTableCellFontSize, 10f);
 
+        // 权重总和很大时小权重列会被压到不足「单字符 + 内边距 + 边框」→ 分不到的列固定为最小宽，其余按原权重分剩余宽度
+        var weights = columns.Select(c => (float)Math.Max(1, c.Weight)).ToList();
+        var minColWidth = PrintColumnWidthHelper.MinColumnWidth(Math.Max(headerFontSize, cellFontSize), 2f, 0.5f);
+        var columnPlan = PrintColumnWidthHelper.Resolve(weights, columns.Select(_ => minColWidth).ToList(), PageContentWidth);
+
         container.Table(table =>
         {
             table.ColumnsDefinition(cols =>
             {
-                foreach (var col in columns)
-                    cols.RelativeColumn(Math.Max(1, col.Weight));
+                for (int i = 0; i < columns.Count; i++)
+                {
+                    if (columnPlan[i] is float fixedWidth) cols.ConstantColumn(fixedWidth);
+                    else cols.RelativeColumn(weights[i]);
+                }
             });
 
             foreach (var col in columns)
@@ -627,7 +638,6 @@ public static class SalesOrderPrintHelper
         IReadOnlyDictionary<string, OrderPrintColumnDefinitionDto>? columnMap,
         bool hideFieldNames = false)
     {
-        var sectionNameWidth = Math.Max(1f, GetFloat(styleMap, OrderPrintStyleKeys.ReqSectionNameWidth, DefaultReqSectionNameWidth));
         var sectionNameFontSize = GetFloat(styleMap, OrderPrintStyleKeys.ReqSectionNameFontSize, 10f);
         var fieldNameFontSize = GetFloat(styleMap, OrderPrintStyleKeys.ReqFieldNameFontSize, 10f);
         var fieldValueFontSize = GetFloat(styleMap, OrderPrintStyleKeys.ReqFieldValueFontSize, 10f);
@@ -660,13 +670,26 @@ public static class SalesOrderPrintHelper
 
         var rowSpan = hideFieldNames ? 1u : 2u;
 
+        // 档名列宽（配置项）钳制在合理范围：至少 20pt，且给字段列留足最小宽，防止档名列把字段列挤成 0 宽触发布局异常
+        var minFieldColWidth = PrintColumnWidthHelper.MinColumnWidth(Math.Max(fieldNameFontSize, fieldValueFontSize), 2f, 0.5f);
+        var maxSectionNameWidth = Math.Max(20f, PageContentWidth - effective.Count * minFieldColWidth);
+        var sectionNameWidth = Math.Clamp(GetFloat(styleMap, OrderPrintStyleKeys.ReqSectionNameWidth, DefaultReqSectionNameWidth), 20f, maxSectionNameWidth);
+        var availableFieldWidth = PageContentWidth - sectionNameWidth;
+
+        // 字段列按权重分宽，分不到最小宽的列固定为最小宽，其余按原权重分剩余宽度
+        var fieldWeights = effective.Select(x => (float)Math.Max(1, x.Weight)).ToList();
+        var fieldPlan = PrintColumnWidthHelper.Resolve(fieldWeights, effective.Select(_ => minFieldColWidth).ToList(), availableFieldWidth);
+
         col.Item().PaddingTop(2).Table(table =>
         {
             table.ColumnsDefinition(columns =>
             {
                 columns.ConstantColumn(sectionNameWidth);
-                foreach (var field in effective)
-                    columns.RelativeColumn(field.Weight);
+                for (int i = 0; i < effective.Count; i++)
+                {
+                    if (fieldPlan[i] is float fixedWidth) columns.ConstantColumn(fixedWidth);
+                    else columns.RelativeColumn(fieldWeights[i]);
+                }
             });
 
             // 档名

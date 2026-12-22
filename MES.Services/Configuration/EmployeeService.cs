@@ -203,6 +203,10 @@ public class EmployeeService : IEmployeeService
         // 与账号创建同一 DbContext 事务，保证「建同步建」原子性（账号创建失败回滚员工新增）
         await using var tx = await _context.Database.BeginTransactionAsync();
 
+        var oldCode = string.Empty;
+        var oldName = string.Empty;
+        var oldIsActive = false;
+
         if (!isNew)
         {
             // 更新
@@ -211,6 +215,10 @@ public class EmployeeService : IEmployeeService
 
             if (entity == null)
                 throw new BusinessException("员工不存在");
+
+            oldCode = entity.Code ?? string.Empty;
+            oldName = entity.Name ?? string.Empty;
+            oldIsActive = entity.IsActive;
 
             entity.Code = code;
             entity.Name = dto.Name;
@@ -246,6 +254,21 @@ public class EmployeeService : IEmployeeService
         if (isNew && !string.IsNullOrWhiteSpace(code))
             await EnsureAccountAsync(code, dto.Name);
 
+        // 改同改：更新员工时同步其登录账号（工号改名 / 姓名 / 启用状态）
+        if (!isNew)
+        {
+            var accountChanged = !string.Equals(oldCode, code, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(oldName, dto.Name ?? string.Empty, StringComparison.Ordinal)
+                || oldIsActive != dto.IsActive;
+            if (accountChanged)
+            {
+                var syncResult = await _userManagementService.SyncAccountByEmployeeAsync(
+                    oldCode, code, dto.Name, dto.IsActive);
+                if (!syncResult.Success)
+                    throw new BusinessException($"同步登录账号失败（工号={code}）: {syncResult.Message}");
+            }
+        }
+
         await tx.CommitAsync();
         return true;
     }
@@ -265,12 +288,16 @@ public class EmployeeService : IEmployeeService
         _context.Employees.Remove(entity);
         await _context.SaveChangesAsync();
 
-        // 删同步删：删除员工同时删除其自动创建的登录账号（用户名=工号）；账号不存在则跳过，删除失败不阻塞员工删除
+        // 删同步删：删除员工同时删除其自动创建的登录账号（用户名=工号）；账号不存在则跳过
         if (!string.IsNullOrWhiteSpace(code))
         {
             var userId = await _userManagementService.FindIdByUserNameAsync(code);
             if (userId != null)
-                await _userManagementService.DeleteAsync(userId);
+            {
+                var deleteResult = await _userManagementService.DeleteAsync(userId);
+                if (!deleteResult.Success)
+                    throw new BusinessException($"删除关联登录账号失败（工号={code}）: {deleteResult.Message}");
+            }
         }
 
         await tx.CommitAsync();

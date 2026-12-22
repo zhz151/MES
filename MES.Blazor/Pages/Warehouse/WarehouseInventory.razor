@@ -87,12 +87,14 @@ else
                                OnClick="NavigateToOutboundHistory">
                         出库历史
                     </MudButton>
-                    <MudButton Variant="Variant.Filled"
-                               Color="Color.Primary"
-                               StartIcon="@Icons.Material.Filled.AddCircleOutline"
-                               OnClick="NavigateToInbound">
-                        入库
-                    </MudButton>
+                    <AuthorizeView Roles="@Roles.Policies.WarehouseEdit">
+                        <MudButton Variant="Variant.Filled"
+                                   Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.AddCircleOutline"
+                                   OnClick="NavigateToInbound">
+                            入库
+                        </MudButton>
+                    </AuthorizeView>
                 </CardHeaderActions>
             </MudCardHeader>
 
@@ -145,34 +147,36 @@ else
                                       DebounceInterval="500"
                                      />
                     </MudItem>
-                    <MudItem xs="12" Class="d-flex align-center justify-end">
-                        <MudButton Variant="@(_outboundMode ? Variant.Filled : Variant.Outlined)"
-                                   Color="Color.Warning"
-                                   StartIcon="@Icons.Material.Filled.FilterList"
-                                   OnClick="ToggleOutboundMode"
-                                   Size="Size.Small"
-                                   Class="mr-2">
+                    <AuthorizeView Roles="@Roles.Policies.WarehouseEdit">
+                        <MudItem xs="12" Class="d-flex align-center justify-end">
+                            <MudButton Variant="@(_outboundMode ? Variant.Filled : Variant.Outlined)"
+                                       Color="Color.Warning"
+                                       StartIcon="@Icons.Material.Filled.FilterList"
+                                       OnClick="ToggleOutboundMode"
+                                       Size="Size.Small"
+                                       Class="mr-2">
+                                @if (_outboundMode)
+                                {
+                                    <span>退出筛选</span>
+                                }
+                                else
+                                {
+                                    <span>出库筛选</span>
+                                }
+                            </MudButton>
                             @if (_outboundMode)
                             {
-                                <span>退出筛选</span>
+                                <MudButton Variant="Variant.Filled"
+                                           Color="Color.Warning"
+                                           StartIcon="@Icons.Material.Filled.ExitToApp"
+                                           Disabled="@(_selectedItems.Count == 0)"
+                                           OnClick="NavigateToOutbound"
+                                           Size="Size.Small">
+                                    批量出库 (@_selectedItems.Count)
+                                </MudButton>
                             }
-                            else
-                            {
-                                <span>出库筛选</span>
-                            }
-                        </MudButton>
-                        @if (_outboundMode)
-                        {
-                            <MudButton Variant="Variant.Filled"
-                                       Color="Color.Warning"
-                                       StartIcon="@Icons.Material.Filled.ExitToApp"
-                                       Disabled="@(_selectedItems.Count == 0)"
-                                       OnClick="NavigateToOutbound"
-                                       Size="Size.Small">
-                                批量出库 (@_selectedItems.Count)
-                            </MudButton>
-                        }
-                    </MudItem>
+                        </MudItem>
+                    </AuthorizeView>
                 </MudGrid>
 
                 <!-- 工具栏 -->

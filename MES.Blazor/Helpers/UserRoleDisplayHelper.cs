@@ -20,11 +20,11 @@ public static class UserRoleDisplayHelper
 
     public static readonly IReadOnlyList<string> TierOptions = new[] { TierNone, TierViewer, TierEditor, TierFull };
 
-    /// <summary>新建用户默认档位「查」的菜单前缀：9 业务域菜单；其余系统菜单默认「无」</summary>
+    /// <summary>新建用户默认档位「查」的菜单前缀：10 业务域菜单（含 2026-12-19 新增「受托加工库」）；其余系统菜单默认「无」</summary>
     public static readonly IReadOnlySet<string> DefaultViewerMenus = new HashSet<string>(StringComparer.Ordinal)
     {
         "Order", "WorkOrder", "Scheduling", "Batch", "Quality",
-        "Material", "Equipment", "Standard", "Warehouse",
+        "Material", "Equipment", "Standard", "Warehouse", "EntrustedWarehouse",
     };
 
     /// <summary>返回新建用户的默认档位映射（业务域菜单=Viewer「查」/ 其余系统菜单=None），返回全新字典供调用方修改。</summary>
@@ -56,12 +56,13 @@ public static class UserRoleDisplayHelper
         new("DataTool", "数据工具"),
         new("Scan", "扫码及看板"),   // 2026-09-16 原「扫码管理」更名「扫码操作」；2026-12-21 更名「扫码及看板」；角色代码前缀仍是 Scan，勿改
         new("BasicData", "基础资料"),   // 2026-09-16 新增（工位/员工档案）
-        new("Configuration", "系统参数"),   // 2026-09-16 原「参数表」更名；角色代码前缀仍是 Configuration，勿改
+        new("Configuration", "系统参数", AdminOnly: true),   // 2026-09-16 原「参数表」更名；角色代码前缀仍是 Configuration，勿改；2026-12-22 起为超级管理员专属（AdminOnly）
         new("ProductionParam", "生产参数"),   // 2026-11-04 新增（周期类配置：工段天数/默认天数/规格日产预估）
         new("User", "用户管理"),
     };
 
-    public sealed record MenuTier(string Prefix, string DisplayName);
+    /// <summary>菜单档位定义。AdminOnly = 超级管理员专属（系统参数整组），不参与档位分配（BuildRoles 不输出、弹窗不渲染）。</summary>
+    public sealed record MenuTier(string Prefix, string DisplayName, bool AdminOnly = false);
 
     /// <summary>档位是否为有效一级权限（查/查增改/查增改删），None 返回 false</summary>
     public static bool HasTier(string? tier) => tier is TierViewer or TierEditor or TierFull;
@@ -89,6 +90,34 @@ public static class UserRoleDisplayHelper
             }
         }
         return role;
+    }
+
+    /// <summary>
+    /// 用户列表「角色」列展示文本：Admin→超级管理员；其余按 MenuTiers 顺序用中文显示名顿号拼接；无角色→「-」。
+    /// </summary>
+    public static string FormatRoles(IEnumerable<string>? roles)
+    {
+        if (roles == null) return "-";
+        var list = roles.Where(r => !string.IsNullOrWhiteSpace(r)).ToList();
+        if (list.Count == 0) return "-";
+        if (list.Any(r => string.Equals(r, Roles.Admin, StringComparison.OrdinalIgnoreCase)))
+            return "超级管理员";
+        return string.Join("、", list
+            .Select(r => (Role: r, Order: GetMenuOrder(r)))
+            .OrderBy(x => x.Order)
+            .ThenBy(x => x.Role, StringComparer.Ordinal)
+            .Select(x => GetRoleDisplayName(x.Role)));
+    }
+
+    private static int GetMenuOrder(string role)
+    {
+        for (var i = 0; i < MenuTiers.Count; i++)
+        {
+            var prefix = MenuTiers[i].Prefix;
+            if (role.Length > prefix.Length && role.StartsWith(prefix, StringComparison.Ordinal))
+                return i;
+        }
+        return int.MaxValue;
     }
 
     /// <summary>
@@ -123,6 +152,8 @@ public static class UserRoleDisplayHelper
         if (isAdmin) roles.Add(Roles.Admin);
         foreach (var menu in MenuTiers)
         {
+            // 超管专属菜单（系统参数整组）不再参与角色分配：非 Admin 持有也无权限
+            if (menu.AdminOnly) continue;
             if (HasTier(tierByMenu.GetValueOrDefault(menu.Prefix)))
                 roles.Add(menu.Prefix + tierByMenu[menu.Prefix]);
         }

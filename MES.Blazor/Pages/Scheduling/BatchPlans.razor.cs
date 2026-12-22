@@ -26,6 +26,8 @@ public partial class BatchPlans
     private int _pageSize = 10;
     private string _searchKeyword = string.Empty;
     private bool _isPlanning;
+    /// <summary>计划字段内联编辑权限（SchedulingEditor/Full/Admin）；无权限时只读展示</summary>
+    private bool _canEdit;
     private HashSet<BatchPlanDto> _selectedItems = new();
     private List<BatchPlanDto> _filteredAllItems = new();
 
@@ -1329,6 +1331,10 @@ public partial class BatchPlans
         _canViewBatchProgress = Roles.Policies.BatchView
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Any(authState.User.IsInRole);
+        // 计划字段内联编辑权限（SchedulingViewer 只读，无写入权限）
+        _canEdit = Roles.Policies.SchedulingEdit
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Any(authState.User.IsInRole);
 
         await LoadDataAsync();
         await LoadSummaryAsync();
@@ -1956,6 +1962,16 @@ public partial class BatchPlans
             case "PlanCompletionGoal":
                 // 仅变形三工段 + 去油/酸洗存在「生产中」状态；其它工段只提供「完工」
                 var allowPlanInProgress = SectionInProgressHelper.SupportsInProgress(item.PlanFlowSection);
+                if (!_canEdit)
+                {
+                    builder.AddContent(0, item.PlanCompletionGoal switch
+                    {
+                        true => "完工",
+                        false => allowPlanInProgress ? "生产中" : "-",
+                        _ => "-"
+                    });
+                    break;
+                }
                 builder.OpenComponent<MudSelect<string>>(0);
                 builder.AddAttribute(1, "Value", item.PlanCompletionGoal switch
                 {
@@ -2071,6 +2087,11 @@ public partial class BatchPlans
                 builder.CloseComponent();
                 break;
             case "PlanFlowSection":
+                if (!_canEdit)
+                {
+                    builder.AddContent(0, string.IsNullOrEmpty(item.PlanFlowSection) ? "-" : SectionDisplayHelper.GetSectionNameText(item.PlanFlowSection));
+                    break;
+                }
                 var planTargetSections = !string.IsNullOrEmpty(item.PlanFlowCRType)
                     && item.PlanTargetSectionOptionsByProcess.TryGetValue(item.PlanFlowCRType, out var planSectionList)
                     ? planSectionList : new List<string>();
@@ -2102,6 +2123,11 @@ public partial class BatchPlans
                 builder.CloseComponent();
                 break;
             case "PlanFlowCRType":
+                if (!_canEdit)
+                {
+                    builder.AddContent(0, string.IsNullOrEmpty(item.PlanFlowCRType) ? "-" : ProcessDisplayHelper.GetProcessNameText(item.PlanFlowCRType));
+                    break;
+                }
                 builder.OpenComponent<MudSelect<string>>(0);
                 builder.AddAttribute(1, "Value", item.PlanFlowCRType ?? "");
                 builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<string>(this, async v =>
@@ -2130,6 +2156,11 @@ public partial class BatchPlans
                 builder.CloseComponent();
                 break;
             case "PlanIsPaused":
+                if (!_canEdit)
+                {
+                    builder.AddContent(0, item.PlanIsPaused ? "是" : "否");
+                    break;
+                }
                 builder.OpenComponent<MudSwitch<bool>>(0);
                 builder.AddAttribute(1, "Value", item.PlanIsPaused);
                 builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<bool>(this, async v =>
@@ -2147,6 +2178,11 @@ public partial class BatchPlans
                 builder.CloseComponent();
                 break;
             case "IsGrabOrder":
+                if (!_canEdit)
+                {
+                    builder.AddContent(0, item.IsGrabOrder ? "是" : "否");
+                    break;
+                }
                 builder.OpenComponent<MudSwitch<bool>>(0);
                 builder.AddAttribute(1, "Value", item.IsGrabOrder);
                 builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<bool>(this, async v =>
@@ -2159,6 +2195,11 @@ public partial class BatchPlans
                 builder.CloseComponent();
                 break;
             case "PlanRemark":
+                if (!_canEdit)
+                {
+                    builder.AddContent(0, string.IsNullOrEmpty(item.PlanRemark) ? "-" : item.PlanRemark);
+                    break;
+                }
                 builder.OpenComponent<MudTextField<string>>(0);
                 builder.AddAttribute(1, "Value", item.PlanRemark ?? "");
                 builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<string>(this, async v =>

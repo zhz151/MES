@@ -1,4 +1,5 @@
 using MudBlazor;
+using MES.Blazor.Helpers;
 using MES.Blazor.Models;
 using MES.Blazor.Services;
 using MES.Blazor.Shared;
@@ -161,6 +162,10 @@ public partial class Users
         await SaveColumnPrefs();
     }
 
+    // ========== 角色展示 ==========
+
+    private static string FormatRoles(UserDto item) => UserRoleDisplayHelper.FormatRoles(item.Roles);
+
     // ========== 初始化 ==========
 
     protected override async Task OnInitializedAsync()
@@ -313,7 +318,7 @@ public partial class Users
     {
         var parameters = new DialogParameters
         {
-            ["Title"] = $"重置密码 - {item.Email}",
+            ["Title"] = $"重置密码 - {item.UserName}",
             ["UserId"] = item.Id,
         };
         var dialog = DialogService.Show<ResetPasswordDialog>("重置密码", parameters, new DialogOptions
@@ -336,7 +341,7 @@ public partial class Users
     {
         var dialog = DialogService.Show<ConfirmDialog>("确认", new DialogParameters
         {
-            ["ContentText"] = $"确定要删除用户 \"{item.Email}\" 吗？\n\n删除后数据将不可恢复！",
+            ["ContentText"] = $"确定要删除用户 \"{item.UserName}\" 吗？\n\n删除后数据将不可恢复！",
             ["ConfirmText"] = "确认删除",
             ["Color"] = Color.Error
         });

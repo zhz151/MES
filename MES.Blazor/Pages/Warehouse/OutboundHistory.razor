@@ -162,13 +162,15 @@
                             <MudTd Class="@_cellAlignClass">@RenderInlineEditor(item, col)</MudTd>
                         }
                         <MudTd>
-                            <MudIconButton Icon="@Icons.Material.Filled.Check" Color="Color.Success"
-                                           Size="Size.Small" Title="确认更改"
-                                           OnClick="() => SaveRow(item)"
-                                           Disabled="@_savingItemId.HasValue" />
-                            <MudIconButton Icon="@Icons.Material.Filled.Close" Color="Color.Default"
-                                           Size="Size.Small" Title="取消"
-                                           OnClick="CancelEdit" />
+                            <AuthorizeView Roles="@Roles.Policies.WarehouseEdit">
+                                <MudIconButton Icon="@Icons.Material.Filled.Check" Color="Color.Success"
+                                               Size="Size.Small" Title="确认更改"
+                                               OnClick="() => SaveRow(item)"
+                                               Disabled="@_savingItemId.HasValue" />
+                                <MudIconButton Icon="@Icons.Material.Filled.Close" Color="Color.Default"
+                                               Size="Size.Small" Title="取消"
+                                               OnClick="CancelEdit" />
+                            </AuthorizeView>
                         </MudTd>
                     }
                     else
@@ -185,11 +187,13 @@
                             <MudTd Class="@_cellAlignClass">@RenderCell(item, col)</MudTd>
                         }
                         <MudTd>
-                            <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary"
-                                           Size="Size.Small"
-                                           Title="@(item.OutboundType == OutboundType.ExemptTransferOut ? "免检转出记录不支持编辑" : "更改")"
-                                           Disabled="@(item.OutboundType == OutboundType.ExemptTransferOut)"
-                                           OnClick="() => StartEdit(item)" />
+                            <AuthorizeView Roles="@Roles.Policies.WarehouseEdit">
+                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary"
+                                               Size="Size.Small"
+                                               Title="@(item.OutboundType == OutboundType.ExemptTransferOut ? "免检转出记录不支持编辑" : "更改")"
+                                               Disabled="@(item.OutboundType == OutboundType.ExemptTransferOut)"
+                                               OnClick="() => StartEdit(item)" />
+                            </AuthorizeView>
                         <AuthorizeView Roles="@Roles.Policies.WarehouseDelete">
                             <MudIconButton Icon="@Icons.Material.Filled.DeleteForever" Color="Color.Error"
                                            Size="Size.Small"

@@ -95,10 +95,12 @@
                                         <MudTd>@context.PiercingSpec</MudTd>
                                         <MudTd Class="text-center"><b>@FormatKg(context.MissingWeight)</b></MudTd>
                                         <MudTd>
-                                            <MudIconButton Icon="@Icons.Material.Filled.AddCircle"
-                                                           Color="Color.Primary" Size="Size.Small"
-                                                           Title="新建圆棒穿孔"
-                                                           OnClick="@(() => Navigation.NavigateTo("/subcontract-orders/create"))" />
+                                            <AuthorizeView Roles="@Roles.Policies.MaterialEdit" Context="auth">
+                                                <MudIconButton Icon="@Icons.Material.Filled.AddCircle"
+                                                               Color="Color.Primary" Size="Size.Small"
+                                                               Title="新建圆棒穿孔"
+                                                               OnClick="@(() => Navigation.NavigateTo("/subcontract-orders/create"))" />
+                                            </AuthorizeView>
                                         </MudTd>
                                     </RowTemplate>
                                 </MudTable>

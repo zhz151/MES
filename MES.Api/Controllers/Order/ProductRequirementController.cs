@@ -90,7 +90,7 @@ public class ProductRequirementController : ControllerBase
     /// <param name="salesOrderNo">销售订单号（结合项次序号唯一定位订单项次）</param>
     /// <param name="orderItemIds">逗号分隔的订单项次序号列表（OrderItemIds 存的是 Sequence，非 OrderItem.Id）</param>
     [HttpGet("~/api/order/requirements/quality-remark")]
-    [Authorize(Roles = Roles.Policies.OrderView)]
+    [Authorize(Roles = Roles.Policies.OrderRequirementReadView)]
     public async Task<ActionResult<ApiResponse<string>>> GetQualityRemark(string? salesOrderNo, string? orderItemIds)
     {
         var result = await _service.GetQualityRemarkByOrderItemIdsAsync(salesOrderNo, orderItemIds);
@@ -103,7 +103,7 @@ public class ProductRequirementController : ControllerBase
     /// <param name="salesOrderNo">销售订单号</param>
     /// <param name="orderItemIds">逗号分隔的订单项次序号列表（OrderItemIds 存的是 Sequence，非 OrderItem.Id）</param>
     [HttpGet("~/api/order/requirements/by-order-item-ids")]
-    [Authorize(Roles = Roles.Policies.OrderView)]
+    [Authorize(Roles = Roles.Policies.OrderRequirementReadView)]
     public async Task<ActionResult<ApiResponse<ProductRequirementDto?>>> GetByOrderItemIds(string? salesOrderNo, string? orderItemIds)
     {
         var result = await _service.GetByOrderNoAndItemIdsAsync(salesOrderNo, orderItemIds);

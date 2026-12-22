@@ -106,6 +106,11 @@ builder.Services.AddIdentity<AppUser, IdentityRole>(options =>
         options.Password.RequireLowercase = false;
         options.Password.RequireUppercase = false;
         options.Password.RequireDigit = false;
+
+        // 登录失败锁定：连续 5 次密码错误锁定 15 分钟（LoginAsync 使用 lockoutOnFailure: true 触发）
+        options.Lockout.AllowedForNewUsers = true;
+        options.Lockout.MaxFailedAccessAttempts = 5;
+        options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
     })
     .AddEntityFrameworkStores<AppDbContext>()
     .AddDefaultTokenProviders();
@@ -126,6 +131,37 @@ builder.Services.AddAuthentication(options =>
         ValidIssuer = jwtSettings?.Issuer,
         ValidAudience = jwtSettings?.Audience,
         IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSettings?.Secret ?? ""))
+    };
+    // 凭证实时校验：停用/删除账号的已签发 JWT 立即失效；安全戳变化（重置密码）后旧令牌失效
+    options.Events = new JwtBearerEvents
+    {
+        OnTokenValidated = async context =>
+        {
+            var principal = context.Principal;
+            var userId = principal?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                         ?? principal?.FindFirst("sub")?.Value;
+            if (string.IsNullOrEmpty(userId))
+            {
+                context.Fail("登录凭证无效");
+                return;
+            }
+            var db = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+            var userInfo = await db.Users.AsNoTracking()
+                .Where(u => u.Id == userId)
+                .Select(u => new { u.IsActive, u.SecurityStamp })
+                .FirstOrDefaultAsync();
+            if (userInfo == null || !userInfo.IsActive)
+            {
+                context.Fail("账号已被停用或不存在");
+                return;
+            }
+            // 旧版本签发的令牌无 sstamp 声明：兼容放行（仅校验 IsActive）
+            var stamp = principal?.FindFirst("sstamp")?.Value;
+            if (stamp != null && !string.Equals(stamp, userInfo.SecurityStamp, StringComparison.Ordinal))
+            {
+                context.Fail("登录凭证已失效，请重新登录");
+            }
+        }
     };
 });
 

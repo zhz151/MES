@@ -92,11 +92,16 @@ public class ExceptionMiddleware
         var message = BuildChineseMessage(ex);
 
 #if DEBUG
-        // 调试环境追加最内层异常详情，便于定位（中文提示在前，技术细节在后）
+        // 调试环境追加最内层异常详情，便于定位（中文提示在前，技术细节在后）；
+        // 截断过长详情（如 QuestPDF 整棵布局调试树），避免响应体与前端提示被超长文本撑爆
         var inner = ex;
         while (inner.InnerException != null)
             inner = inner.InnerException;
-        message = $"{message}（技术细节：{inner.GetType().Name} - {inner.Message}）";
+        const int maxDebugDetailLength = 500;
+        var debugDetail = $"{inner.GetType().Name} - {inner.Message}";
+        if (debugDetail.Length > maxDebugDetailLength)
+            debugDetail = debugDetail.Substring(0, maxDebugDetailLength) + "…";
+        message = $"{message}（技术细节：{debugDetail}）";
 #endif
 
         var response = new ApiResponse<object>

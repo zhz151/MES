@@ -4,16 +4,18 @@ using Microsoft.AspNetCore.Mvc;
 using MES.Core.Models;
 using MES.Core.DTOs.Equipment;
 using MES.Core.Interfaces.Equipment;
+using MES.Shared.Constants;
 
 namespace MES.Api.Controllers.Equipment;
 
 /// <summary>
 /// 维修工单控制器。
 ///
-/// <b>2026-09-16 起整域放开为「仅需登录」，不带设备角色档</b>：本域是「设备扫码」链路的落地形态
-/// （扫码 → 报修 / 扫码 → 维修 / 扫码 → 工单列表），现场一线岗位账号只配 Scan 档，
-/// 若挂 EquipmentView/Edit/Delete 会出现「账号能进扫码页却干不了活」。
-/// 操作人身份由页面内实名选择约束，不由角色约束（同 8 类扫码报工链口径）。
+/// <b>授权口径（2026-12-22 对齐「扫码报工」）</b>：
+/// 扫码侧（页面 /repair-execute）仅需登录，其实际调用的端点保持 <c>[Authorize]</c> 不带角色档：
+/// 新建、开始/完成维修、按设备查待修单、报修照片查看/上传/删除。
+/// 设备管理域内端点（列表/详情/筛选/打印/编辑/删除/批量新建/维修提醒汇总）按 Equipment 三档控制，
+/// 与「生产执行→生产记录」同口径（页面 /repair-orders = EquipmentView、/repair-orders/create = EquipmentEdit）。
 ///
 /// ⚠️ 设备域其余部分仍受角色档控制：设备台账/保养工单/点检记录（EquipmentController 等）。
 /// 建单页所需的设备下拉走 <c>GET api/equipment/options</c>（仅登录、精简字段），
@@ -32,7 +34,7 @@ public class RepairOrderController : ControllerBase
     }
 
     [HttpGet("list")]
-    [Authorize]
+    [Authorize(Roles = Roles.Policies.EquipmentView)]
     public async Task<ActionResult<ApiResponse<PagedResult<RepairOrderListDto>>>> GetPaged(
         [FromQuery] int pageIndex = 1,
         [FromQuery] int pageSize = 20,
@@ -60,7 +62,7 @@ public class RepairOrderController : ControllerBase
     }
 
     [HttpGet("{id}")]
-    [Authorize]
+    [Authorize(Roles = Roles.Policies.EquipmentView)]
     public async Task<ActionResult<ApiResponse<RepairOrderListDto>>> GetById(int id)
     {
         var result = await _service.GetByIdAsync(id);
@@ -78,7 +80,7 @@ public class RepairOrderController : ControllerBase
     }
 
     [HttpPost("batch")]
-    [Authorize]
+    [Authorize(Roles = Roles.Policies.EquipmentEdit)]
     public async Task<ActionResult<ApiResponse<List<RepairOrderListDto>>>> CreateBatch([FromBody] List<CreateRepairOrderRequest> requests)
     {
         if (!ModelState.IsValid)
@@ -90,7 +92,7 @@ public class RepairOrderController : ControllerBase
     }
 
     [HttpPut("{id}")]
-    [Authorize]
+    [Authorize(Roles = Roles.Policies.EquipmentEdit)]
     public async Task<ActionResult<ApiResponse<RepairOrderListDto>>> Update(int id, [FromBody] UpdateRepairOrderRequest request)
     {
         if (!ModelState.IsValid)
@@ -100,7 +102,7 @@ public class RepairOrderController : ControllerBase
     }
 
     [HttpDelete("{id}")]
-    [Authorize]
+    [Authorize(Roles = Roles.Policies.EquipmentDelete)]
     public async Task<ActionResult<ApiResponse>> Delete(int id)
     {
         await _service.DeleteAsync(id);
@@ -108,7 +110,7 @@ public class RepairOrderController : ControllerBase
     }
 
     [HttpGet("filter-contexts")]
-    [Authorize]
+    [Authorize(Roles = Roles.Policies.EquipmentView)]
     public async Task<ActionResult<ApiResponse<Dictionary<string, List<string>>>>> GetFilterContexts()
     {
         var result = await _service.GetFilterContextsAsync();
@@ -119,7 +121,7 @@ public class RepairOrderController : ControllerBase
     /// 批量打印维修工单（直接返回 PDF 文件）
     /// </summary>
     [HttpPost("print-batch-file")]
-    [Authorize]
+    [Authorize(Roles = Roles.Policies.EquipmentView)]
     public async Task<IActionResult> PrintBatchFile([FromBody] RepairOrderPrintBatchRequest request)
     {
         if (!ModelState.IsValid)
@@ -144,7 +146,7 @@ public class RepairOrderController : ControllerBase
     /// 设备台账维修提醒汇总（待维修 + 维修中，分组各取前 take 条）
     /// </summary>
     [HttpGet("open-summary")]
-    [Authorize]
+    [Authorize(Roles = Roles.Policies.EquipmentView)]
     public async Task<ActionResult<ApiResponse<OpenRepairSummaryDto>>> GetOpenRepairSummary([FromQuery] int take = 5)
     {
         if (take < 1) take = 1;

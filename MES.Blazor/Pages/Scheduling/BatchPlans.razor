@@ -59,28 +59,30 @@
                            OnClick="ToggleInspectionLoadCard">
                     产检负荷总览
                 </MudButton>
-                <MudButton Variant="Variant.Filled"
-                           Color="Color.Primary"
-                           Disabled="@_isPlanning"
-                           StartIcon="@Icons.Material.Filled.PlaylistAdd"
-                           OnClick="@HandlePlanAllAsync">
-                    @if (_isPlanning)
-                    {
-                        <MudProgressCircular Size="Size.Small" Class="mr-1" Indeterminate="true" />
-                    }
-                    全量计划
-                </MudButton>
-                <MudButton Variant="Variant.Filled"
-                           Color="Color.Secondary"
-                           Disabled="@_isPlanning"
-                           StartIcon="@Icons.Material.Filled.SaveAlt"
-                           OnClick="@HandlePlanKeepAdjustmentAsync">
-                    @if (_isPlanning)
-                    {
-                        <MudProgressCircular Size="Size.Small" Class="mr-1" Indeterminate="true" />
-                    }
-                    进度调整保留计划
-                </MudButton>
+                <AuthorizeView Roles="@Roles.Policies.SchedulingEdit">
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Primary"
+                               Disabled="@_isPlanning"
+                               StartIcon="@Icons.Material.Filled.PlaylistAdd"
+                               OnClick="@HandlePlanAllAsync">
+                        @if (_isPlanning)
+                        {
+                            <MudProgressCircular Size="Size.Small" Class="mr-1" Indeterminate="true" />
+                        }
+                        全量计划
+                    </MudButton>
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Secondary"
+                               Disabled="@_isPlanning"
+                               StartIcon="@Icons.Material.Filled.SaveAlt"
+                               OnClick="@HandlePlanKeepAdjustmentAsync">
+                        @if (_isPlanning)
+                        {
+                            <MudProgressCircular Size="Size.Small" Class="mr-1" Indeterminate="true" />
+                        }
+                        进度调整保留计划
+                    </MudButton>
+                </AuthorizeView>
             </div>
         </div>
 

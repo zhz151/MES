@@ -33,7 +33,7 @@ public class InventoryController : ControllerBase
     /// 分页查询库存列表
     /// </summary>
     [HttpGet("list")]
-    [Authorize(Roles = Roles.Policies.WarehouseView)]
+    [Authorize(Roles = Roles.Policies.InventoryLookupView)]
     public async Task<ActionResult<ApiResponse<PagedResult<InventoryBatchDto>>>> GetPaged(
         [FromQuery] int pageIndex = 1,
         [FromQuery] int pageSize = 20,
@@ -455,7 +455,7 @@ public class InventoryController : ControllerBase
     /// <param name="warehouseCode">目标仓库编码：只返回入库向匹配的包装记录（FG / FG_STOCK）；空则不按去向过滤</param>
     /// <param name="destination">直接指定入库向（对外库 = EntrustedFinished，无对应仓库编码时使用）；优先于 warehouseCode</param>
     [HttpGet("packaging-options")]
-    [Authorize(Roles = Roles.Policies.WarehouseView)]
+    [Authorize(Roles = Roles.Policies.PackagingOptionsView)]
     public async Task<ActionResult<ApiResponse<List<PackagingInboundOptionDto>>>> GetPackagingOptions(
         [FromQuery] string? keyword = null,
         [FromQuery] string? warehouseCode = null,

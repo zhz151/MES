@@ -230,7 +230,7 @@ public class QualityInspectionRecordsController : ControllerBase
 
     /// <summary>上传照片（单条上限 4 张，超限返回业务错误）</summary>
     [HttpPost("{id}/attachments")]
-    [Authorize(Roles = Roles.Policies.QualityEdit)]
+    [Authorize]
     [RequestSizeLimit(20 * 1024 * 1024)]
     public async Task<ActionResult<ApiResponse<QualityInspectionRecordAttachmentDto>>> UploadAttachment(
         int id, [FromForm] IFormFile? file)

@@ -12,6 +12,7 @@
 @inject PageStateService PageState
 @inject ColumnPrefsService ColumnPrefs
 @inject HttpClient Http
+@inject AuthenticationStateProvider AuthProvider
 @attribute [Authorize(Roles = Roles.Policies.SchedulingView)]
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4 pl-0">
@@ -22,14 +23,16 @@
             工单排程
         </MudText>
         <div class="d-flex align-center">
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@OnPlanAllAsync">
-                <MudIcon Icon="@Icons.Material.Filled.PlaylistAdd" Class="mr-1" />
-                全量计划
-            </MudButton>
-            <MudButton Variant="Variant.Filled" Color="Color.Secondary" OnClick="@OnPlanAdjustmentKeepAsync" Class="ml-4">
-                <MudIcon Icon="@Icons.Material.Filled.SaveAlt" Class="mr-1" />
-                进度调整保留计划
-            </MudButton>
+            <AuthorizeView Roles="@Roles.Policies.SchedulingEdit">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@OnPlanAllAsync">
+                    <MudIcon Icon="@Icons.Material.Filled.PlaylistAdd" Class="mr-1" />
+                    全量计划
+                </MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Secondary" OnClick="@OnPlanAdjustmentKeepAsync" Class="ml-4">
+                    <MudIcon Icon="@Icons.Material.Filled.SaveAlt" Class="mr-1" />
+                    进度调整保留计划
+                </MudButton>
+            </AuthorizeView>
         </div>
     </div>
 

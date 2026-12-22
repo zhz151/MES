@@ -18,6 +18,7 @@ window.downloadFile = function (base64, fileName) {
         URL.revokeObjectURL(url);
     } catch (e) {
         console.error('下载失败:', e);
+        showPrintNotice('下载失败：' + ((e && e.message) ? e.message : '未知错误'), 'error', '下载失败');
     }
 };
 
@@ -170,6 +171,11 @@ function openPrintWindow(html, title, pageOrientation) {
         ? '<div style="margin-top:10px;padding-top:6px;border-top:1px solid #999;text-align:left;font-size:14px;">' + footerText + '</div>'
         : '';
     var printWindow = window.open('', '_blank');
+    if (!printWindow) {
+        // 弹窗被浏览器拦截时 printWindow 为 null，直接访问会抛异常且无提示
+        showPrintNotice('浏览器阻止了新窗口弹出，请允许本站弹出窗口后重试', 'error', '无法打印');
+        return;
+    }
     printWindow.document.write(
         '<html><head>' +
         '<title>' + (resolvedTitle || '打印') + '</title>' +
@@ -364,30 +370,49 @@ window.openPdfFromApi = function (apiUrl, jsonBody, skipColumnCheck) {
 };
 
 // 页面内警示覆盖层（列过多无法打印 / 打印失败等业务警示），替代原生 alert，样式醒目且可关闭
-function showPrintNotice(message, level) {
+function showPrintNotice(message, level, titleText) {
     var existing = document.getElementById('print-notice-overlay');
-    if (existing) existing.remove();
+    if (existing) {
+        if (existing._closeNotice) existing._closeNotice();
+        else existing.remove();
+    }
 
     var color = level === 'error' ? '#d32f2f' : '#ed6c02';
     var overlay = document.createElement('div');
     overlay.id = 'print-notice-overlay';
-    overlay.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;z-index:99999;background:rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;';
+    overlay.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;z-index:99999;background:rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;';
+
+    // 三条关闭通道：按钮 / 点击遮罩空白 / Esc（防止长消息卡片遮挡时用户无法关闭）
+    function closeNotice() {
+        document.removeEventListener('keydown', onKeyDown);
+        overlay.remove();
+    }
+    function onKeyDown(e) {
+        if (e.key === 'Escape') closeNotice();
+    }
+    document.addEventListener('keydown', onKeyDown);
+    overlay.addEventListener('click', function (e) {
+        if (e.target === overlay) closeNotice();
+    });
 
     var box = document.createElement('div');
-    box.style.cssText = 'background:#fff;border-radius:8px;padding:24px 28px;max-width:520px;box-shadow:0 8px 24px rgba(0,0,0,0.25);text-align:center;font-family:sans-serif;';
+    // 限制卡片高度并在消息区内部滚动：后端异常文本可能极长（如 QuestPDF 布局调试树），
+    // 不限制会把卡片撑出视口导致「我知道了」按钮不可见、无法关闭（2026-12-22 实测）
+    box.style.cssText = 'background:#fff;border-radius:8px;padding:24px 28px;max-width:520px;max-height:85vh;display:flex;flex-direction:column;box-shadow:0 8px 24px rgba(0,0,0,0.25);text-align:center;font-family:sans-serif;box-sizing:border-box;';
 
     var title = document.createElement('div');
-    title.textContent = level === 'error' ? '打印失败' : '无法打印';
-    title.style.cssText = 'font-size:18px;font-weight:bold;color:' + color + ';margin-bottom:12px;';
+    title.textContent = titleText || (level === 'error' ? '打印失败' : '无法打印');
+    title.style.cssText = 'font-size:18px;font-weight:bold;color:' + color + ';margin-bottom:12px;flex-shrink:0;';
 
     var msg = document.createElement('div');
     msg.textContent = message || '';
-    msg.style.cssText = 'font-size:14px;color:#333;line-height:1.7;margin-bottom:18px;white-space:pre-line;word-break:break-all;';
+    msg.style.cssText = 'font-size:14px;color:#333;line-height:1.7;margin-bottom:18px;white-space:pre-line;word-break:break-all;overflow-y:auto;min-height:0;text-align:left;';
 
     var btn = document.createElement('button');
     btn.textContent = '我知道了';
-    btn.style.cssText = 'padding:8px 28px;cursor:pointer;font-size:14px;background:' + color + ';color:#fff;border:none;border-radius:4px;';
-    btn.onclick = function () { overlay.remove(); };
+    btn.style.cssText = 'padding:8px 28px;cursor:pointer;font-size:14px;background:' + color + ';color:#fff;border:none;border-radius:4px;flex-shrink:0;align-self:center;';
+    btn.onclick = closeNotice;
+    overlay._closeNotice = closeNotice;
 
     box.appendChild(title);
     box.appendChild(msg);
