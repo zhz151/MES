@@ -5,7 +5,7 @@ using MES.Shared.Constants;
 namespace MES.Blazor.Services;
 
 /// <summary>
-/// 系统-打印配置（「系统参数」菜单）。统一标题前缀 + 各细类标题覆盖。
+/// 系统-打印配置（「系统参数」菜单）。各细类配置标题（手工填写，留空=默认标题）+ 页脚/列表打印约定。
 /// </summary>
 public class PrintTitleConfigService
 {

@@ -27,5 +27,7 @@ public enum ReportTemplateType
     /// <summary>自检</summary>
     SelfInspection,
     /// <summary>成品包装（扫码端独立表单：一包一条记录 + 定尺明细 + 照片）</summary>
-    FinishedPackaging
+    FinishedPackaging,
+    /// <summary>轧拉首检（2026-12-23，扫码端独立表单，仿自检）</summary>
+    ColdRollDrawFirstInspection
 }

@@ -43,6 +43,7 @@ public class AttachmentRetentionConfigService : IAttachmentRetentionConfigServic
             BatchWeighingYears = entity.BatchWeighingYears,
             RepairOrderYears = entity.RepairOrderYears,
             QualityTestYears = entity.QualityTestYears,
+            ColdRollDrawFirstInspectionYears = entity.ColdRollDrawFirstInspectionYears,
             Remark = entity.Remark,
             UpdatedTime = entity.UpdatedTime.DateTime,
         };
@@ -68,6 +69,8 @@ public class AttachmentRetentionConfigService : IAttachmentRetentionConfigServic
             errors.Add("「维修记录照片」保留年数须在 0~50 之间");
         if (dto.QualityTestYears < 0 || dto.QualityTestYears > 50)
             errors.Add("「理化检验/炉号登记照片」保留年数须在 0~50 之间");
+        if (dto.ColdRollDrawFirstInspectionYears < 0 || dto.ColdRollDrawFirstInspectionYears > 50)
+            errors.Add("「轧拉首检照片」保留年数须在 0~50 之间");
         if (errors.Count > 0)
             throw new BusinessException(string.Join("；", errors));
 
@@ -85,6 +88,7 @@ public class AttachmentRetentionConfigService : IAttachmentRetentionConfigServic
                 BatchWeighingYears = dto.BatchWeighingYears,
                 RepairOrderYears = dto.RepairOrderYears,
                 QualityTestYears = dto.QualityTestYears,
+                ColdRollDrawFirstInspectionYears = dto.ColdRollDrawFirstInspectionYears,
                 Remark = dto.Remark,
             };
             _context.AttachmentRetentionConfigs.Add(entity);
@@ -100,6 +104,7 @@ public class AttachmentRetentionConfigService : IAttachmentRetentionConfigServic
             entity.BatchWeighingYears = dto.BatchWeighingYears;
             entity.RepairOrderYears = dto.RepairOrderYears;
             entity.QualityTestYears = dto.QualityTestYears;
+            entity.ColdRollDrawFirstInspectionYears = dto.ColdRollDrawFirstInspectionYears;
             entity.Remark = dto.Remark;
         }
 

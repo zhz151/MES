@@ -386,6 +386,11 @@ public class DataImportService : IDataImportService
                                 .Select(p => p.ProcessGroupId).Distinct();
                             foreach (var id in patrolRefs) referencedIds.Add(id);
 
+                            var firstInspectionRefs = (await QueryByIdsChunkedAsync(
+                                    _context.Set<ColdRollDrawFirstInspection>(), existingIds, f => f.ProcessGroupId))
+                                .Select(f => f.ProcessGroupId).Distinct();
+                            foreach (var id in firstInspectionRefs) referencedIds.Add(id);
+
                             // 导入文件内的 (ProductionBatchId, SequenceNumber) 集合：
                             // 无引用但文件内存在的生产模式也应原地更新（保留ID），
                             // 否则先删后插会换新ID，再次导入同一文件时旧ID全部报「不存在」

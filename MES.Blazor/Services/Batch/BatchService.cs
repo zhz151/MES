@@ -54,6 +54,17 @@ public class BatchService
         catch (Exception ex) { return ApiResponse<ProductionBatchDetailDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
+    /// <summary>首页生产批次进度查询卡：按生产批号归一化（去空格/连字符/大小写）模糊搜索候选</summary>
+    public async Task<ApiResponse<List<BatchProgressSearchItemDto>>> SearchByBatchNoAsync(string keyword)
+    {
+        try
+        {
+            return await _http.GetFromJsonAsync<ApiResponse<List<BatchProgressSearchItemDto>>>($"{BaseUrl}/by-batch-no/search?keyword={Uri.EscapeDataString(keyword)}")
+                   ?? ApiResponse<List<BatchProgressSearchItemDto>>.Fail("搜索批次失败");
+        }
+        catch (Exception ex) { return ApiResponse<List<BatchProgressSearchItemDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
     public async Task<ApiResponse<AdjacentBatchDto>> GetAdjacentBatchAsync(int currentId)
     {
         try

@@ -26,6 +26,9 @@ public class BatchService : IBatchService
     /// <summary>执行匹配派生字段：错误 Key（正常复用 ProductionFlowKeys.Normal，与前端筛选/显示契约一致）</summary>
     private const string ExecutionMatchError = "Error";
 
+    /// <summary>空值筛选哨兵（与前端 ExcelFilter/BatchPlans 的 "__EXCEL_FILTER_NULL__" 一致）</summary>
+    private const string FilterNull = "__EXCEL_FILTER_NULL__";
+
     private readonly AppDbContext _context;
     private readonly ILogger<BatchService> _logger;
     private readonly IProductionRecordService _productionRecordService;
@@ -504,6 +507,38 @@ public class BatchService : IBatchService
         var dto = ToDetailDto(entity);
 
         return dto;
+    }
+
+    /// <summary>首页生产批号候选搜索的最小关键字长度（归一化后）</summary>
+    private const int BatchSearchMinKeywordLength = 3;
+
+    /// <summary>生产批号归一化：去连字符、去空格（不猜编号规则）</summary>
+    private static string NormalizeBatchNo(string? value)
+        => (value ?? string.Empty).Replace("-", string.Empty).Replace(" ", string.Empty);
+
+    public async Task<List<BatchProgressSearchItemDto>> SearchByBatchNoAsync(string keyword, int limit = 20)
+    {
+        var norm = NormalizeBatchNo(keyword?.Trim());
+        if (norm.Length < BatchSearchMinKeywordLength)
+            return new List<BatchProgressSearchItemDto>();
+        if (limit <= 0) limit = 20;
+
+        // 归一化后做包含匹配：兼容「漏连字符 / 多空格 / 大小写」（如 26120011 ≈ 2612-0011）。
+        // SQL Server 默认 CI collation，Contains 大小写不敏感；EF 将 Replace 翻译为 SQL REPLACE。
+        return await _context.ProductionBatches.AsNoTracking()
+            .Where(b => b.ProductionBatchNo.Replace("-", "").Replace(" ", "").Contains(norm))
+            .OrderByDescending(b => b.ProductionBatchNo.Replace("-", "").Replace(" ", "") == norm)
+            .ThenByDescending(b => b.ProductionBatchNo)
+            .Take(limit)
+            .Select(b => new BatchProgressSearchItemDto
+            {
+                Id = b.Id,
+                ProductionBatchNo = b.ProductionBatchNo,
+                WorkOrderNo = b.WorkOrderNo,
+                CreatedTime = b.CreatedTime,
+                IsExactMatch = b.ProductionBatchNo.Replace("-", "").Replace(" ", "") == norm,
+            })
+            .ToListAsync();
     }
 
     public async Task<AdjacentBatchDto> GetAdjacentBatchAsync(int currentId)
@@ -3731,6 +3766,24 @@ public class BatchService : IBatchService
         return result;
     }
 
+    /// <summary>
+    /// 状态跟踪组可空字符串列筛选选项：非空值去重升序；存在空（null/空白）时在首位追加空值哨兵，
+    /// 前端选中后用 isnull / in + IncludeNull 生成 IS NULL 条件。
+    /// </summary>
+    private static List<string> BuildNullableStringFilterList(IEnumerable<string?> source)
+    {
+        var materialized = source.ToList();
+        var list = materialized
+            .Where(v => !string.IsNullOrWhiteSpace(v))
+            .Select(v => v!)
+            .Distinct()
+            .OrderBy(v => v)
+            .ToList();
+        if (materialized.Any(v => string.IsNullOrWhiteSpace(v)))
+            list.Insert(0, FilterNull);
+        return list;
+    }
+
     public async Task<Dictionary<string, List<string>>> GetFilterContextsAsync()
     {
         return await _cache.GetOrCreateAsync(CacheKeys.BatchFilterContexts, async entry =>
@@ -3789,14 +3842,15 @@ public class BatchService : IBatchService
                 ["SalesOrderNo"] = results.Select(x => x.SalesOrderNo).Distinct().OrderBy(x => x).ToList(),
                 ["CurrentExecDate"] = results.Where(x => x.CurrentExecDate.HasValue)
                     .Select(x => x.CurrentExecDate!.Value.ToString("yyyy-MM-dd")).Distinct().OrderBy(x => x).ToList(),
-                ["CurrentGroupName"] = results.Select(x => x.CurrentGroupName).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
-                ["CurrentSectionName"] = results.Select(x => x.CurrentSectionName).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
-                ["CurrentEquipmentName"] = results.Select(x => x.CurrentEquipmentName).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
-                ["CurrentOutsource"] = results.Select(x => x.CurrentOutsource).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
-                ["CurrentSpec"] = results.Select(x => x.CurrentSpec).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
-                ["NextSectionName"] = results.Select(x => x.NextSectionName).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
-                ["CorrespondingSpec"] = results.Select(x => x.CorrespondingSpec).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
-                ["NextProcess"] = results.Select(x => x.NextProcess).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
+                // 状态跟踪组可空字符串列：空（null/空白）以哨兵 "__EXCEL_FILTER_NULL__" 置首，供筛选下拉「空值」选项体现
+                ["CurrentGroupName"] = BuildNullableStringFilterList(results.Select(x => x.CurrentGroupName)),
+                ["CurrentSectionName"] = BuildNullableStringFilterList(results.Select(x => x.CurrentSectionName)),
+                ["CurrentEquipmentName"] = BuildNullableStringFilterList(results.Select(x => x.CurrentEquipmentName)),
+                ["CurrentOutsource"] = BuildNullableStringFilterList(results.Select(x => x.CurrentOutsource)),
+                ["CurrentSpec"] = BuildNullableStringFilterList(results.Select(x => x.CurrentSpec)),
+                ["NextSectionName"] = BuildNullableStringFilterList(results.Select(x => x.NextSectionName)),
+                ["CorrespondingSpec"] = BuildNullableStringFilterList(results.Select(x => x.CorrespondingSpec)),
+                ["NextProcess"] = BuildNullableStringFilterList(results.Select(x => x.NextProcess)),
                 ["SignDate"] = results.Select(x => x.SignDate.ToString("yyyy-MM-dd")).Distinct().OrderBy(x => x).ToList(),
                 ["Salesman"] = results.Select(x => x.Salesman).Distinct().OrderBy(x => x).ToList(),
                 ["CustomerShortName"] = results.Select(x => x.CustomerShortName).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,

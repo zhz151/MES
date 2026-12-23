@@ -106,12 +106,10 @@ window.MES.printQrCodes = function (codes) {
     });
 };
 
-// 「系统-打印配置」统一标题：全局前缀 + 细类覆盖（细类按默认标题精确匹配）
-// 由 Blazor DisplayMapPreloader / 打印配置页保存后调用 window.setPrintTitleConfig(prefix, overrides)
-window._printTitlePrefix = '';
+// 「系统-打印配置」标题：细类配置标题（按默认标题精确匹配；不再有统一前缀）
+// 由 Blazor DisplayMapPreloader / 打印配置页保存后调用 window.setPrintTitleConfig(overrides)
 window._printTitleOverrides = {};
-window.setPrintTitleConfig = function (prefix, overrides) {
-    window._printTitlePrefix = prefix || '';
+window.setPrintTitleConfig = function (overrides) {
     window._printTitleOverrides = overrides || {};
 };
 function applyPrintTitle(title) {
@@ -120,10 +118,6 @@ function applyPrintTitle(title) {
     var overrides = window._printTitleOverrides || {};
     if (Object.prototype.hasOwnProperty.call(overrides, title) && overrides[title]) {
         resolved = overrides[title];
-    }
-    var prefix = window._printTitlePrefix || '';
-    if (prefix && resolved.slice(0, prefix.length).toLowerCase() !== prefix.toLowerCase()) {
-        resolved = prefix + resolved;
     }
     return resolved;
 }

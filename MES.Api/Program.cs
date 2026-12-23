@@ -259,8 +259,6 @@ builder.Services.AddScoped<IProcessCardColumnDefinitionService, ProcessCardColum
 builder.Services.AddScoped<IProcessCardStyleDefinitionService, ProcessCardStyleDefinitionService>();
 builder.Services.AddScoped<ICertificatePrintSettingService, CertificatePrintSettingService>();
 builder.Services.AddScoped<ICertificatePrintColumnDefinitionService, CertificatePrintColumnDefinitionService>();
-builder.Services.AddScoped<IOrderPrintSettingService, OrderPrintSettingService>();
-builder.Services.AddScoped<IOrderPrintColumnDefinitionService, OrderPrintColumnDefinitionService>();
 builder.Services.AddScoped<IDailyOutputEstimateService, DailyOutputEstimateService>();
 builder.Services.AddScoped<IMaterialPlanProcessGroupService, MaterialPlanProcessGroupService>();
 builder.Services.AddScoped<IProductRequirementService, ProductRequirementService>();
@@ -305,6 +303,7 @@ builder.Services.AddScoped<INdtInspectionReportService, NdtInspectionReportServi
 builder.Services.AddScoped<INdtInspectionParamConfigService, NdtInspectionParamConfigService>();
 builder.Services.AddScoped<INcrService, NcrService>();
 builder.Services.AddScoped<INonconformingFeedbackService, NonconformingFeedbackService>();
+builder.Services.AddScoped<IColdRollDrawFirstInspectionService, ColdRollDrawFirstInspectionService>();
 builder.Services.AddScoped<IInspectionPatrolService, InspectionPatrolService>();
 // 扫码链质量包装（仅登录端点用；内部转发到上面两个质量服务）
 builder.Services.AddScoped<IScanQualityService, ScanQualityService>();

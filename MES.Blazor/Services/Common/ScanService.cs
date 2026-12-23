@@ -282,6 +282,76 @@ public class ScanService
         catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
+    // ---------- 轧拉首检 ----------
+
+    /// <summary>按生产批号调取批次信息（生产模式/规格下拉）</summary>
+    public async Task<ApiResponse<ColdRollDrawFirstInspectionLookupResultDto?>> LookupFirstInspectionBatchAsync(string batchNo)
+    {
+        try
+        {
+            var url = $"{QualityUrl}/cold-roll-draw-first-inspection/lookup-batch?batchNo={Uri.EscapeDataString(batchNo)}";
+            return await _http.GetFromJsonAsync<ApiResponse<ColdRollDrawFirstInspectionLookupResultDto?>>(url)
+                   ?? ApiResponse<ColdRollDrawFirstInspectionLookupResultDto?>.Ok(null, "查询成功");
+        }
+        catch (Exception ex) { return ApiResponse<ColdRollDrawFirstInspectionLookupResultDto?>.Ok(null, ErrorMessageHelper.ToChinese(ex)); }
+    }
+
+    /// <summary>扫码新建轧拉首检单</summary>
+    public async Task<ApiResponse<ColdRollDrawFirstInspectionDto>> CreateFirstInspectionAsync(CreateColdRollDrawFirstInspectionRequest request)
+    {
+        try
+        {
+            return await _http.PostAsJsonAsync<CreateColdRollDrawFirstInspectionRequest, ApiResponse<ColdRollDrawFirstInspectionDto>>(
+                       $"{QualityUrl}/cold-roll-draw-first-inspection", request)
+                   ?? ApiResponse<ColdRollDrawFirstInspectionDto>.Fail("提交失败");
+        }
+        catch (Exception ex) { return ApiResponse<ColdRollDrawFirstInspectionDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
+    /// <summary>上传首检照片</summary>
+    public async Task<ApiResponse<ColdRollDrawFirstInspectionAttachmentDto>> UploadFirstInspectionAttachmentAsync(
+        int id, byte[] content, string fileName, string contentType)
+    {
+        try
+        {
+            using var multipart = new MultipartFormDataContent();
+            var fileContent = new ByteArrayContent(content);
+            fileContent.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+            multipart.Add(fileContent, "file", fileName);
+
+            return await _http.PostMultipartAsync<ApiResponse<ColdRollDrawFirstInspectionAttachmentDto>>(
+                       $"{QualityUrl}/cold-roll-draw-first-inspection/{id}/attachments", multipart)
+                   ?? ApiResponse<ColdRollDrawFirstInspectionAttachmentDto>.Fail("上传失败");
+        }
+        catch (Exception ex) { return ApiResponse<ColdRollDrawFirstInspectionAttachmentDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
+    /// <summary>读取首检照片字节</summary>
+    public async Task<byte[]?> GetFirstInspectionAttachmentBytesAsync(int id, int attachmentId)
+    {
+        try
+        {
+            return await _http.GetByteArrayAsync($"{QualityUrl}/cold-roll-draw-first-inspection/{id}/attachments/{attachmentId}/file");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"读取首检照片失败: {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>删除首检照片</summary>
+    public async Task<ApiResponse<object>> DeleteFirstInspectionAttachmentAsync(int id, int attachmentId)
+    {
+        try
+        {
+            return await _http.DeleteFromJsonAsync<ApiResponse<object>>(
+                       $"{QualityUrl}/cold-roll-draw-first-inspection/{id}/attachments/{attachmentId}")
+                   ?? ApiResponse<object>.Fail("删除失败");
+        }
+        catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
     // ======================================================================
     // 扫码链成品包装 — 走 api/scan-finished-packaging 仅登录端点
     // ======================================================================

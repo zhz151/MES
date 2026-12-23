@@ -119,6 +119,8 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<NdtInspectionParamConfig> NdtInspectionParamConfigs { get; set; } = null!;
     public DbSet<Ncr> Ncrs { get; set; } = null!;
     public DbSet<NonconformingFeedback> NonconformingFeedbacks { get; set; } = null!;
+    public DbSet<ColdRollDrawFirstInspection> ColdRollDrawFirstInspections { get; set; } = null!;
+    public DbSet<ColdRollDrawFirstInspectionAttachment> ColdRollDrawFirstInspectionAttachments { get; set; } = null!;
 
     /// <summary>成品包装记录（2026-11-15，一条记录 = 一包）</summary>
     public DbSet<FinishedPackagingRecord> FinishedPackagingRecords { get; set; } = null!;
@@ -178,8 +180,6 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<ProcessCardStyleDefinition> ProcessCardStyleDefinitions { get; set; } = null!;
     public DbSet<CertificatePrintSetting> CertificatePrintSettings { get; set; } = null!;
     public DbSet<CertificatePrintColumnDefinition> CertificatePrintColumnDefinitions { get; set; } = null!;
-    public DbSet<OrderPrintSetting> OrderPrintSettings { get; set; } = null!;
-    public DbSet<OrderPrintColumnDefinition> OrderPrintColumnDefinitions { get; set; } = null!;
     public DbSet<DailyOutputEstimate> DailyOutputEstimates { get; set; } = null!;
     public DbSet<Workstation> Workstations { get; set; } = null!;
     public DbSet<Employee> Employees { get; set; } = null!;
@@ -276,6 +276,8 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
         ConfigureFinishedPackaging(builder);
         ConfigureNonconformingFeedback(builder);
         ConfigureNonconformingFeedbackAttachment(builder);
+        ConfigureColdRollDrawFirstInspection(builder);
+        ConfigureColdRollDrawFirstInspectionAttachment(builder);
         ConfigureQualityInspectionRecordAttachment(builder);
         ConfigureInspectionPatrol(builder);
         ConfigureInspectionPatrolAttachment(builder);
@@ -316,8 +318,6 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
         ConfigureProcessCardStyleDefinition(builder);
         ConfigureCertificatePrintSetting(builder);
         ConfigureCertificatePrintColumnDefinition(builder);
-        ConfigureOrderPrintSetting(builder);
-        ConfigureOrderPrintColumnDefinition(builder);
         ConfigureDailyOutputEstimate(builder);
         ConfigureEmployee(builder);
         ConfigureWorkstation(builder);

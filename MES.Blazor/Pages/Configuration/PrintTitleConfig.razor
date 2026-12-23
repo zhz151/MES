@@ -13,9 +13,8 @@
                     系统-打印配置
                 </MudText>
                 <MudText Typo="Typo.body2" Class="text-hint mt-1">
-                    统一标题前缀作用于全部打印标题（含未登记的动态标题，如「批次执行进度 批号」）；
-                    细类配置优先，留空 = 使用默认标题。最终标题 = 统一前缀 +（细类配置标题 ?? 默认标题），已带前缀不重复叠加。
-                    订单 / 工艺流转卡的标题仍由各自打印设置维护，仅受统一前缀影响；质量证明书豁免统一前缀（标题由质量证明书打印设置独立维护）。
+                    各细类标题由「配置标题」手工设置，留空 = 使用默认标题（不再使用统一标题前缀）。
+                    质量证明书（单据）、工艺流转卡等标题在各自专门的打印设置中维护，不在本表配置的其它标题见页面底部第 4 类说明卡片。
                 </MudText>
             </CardHeaderContent>
         </MudCardHeader>
@@ -26,42 +25,21 @@
             }
             else if (_formData != null)
             {
-                <MudGrid>
-                    <MudItem xs="12" md="4">
-                        <MudTextField T="string"
-                                      Label="统一标题前缀"
-                                      Value="_formData.TitlePrefix"
-                                      ValueChanged="@(v => _formData.TitlePrefix = v)"
-                                      ValueExpression="@(() => _formData.TitlePrefix)"
-                                      Placeholder="如：神能-"
-                                      Variant="Variant.Outlined"
-                                      Disabled="@(!_canEdit)" />
-                    </MudItem>
-                    <MudItem xs="12" md="4">
-                        <MudTextField T="string"
-                                      Label="备注"
-                                      Value="_formData.Remark"
-                                      ValueChanged="@(v => _formData.Remark = v)"
-                                      ValueExpression="@(() => _formData.Remark)"
-                                      Variant="Variant.Outlined"
-                                      Disabled="@(!_canEdit)" />
-                    </MudItem>
-                    <MudItem xs="12" md="4" Class="d-flex align-center">
-                        <MudButton Variant="Variant.Filled"
-                                   Color="Color.Primary"
-                                   StartIcon="@Icons.Material.Filled.Save"
-                                   OnClick="SaveAsync"
-                                   Disabled="@(_saving || !_canEdit)">
-                            保存
-                        </MudButton>
-                        @if (_formData.UpdatedTime.HasValue)
-                        {
-                            <MudText Typo="Typo.body2" Class="text-hint d-inline-block ml-4">
-                                最后更新：@_formData.UpdatedTime.Value.ToString("yyyy-MM-dd HH:mm")
-                            </MudText>
-                        }
-                    </MudItem>
-                </MudGrid>
+                <div class="d-flex align-center">
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.Save"
+                               OnClick="SaveAsync"
+                               Disabled="@(_saving || !_canEdit)">
+                        保存
+                    </MudButton>
+                    @if (_formData.UpdatedTime.HasValue)
+                    {
+                        <MudText Typo="Typo.body2" Class="text-hint d-inline-block ml-4">
+                            最后更新：@_formData.UpdatedTime.Value.ToString("yyyy-MM-dd HH:mm")
+                        </MudText>
+                    }
+                </div>
 
                 <MudDivider Class="my-4" />
 
@@ -290,7 +268,6 @@
                             <MudTh>细类</MudTh>
                             <MudTh>默认标题</MudTh>
                             <MudTh>配置标题</MudTh>
-                            <MudTh>生效预览</MudTh>
                         </HeaderContent>
                         <RowTemplate>
                             <MudTd>@context.DisplayName</MudTd>
@@ -305,11 +282,38 @@
                                               Dense="true"
                                               Disabled="@(!_canEdit)" />
                             </MudTd>
-                            <MudTd>@PreviewTitle(context)</MudTd>
                         </RowTemplate>
                     </MudTable>
                 </MudCardContent>
             </MudCard>
         }
+
+        <MudCard Class="mb-4">
+            <MudCardHeader>
+                <CardHeaderContent>
+                    <MudText Typo="Typo.h6" Class="font-weight-bold">其它标题（不在本表配置）</MudText>
+                    <MudText Typo="Typo.body2" Class="text-hint mt-1">
+                        以下标题不在本表配置（无需在此保存），仅作提醒，请在对应打印设置或由系统动态生成。
+                    </MudText>
+                </CardHeaderContent>
+            </MudCardHeader>
+            <MudCardContent>
+                <MudTable T="OtherTitleInfo"
+                          Items="OtherTitles"
+                          Dense="true"
+                          Hover="true"
+                          Breakpoint="Breakpoint.None"
+                          Class="auto-table">
+                    <HeaderContent>
+                        <MudTh>标题</MudTh>
+                        <MudTh>维护入口</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd>@context.Title</MudTd>
+                        <MudTd>@context.Source</MudTd>
+                    </RowTemplate>
+                </MudTable>
+            </MudCardContent>
+        </MudCard>
     }
 </MudContainer>

@@ -43,6 +43,7 @@ public static class ApiEndpoints
     public const string FurnaceRegistration = "api/furnace-registration";
     public const string Ncr = "api/ncr";
     public const string NonconformingFeedback = "api/nonconforming-feedback";
+    public const string ColdRollDrawFirstInspection = "api/cold-roll-draw-first-inspection";
     public const string InspectionPatrol = "api/inspection-patrol";
     // 2026-12-12：理化检验/炉号登记通用照片附件（一张通用表覆盖 10 类记录）
     public const string QualityTestAttachment = "api/quality-test-attachment";
@@ -120,8 +121,6 @@ public static class ApiEndpoints
     public const string ProcessCardStyleDefinition = "api/process-card-style-definition";
     public const string CertificatePrintSetting = "api/certificate-print-setting";
     public const string CertificatePrintColumnDefinition = "api/certificate-print-column-definition";
-    public const string OrderPrintSetting = "api/order-print-setting";
-    public const string OrderPrintColumnDefinition = "api/order-print-column-definition";
     public const string DailyOutputEstimate = "api/daily-output-estimate";
     public const string SectionParagraphConfigSettings = "api/section-paragraph-config-settings";
     public const string Workstation = "api/workstation";

@@ -20,6 +20,7 @@ namespace MES.Services.Infrastructure;
 ///   <item><c>BatchWeighingYears</c>：轧拉坯称重照片保留年数（默认 1）</item>
 ///   <item><c>RepairOrderYears</c>：维修记录照片保留年数（默认 1）</item>
 ///   <item><c>QualityTestYears</c>：理化检验 / 炉号登记照片保留年数（默认 1）</item>
+///   <item><c>ColdRollDrawFirstInspectionYears</c>：轧拉首检照片保留年数（默认 1）</item>
 ///   <item><c>BatchSize</c>：每批删除行数（默认 200）</item>
 /// </list>
 /// 删除顺序：先删数据库行并提交，再 best-effort 删磁盘文件 —— 最坏只留孤儿文件，
@@ -70,6 +71,7 @@ public class AttachmentRetentionService : IAttachmentRetentionService
         var weighingYears = config.BatchWeighingYears;
         var repairYears = config.RepairOrderYears;
         var qualityTestYears = config.QualityTestYears;
+        var firstInspectionYears = config.ColdRollDrawFirstInspectionYears;
 
         if (productionYears > 0)
         {
@@ -195,6 +197,24 @@ public class AttachmentRetentionService : IAttachmentRetentionService
         else
         {
             _logger.LogWarning("理化检验/炉号登记照片保留年数为 {Years}（≤0），跳过该表", qualityTestYears);
+        }
+
+        if (firstInspectionYears > 0)
+        {
+            var r = await CleanupTableAsync(
+                _context.ColdRollDrawFirstInspectionAttachments,
+                now.AddYears(-firstInspectionYears),
+                batchSize,
+                e => e.StoredName,
+                e => e.SizeBytes,
+                cancellationToken);
+            result.ColdRollDrawFirstInspectionDeleted = r.Count;
+            result.ColdRollDrawFirstInspectionBytes = r.Bytes;
+            result.FileDeleteFailures += r.FileFailures;
+        }
+        else
+        {
+            _logger.LogWarning("轧拉首检照片保留年数为 {Years}（≤0），跳过该表", firstInspectionYears);
         }
 
         return result;

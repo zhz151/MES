@@ -36,4 +36,17 @@ public class OrderProgressController : ControllerBase
         var result = await _service.GetTreeAsync(salesOrderNo);
         return Ok(ApiResponse<OrderProgressTreeDto?>.Ok(result));
     }
+
+    /// <summary>
+    /// 首页「订单进度查询」卡候选搜索：关键字模糊匹配订单号 / 客户简称 / 业务员（任一命中），
+    /// 返回轻量候选列表（订单号/客户简称/业务员/交期截止/执行关注）。
+    /// ⚠️ 仅需登录、不带订单角色档（同 <see cref="GetProgress"/>，首页人人可查）。
+    /// </summary>
+    [HttpGet("search")]
+    [Authorize]
+    public async Task<ActionResult<ApiResponse<List<OrderProgressSearchItemDto>>>> Search([FromQuery] string? keyword)
+    {
+        var result = await _service.SearchAsync(keyword ?? string.Empty);
+        return Ok(ApiResponse<List<OrderProgressSearchItemDto>>.Ok(result));
+    }
 }

@@ -255,7 +255,7 @@
                                 </div>
                                 <MudText Typo="Typo.body2">@order.FaultDescription</MudText>
                                 <MudText Typo="Typo.caption" Color="Color.Secondary">
-                                    报修人：@order.ReportPerson ｜ 报修时间：@order.ReportTime.ToString("yyyy-MM-dd HH:mm")
+                                    报修人：@OperatorNameHelper.ToNamesOnly(order.ReportPerson) ｜ 报修时间：@order.ReportTime.ToString("yyyy-MM-dd HH:mm")
                                 </MudText>
 
                                 <div class="d-flex" style="gap: 8px; margin-top: 8px;">
@@ -304,12 +304,12 @@
                                 </div>
                                 <MudText Typo="Typo.body2">@order.FaultDescription</MudText>
                                 <MudText Typo="Typo.caption" Color="Color.Secondary">
-                                    报修人：@order.ReportPerson ｜ 报修时间：@order.ReportTime.ToString("yyyy-MM-dd HH:mm")
+                                    报修人：@OperatorNameHelper.ToNamesOnly(order.ReportPerson) ｜ 报修时间：@order.ReportTime.ToString("yyyy-MM-dd HH:mm")
                                 </MudText>
                                 @if (!string.IsNullOrEmpty(order.AcceptPerson))
                                 {
                                     <MudText Typo="Typo.caption" Color="Color.Secondary">
-                                        接单人：@order.AcceptPerson ｜ 开始时间：@(order.RepairStartTime?.ToString("yyyy-MM-dd HH:mm") ?? "-")
+                                        接单人：@OperatorNameHelper.ToNamesOnly(order.AcceptPerson) ｜ 开始时间：@(order.RepairStartTime?.ToString("yyyy-MM-dd HH:mm") ?? "-")
                                     </MudText>
                                 }
 

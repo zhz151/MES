@@ -34,6 +34,9 @@ public class AttachmentRetentionConfig : BaseEntity
     /// <summary>理化检验 / 炉号登记照片保留年数（≤0 = 不清理，2026-12-12 新增）</summary>
     public int QualityTestYears { get; set; } = 1;
 
+    /// <summary>轧拉首检照片保留年数（≤0 = 不清理，2026-12-23 新增）</summary>
+    public int ColdRollDrawFirstInspectionYears { get; set; } = 1;
+
     /// <summary>备注</summary>
     public string? Remark { get; set; }
 }

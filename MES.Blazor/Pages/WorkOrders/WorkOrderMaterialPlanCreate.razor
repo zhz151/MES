@@ -343,7 +343,6 @@
     private string validationMessage = string.Empty;
     private MaterialCalculateResult? calcResult;
     private bool isNonFixedLength = false;
-    private PurchaseSemiPlanDto? existingPlan;
 
     // 生产模式
     private List<SavePlanProcessGroupItem> pgItems = new();
@@ -800,7 +799,6 @@
                 return;
             }
 
-            existingPlan = planResult.Data;
             var plan = planResult.Data;
 
             // 填充测算参数

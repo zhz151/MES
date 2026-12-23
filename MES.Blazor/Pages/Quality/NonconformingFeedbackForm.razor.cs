@@ -154,9 +154,17 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
                ?? new EmployeeDto { Name = name.Trim() };
     }
 
+    private static string EmployeeKey(EmployeeDto e)
+        => string.IsNullOrEmpty(e.Code) ? (e.Name ?? string.Empty) : $"{e.Code}|{e.Name}";
+
+    private static bool MatchesKeyword(EmployeeDto e, string kw)
+        => (e.Name?.Contains(kw, StringComparison.OrdinalIgnoreCase) ?? false)
+        || (e.Code?.Contains(kw, StringComparison.OrdinalIgnoreCase) ?? false);
+
     /// <summary>
     /// 反馈人候选 = 本工段操作者（按表单已选工段过滤员工档案 SectionName 逗号串）。
-    /// 工段未选或该工段无在档员工时回退全量启用员工（软限制，仍允许手输）。
+    /// 工段未选或该工段无在档员工时回退全量启用员工；
+    /// 输入关键字时再并入全部启用员工命中项（允许非本工段人员被搜到，仍允许手输）。
     /// </summary>
     private Task<IEnumerable<EmployeeDto>> FilterReporterAsync(string? keyword)
     {
@@ -170,15 +178,18 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
             if (inSection.Count > 0) source = inSection;
         }
 
-        IEnumerable<EmployeeDto> result = source;
-        if (!string.IsNullOrWhiteSpace(keyword))
+        if (string.IsNullOrWhiteSpace(keyword))
+            return Task.FromResult(source.Take(50));
+
+        var kw = keyword.Trim();
+        var matched = source.Where(e => MatchesKeyword(e, kw)).ToList();
+        // 关键字再并入全部启用员工命中项（允许非本工段人员被搜到）
+        var seen = matched.Select(EmployeeKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var e in _employees)
         {
-            var kw = keyword.Trim();
-            result = source.Where(e =>
-                (e.Name?.Contains(kw, StringComparison.OrdinalIgnoreCase) ?? false)
-                || (e.Code?.Contains(kw, StringComparison.OrdinalIgnoreCase) ?? false));
+            if (MatchesKeyword(e, kw) && seen.Add(EmployeeKey(e))) matched.Add(e);
         }
-        return Task.FromResult(result.Take(50));
+        return Task.FromResult<IEnumerable<EmployeeDto>>(matched.Take(50));
     }
 
     private void OnReporterSelected(EmployeeDto? emp)

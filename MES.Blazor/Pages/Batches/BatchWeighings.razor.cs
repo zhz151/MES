@@ -75,19 +75,25 @@ public partial class BatchWeighings
     private readonly HashSet<int> _editingIds = new();
     private readonly Dictionary<int, EditCache> _editCache = new();
 
-    // ========== 称重人候选（报工职责=称重；无人配置该职责时回退全员） ==========
+    // ========== 称重人候选（报工职责=称重；无人配置该职责时回退全员；搜索并入全部启用员工） ==========
     private List<string> _weighManNames = new();
+    private List<string> _allActiveNames = new();
 
     private async Task LoadWeighManCandidatesAsync()
     {
+        var all = await EmployeeService.GetAllActiveAsync();
+        var allEmp = all.Success && all.Data != null
+            ? all.Data
+            : new List<MES.Core.DTOs.Configuration.EmployeeDto>();
+        _allActiveNames = allEmp
+            .Select(e => e.Name)
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
         var r = await EmployeeService.GetByDutyAsync(ReportDutyKeys.Weighing);
-        var list = r.Success && r.Data is { Count: > 0 } ? r.Data : null;
-        if (list == null)
-        {
-            var all = await EmployeeService.GetAllActiveAsync();
-            list = all.Success ? all.Data : null;
-        }
-        _weighManNames = (list ?? new List<MES.Core.DTOs.Configuration.EmployeeDto>())
+        var list = r.Success && r.Data is { Count: > 0 } ? r.Data : allEmp;
+        _weighManNames = list
             .Select(e => e.Name)
             .Where(n => !string.IsNullOrWhiteSpace(n))
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -105,6 +111,13 @@ public partial class BatchWeighings
         // 下拉打开时 value 就是当前已保存姓名：精确命中本人一项时仍返回全部候选，便于改选职责内其他人
         if (filtered.Count == 1 && string.Equals(filtered[0], term, StringComparison.OrdinalIgnoreCase))
             return Task.FromResult<IEnumerable<string>>(_weighManNames);
+        // 关键字再并入全部启用员工命中项（允许临时支援的非本职责人员被搜到）
+        var seen = filtered.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var n in _allActiveNames)
+        {
+            if (n.Contains(term, StringComparison.OrdinalIgnoreCase) && seen.Add(n))
+                filtered.Add(n);
+        }
         // 原值为档案外姓名时过滤为空，仍展示全部候选，保证可重新选人
         return Task.FromResult<IEnumerable<string>>(filtered.Count > 0 ? filtered : _weighManNames);
     }
@@ -680,7 +693,7 @@ public partial class BatchWeighings
                 builder.AddContent(0, item.WeighDate.ToString("yyyy-MM-dd"));
                 break;
             case "WeighMan":
-                builder.AddContent(0, item.WeighMan ?? "");
+                builder.AddContent(0, MES.Core.Helpers.OperatorNameHelper.ToNamesOnly(item.WeighMan));
                 break;
             case "Remark":
                 builder.AddContent(0, item.Remark ?? "");

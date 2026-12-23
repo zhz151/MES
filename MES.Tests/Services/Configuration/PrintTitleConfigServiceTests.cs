@@ -12,7 +12,7 @@ namespace MES.Tests;
 
 /// <summary>
 /// 打印配置服务测试（「系统-打印配置」）：
-/// GetAsync 返回注册表全量；SaveAsync 写入前缀/覆盖、清空删除行、非法 Key/超长抛 BusinessException、
+/// GetAsync 返回注册表全量；SaveAsync 写入细类覆盖（无统一前缀）、清空删除行、非法 Key/超长抛 BusinessException、
 /// 保存后静态快照生效；单行全局配置不重复建行。
 /// </summary>
 [Collection("PrintTitleConfig")]
@@ -26,10 +26,9 @@ public class PrintTitleConfigServiceTests : TestBase, IDisposable
 
     private static PrintTitleConfigService CreateService(AppDbContext ctx) => new(ctx);
 
-    private static PrintTitleConfigDto EmptyDto(string? prefix = null)
+    private static PrintTitleConfigDto EmptyDto()
         => new()
         {
-            TitlePrefix = prefix,
             Items = PrintTitleItems.All.Select(i => new PrintTitleItemDto
             {
                 PrintKey = i.Key,
@@ -49,7 +48,6 @@ public class PrintTitleConfigServiceTests : TestBase, IDisposable
 
         var dto = await svc.GetAsync();
 
-        dto.TitlePrefix.Should().BeNull();
         dto.UpdatedTime.Should().BeNull();
         dto.Items.Should().HaveCount(PrintTitleItems.All.Count);
         dto.Items.Select(i => i.PrintKey).Should().Equal(PrintTitleItems.All.Select(i => i.Key));
@@ -63,13 +61,13 @@ public class PrintTitleConfigServiceTests : TestBase, IDisposable
     }
 
     [Fact]
-    public async Task SaveAsync_写入前缀与细类覆盖_并刷新静态快照()
+    public async Task SaveAsync_写入细类覆盖_并刷新静态快照()
     {
         PrintTitleResolver.Reset();
         var ctx = CreateDbContext();
         var svc = CreateService(ctx);
 
-        var dto = EmptyDto("神能-");
+        var dto = EmptyDto();
         dto.Items.Single(i => i.PrintKey == "list.production-record").Title = "神能-生产记录";
         var changed = await svc.SaveAsync(dto);
 
@@ -77,13 +75,12 @@ public class PrintTitleConfigServiceTests : TestBase, IDisposable
         (await ctx.PrintTitleGlobalConfigs.CountAsync()).Should().Be(1);
         (await ctx.PrintTitleConfigs.CountAsync()).Should().Be(1);
 
-        // 静态快照即时生效
+        // 静态快照即时生效：覆盖项生效，未覆盖/动态标题原样返回
         PrintTitleResolver.Resolve("生产记录").Should().Be("神能-生产记录");
-        PrintTitleResolver.Resolve("工单").Should().Be("神能-工单");
-        PrintTitleResolver.Resolve("生产批次 - 2026-0001").Should().Be("神能-生产批次 - 2026-0001");
+        PrintTitleResolver.Resolve("工单").Should().Be("工单");
+        PrintTitleResolver.Resolve("生产批次 - 2026-0001").Should().Be("生产批次 - 2026-0001");
 
         var reloaded = await svc.GetAsync();
-        reloaded.TitlePrefix.Should().Be("神能-");
         reloaded.UpdatedTime.Should().NotBeNull();
         reloaded.Items.Single(i => i.PrintKey == "list.production-record").Title.Should().Be("神能-生产记录");
         reloaded.Items.Single(i => i.PrintKey == "list.work-order").Title.Should().BeNull();
@@ -95,18 +92,18 @@ public class PrintTitleConfigServiceTests : TestBase, IDisposable
         var ctx = CreateDbContext();
         var svc = CreateService(ctx);
 
-        var dto = EmptyDto("神能-");
+        var dto = EmptyDto();
         dto.Items.Single(i => i.PrintKey == "list.production-record").Title = "生产记录-定制";
         await svc.SaveAsync(dto);
         (await ctx.PrintTitleConfigs.CountAsync()).Should().Be(1);
 
-        // 第二次清空标题（保留前缀）
-        var dto2 = EmptyDto("神能-");
+        // 第二次清空标题
+        var dto2 = EmptyDto();
         var changed = await svc.SaveAsync(dto2);
 
         changed.Should().BeTrue();
         (await ctx.PrintTitleConfigs.CountAsync()).Should().Be(0);
-        PrintTitleResolver.Resolve("生产记录").Should().Be("神能-生产记录");
+        PrintTitleResolver.Resolve("生产记录").Should().Be("生产记录");
     }
 
     [Fact]
@@ -115,11 +112,11 @@ public class PrintTitleConfigServiceTests : TestBase, IDisposable
         var ctx = CreateDbContext();
         var svc = CreateService(ctx);
 
-        await svc.SaveAsync(EmptyDto("A-"));
-        await svc.SaveAsync(EmptyDto("B-"));
+        await svc.SaveAsync(EmptyDto());
+        await svc.SaveAsync(EmptyDto());
 
         var global = await ctx.PrintTitleGlobalConfigs.SingleAsync();
-        global.TitlePrefix.Should().Be("B-");
+        global.Should().NotBeNull();
     }
 
     [Fact]
@@ -127,9 +124,9 @@ public class PrintTitleConfigServiceTests : TestBase, IDisposable
     {
         var ctx = CreateDbContext();
         var svc = CreateService(ctx);
-        await svc.SaveAsync(EmptyDto("神能-"));
-        await svc.SaveAsync(EmptyDto("神能-"));   // 同参二次保存（先返回 true，再改动）
-        var second = await svc.SaveAsync(EmptyDto("神能-"));
+        await svc.SaveAsync(EmptyDto());
+        await svc.SaveAsync(EmptyDto());   // 同参二次保存（先返回 true，再改动）
+        var second = await svc.SaveAsync(EmptyDto());
 
         // 第二次起无实际改动 → SaveChangesAsync 返回 0
         second.Should().BeFalse();
@@ -149,20 +146,6 @@ public class PrintTitleConfigServiceTests : TestBase, IDisposable
         await act.Should().ThrowAsync<BusinessException>()
             .WithMessage("*未知打印细类*not.exist.key*");
         (await ctx.PrintTitleGlobalConfigs.CountAsync()).Should().Be(0);
-    }
-
-    [Fact]
-    public async Task SaveAsync_前缀超长_抛BusinessException()
-    {
-        var ctx = CreateDbContext();
-        var svc = CreateService(ctx);
-
-        var dto = EmptyDto(new string('A', 51));
-
-        var act = () => svc.SaveAsync(dto);
-
-        await act.Should().ThrowAsync<BusinessException>()
-            .WithMessage("*统一标题前缀*50*");
     }
 
     [Fact]
@@ -269,15 +252,15 @@ public class PrintTitleConfigServiceTests : TestBase, IDisposable
     {
         PrintTitleResolver.Reset();
         var ctx = CreateDbContext();
-        ctx.PrintTitleGlobalConfigs.Add(new MES.Data.Entities.Configuration.PrintTitleGlobalConfig { TitlePrefix = "神能-" });
+        ctx.PrintTitleGlobalConfigs.Add(new MES.Data.Entities.Configuration.PrintTitleGlobalConfig());
         ctx.PrintTitleConfigs.Add(new MES.Data.Entities.Configuration.PrintTitleConfig { PrintKey = "list.work-order", Title = "工单-定制" });
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
         await svc.RefreshSnapshotAsync();
 
-        PrintTitleResolver.Resolve("工单").Should().Be("神能-工单-定制");
-        PrintTitleResolver.Resolve("生产记录").Should().Be("神能-生产记录");
+        PrintTitleResolver.Resolve("工单").Should().Be("工单-定制");
+        PrintTitleResolver.Resolve("生产记录").Should().Be("生产记录");
     }
 
     [Fact]

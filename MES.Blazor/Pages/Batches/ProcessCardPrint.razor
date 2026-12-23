@@ -338,6 +338,9 @@
     private Dictionary<string, HashSet<string>> _columnFilters = new();
     private Dictionary<string, List<ExcelFilterOption>> _filterContextOptions = new();
 
+    // 空值筛选哨兵（与 ExcelFilter 组件/后端 Service 的 "__EXCEL_FILTER_NULL__" 一致）
+    private const string FilterNull = "__EXCEL_FILTER_NULL__";
+
     // ========== 批次列表列定义（同首页） ==========
 
     /// <summary>列偏好版本键：改默认列显隐/分组后 +1，使旧 localStorage 偏好失效一次以应用新默认</summary>
@@ -716,7 +719,7 @@
 
         if (db is not { Count: > 0 })
         {
-            return defaults
+            return FilterDisabledSections(defaults)
                 .OrderBy(c => BlockOrder(c.BlockKey))
                 .ThenBy(c => c.BlockKey == "ProcessGroup" ? 1 : c.RowIndex)
                 .ThenBy(c => c.ColumnIndex)
@@ -756,10 +759,27 @@
                 ColumnWeight = cfg.ColumnWeight
             });
         }
-        return result
+        return FilterDisabledSections(result)
             .OrderBy(c => BlockOrder(c.BlockKey))
             .ThenBy(c => c.BlockKey == "ProcessGroup" ? 1 : c.RowIndex)
             .ThenBy(c => c.ColumnIndex)
+            .ToList();
+    }
+
+    /// <summary>
+    /// 过滤「结构-工段」已停用的工段/检验项列：ProcessGroup 区块中属于工段键空间、但不在启用清单内的一致不列出
+    /// （格式设置与打印都不含停用工段；ProcessGroup 的基础字段不受影响）。
+    /// </summary>
+    private List<ProcessCardColumnDef> FilterDisabledSections(List<ProcessCardColumnDef> cols)
+    {
+        var enabledKeys = _sectionCols
+            .Select(s => s.SectionKey)
+            .Where(k => !string.IsNullOrEmpty(k))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return cols
+            .Where(c => c.BlockKey != "ProcessGroup"
+                        || !SectionKeys.IsKey(c.Key)
+                        || enabledKeys.Contains(c.Key))
             .ToList();
     }
 
@@ -799,7 +819,7 @@
 
     private async Task ResetColumnDefaults()
     {
-        allColumns = GetDefaultColumns();
+        allColumns = FilterDisabledSections(GetDefaultColumns());
         await SaveFormatSettings();
         Snackbar.Add("已恢复默认格式设置", Severity.Normal);
     }
@@ -937,12 +957,21 @@
         foreach (var kvp in _columnFilters)
         {
             if (kvp.Value.Count == 0) continue;
-            descriptors.Add(new FilterDescriptor
+            // 空值哨兵 → IncludeNull=true 生成 OR IS NULL；仅勾选空值时用 isnull 操作符
+            var values = kvp.Value;
+            var hasNull = values.Contains(FilterNull);
+            var actualValues = values.Where(v => v != FilterNull).ToList();
+            if (hasNull)
             {
-                Field = kvp.Key,
-                Operator = "in",
-                Values = kvp.Value.ToList()
-            });
+                if (actualValues.Count > 0)
+                    descriptors.Add(new FilterDescriptor { Field = kvp.Key, Operator = "in", Values = actualValues, IncludeNull = true });
+                else
+                    descriptors.Add(new FilterDescriptor { Field = kvp.Key, Operator = "isnull", IncludeNull = true });
+            }
+            else
+            {
+                descriptors.Add(new FilterDescriptor { Field = kvp.Key, Operator = "in", Values = actualValues });
+            }
         }
         return descriptors.Count > 0 ? JsonSerializer.Serialize(descriptors) : null;
     }
@@ -992,6 +1021,13 @@
                     Count = 0
                 }).ToList();
             }
+        }
+
+        // 空值选项统一显示「空值」（哨兵 "__EXCEL_FILTER_NULL__"，须在各项中文映射之后执行）
+        foreach (var options in _filterContextOptions.Values)
+        {
+            foreach (var opt in options.Where(o => o.Value == FilterNull))
+                opt.Display = "空值";
         }
     }
 

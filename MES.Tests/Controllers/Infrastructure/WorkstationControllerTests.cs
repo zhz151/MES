@@ -170,6 +170,21 @@ public class WorkstationControllerTests : ControllerTestBase
     }
 
     [Fact]
+    public async Task GetOptions_扫码Full权限_不受员工档案归属限制()
+    {
+        // Arrange：甲方管理员（非 Admin）持 ScanFull，应返回全部启用工位
+        _serviceMock.Setup(x => x.GetOptionsAsync(It.IsAny<string?>(), It.IsAny<bool>()))
+            .ReturnsAsync(new List<WorkstationOptionDto>());
+        SetUser(Roles.Menus.ScanFull);
+
+        // Act
+        await _controller.GetOptions();
+
+        // Assert
+        _serviceMock.Verify(x => x.GetOptionsAsync("EMP001", true), Times.Once);
+    }
+
+    [Fact]
     public async Task GetOptions_非管理员空列表_提示联系管理员()
     {
         // Arrange

@@ -122,6 +122,20 @@ public class ProcessCardColumnDefinitionService : IProcessCardColumnDefinitionSe
             }
         }
 
+        // 清理已停用工段/检验项的存量配置行：ProcessGroup 区块中属于工段键空间、
+        // 但未随本次全量提交的字段（「结构-工段」启用清单已过滤掉停用工段）一律删除，保持两者同步。
+        var submittedProcessGroupKeys = items
+            .Where(i => string.Equals(i.BlockKey, "ProcessGroup", StringComparison.OrdinalIgnoreCase))
+            .Select(i => i.FieldKey)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var staleSectionRows = existing
+            .Where(x => string.Equals(x.BlockKey, "ProcessGroup", StringComparison.OrdinalIgnoreCase)
+                        && SectionKeys.IsKey(x.FieldKey)
+                        && !submittedProcessGroupKeys.Contains(x.FieldKey))
+            .ToList();
+        if (staleSectionRows.Count > 0)
+            _context.ProcessCardColumnDefinitions.RemoveRange(staleSectionRows);
+
         var written = await _context.SaveChangesAsync();
         _cache.Remove(MapCacheKey);
         return written;

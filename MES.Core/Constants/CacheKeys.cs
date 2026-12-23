@@ -44,6 +44,7 @@ public static class CacheKeys
     public const string PittingCorrosionTestFilterContexts = "PittingCorrosionTestService:FilterContexts";
     public const string NcrFilterContexts = "NcrService:FilterContexts";
     public const string NonconformingFeedbackFilterContexts = "NonconformingFeedbackService:FilterContexts";
+    public const string ColdRollDrawFirstInspectionFilterContexts = "ColdRollDrawFirstInspectionService:FilterContexts";
     public const string InspectionPatrolFilterContexts = "InspectionPatrolService:FilterContexts";
     public const string MetallographicTestFilterContexts = "MetallographicTestService:FilterContexts";
     public const string FlaringTestFilterContexts = "FlaringTestService:FilterContexts";

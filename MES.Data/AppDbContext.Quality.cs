@@ -603,6 +603,82 @@ public partial class AppDbContext
         });
     }
 
+    private static void ConfigureColdRollDrawFirstInspection(ModelBuilder builder)
+    {
+        builder.Entity<ColdRollDrawFirstInspection>(entity =>
+        {
+            entity.ToTable("ColdRollDrawFirstInspection");
+            entity.HasKey(e => e.Id);
+
+            // G1: 首检信息
+            entity.Property(e => e.InspectionTime).IsRequired().HasColumnType("datetime2");
+            entity.Property(e => e.Operator).IsRequired().HasMaxLength(50);
+            entity.Property(e => e.EquipmentNo).HasMaxLength(50);
+            entity.Property(e => e.DataSource).HasMaxLength(10);
+
+            // G2: 位置信息
+            entity.Property(e => e.ProductionBatchId).IsRequired();
+            entity.Property(e => e.ProductionBatchNo).IsRequired().HasMaxLength(50);
+            entity.Property(e => e.WorkOrderNo).HasMaxLength(100);
+            entity.Property(e => e.ProcessGroupId).IsRequired();
+            entity.Property(e => e.ProcessName).IsRequired().HasMaxLength(50);
+            entity.Property(e => e.ManufacturingSpec).HasMaxLength(100);
+            entity.Property(e => e.SectionName).HasMaxLength(50);
+            entity.Property(e => e.SequenceNumber);
+            entity.Property(e => e.PlantGrade).HasMaxLength(50);
+
+            // G3: 首检结果
+            entity.Property(e => e.InspectionQuantity).IsRequired();
+            entity.Property(e => e.AppearanceResult).HasConversion(new NullableEnumStringConverter<FirstInspectionItemResult>()).HasMaxLength(20);
+            entity.Property(e => e.InnerHoleResult).HasConversion(new NullableEnumStringConverter<FirstInspectionItemResult>()).HasMaxLength(20);
+            entity.Property(e => e.OuterDiameterRange).HasMaxLength(100);
+            entity.Property(e => e.WallThicknessRange).HasMaxLength(100);
+            entity.Property(e => e.LengthRange).HasMaxLength(100);
+            entity.Property(e => e.AdditionalProblemDescription).HasMaxLength(500);
+            entity.Property(e => e.MeetsRequirement).IsRequired();
+            entity.Property(e => e.OnSiteAction).HasMaxLength(500);
+
+            // 导航关系
+            entity.HasOne(e => e.ProductionBatch)
+                .WithMany()
+                .HasForeignKey(e => e.ProductionBatchId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(e => e.ProcessGroup)
+                .WithMany()
+                .HasForeignKey(e => e.ProcessGroupId)
+                .OnDelete(DeleteBehavior.NoAction);
+
+            entity.HasMany(e => e.Attachments)
+                .WithOne(a => a.FirstInspection)
+                .HasForeignKey(a => a.FirstInspectionId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            // 索引
+            entity.HasIndex(e => e.ProductionBatchNo).HasDatabaseName("IX_ColdRollDrawFirstInspection_ProductionBatchNo");
+            entity.HasIndex(e => e.InspectionTime).HasDatabaseName("IX_ColdRollDrawFirstInspection_InspectionTime");
+            entity.HasIndex(e => e.ProductionBatchId).HasDatabaseName("IX_ColdRollDrawFirstInspection_BatchId");
+        });
+    }
+
+    private static void ConfigureColdRollDrawFirstInspectionAttachment(ModelBuilder builder)
+    {
+        builder.Entity<ColdRollDrawFirstInspectionAttachment>(entity =>
+        {
+            entity.ToTable("ColdRollDrawFirstInspectionAttachment");
+            entity.HasKey(e => e.Id);
+
+            entity.Property(e => e.FirstInspectionId).IsRequired();
+            entity.Property(e => e.FileName).IsRequired().HasMaxLength(255);
+            entity.Property(e => e.StoredName).IsRequired().HasMaxLength(100);
+            entity.Property(e => e.ContentType).IsRequired().HasMaxLength(100);
+            entity.Property(e => e.SizeBytes).IsRequired();
+            entity.Property(e => e.SortOrder).IsRequired().HasDefaultValue(0);
+
+            entity.HasIndex(e => e.FirstInspectionId).HasDatabaseName("IX_ColdRollDrawFirstInspectionAttachment_FirstInspectionId");
+        });
+    }
+
     private static void ConfigureQualityInspectionRecordAttachment(ModelBuilder builder)
     {
         builder.Entity<QualityInspectionRecordAttachment>(entity =>

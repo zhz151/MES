@@ -241,6 +241,19 @@ public class BatchPlanService : IBatchPlanService
             .ToList();
     }
 
+    public async Task<Dictionary<string, int>> GetPlanFlowLevelMapAsync()
+    {
+        // 复用生产执行计划取数口径（含已完成批次排除、薄表缺失时三规则自动兜底）
+        var load = await LoadPlanItemsAsync(new List<string>(), deriveDimensions: true);
+        var map = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in load.Items)
+        {
+            if (string.IsNullOrWhiteSpace(item.ProductionBatchNo)) continue;
+            map[item.ProductionBatchNo.Trim()] = item.PlanFlowLevel;
+        }
+        return map;
+    }
+
     public async Task<Dictionary<string, int>> GetSectionTabCountsAsync()
     {
         var (tabs, _, _, _, coldRollKeys) = await BuildSectionTabOptionsAsync();

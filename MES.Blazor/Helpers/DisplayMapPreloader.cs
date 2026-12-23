@@ -93,7 +93,7 @@ public static class DisplayMapPreloader
             .GetConfigMapAsync(ContractWeightLimits.Category);
         ContractWeightLimits.ApplyConfig(contractWeightResp?.Success == true ? contractWeightResp.Data : null);
 
-        // 预加载打印配置（「系统-打印配置」）：统一标题前缀 + 细类覆盖 + 统一页脚 + 列表打印约定，
+        // 预加载打印配置（「系统-打印配置」）：细类配置标题 + 统一页脚 + 列表打印约定，
         // 注入前端 Helper 并推给 JS（openPrintWindow 的窗口标题/h2/页脚、printRawHtmlWithStyles 的窗口标题、
         // openPdfFromApi 的列数上限校验用）；失败回落默认配置
         var printTitleResp = await services.GetRequiredService<PrintTitleConfigService>().GetAsync();
@@ -106,7 +106,6 @@ public static class DisplayMapPreloader
             var js = services.GetRequiredService<IJSRuntime>();
             await js.InvokeVoidAsync(
                 "setPrintTitleConfig",
-                printTitleDto?.TitlePrefix ?? string.Empty,
                 PrintTitleDisplayHelper.BuildOverridesByDefaultTitle(printTitleDto));
             await js.InvokeVoidAsync(
                 "setPrintFooterConfig",

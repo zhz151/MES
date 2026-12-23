@@ -8,12 +8,11 @@ namespace MES.Services.Configuration;
 
 /// <summary>
 /// 打印配置（「系统-打印配置」）服务：
-/// 单行前缀（PrintTitleGlobalConfigs）+ 细类覆盖（PrintTitleConfigs，只存被覆盖行）。
-/// 保存后刷新 PrintTitleResolver 静态快照；不涉及读模型刷新。
+/// 单行全局配置（PrintTitleGlobalConfigs，页脚/列表打印约定）+ 细类配置标题（PrintTitleConfigs，只存有配置标题的行）。
+/// 标题不再使用统一前缀。保存后刷新 PrintTitleResolver 静态快照；不涉及读模型刷新。
 /// </summary>
 public class PrintTitleConfigService : IPrintTitleConfigService
 {
-    private const int MaxPrefixLength = 50;
     private const int MaxTitleLength = 200;
 
     private readonly AppDbContext _context;
@@ -48,8 +47,6 @@ public class PrintTitleConfigService : IPrintTitleConfigService
 
         return new PrintTitleConfigDto
         {
-            TitlePrefix = global?.TitlePrefix,
-            Remark = global?.Remark,
             FooterShowOperator = global?.FooterShowOperator ?? PrintLayoutDefaults.FooterShowOperator,
             FooterShowPrintTime = global?.FooterShowPrintTime ?? PrintLayoutDefaults.FooterShowPrintTime,
             FooterShowPageNumber = global?.FooterShowPageNumber ?? PrintLayoutDefaults.FooterShowPageNumber,
@@ -77,10 +74,6 @@ public class PrintTitleConfigService : IPrintTitleConfigService
     public async Task<bool> SaveAsync(PrintTitleConfigDto dto)
     {
         var errors = new List<string>();
-
-        var prefix = string.IsNullOrWhiteSpace(dto.TitlePrefix) ? null : dto.TitlePrefix.Trim();
-        if (prefix != null && prefix.Length > MaxPrefixLength)
-            errors.Add($"统一标题前缀不得超过 {MaxPrefixLength} 个字符");
 
         if (dto.ListMinFontSize < PrintLayoutDefaults.ListMinFontSizeMin
             || dto.ListMinFontSize > PrintLayoutDefaults.ListMinFontSizeMax)
@@ -158,8 +151,6 @@ public class PrintTitleConfigService : IPrintTitleConfigService
         {
             global = new PrintTitleGlobalConfig
             {
-                TitlePrefix = prefix,
-                Remark = dto.Remark,
                 FooterShowOperator = dto.FooterShowOperator,
                 FooterShowPrintTime = dto.FooterShowPrintTime,
                 FooterShowPageNumber = dto.FooterShowPageNumber,
@@ -179,8 +170,6 @@ public class PrintTitleConfigService : IPrintTitleConfigService
         }
         else
         {
-            global.TitlePrefix = prefix;
-            global.Remark = dto.Remark;
             global.FooterShowOperator = dto.FooterShowOperator;
             global.FooterShowPrintTime = dto.FooterShowPrintTime;
             global.FooterShowPageNumber = dto.FooterShowPageNumber;
@@ -238,7 +227,7 @@ public class PrintTitleConfigService : IPrintTitleConfigService
             .OrderBy(e => e.Id)
             .FirstOrDefaultAsync();
         var rows = await _context.PrintTitleConfigs.AsNoTracking().ToListAsync();
-        PrintTitleResolver.Update(global?.TitlePrefix, BuildOverrideMap(rows));
+        PrintTitleResolver.Update(BuildOverrideMap(rows));
         PrintLayoutResolver.Update(
             global?.FooterShowOperator ?? PrintLayoutDefaults.FooterShowOperator,
             global?.FooterShowPrintTime ?? PrintLayoutDefaults.FooterShowPrintTime,

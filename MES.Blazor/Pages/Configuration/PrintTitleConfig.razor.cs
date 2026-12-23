@@ -11,7 +11,7 @@ namespace MES.Blazor.Pages.Configuration;
 
 /// <summary>
 /// 系统-打印配置（2026-12-20 新增，归属「系统参数」菜单）。
-/// 统一标题前缀 + 按打印模式分组的细类标题覆盖；保存后刷新前端 Helper 并推给 JS。
+/// 按打印模式分组的细类配置标题（不再使用统一标题前缀）+ 统一页脚 / 列表打印约定；保存后刷新前端 Helper 并推给 JS。
 /// </summary>
 public partial class PrintTitleConfig
 {
@@ -21,6 +21,20 @@ public partial class PrintTitleConfig
     private bool _loading = true;
     private bool _saving;
     private bool _canEdit = true;
+
+    /// <summary>第 4 类只读展示：其它标题（不在本表配置）</summary>
+    private sealed record OtherTitleInfo(string Title, string Source);
+
+    private static readonly List<OtherTitleInfo> OtherTitles = new()
+    {
+        new("质量证明书（单据）", "质量证明书「打印设置」→ 页眉标题"),
+        new("工艺流转卡", "工艺流转卡打印页「打印版式」→ 主标题"),
+        new("批次执行进度", "动态标题（无配置入口）"),
+        new("定尺子表", "动态标题（无配置入口）"),
+        new("定尺明细", "动态标题（无配置入口）"),
+        new("定尺明细汇总", "动态标题（无配置入口）"),
+        new("工单进度树", "动态标题（无配置入口）"),
+    };
 
     protected override async Task OnInitializedAsync()
     {
@@ -35,19 +49,6 @@ public partial class PrintTitleConfig
 
     private IEnumerable<PrintTitleItemDto> GetItemsByMode(string mode) =>
         _formData?.Items.Where(i => i.PrintMode == mode) ?? Enumerable.Empty<PrintTitleItemDto>();
-
-    /// <summary>生效预览：前缀 + (配置标题 ?? 默认标题)，已带前缀不重复叠加（与 PrintTitleResolver 同口径）。</summary>
-    private string PreviewTitle(PrintTitleItemDto item)
-    {
-        var resolved = string.IsNullOrWhiteSpace(item.Title) ? item.DefaultTitle : item.Title.Trim();
-        var prefix = _formData?.TitlePrefix?.Trim();
-        if (!string.IsNullOrEmpty(prefix)
-            && !resolved.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-        {
-            resolved = prefix + resolved;
-        }
-        return resolved;
-    }
 
     private async Task LoadAsync()
     {
@@ -80,11 +81,6 @@ public partial class PrintTitleConfig
         if (_formData == null) return;
 
         var errors = new List<string>();
-        var prefix = _formData.TitlePrefix?.Trim();
-        if (!string.IsNullOrEmpty(prefix) && prefix.Length > 50)
-            errors.Add("「统一标题前缀」不得超过 50 个字符");
-        if (!string.IsNullOrWhiteSpace(_formData.Remark) && _formData.Remark.Trim().Length > 200)
-            errors.Add("「备注」不得超过 200 个字符");
         if (_formData.ListMinFontSize < PrintLayoutDefaults.ListMinFontSizeMin || _formData.ListMinFontSize > PrintLayoutDefaults.ListMinFontSizeMax)
             errors.Add($"列表打印「最小字号」须在 {PrintLayoutDefaults.ListMinFontSizeMin}~{PrintLayoutDefaults.ListMinFontSizeMax} pt 之间");
         if (!PrintLayoutOrientations.IsValid(_formData.ListPageOrientation))
@@ -149,7 +145,6 @@ public partial class PrintTitleConfig
         {
             var js = JS;
             await js.InvokeVoidAsync("setPrintTitleConfig",
-                dto.TitlePrefix ?? string.Empty,
                 PrintTitleDisplayHelper.BuildOverridesByDefaultTitle(dto));
             await js.InvokeVoidAsync("setPrintFooterConfig",
                 PrintFooterDisplayHelper.OperatorName,

@@ -80,12 +80,14 @@ public class WorkstationController : ControllerBase
     /// 2026-12-12：扫码链路的工位选择必须对**所有登录用户**可用（现场人员未必有「基础资料」权限），
     /// 故本端点仅 <c>[Authorize]</c>，不挂 BasicDataView。
     /// 同时按登录员工档案「工段 + 报工职责」过滤：管理员见全部；非管理员无档案或工作范围为空时返回空列表并给出提示。
+    /// 2026-12-22：除超级管理员 Admin 外，持有「扫码及看板」Full 权限（<see cref="Roles.Menus.ScanFull"/>，
+    /// 甲方管理员预设默认授予）同样视为扫码管理员，返回全部启用工位，不必看员工档案归属。
     /// </remarks>
     [HttpGet("options")]
     [Authorize]
     public async Task<ActionResult<ApiResponse<List<WorkstationOptionDto>>>> GetOptions()
     {
-        var isAdmin = User.IsInRole(Roles.Admin);
+        var isAdmin = User.IsInRole(Roles.Admin) || User.IsInRole(Roles.Menus.ScanFull);
         var loginName = _currentUser.GetUserName();
         var result = await _workstationService.GetOptionsAsync(loginName, isAdmin);
 

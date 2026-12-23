@@ -122,6 +122,17 @@
                                          Variant="Variant.Outlined"
                                          Disabled="@(!_canEdit)" />
                     </MudItem>
+                    <MudItem xs="12" md="3">
+                        <MudNumericField T="int"
+                                         Label="轧拉首检照片（年）"
+                                         Value="_formData.ColdRollDrawFirstInspectionYears"
+                                         ValueChanged="@(v => _formData.ColdRollDrawFirstInspectionYears = v)"
+                                         ValueExpression="@(() => _formData.ColdRollDrawFirstInspectionYears)"
+                                         HideSpinButtons="true"
+                                         Min="0" Max="50"
+                                         Variant="Variant.Outlined"
+                                         Disabled="@(!_canEdit)" />
+                    </MudItem>
                     <MudItem xs="12" md="6">
                         <MudTextField T="string"
                                       Label="备注"

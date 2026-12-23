@@ -130,6 +130,39 @@ public class ProcessCardPrintTests : TestBase
         cut.Markup.Should().Contain("色标要求");
     }
 
+    [Fact]
+    public void Render_FormatSettingsPanel_停用工段列不显示()
+    {
+        // 启用工段仅冷轧（测壁厚已停用）
+        ConfigureResponse("/api/standard-work-day/enabled-sections", new ApiResponse<List<SectionInfoDto>>
+        {
+            Success = true,
+            Code = 200,
+            Data = new List<SectionInfoDto>
+            {
+                new() { SectionKey = "ColdRolling", SectionName = "冷轧", DisplayOrder = 1, IsEnabled = true }
+            }
+        });
+        // 数据库配置同时存在启用工段与停用工段的配置行
+        ConfigureResponse("/api/process-card-column-definition/all", new ApiResponse<List<ProcessCardColumnDefinitionDto>>
+        {
+            Success = true,
+            Code = 200,
+            Data = new List<ProcessCardColumnDefinitionDto>
+            {
+                new() { Id = 1, BlockKey = "ProcessGroup", FieldKey = "ColdRolling", Label = "冷轧（启用）", Visible = true, RowIndex = 1, ColumnIndex = 1, ColumnWeight = 1 },
+                new() { Id = 2, BlockKey = "ProcessGroup", FieldKey = "ThicknessMeasure", Label = "测壁厚（停用）", Visible = true, RowIndex = 1, ColumnIndex = 2, ColumnWeight = 1 }
+            }
+        });
+        var cut = RenderPage<ProcessCardPrint>();
+
+        var expandBtn = cut.FindAll("button").First(b => b.TextContent.Contains("展开"));
+        expandBtn.Click();
+
+        cut.WaitForAssertion(() => cut.Markup.Should().Contain("冷轧（启用）"));
+        cut.Markup.Should().NotContain("测壁厚（停用）");
+    }
+
     private void ConfigureListResponse()
     {
         ConfigureEmptyResponse("/api/batch/list");

@@ -180,6 +180,13 @@ public partial class BatchPlans
     // "非空"筛选哨兵（number 列筛选选项：非空/空）
     private const string FilterNotNull = "__EXCEL_FILTER_NOT_NULL__";
 
+    /// <summary>状态跟踪组可空字符串列：筛选选项补充「空值」（null/空白统一归入空值）</summary>
+    private static readonly HashSet<string> _nullableStringFilterKeys = new()
+    {
+        "CurrentGroupName", "CurrentSpec", "CurrentSectionName",
+        "CurrentOutsource", "CurrentEquipmentName", "NextSectionName",
+    };
+
     // ========== 列定义 ==========
     /// <summary>列显隐/顺序偏好版本（v16：当前设备默认显示；升版使已存旧偏好作废按新默认加载）</summary>
     private const string ColumnPrefsVersion = "v16";
@@ -943,6 +950,16 @@ public partial class BatchPlans
                         Count = 0
                     });
                 }
+                // 状态跟踪组可空字符串列：追加"空值"筛选选项（如 当前委外/当前设备 为空时也能筛出）
+                else if (_nullableStringFilterKeys.Contains(col.Key))
+                {
+                    distinct.Insert(0, new ExcelFilterOption
+                    {
+                        Value = FilterNull,
+                        Display = "空值",
+                        Count = _allItems.Count(x => GetFilterValue(x, col.Key) == null)
+                    });
+                }
 
                 _filterContextOptions[col.Key] = distinct;
             }
@@ -969,13 +986,13 @@ public partial class BatchPlans
         "MinLength" => item.MinLength?.ToString("G29"),
         "MaxLength" => item.MaxLength?.ToString("G29"),
         "CurrentExecDate" => item.CurrentExecDate?.ToString("yyyy-MM-dd"),
-        "CurrentGroupName" => item.CurrentGroupName,
-        "CurrentSpec" => item.CurrentSpec,
-        "CurrentSectionName" => item.CurrentSectionName,
+        "CurrentGroupName" => string.IsNullOrWhiteSpace(item.CurrentGroupName) ? null : item.CurrentGroupName,
+        "CurrentSpec" => string.IsNullOrWhiteSpace(item.CurrentSpec) ? null : item.CurrentSpec,
+        "CurrentSectionName" => string.IsNullOrWhiteSpace(item.CurrentSectionName) ? null : item.CurrentSectionName,
         "CurrentSectionCompleted" => item.CurrentSectionCompleted is bool csc ? (csc ? "True" : "False") : null,
-        "CurrentOutsource" => item.CurrentOutsource,
-        "CurrentEquipmentName" => item.CurrentEquipmentName,
-        "NextSectionName" => item.NextSectionName,
+        "CurrentOutsource" => string.IsNullOrWhiteSpace(item.CurrentOutsource) ? null : item.CurrentOutsource,
+        "CurrentEquipmentName" => string.IsNullOrWhiteSpace(item.CurrentEquipmentName) ? null : item.CurrentEquipmentName,
+        "NextSectionName" => string.IsNullOrWhiteSpace(item.NextSectionName) ? null : item.NextSectionName,
         "ExecutionSequence" => item.ExecutionSequence?.ToString("0.##"),
         "UrgencyLevel" => item.UrgencyLevel ?? FilterNull,
         "ScheduleStage" => item.ScheduleStage.ToString(),

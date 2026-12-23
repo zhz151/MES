@@ -5,6 +5,7 @@ using MES.Core.Enums;
 using MES.Core.Interfaces.Configuration;
 using MES.Data;
 using MES.Data.Entities.Batch;
+using MES.Data.Entities.Order;
 using MES.Data.Entities.Warehouse;
 using MES.Data.Entities.WorkOrder;
 using MES.Services.Order;
@@ -1615,5 +1616,84 @@ public class OrderProgressQueryServiceTests : TestBase
         wo2.BatchOpenInputWeightKg.Should().Be(50m);
         wo2.BatchOpenInputRoughWeightKg.Should().Be(50m);
         wo2.BatchOpenInputOtherWeightKg.Should().Be(0m);
+    }
+
+    // ===================== 首页订单进度查询卡：模糊搜索候选（2026-12-22） =====================
+
+    private static OrderListSummary NewOrderListSummary(int orderId, string orderNumber,
+        string customer, string salesman, DateTime? deliveryEnd = null, DateTime? signDate = null, int? stage = null)
+        => new()
+        {
+            OrderId = orderId,
+            OrderNumber = orderNumber,
+            SignDate = signDate ?? new DateTime(2026, 8, 1),
+            Salesman = salesman,
+            CustomerShortName = customer,
+            DeliveryEnd = deliveryEnd,
+            Status = SalesOrderStatus.Confirmed,
+            ScheduleStage = stage,
+            CreatedBy = "u1"
+        };
+
+    [Fact]
+    public async Task SearchAsync_精确订单号优先_并标记IsExactMatch()
+    {
+        var ctx = CreateDbContext();
+        ctx.Set<OrderListSummary>().AddRange(
+            NewOrderListSummary(1, "SO-001", "客户A", "张三", deliveryEnd: new DateTime(2026, 10, 1)),
+            NewOrderListSummary(2, "SO-0011", "客户B", "李四", deliveryEnd: new DateTime(2027, 1, 1)),
+            NewOrderListSummary(3, "SO-001A", "客户C", "王五", deliveryEnd: new DateTime(2026, 12, 1)));
+        await ctx.SaveChangesAsync();
+
+        var result = await CreateService(ctx).SearchAsync("SO-001");
+
+        result.Should().HaveCount(3);
+        result[0].OrderNumber.Should().Be("SO-001");
+        result[0].IsExactMatch.Should().BeTrue();
+        result.Skip(1).Should().OnlyContain(x => !x.IsExactMatch);
+        // 其余按交期截止倒序
+        result[1].OrderNumber.Should().Be("SO-0011");
+        result[2].OrderNumber.Should().Be("SO-001A");
+    }
+
+    [Fact]
+    public async Task SearchAsync_按客户简称或业务员模糊命中()
+    {
+        var ctx = CreateDbContext();
+        ctx.Set<OrderListSummary>().AddRange(
+            NewOrderListSummary(1, "SO-001", "华东特钢", "张三"),
+            NewOrderListSummary(2, "SO-002", "华南机械", "李四"));
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        (await svc.SearchAsync("华东")).Should().ContainSingle(x => x.OrderNumber == "SO-001");
+        (await svc.SearchAsync("李四")).Should().ContainSingle(x => x.OrderNumber == "SO-002");
+    }
+
+    [Fact]
+    public async Task SearchAsync_关键字不足2字符_返回空()
+    {
+        var ctx = CreateDbContext();
+        ctx.Set<OrderListSummary>().Add(NewOrderListSummary(1, "SO-001", "客户A", "张三"));
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        (await svc.SearchAsync("S")).Should().BeEmpty();
+        (await svc.SearchAsync("   ")).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task SearchAsync_Limit截断候选条数()
+    {
+        var ctx = CreateDbContext();
+        ctx.Set<OrderListSummary>().AddRange(
+            NewOrderListSummary(1, "SO-100", "客户A", "张三"),
+            NewOrderListSummary(2, "SO-101", "客户A", "张三"),
+            NewOrderListSummary(3, "SO-102", "客户A", "张三"));
+        await ctx.SaveChangesAsync();
+
+        var result = await CreateService(ctx).SearchAsync("SO-1", limit: 2);
+
+        result.Should().HaveCount(2);
     }
 }

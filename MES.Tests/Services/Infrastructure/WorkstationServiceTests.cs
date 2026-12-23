@@ -149,7 +149,7 @@ public class WorkstationServiceTests : TestBase
     // ========== GetOptionsAsync（扫码页「选择工位」，2026-12-12） ==========
 
     [Fact]
-    public async Task GetOptionsAsync_仅返回启用工位_按报工类型工段编码排序()
+    public async Task GetOptionsAsync_仅返回启用工位_按工段配置顺序与编码排序()
     {
         var ctx = CreateDbContext();
         await SeedWorkstationAsync(ctx, "WS-B", sectionName: SectionKeys.Inspection, isActive: false,
@@ -165,11 +165,53 @@ public class WorkstationServiceTests : TestBase
         var result = await svc.GetOptionsAsync(null, isAdmin: true);
 
         result.Should().HaveCount(3); // 停用的 WS-B 不返回
-        // 报工类型枚举序：ProductionRecord(0) 在 Patrol(4) 之前；同类型内按工段、再按编码
+        // 未配置工段显示顺序 → 全部排后，按工位编码排序
         result.Select(o => o.Code).Should().Equal("WS-001", "WS-002", "WS-PATROL");
         result[0].SectionName.Should().Be(SectionKeys.Pickle);
         result[2].SectionName.Should().BeNull();
         result[2].ReportType.Should().Be(ReportTemplateType.Patrol);
+    }
+
+    [Fact]
+    public async Task GetOptionsAsync_同报工类型_按工段配置顺序DisplayOrder排序()
+    {
+        var ctx = CreateDbContext();
+        await SeedWorkstationAsync(ctx, "WS-DRAW", sectionName: SectionKeys.ColdDraw,
+            reportType: ReportTemplateType.ProductionRecord);
+        await SeedWorkstationAsync(ctx, "WS-ROLL", sectionName: SectionKeys.ColdRolling,
+            reportType: ReportTemplateType.ProductionRecord);
+        ctx.StandardWorkDays.AddRange(
+            new StandardWorkDay { SectionName = "冷轧", SectionKey = SectionKeys.ColdRolling, DisplayOrder = 1, IsEnabled = true },
+            new StandardWorkDay { SectionName = "冷拔", SectionKey = SectionKeys.ColdDraw, DisplayOrder = 2, IsEnabled = true });
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var result = await svc.GetOptionsAsync(null, isAdmin: true);
+
+        // 字母序 ColdDraw 在前，但应按工段配置顺序：ColdRolling(1) → ColdDraw(2)
+        result.Select(o => o.Code).Should().Equal("WS-ROLL", "WS-DRAW");
+    }
+
+    [Fact]
+    public async Task GetOptionsAsync_跨报工类型_按工段配置顺序排序_无工段排后()
+    {
+        var ctx = CreateDbContext();
+        await SeedWorkstationAsync(ctx, "WS-PATROL", sectionName: null,
+            reportType: ReportTemplateType.Patrol);
+        await SeedWorkstationAsync(ctx, "WS-POLISH", sectionName: SectionKeys.ClothPolish,
+            reportType: ReportTemplateType.ProductionRecord);
+        await SeedWorkstationAsync(ctx, "WS-DEGREASE", sectionName: SectionKeys.Degrease,
+            reportType: ReportTemplateType.PicklingInOut);
+        ctx.StandardWorkDays.AddRange(
+            new StandardWorkDay { SectionName = "去油", SectionKey = SectionKeys.Degrease, DisplayOrder = 5, IsEnabled = true },
+            new StandardWorkDay { SectionName = "布抛", SectionKey = SectionKeys.ClothPolish, DisplayOrder = 8, IsEnabled = true });
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var result = await svc.GetOptionsAsync(null, isAdmin: true);
+
+        // 入缸出缸(Degrease 序号 5) 排在 普通报工(布抛 序号 8) 之前（不再按报工类型枚举序分块）；无工段（巡检）排最后
+        result.Select(o => o.Code).Should().Equal("WS-DEGREASE", "WS-POLISH", "WS-PATROL");
     }
 
     [Fact]

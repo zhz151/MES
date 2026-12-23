@@ -1,0 +1,169 @@
+@* 操作人/检验员多选（候选优先 + 全员模糊搜索添加）：
+     已选人员以姓名标签展示（可点 × 移除）；下拉输入姓名/工号模糊搜索添加。
+     搜索时先命中「当前工位/工段候选」，再并入「全部启用员工」命中项（按工号去重），
+     允许临时支援的非本工位人员被搜到；提交校验由后端按启用员工实名执行，不限制工位归属。
+     ⚠️ MudBlazor 6.19.1 的 MudAutocomplete 不支持 MultiSelection（误传会 WASM unboxing 崩溃），
+     故用「已选标签 + 单选 Autocomplete 追加」组合；显示姓名，存储仍「姓名(工号)、…」供后端解析。 *@
+
+<div style="display:flex;flex-direction:column;gap:2px;min-width:0;">
+    @if (_selected.Count > 0)
+    {
+        <div style="display:flex;flex-wrap:wrap;gap:2px;">
+            @foreach (var emp in _selected)
+            {
+                <span style="display:inline-flex;align-items:center;gap:2px;padding:0 2px 0 6px;border:1px solid var(--mud-palette-lines-inputs,#bdbdbd);border-radius:10px;font-size:11px;line-height:16px;white-space:nowrap;">
+                    @emp.Name
+                    <button type="button" title="移除"
+                            style="border:none;background:transparent;cursor:pointer;padding:0 2px;line-height:1;font-size:13px;color:var(--mud-palette-text-secondary,#666);"
+                            @onclick="@(() => RemoveEmployeeAsync(emp))">×</button>
+                </span>
+            }
+        </div>
+    }
+    <MudAutocomplete T="EmployeeDto"
+                     Value="_pending"
+                     ValueChanged="@OnEmployeeSelectedAsync"
+                     SearchFunc="@SearchAsync"
+                     ToStringFunc="@(e => e == null ? "" : $"{e.Name}（{e.Code}）")"
+                     ResetValueOnEmptyText="false"
+                     Clearable="false"
+                     MaxItems="50"
+                     MinCharacters="0"
+                     Dense="true"
+                     Variant="Variant.Outlined"
+                     Size="Size.Small"
+                     Class="compact-input operator-input"
+                     Placeholder="@Placeholder" />
+</div>
+
+@code {
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+
+    /// <summary>当前工位/工段/职责候选（优先展示）</summary>
+    [Parameter] public IEnumerable<EmployeeDto>? Candidates { get; set; }
+
+    /// <summary>全部启用员工（搜索兜底，允许非本工位人员）</summary>
+    [Parameter] public IEnumerable<EmployeeDto>? AllEmployees { get; set; }
+
+    [Parameter] public string Placeholder { get; set; } = "搜索姓名/工号添加";
+
+    private List<EmployeeDto> _selected = new();
+    private EmployeeDto? _pending;
+    private Dictionary<string, EmployeeDto> _lookup = new(StringComparer.OrdinalIgnoreCase);
+    private IEnumerable<EmployeeDto>? _lookupSourceCandidates;
+    private IEnumerable<EmployeeDto>? _lookupSourceAll;
+
+    protected override void OnParametersSet()
+    {
+        if (!ReferenceEquals(_lookupSourceCandidates, Candidates)
+            || !ReferenceEquals(_lookupSourceAll, AllEmployees))
+        {
+            _lookupSourceCandidates = Candidates;
+            _lookupSourceAll = AllEmployees;
+            _lookup = new Dictionary<string, EmployeeDto>(StringComparer.OrdinalIgnoreCase);
+            // 候选先入表（含工位配置人员），全员补齐兜底，确保已选历史值也能解析出姓名
+            AddToLookup(Candidates);
+            AddToLookup(AllEmployees);
+        }
+
+        var parsed = Parse(Value);
+        var same = parsed.Count == _selected.Count
+            && parsed.Zip(_selected, (a, b) =>
+                string.Equals(a.Code, b.Code, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(a.Name, b.Name, StringComparison.OrdinalIgnoreCase)).All(x => x);
+        if (!same) _selected = parsed;
+    }
+
+    private void AddToLookup(IEnumerable<EmployeeDto>? source)
+    {
+        if (source == null) return;
+        foreach (var e in source)
+        {
+            if (string.IsNullOrWhiteSpace(e.Name)) continue;
+            _lookup.TryAdd($"{e.Name}({e.Code})", e);
+            _lookup.TryAdd(e.Name, e);
+        }
+    }
+
+    private List<EmployeeDto> Parse(string? text)
+    {
+        var list = new List<EmployeeDto>();
+        if (string.IsNullOrWhiteSpace(text)) return list;
+        foreach (var seg in OperatorNameHelper.Split(text))
+        {
+            if (_lookup.TryGetValue(seg, out var emp)
+                && !list.Any(x => string.Equals(x.Code, emp.Code, StringComparison.OrdinalIgnoreCase)))
+            {
+                list.Add(emp);
+            }
+        }
+        return list;
+    }
+
+    private static string? Format(IEnumerable<EmployeeDto> list)
+    {
+        var arr = list
+            .Where(e => e != null)
+            .Select(e => $"{e.Name}({e.Code})")
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return arr.Count == 0 ? null : string.Join("、", arr);
+    }
+
+    private static string KeyOf(EmployeeDto e)
+        => !string.IsNullOrEmpty(e.Code) ? $"{e.Name}({e.Code})" : (e.Name ?? string.Empty);
+
+    private async Task OnEmployeeSelectedAsync(EmployeeDto? emp)
+    {
+        _pending = null;
+        if (emp == null) { StateHasChanged(); return; }
+        var key = KeyOf(emp);
+        if (!_selected.Any(e => string.Equals(KeyOf(e), key, StringComparison.OrdinalIgnoreCase)))
+        {
+            _selected.Add(emp);
+            await ValueChanged.InvokeAsync(Format(_selected));
+        }
+        StateHasChanged();
+    }
+
+    private async Task RemoveEmployeeAsync(EmployeeDto emp)
+    {
+        var key = KeyOf(emp);
+        _selected.RemoveAll(e => string.Equals(KeyOf(e), key, StringComparison.OrdinalIgnoreCase));
+        await ValueChanged.InvokeAsync(Format(_selected));
+        StateHasChanged();
+    }
+
+    private Task<IEnumerable<EmployeeDto>> SearchAsync(string? keyword)
+    {
+        var candidates = Candidates ?? Enumerable.Empty<EmployeeDto>();
+        var selectedKeys = _selected.Select(KeyOf).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        if (string.IsNullOrWhiteSpace(keyword))
+        {
+            return Task.FromResult(candidates
+                .Where(e => !selectedKeys.Contains(KeyOf(e)))
+                .Take(50));
+        }
+
+        var kw = keyword.Trim();
+        static bool Match(EmployeeDto e, string k) =>
+            (e.Name?.Contains(k, StringComparison.OrdinalIgnoreCase) ?? false)
+            || (e.Code?.Contains(k, StringComparison.OrdinalIgnoreCase) ?? false);
+
+        var result = candidates
+            .Where(e => !selectedKeys.Contains(KeyOf(e)) && Match(e, kw))
+            .ToList();
+        var seen = result.Select(KeyOf).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (AllEmployees != null)
+        {
+            foreach (var e in AllEmployees)
+            {
+                if (selectedKeys.Contains(KeyOf(e)) || !Match(e, kw)) continue;
+                if (seen.Add(KeyOf(e))) result.Add(e);
+            }
+        }
+        return Task.FromResult(result.Take(50));
+    }
+}

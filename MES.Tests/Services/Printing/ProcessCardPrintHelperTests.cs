@@ -260,6 +260,27 @@ public class ProcessCardPrintHelperTests
     }
 
     [Fact]
+    public void ResolveDisplayTitle_系统打印配置有覆盖_工艺流转卡仍原样输出不受影响()
+    {
+        // 2026-12-23：工艺流转卡标题由 ProcessCardStyleDefinition.HeaderTitle 独立维护，不受「系统-打印配置」细类覆盖影响
+        PrintTitleResolver.Update(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["list.production-record"] = "生产记录-定制",
+        });
+        try
+        {
+            var style = RealStyle();
+            style[ProcessCardStyleKeys.HeaderTitle] = "工艺流转卡";
+
+            Assert.Equal("工艺流转卡", ProcessCardPrintHelper.ResolveDisplayTitle(style, null));
+        }
+        finally
+        {
+            PrintTitleResolver.Reset();
+        }
+    }
+
+    [Fact]
     public void GeneratePdf_极端权重列_窄列固定最小宽度不抛布局异常()
     {
         // 单列权重 9999、其余列权重 1：旧逻辑按比例分配会把其余列压到近 0 宽 → 布局异常；

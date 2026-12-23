@@ -188,4 +188,60 @@ public class ScanQualityController : ControllerBase
         await _service.DeleteFeedbackAttachmentAsync(id, attachmentId);
         return Ok(ApiResponse.Ok("照片已删除"));
     }
+
+    // ========== 轧拉首检 ==========
+
+    /// <summary>按生产批号调取批次信息（工单号/工厂牌号/生产模式）</summary>
+    [HttpGet("cold-roll-draw-first-inspection/lookup-batch")]
+    [Authorize]
+    public async Task<ActionResult<ApiResponse<ColdRollDrawFirstInspectionLookupResultDto?>>> LookupFirstInspectionBatch(
+        [FromQuery] string batchNo)
+    {
+        var result = await _service.LookupFirstInspectionBatchAsync(batchNo);
+        return Ok(ApiResponse<ColdRollDrawFirstInspectionLookupResultDto?>.Ok(result));
+    }
+
+    /// <summary>扫码新建轧拉首检（操作人留空时回退当前登录人）</summary>
+    [HttpPost("cold-roll-draw-first-inspection")]
+    [Authorize]
+    public async Task<ActionResult<ApiResponse<ColdRollDrawFirstInspectionDto>>> CreateFirstInspection(
+        [FromBody] CreateColdRollDrawFirstInspectionRequest request)
+    {
+        var result = await _service.CreateFirstInspectionAsync(request);
+        return Ok(ApiResponse<ColdRollDrawFirstInspectionDto>.Ok(result, "首检记录已提交"));
+    }
+
+    /// <summary>上传首检照片</summary>
+    [HttpPost("cold-roll-draw-first-inspection/{id:int}/attachments")]
+    [Authorize]
+    [RequestSizeLimit(20 * 1024 * 1024)]
+    public async Task<ActionResult<ApiResponse<ColdRollDrawFirstInspectionAttachmentDto>>> UploadFirstInspectionAttachment(
+        int id, [FromForm] IFormFile? file)
+    {
+        if (file == null || file.Length == 0)
+            return BadRequest(ApiResponse<ColdRollDrawFirstInspectionAttachmentDto>.Fail("请选择要上传的图片"));
+
+        await using var stream = file.OpenReadStream();
+        var result = await _service.AddFirstInspectionAttachmentAsync(id, stream, file.FileName, file.ContentType);
+        return Ok(ApiResponse<ColdRollDrawFirstInspectionAttachmentDto>.Ok(result, "上传成功"));
+    }
+
+    /// <summary>读取首检照片</summary>
+    [HttpGet("cold-roll-draw-first-inspection/{id:int}/attachments/{attachmentId:int}/file")]
+    [Authorize]
+    public async Task<IActionResult> GetFirstInspectionAttachmentFile(int id, int attachmentId)
+    {
+        var content = await _service.GetFirstInspectionAttachmentContentAsync(id, attachmentId);
+        if (content == null) return NotFound();
+        return File(content.Content, content.ContentType, enableRangeProcessing: true);
+    }
+
+    /// <summary>删除首检照片</summary>
+    [HttpDelete("cold-roll-draw-first-inspection/{id:int}/attachments/{attachmentId:int}")]
+    [Authorize]
+    public async Task<ActionResult<ApiResponse>> DeleteFirstInspectionAttachment(int id, int attachmentId)
+    {
+        await _service.DeleteFirstInspectionAttachmentAsync(id, attachmentId);
+        return Ok(ApiResponse.Ok("照片已删除"));
+    }
 }

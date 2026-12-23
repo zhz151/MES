@@ -118,6 +118,13 @@ public interface IBatchService
     Task<ProductionBatchDetailDto> GetByBatchNoAsync(string batchNo);
 
     /// <summary>
+    /// 首页「生产批次进度查询」卡候选搜索：按生产批号归一化（去空格、去连字符、忽略大小写）后模糊匹配。
+    /// 关键字归一化后不足 3 个字符返回空列表；精确命中（归一化后相等）排最前；
+    /// 最多返回 <paramref name="limit"/> 条，其余按生产批号倒序。
+    /// </summary>
+    Task<List<BatchProgressSearchItemDto>> SearchByBatchNoAsync(string keyword, int limit = 20);
+
+    /// <summary>
     /// 根据生产批号获取生产模式（用于前端自动填充，返回 CreateProcessGroupRequest 列表）
     /// </summary>
     Task<List<CreateProcessGroupRequest>> GetProcessGroupsByBatchNoAsync(string batchNo);

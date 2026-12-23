@@ -294,16 +294,6 @@ public partial class FinishedPackagings
         return list;
     }
 
-    /// <summary>员工多选列表 → 「姓名(工号)、」分隔字符串（与后端 OperatorNameHelper.Split 约定一致）</summary>
-    private static string? FormatOperators(IEnumerable<EmployeeDto?> list)
-    {
-        var arr = list.Where(e => e != null)
-            .Select(e => $"{e!.Name}({e!.Code})")
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        return arr.Count == 0 ? null : string.Join("、", arr);
-    }
-
     // ========== 内联编辑 ==========
 
     private HashSet<int> _editingIds = new();
@@ -524,7 +514,7 @@ public partial class FinishedPackagings
             case "Operator":
                 if (isEditing && cache != null)
                     RenderOperatorField(builder, cache);
-                else builder.AddContent(0, item.Operator);
+                else builder.AddContent(0, OperatorNameHelper.ToNamesOnly(item.Operator));
                 break;
             // 主生产批号不可改；点击弹「批次执行进度」（数据缺失时自动降级为纯文本）
             case "ProductionBatchNo": ProgressLinkHelper.RenderBatch(builder, item.ProductionBatchId, item.ProductionBatchNo); break;
@@ -639,32 +629,16 @@ public partial class FinishedPackagings
     };
 
     /// <summary>
-    /// 操作人多选：MudSelect&lt;EmployeeDto&gt; MultiSelection（一包可多人同时包装）。
-    /// ⚠️ MudBlazor 6.19.1 MudAutocomplete 不支持 MultiSelection（误传会 unboxing 崩溃），故用 MudSelect 原生多选；
-    /// 与 FinishedPackagingCreate 页同款实现。
+    /// 操作人多选（候选优先 + 全员模糊搜索添加，一包可多人同时包装，与 FinishedPackagingCreate 页同款）。
     /// </summary>
     private void RenderOperatorField(RenderTreeBuilder builder, EditCache cache)
     {
-        builder.OpenComponent<MudSelect<EmployeeDto>>(0);
-        builder.AddAttribute(1, "Value", ParseOperators(cache.Operator).FirstOrDefault());
-        builder.AddAttribute(2, "MultiSelection", true);
-        builder.AddAttribute(3, "Dense", true);
-        builder.AddAttribute(4, "Class", "compact-input");
-        builder.AddAttribute(5, "SelectedValues", ParseOperators(cache.Operator));
-        builder.AddAttribute(6, "SelectedValuesChanged", EventCallback.Factory.Create<IEnumerable<EmployeeDto>>(this,
-            list => cache.Operator = FormatOperators(list)));
-        builder.AddAttribute(7, "ToStringFunc", (Func<EmployeeDto, string>)(e => e?.Name ?? ""));
-        builder.AddAttribute(8, "ChildContent", (RenderFragment)(b =>
-        {
-            var idx = 9;
-            foreach (var opt in GetRowOperatorOptions(cache.Operator))
-            {
-                b.OpenComponent<MudSelectItem<EmployeeDto>>(idx++);
-                b.AddAttribute(idx++, "Value", opt);
-                b.AddAttribute(idx++, "ChildContent", (RenderFragment)(ic => ic.AddContent(0, $"{opt.Name}({opt.Code})")));
-                b.CloseComponent();
-            }
-        }));
+        builder.OpenComponent<OperatorMultiAutocomplete>(0);
+        builder.AddAttribute(1, "Value", cache.Operator);
+        builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.Operator = v));
+        builder.AddAttribute(3, "Candidates", GetRowOperatorOptions(cache.Operator));
+        builder.AddAttribute(4, "AllEmployees", _allEmployees);
+        builder.AddAttribute(5, "Placeholder", "搜索操作工");
         builder.CloseComponent();
     }
 

@@ -469,7 +469,7 @@ public partial class MaintenanceOrders
                 builder.AddContent(0, item.ActualDate?.ToString("yyyy-MM-dd"));
                 break;
             case "Executor":
-                builder.AddContent(0, item.Executor);
+                builder.AddContent(0, MES.Core.Helpers.OperatorNameHelper.ToNamesOnly(item.Executor));
                 break;
             case "ExecutionSummary":
                 builder.AddContent(0, item.ExecutionSummary);

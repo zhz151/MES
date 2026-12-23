@@ -1,0 +1,217 @@
+@page "/quality/cold-roll-draw-first-inspection/create"
+@page "/quality/cold-roll-draw-first-inspection/{Id:int}/edit"
+@using MES.Blazor.Helpers
+@inject ColdRollDrawFirstInspectionService FirstInspectionService
+@inject EmployeeService EmployeeService
+@inject EquipmentService EquipmentService
+@inject NavigationManager Navigation
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+@inject IDialogService DialogService
+@attribute [Authorize(Roles = Roles.Policies.QualityEdit)]
+
+<MudContainer MaxWidth="MaxWidth.False" Class="mt-4">
+    <MudCard>
+        <MudCardHeader>
+            <CardHeaderContent>
+                <MudText Typo="Typo.h5" Class="font-weight-bold">
+                    <MudIcon Icon="@Icons.Material.Filled.FactCheck" Class="mr-2" Color="Color.Primary" />
+                    @(_isEditMode ? "编辑轧拉首检" : "新增轧拉首检")
+                    @if (_isEditMode)
+                    {
+                        <MudText Typo="Typo.body1" Color="Color.Primary" Class="ml-2 font-weight-bold">SJ@(Id.ToString("D4"))</MudText>
+                    }
+                </MudText>
+            </CardHeaderContent>
+            <CardHeaderActions>
+                <MudButton Variant="Variant.Text" Color="Color.Default" OnClick="GoBack">返回</MudButton>
+            </CardHeaderActions>
+        </MudCardHeader>
+
+        <MudCardContent>
+            <MudGrid>
+                <MudItem xs="12" sm="6" md="3">
+                    <div class="d-flex" style="gap:8px;">
+                        <MudTextField T="string" Label="首检日期 *" Value="_inspectionDate"
+                                      ValueExpression="@(() => _inspectionDate)"
+                                      ValueChanged="@(v => _inspectionDate = v)"
+                                      Placeholder="yyyy-MM-dd" Variant="Variant.Outlined" Dense="true" Class="flex-grow-1" />
+                        <MudTextField T="string" Label="首检时间 *" Value="_inspectionTimeText"
+                                      ValueExpression="@(() => _inspectionTimeText)"
+                                      ValueChanged="@(v => _inspectionTimeText = v)"
+                                      Placeholder="HH:mm" Variant="Variant.Outlined" Dense="true" Style="max-width:110px;" />
+                    </div>
+                </MudItem>
+                <MudItem xs="12" sm="6" md="3">
+                    @* 操作人：员工档案下拉（按姓名/工号模糊搜，单选）+ Text/TextChanged 双通道承接档案外手输 *@
+                    <MudAutocomplete T="EmployeeDto" Label="操作人 *"
+                                     Value="_operatorEmp"
+                                     ValueChanged="@OnOperatorSelected"
+                                     Text="@_form.Operator"
+                                     TextChanged="@OnOperatorTextChanged"
+                                     SearchFunc="@FilterOperatorAsync"
+                                     ToStringFunc="@EmployeeDisplay"
+                                     Variant="Variant.Outlined" Dense="true" />
+                </MudItem>
+                <MudItem xs="12" sm="6" md="3">
+                    <MudSelect T="string" Label="设备号" Value="_equipmentNo"
+                               ValueExpression="@(() => _equipmentNo)"
+                               ValueChanged="@(v => _equipmentNo = v)"
+                               Variant="Variant.Outlined" Dense="true">
+                        <MudSelectItem T="string" Value="@((string?)null)">（无）</MudSelectItem>
+                        @foreach (var eq in _equipmentOptions)
+                        {
+                            <MudSelectItem T="string" Value="@eq">@eq</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6" md="3">
+                    <div class="d-flex align-center">
+                        <MudTextField T="string" Label="生产批号 *" Value="_batchNo"
+                                      ValueExpression="@(() => _batchNo)"
+                                      ValueChanged="@OnBatchNoChanged"
+                                      Immediate="true" DebounceInterval="500"
+                                      Variant="Variant.Outlined" Dense="true" Class="flex-grow-1" />
+                        <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small"
+                                   StartIcon="@Icons.Material.Filled.Search" OnClick="LookupBatchAsync" Class="ml-2">
+                            带出
+                        </MudButton>
+                    </div>
+                </MudItem>
+                <MudItem xs="12" sm="6" md="3">
+                    <MudTextField T="string" Label="工单号" Value="@_form.WorkOrderNo" ReadOnly="true"
+                                  Variant="Variant.Outlined" Dense="true" />
+                </MudItem>
+                <MudItem xs="12" sm="6" md="3">
+                    <MudSelect T="string" Label="生产模式 *" Value="_processName"
+                               ValueExpression="@(() => _processName)"
+                               ValueChanged="@OnProcessNameChanged"
+                               ToStringFunc="@((string v) => ProcessDisplayHelper.GetProcessNameText(v))"
+                               Variant="Variant.Outlined" Dense="true">
+                        @foreach (var pg in _processGroupOptions)
+                        {
+                            <MudSelectItem T="string" Value="@pg.ProcessName">@ProcessDisplayHelper.GetProcessNameText(pg.ProcessName)</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6" md="3">
+                    <MudSelect T="string" Label="制造规格" Value="_manufacturingSpec"
+                               ValueExpression="@(() => _manufacturingSpec)"
+                               ValueChanged="@OnManufacturingSpecChanged"
+                               Variant="Variant.Outlined" Dense="true">
+                        <MudSelectItem T="string" Value="@((string?)null)">（未指定）</MudSelectItem>
+                        @foreach (var spec in _specOptions)
+                        {
+                            <MudSelectItem T="string" Value="@spec">@spec</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6" md="3">
+                    @* 轧拉首检只针对冷轧/冷拔两工段（固定两项，默认冷轧，可改冷拔） *@
+                    <MudSelect T="string" Label="工段名称 *" Value="_sectionName"
+                               ValueExpression="@(() => _sectionName)"
+                               ValueChanged="@(v => _sectionName = v)"
+                               ToStringFunc="@((string v) => SectionDisplayHelper.GetSectionNameText(v))"
+                               Variant="Variant.Outlined" Dense="true">
+                        @foreach (var sec in SectionOptions)
+                        {
+                            <MudSelectItem T="string" Value="@sec">@SectionDisplayHelper.GetSectionNameText(sec)</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6" md="3">
+                    <MudTextField T="string" Label="工厂牌号" Value="@_form.PlantGrade" ReadOnly="true"
+                                  Variant="Variant.Outlined" Dense="true" />
+                </MudItem>
+
+                <MudItem xs="12" sm="6" md="3">
+                    <MudNumericField T="int" Label="首检支数 *" @bind-Value="_inspectionQuantity"
+                                     HideSpinButtons="true" Variant="Variant.Outlined" Dense="true" />
+                </MudItem>
+                <MudItem xs="12" sm="6" md="3">
+                    <MudSelect T="FirstInspectionItemResult?" Label="检项-外表 *" Value="_appearanceResult"
+                               ValueExpression="@(() => _appearanceResult)"
+                               ValueChanged="@(v => _appearanceResult = v)"
+                               ToStringFunc="@((FirstInspectionItemResult? v) => v.HasValue ? EnumHelper.GetDisplayName(v.Value) : "")"
+                               Variant="Variant.Outlined" Dense="true">
+                        @foreach (var r in Enum.GetValues<FirstInspectionItemResult>())
+                        {
+                            <MudSelectItem T="FirstInspectionItemResult?" Value="@((FirstInspectionItemResult?)r)">@EnumHelper.GetDisplayName(r)</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6" md="3">
+                    <MudSelect T="FirstInspectionItemResult?" Label="检项-内孔 *" Value="_innerHoleResult"
+                               ValueExpression="@(() => _innerHoleResult)"
+                               ValueChanged="@(v => _innerHoleResult = v)"
+                               ToStringFunc="@((FirstInspectionItemResult? v) => v.HasValue ? EnumHelper.GetDisplayName(v.Value) : "")"
+                               Variant="Variant.Outlined" Dense="true">
+                        @foreach (var r in Enum.GetValues<FirstInspectionItemResult>())
+                        {
+                            <MudSelectItem T="FirstInspectionItemResult?" Value="@((FirstInspectionItemResult?)r)">@EnumHelper.GetDisplayName(r)</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6" md="3">
+                    <MudTextField T="string" Label="检项-外径" @bind-Value="_form.OuterDiameterRange"
+                                  Placeholder="如 60.5~61.0" Variant="Variant.Outlined" Dense="true" />
+                </MudItem>
+                <MudItem xs="12" sm="6" md="3">
+                    <MudTextField T="string" Label="检项-壁厚" @bind-Value="_form.WallThicknessRange"
+                                  Placeholder="如 3.0~3.2" Variant="Variant.Outlined" Dense="true" />
+                </MudItem>
+                <MudItem xs="12" sm="6" md="3">
+                    <MudTextField T="string" Label="检项-长度" @bind-Value="_form.LengthRange"
+                                  Placeholder="如 6000~6050" Variant="Variant.Outlined" Dense="true" />
+                </MudItem>
+                <MudItem xs="12" sm="6" md="3">
+                    <MudSelect T="bool" Label="符合要求 *" Value="_meetsRequirement"
+                               ValueExpression="@(() => _meetsRequirement)"
+                               ValueChanged="@(v => _meetsRequirement = v)"
+                               ToStringFunc="@((bool v) => v ? "是" : "否")"
+                               Variant="Variant.Outlined" Dense="true">
+                        <MudSelectItem T="bool" Value="@true">是</MudSelectItem>
+                        <MudSelectItem T="bool" Value="@false">否</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+
+                <MudItem xs="12">
+                    <MudTextField T="string" Label="附加问题描述" @bind-Value="_form.AdditionalProblemDescription"
+                                  Lines="2" Variant="Variant.Outlined" />
+                </MudItem>
+
+                <MudItem xs="12">
+                    <MudTextField T="string" Label="@(_meetsRequirement ? "现场处理" : "现场处理 *")" @bind-Value="_form.OnSiteAction"
+                                  Lines="2" Variant="Variant.Outlined" />
+                </MudItem>
+
+                <MudItem xs="12">
+                    <ScanPhotoPicker Title="首检照片"
+                                     Photos="_photos"
+                                     MaxCount="MaxAttachments"
+                                     Disabled="_isSaving"
+                                     OnDeleteExisting="RemovePhotoAsync" />
+                </MudItem>
+            </MudGrid>
+
+            @if (!string.IsNullOrEmpty(_errorMessage))
+            {
+                <MudText Typo="Typo.body2" Color="Color.Error" Class="mt-4">@_errorMessage</MudText>
+            }
+            @if (!string.IsNullOrEmpty(_warningMessage))
+            {
+                <MudText Typo="Typo.body2" Color="Color.Warning" Class="mt-2">@_warningMessage</MudText>
+            }
+
+            <MudGrid Class="mt-4">
+                <MudItem xs="12" Class="d-flex justify-end">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.Save"
+                               OnClick="Save" Loading="@_isSaving" Size="Size.Large">
+                        保存
+                    </MudButton>
+                </MudItem>
+            </MudGrid>
+        </MudCardContent>
+    </MudCard>
+</MudContainer>

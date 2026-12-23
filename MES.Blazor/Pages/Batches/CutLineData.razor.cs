@@ -497,7 +497,7 @@ public partial class CutLineData
                 builder.AddContent(0, item.Shift.HasValue ? DisplayHelper.GetShiftTypeText(item.Shift) : "");
                 break;
             case "Operator":
-                builder.AddContent(0, item.Operator ?? "");
+                builder.AddContent(0, MES.Core.Helpers.OperatorNameHelper.ToNamesOnly(item.Operator));
                 break;
             case "EquipmentName":
                 builder.AddContent(0, item.EquipmentName ?? "");

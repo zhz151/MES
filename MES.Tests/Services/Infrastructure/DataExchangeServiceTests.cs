@@ -73,7 +73,8 @@ public class DataExchangeServiceTests : TestBase
         // 2026-12-20：新增「系统参数-打印配置」（PrintTitleGlobalConfig）+「系统参数-打印标题」（PrintTitleConfig）→ 88 → 90
         // 2026-12-20：PrintTitleGlobalConfig 补 14 列（统一页脚 3 开关 + 列表打印约定 3 项 + 列表打印字体与样式 8 项），实体数不变（仍 90）
         // 2026-12-21：新增「计划排程-关联冷轧排程」（BatchColdRollPlan，G11 薄表）→ 90 → 91
-        DataExchangeRegistry.Registry.Should().HaveCount(91);
+        // 2026-12-23：新增「质量-轧拉首检」（ColdRollDrawFirstInspection）→ 91 → 92
+        DataExchangeRegistry.Registry.Should().HaveCount(92);
     }
 
     [Fact]
@@ -126,7 +127,7 @@ public class DataExchangeServiceTests : TestBase
     public void GetEntities_按上下文顺序排序()
     {
         var entities = DataExchangeRegistry.GetEntities();
-        entities.Should().HaveCount(91); // 2026-12-21 新增「计划排程-关联冷轧排程」（BatchColdRollPlan）后 90 → 91；2026-12-20 新增「系统参数-打印配置」+「系统参数-打印标题」后 88 → 90；2026-12-18 补登记漏登记实体 11 个（不含读模型 FixedLengthWorkOrder）后 77 → 88；2026-12-11 删「质量-巡检明细」后 78 → 77；2026-12-09 新增「周期-工作日历」后 77 → 78；2026-11-02 工资结算删除后 83 → 75；2026-11-04 计划排程删除后 75 → 72、交货状态附加天数删除后 72 → 71、工段天数/默认天数拆出（+2）后 71 → 73、附件保留期拆出（+1）后 73 → 74；2026-11-08 新增「批次-投料来源明细」后 74 → 75；2026-11-10 删「工单-库存使用计划」后 75 → 74；2026-11-17 新增「批次-轧拉坯称重」+「批次-定尺明细」后 74 → 76、新增「质量-成品包装」+「质量-成品包装定尺明细」后 76 → 78；2026-11-23 新增「物料-委外制成品单」后 78 → 79；2026-12-02 冷轧排程重构删除冷轧机台组/重点工段日产后 79 → 77
+        entities.Should().HaveCount(92); // 2026-12-23 新增「质量-轧拉首检」（ColdRollDrawFirstInspection）后 91 → 92；2026-12-21 新增「计划排程-关联冷轧排程」（BatchColdRollPlan）后 90 → 91；2026-12-20 新增「系统参数-打印配置」+「系统参数-打印标题」后 88 → 90；2026-12-18 补登记漏登记实体 11 个（不含读模型 FixedLengthWorkOrder）后 77 → 88；2026-12-11 删「质量-巡检明细」后 78 → 77；2026-12-09 新增「周期-工作日历」后 77 → 78；2026-11-02 工资结算删除后 83 → 75；2026-11-04 计划排程删除后 75 → 72、交货状态附加天数删除后 72 → 71、工段天数/默认天数拆出（+2）后 71 → 73、附件保留期拆出（+1）后 73 → 74；2026-11-08 新增「批次-投料来源明细」后 74 → 75；2026-11-10 删「工单-库存使用计划」后 75 → 74；2026-11-17 新增「批次-轧拉坯称重」+「批次-定尺明细」后 74 → 76、新增「质量-成品包装」+「质量-成品包装定尺明细」后 76 → 78；2026-11-23 新增「物料-委外制成品单」后 78 → 79；2026-12-02 冷轧排程重构删除冷轧机台组/重点工段日产后 79 → 77
 
         // 上下文分组出现顺序须与 ContextOrder 完全一致（组内按名称升序）
         var actual = entities.Select(e => e.Context).ToList();
@@ -394,6 +395,24 @@ public class DataExchangeServiceTests : TestBase
         {
             "InspectionContent", "ResultJudgment", "OnSiteAction", "NeedReportToNcr"
         });
+    }
+
+    [Fact]
+    public void Registry_轧拉首检_含全部业务列()
+    {
+        var def = DataExchangeRegistry.Registry["ColdRollDrawFirstInspection"];
+        def.DisplayName.Should().Be("质量-轧拉首检");
+        def.Columns.Select(c => c.Property).Should().Contain(new[]
+        {
+            "InspectionTime", "Operator", "EquipmentNo", "ProductionBatchNo", "WorkOrderNo",
+            "ProcessName", "ManufacturingSpec", "SectionName", "SequenceNumber", "PlantGrade",
+            "InspectionQuantity", "AppearanceResult", "InnerHoleResult", "OuterDiameterRange",
+            "WallThicknessRange", "LengthRange", "AdditionalProblemDescription",
+            "MeetsRequirement", "OnSiteAction", "DataSource"
+        });
+        def.Columns.First(c => c.Property == "ProductionBatchNo").FkEntityKey.Should().Be("ProductionBatch");
+        def.Columns.First(c => c.Property == "MeetsRequirement").ValueConverter!("是").Should().Be(true);
+        def.Columns.First(c => c.Property == "MeetsRequirement").ValueConverter!("否").Should().Be(false);
     }
 
     // ========== GenerateTemplateAsync ==========

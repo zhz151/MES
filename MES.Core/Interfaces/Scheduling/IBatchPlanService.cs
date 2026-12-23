@@ -46,4 +46,10 @@ public interface IBatchPlanService
     /// 按 下一工段显示顺序（结构-工段 DisplayOrder，无下一工段排最后）→ 当前道次（文本）→ 关联工单号 → 生产批号 排序。
     /// </summary>
     Task<List<UrgentBatchBoardDto>> GetUrgentBatchBoardAsync();
+
+    /// <summary>
+    /// 生产批号 → 产检执行计划「等级」（PlanFlowLevel）映射（2026-12-23，设备轧拉看板用）。
+    /// 取数口径与 <see cref="GetAllByTabsAsync"/> 完全一致（已完成批次排除、无薄表行按三规则自动兜底），键忽略大小写。
+    /// </summary>
+    Task<Dictionary<string, int>> GetPlanFlowLevelMapAsync();
 }

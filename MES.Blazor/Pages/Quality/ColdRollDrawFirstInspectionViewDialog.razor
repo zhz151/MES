@@ -1,0 +1,211 @@
+@* 轧拉首检查看弹窗：只读全字段 + 首检照片（点缩略图放大）+ 单条 PDF 打印。
+   只读动作，列表页 QualityView 用户即可打开；编辑入口由列表页单独按 QualityEdit 门控。 *@
+@using MES.Blazor.Helpers
+@inject ColdRollDrawFirstInspectionService FirstInspectionService
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+@inject IDialogService DialogService
+@inject HttpClient Http
+@implements IAsyncDisposable
+
+<MudDialog>
+    <TitleContent>
+        <div class="d-flex align-center flex-wrap" style="gap:6px;">
+            <MudIcon Icon="@Icons.Material.Filled.FactCheck" Size="Size.Small" Color="Color.Primary" />
+            <MudText Typo="Typo.h6">轧拉首检</MudText>
+            @if (_dto != null)
+            {
+                <MudText Typo="Typo.body2" Color="Color.Primary" Class="font-weight-bold">SJ@(_dto.Id.ToString("D4"))</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">@_dto.ProductionBatchNo</MudText>
+            }
+        </div>
+    </TitleContent>
+    <DialogContent>
+        @if (_isLoading)
+        {
+            <div class="d-flex justify-center ma-4">
+                <MudProgressCircular Indeterminate Size="Size.Small" />
+            </div>
+        }
+        else if (_dto == null)
+        {
+            <MudText Typo="Typo.body2" Color="Color.Error">加载失败：@_errorMessage</MudText>
+        }
+        else
+        {
+            <MudGrid>
+                @foreach (var f in _fields)
+                {
+                    <MudItem xs="12" sm="6" md="3">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">@f.Label</MudText>
+                        <MudText Typo="Typo.body2">@(string.IsNullOrWhiteSpace(f.Value) ? "-" : f.Value)</MudText>
+                    </MudItem>
+                }
+                <MudItem xs="12">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">附加问题描述</MudText>
+                    <MudText Typo="Typo.body2">@(string.IsNullOrWhiteSpace(_dto.AdditionalProblemDescription) ? "-" : _dto.AdditionalProblemDescription)</MudText>
+                </MudItem>
+                <MudItem xs="12">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">现场处理</MudText>
+                    <MudText Typo="Typo.body2">@(string.IsNullOrWhiteSpace(_dto.OnSiteAction) ? "-" : _dto.OnSiteAction)</MudText>
+                </MudItem>
+            </MudGrid>
+
+            <MudText Typo="Typo.subtitle2" Class="mt-4 mb-2">
+                首检照片
+                <MudText Typo="Typo.caption" Class="ml-2 text-secondary">
+                    （共 @_photos.Count 张，点击缩略图查看大图）
+                </MudText>
+            </MudText>
+            @if (_photos.Count == 0)
+            {
+                <MudText Typo="Typo.body2" Color="Color.Secondary">未上传照片</MudText>
+            }
+            else
+            {
+                <div class="d-flex flex-wrap align-center" style="gap:12px;">
+                    @foreach (var photo in _photos)
+                    {
+                        <div class="attachment-thumb view-thumb" title="点击放大查看"
+                             @onclick="() => ZoomPhotoAsync(photo)">
+                            <img src="@photo.PreviewUrl" alt="@photo.FileName" />
+                        </div>
+                    }
+                </div>
+            }
+
+            <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mt-4">
+                创建：@_dto.CreatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")　|　更新：@_dto.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")
+            </MudText>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Print"
+                   OnClick="PrintAsync" Disabled="@(_dto == null)">
+            打印
+        </MudButton>
+        <MudButton Variant="Variant.Text" OnClick="Close">关闭</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private MudDialogInstance MudDialog { get; set; } = default!;
+
+    /// <summary>轧拉首检主键</summary>
+    [Parameter] public int FirstInspectionId { get; set; }
+
+    private const string StaleClientHint = "页面脚本未加载（页面版本过旧），请关闭本页重新打开，或按 Ctrl+Shift+R 强制刷新后再试";
+
+    private bool _isLoading = true;
+    private string _errorMessage = string.Empty;
+    private ColdRollDrawFirstInspectionDto? _dto;
+
+    private readonly List<(string Label, string? Value)> _fields = new();
+    private readonly List<ViewPhoto> _photos = new();
+
+    private class ViewPhoto
+    {
+        public string FileName { get; set; } = "";
+        public string PreviewUrl { get; set; } = "";
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var response = await FirstInspectionService.GetByIdAsync(FirstInspectionId);
+        if (!response.Success || response.Data == null)
+        {
+            _errorMessage = response.Message ?? "记录不存在";
+            _isLoading = false;
+            return;
+        }
+
+        _dto = response.Data;
+        BuildFields(_dto);
+
+        foreach (var att in _dto.Attachments)
+        {
+            var bytes = await FirstInspectionService.GetAttachmentBytesAsync(FirstInspectionId, att.Id);
+            if (bytes == null) continue;
+            string? url;
+            try
+            {
+                url = await JS.InvokeAsync<string?>("MES.base64ToObjectUrl", Convert.ToBase64String(bytes), att.ContentType);
+            }
+            catch (JSException)
+            {
+                Snackbar.Add(StaleClientHint, Severity.Warning);
+                break;
+            }
+            if (string.IsNullOrEmpty(url)) continue;
+            _photos.Add(new ViewPhoto { FileName = att.FileName, PreviewUrl = url });
+        }
+
+        _isLoading = false;
+    }
+
+    /// <summary>只读字段（顺序对齐录入页）</summary>
+    private void BuildFields(ColdRollDrawFirstInspectionDto d)
+    {
+        _fields.Clear();
+        _fields.Add(("首检时间", d.InspectionTime.ToString("yyyy-MM-dd HH:mm")));
+        _fields.Add(("操作人", OperatorNameHelper.ToNamesOnly(d.Operator)));
+        _fields.Add(("设备号", d.EquipmentNo));
+        _fields.Add(("生产批号", d.ProductionBatchNo));
+        _fields.Add(("工单号", d.WorkOrderNo));
+        _fields.Add(("生产模式", ProcessDisplayHelper.GetProcessNameText(d.ProcessName)));
+        _fields.Add(("工段名称", SectionDisplayHelper.GetSectionNameText(d.SectionName ?? "")));
+        _fields.Add(("工厂牌号", d.PlantGrade));
+        _fields.Add(("制造规格", d.ManufacturingSpec));
+        _fields.Add(("首检支数", d.InspectionQuantity.ToString()));
+        _fields.Add(("检项-外表", ItemResultText(d.AppearanceResult)));
+        _fields.Add(("检项-内孔", ItemResultText(d.InnerHoleResult)));
+        _fields.Add(("检项-外径", d.OuterDiameterRange));
+        _fields.Add(("检项-壁厚", d.WallThicknessRange));
+        _fields.Add(("检项-长度", d.LengthRange));
+        _fields.Add(("符合要求", d.MeetsRequirement ? "是" : "否"));
+        _fields.Add(("数据来源", StringEnumDisplayHelper.GetDataSourceText(d.DataSource)));
+    }
+
+    private static string ItemResultText(FirstInspectionItemResult? result)
+        => result.HasValue ? EnumHelper.GetDisplayName(result.Value) : "-";
+
+    /// <summary>打开通用查看器（100% 原始尺寸，可缩放拖动）</summary>
+    private async Task ZoomPhotoAsync(ViewPhoto photo)
+    {
+        var parameters = new DialogParameters
+        {
+            { nameof(PhotoViewerDialog.Url), photo.PreviewUrl },
+            { nameof(PhotoViewerDialog.FileName), photo.FileName }
+        };
+        var options = new DialogOptions
+        {
+            FullScreen = true,
+            NoHeader = true,
+            CloseButton = false,
+            CloseOnEscapeKey = true
+        };
+        await DialogService.ShowAsync<PhotoViewerDialog>("查看照片", parameters, options);
+    }
+
+    /// <summary>打印单条轧拉首检（服务端 QuestPDF 出 PDF，含首检照片）</summary>
+    private async Task PrintAsync()
+    {
+        try
+        {
+            Snackbar.Add("正在生成PDF...", Severity.Info);
+            var apiUrl = $"{Http.BaseAddress}{ApiEndpoints.ColdRollDrawFirstInspection}/{FirstInspectionId}/print-file";
+            await JS.InvokeVoidAsync("openPdfFromApi", apiUrl, "{}", true);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
+        }
+    }
+
+    private void Close() => MudDialog.Close();
+
+    public async ValueTask DisposeAsync()
+    {
+        try { await JS.InvokeVoidAsync("MES.revokeAllObjectUrls"); } catch { }
+    }
+}

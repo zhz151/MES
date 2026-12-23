@@ -34,7 +34,7 @@ public static class TablePrintHelper
     /// <param name="autoWidth">是否按内容自适应列宽</param>
     /// <param name="alignCenter">数据单元格是否居中</param>
     /// <param name="headerMaxLines">表头最大行数（0 = 不限）</param>
-    /// <param name="applyTitleConfig">是否走「系统-打印配置」标题解析（false = 标题原样输出，如质量证明书豁免）</param>
+    /// <param name="applyTitleConfig">是否走「系统-打印配置」标题解析（false = 标题原样输出）</param>
     public static byte[] GeneratePdf<T>(string title, List<T> items, List<PrintColumnDef> columns,
         Dictionary<string, Func<object?, string>>? valueResolvers = null,
         bool autoWidth = true,
@@ -56,9 +56,8 @@ public static class TablePrintHelper
         int headerMaxLines = 0,
         bool applyTitleConfig = true)
     {
-        // 「系统-打印配置」统一标题解析：细类覆盖（按默认标题匹配）→ 统一前缀叠加。
+        // 「系统-打印配置」标题解析：细类配置标题（按默认标题匹配），未配置则原样输出。
         // 必须在 CreateDocument 内解析（合并文档路径 GeneratePdf 委托此处，标题已画入页眉）。
-        // 质量证明书列表打印传 applyTitleConfig=false 豁免（标题固定「质量证明书」）。
         if (applyTitleConfig) title = PrintTitleResolver.Resolve(title);
 
         // 「系统-打印配置」列表打印全局约定：纸张方向 / 页边距 / 最小字号 / 序号列 / 字体族 / 字号 / 对齐 / 空值占位符

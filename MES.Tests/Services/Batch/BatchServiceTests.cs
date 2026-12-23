@@ -3748,6 +3748,28 @@ public class BatchServiceTests : TestBase
     }
 
     [Fact]
+    public async Task GetFilterContextsAsync_状态跟踪可空列_空值以哨兵置首()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        await SeedBatchViaDirectAsync(ctx, batchNo: "B001");
+        await SeedBatchViaDirectAsync(ctx, batchNo: "B002");
+        var entity = await ctx.ProductionBatches.FirstAsync(b => b.ProductionBatchNo == "B002");
+        entity.CurrentOutsource = "某委外单位";
+        entity.CurrentEquipmentName = "50轧机";
+        await ctx.SaveChangesAsync();
+
+        var contexts = await svc.GetFilterContextsAsync();
+
+        // 有非空值时：空值哨兵置首 + 非空值升序
+        contexts["CurrentOutsource"].Should().Equal("__EXCEL_FILTER_NULL__", "某委外单位");
+        contexts["CurrentEquipmentName"].Should().Equal("__EXCEL_FILTER_NULL__", "50轧机");
+        // 全为空时：仅哨兵
+        contexts["CurrentSectionName"].Should().Equal("__EXCEL_FILTER_NULL__");
+    }
+
+    [Fact]
     public async Task GetFilterContextsAsync_Salesman从BatchSnapshot读取()
     {
         var ctx = CreateDbContext();
@@ -3773,6 +3795,66 @@ public class BatchServiceTests : TestBase
         // 不再从 CustomerProfile 覆盖，返回 ProductionBatch 自身的快照值
         contexts["Salesman"].Should().Contain("批次快照业务员");
         contexts["Salesman"].Should().NotContain("订单业务员");
+    }
+
+    // ========== 首页生产批次进度查询卡：归一化模糊搜索（2026-12-22） ==========
+
+    [Fact]
+    public async Task SearchByBatchNoAsync_去连字符归一化精确命中()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+        await SeedBatchViaDirectAsync(ctx, batchNo: "2612-0011", workOrderNo: "WO-001");
+        await SeedBatchViaDirectAsync(ctx, batchNo: "2612-0012", workOrderNo: "WO-002");
+
+        var result = await svc.SearchByBatchNoAsync("26120011");
+
+        var hit = result.Should().ContainSingle().Subject;
+        hit.ProductionBatchNo.Should().Be("2612-0011");
+        hit.WorkOrderNo.Should().Be("WO-001");
+        hit.IsExactMatch.Should().BeTrue();
+        hit.Id.Should().BeGreaterThan(0);
+    }
+
+    [Fact]
+    public async Task SearchByBatchNoAsync_含空格容错_归一化精确命中()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+        await SeedBatchViaDirectAsync(ctx, batchNo: "2612-0011");
+
+        var result = await svc.SearchByBatchNoAsync("2612 0011");
+
+        result.Should().ContainSingle().Which.IsExactMatch.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task SearchByBatchNoAsync_模糊包含_按批号倒序_limit截断()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+        await SeedBatchViaDirectAsync(ctx, batchNo: "2612-0011");
+        await SeedBatchViaDirectAsync(ctx, batchNo: "2612-0012");
+        await SeedBatchViaDirectAsync(ctx, batchNo: "2612-0013");
+
+        var all = await svc.SearchByBatchNoAsync("2612");
+        all.Should().HaveCount(3);
+        all.Should().OnlyContain(x => !x.IsExactMatch);
+        all.Select(x => x.ProductionBatchNo).Should().Equal("2612-0013", "2612-0012", "2612-0011");
+
+        var limited = await svc.SearchByBatchNoAsync("2612", limit: 2);
+        limited.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task SearchByBatchNoAsync_归一化后不足3字符_返回空()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+        await SeedBatchViaDirectAsync(ctx, batchNo: "2612-0011");
+
+        (await svc.SearchByBatchNoAsync("26-")).Should().BeEmpty();
+        (await svc.SearchByBatchNoAsync("  ")).Should().BeEmpty();
     }
 
     // ========== 辅助方法：直接种子（避开 CreateAsync 的复杂校验） ==========

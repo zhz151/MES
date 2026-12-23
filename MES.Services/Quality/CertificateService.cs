@@ -535,9 +535,9 @@ public class CertificateService : ICertificateService
     public Task<byte[]> PrintCertificateListAsync(string title, List<Dictionary<string, object>> items, List<PrintColumnDef> columns)
     {
         // 打印选中列表：列表显示模式（内容自适应列宽 + 整页宽度铺满 + 数据居中 + 表头行数不限）
-        // 质量证明书豁免「系统-打印配置」统一标题前缀/细类覆盖（applyTitleConfig: false）
+        // 质量证明书列表打印已纳入「系统-打印配置」列表打印类（list.certificate），走细类配置标题
         var pdfBytes = TablePrintHelper.GeneratePdf(title, items, columns,
-            autoWidth: true, alignCenter: true, headerMaxLines: 0, applyTitleConfig: false);
+            autoWidth: true, alignCenter: true, headerMaxLines: 0);
         return Task.FromResult(pdfBytes);
     }
 

@@ -1027,7 +1027,7 @@ public partial class Equipments
                 builder.AddContent(0, DisplayHelper.GetYesNoText(item.NeedInspection));
                 break;
             case "InspectionPerson":
-                builder.AddContent(0, item.InspectionPerson);
+                builder.AddContent(0, MES.Core.Helpers.OperatorNameHelper.ToNamesOnly(item.InspectionPerson));
                 break;
             case "InspectionCycleDays":
                 builder.AddContent(0, item.InspectionCycleDays > 0 ? item.InspectionCycleDays.ToString() : "");
@@ -1046,7 +1046,7 @@ public partial class Equipments
                 builder.AddContent(0, DisplayHelper.GetYesNoText(item.NeedMaintenance));
                 break;
             case "MaintPerson":
-                builder.AddContent(0, item.MaintPerson);
+                builder.AddContent(0, MES.Core.Helpers.OperatorNameHelper.ToNamesOnly(item.MaintPerson));
                 break;
             case "MaintCycleDays":
                 builder.AddContent(0, item.MaintCycleDays > 0 ? item.MaintCycleDays.ToString() : "");

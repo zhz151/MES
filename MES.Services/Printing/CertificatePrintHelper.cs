@@ -29,6 +29,21 @@ public static class CertificatePrintHelper
     /// <summary>Logo 图片最大尺寸（px）</summary>
     private const float LogoSize = 46;
 
+    /// <summary>Logo 与公司名称文本之间留白（pt）</summary>
+    private const float LogoTextPadding = 4;
+
+    /// <summary>
+    /// 页眉三栏相对宽度权重（左 Logo+公司名 / 中标题 / 右地址+联系方式）。
+    /// 2026-12-23 调整：左右对称（1.9 / 1.6 / 1.9）保证标题整行居中，同时左栏加宽使 13 字 × 16pt 公司名称单行显示。
+    /// </summary>
+    private const float HeaderLeftWeight = 1.9f;
+    private const float HeaderCenterWeight = 1.6f;
+    private const float HeaderRightWeight = 1.9f;
+
+    /// <summary>页眉左栏 Logo 后公司名称可用文本宽（pt），供单测校验长公司名不换行</summary>
+    internal static float HeaderCompanyTextWidth =>
+        PageContentWidth * HeaderLeftWeight / (HeaderLeftWeight + HeaderCenterWeight + HeaderRightWeight) - LogoSize - LogoTextPadding;
+
     /// <summary>明细表区块标识（与 CertificatePrintColumnDefinition 配置锚点一致）</summary>
     public const string BlockBasicInfo = "BasicInfo";
     public const string BlockMaterial = "Material";
@@ -161,12 +176,12 @@ public static class CertificatePrintHelper
         {
             col.Item().Row(row =>
             {
-                // 左：Logo + 公司名称（相对 1.6，中文第一行 + 英文第二行，可伸缩换行，避免 Logo+文本超宽布局冲突）
-                row.RelativeItem(1.6f).AlignLeft().Row(inner =>
+                // 左：Logo + 公司名称（相对 1.9，中文第一行 + 英文第二行，可伸缩换行，避免 Logo+文本超宽布局冲突）
+                row.RelativeItem(HeaderLeftWeight).AlignLeft().Row(inner =>
                 {
                     if (logoBytes is { Length: > 0 })
                         inner.AutoItem().Width(LogoSize).Height(LogoSize).Image(logoBytes);
-                    inner.RelativeItem().PaddingLeft(4).AlignMiddle().Column(cc =>
+                    inner.RelativeItem().PaddingLeft(LogoTextPadding).AlignMiddle().Column(cc =>
                     {
                         cc.Item().Text(GetString(settings, CertificatePrintKeys.CompanyName, string.Empty))
                             .FontSize(GetFloat(settings, CertificatePrintKeys.HeaderCompanyNameFontSize, 14)).Bold();
@@ -177,10 +192,10 @@ public static class CertificatePrintHelper
                     });
                 });
 
-                // 中：标题（整体居中，权重 2.4，中文第一行 + 英文第二行）
-                row.RelativeItem(2.4f).AlignCenter().AlignMiddle().Column(cc =>
+                // 中：标题（整体居中，权重 1.6，中文第一行 + 英文第二行）
+                row.RelativeItem(HeaderCenterWeight).AlignCenter().AlignMiddle().Column(cc =>
                 {
-                    // 质量证明书标题豁免「系统-打印配置」统一标题前缀（标题由 CertificatePrintSetting 的 HeaderTitle 独立维护）
+                    // 质量证明书（单据）标题由 CertificatePrintSetting 的 HeaderTitle 独立维护，不走「系统-打印配置」细类覆盖
                     cc.Item().Text(GetString(settings, CertificatePrintKeys.HeaderTitle, "产品质量证明书"))
                         .FontSize(GetFloat(settings, CertificatePrintKeys.HeaderFontSize, 18)).Bold()
                         .FontFamily(GetString(settings, CertificatePrintKeys.HeaderFontFamily, "SimSun"));
@@ -191,8 +206,8 @@ public static class CertificatePrintHelper
                             .FontFamily(GetString(settings, CertificatePrintKeys.HeaderFontFamily, "SimSun"));
                 });
 
-                // 右：公司地址（中文/英文两行）+ 联系方式（右对齐，权重 1.2）
-                row.RelativeItem(1.2f).AlignRight().AlignMiddle().Column(rcol =>
+                // 右：公司地址（中文/英文两行）+ 联系方式（右对齐，权重 1.9）
+                row.RelativeItem(HeaderRightWeight).AlignRight().AlignMiddle().Column(rcol =>
                 {
                     var address = GetString(settings, CertificatePrintKeys.CompanyAddress, string.Empty);
                     if (!string.IsNullOrEmpty(address))

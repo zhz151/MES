@@ -103,6 +103,8 @@ public static class AppMenu
             new() { Label = "产检急单看板", Href = "/urgent-inspection-board" },
             // 2026-12-21：急批跟踪看板（产检执行计划中抢单=是且未完成的批次，全屏自动翻页看板，仅需登录）
             new() { Label = "急批跟踪看板", Href = "/urgent-batch-board" },
+            // 2026-12-23：设备轧拉看板（设备台账冷轧/冷拔设备 × 窗口内最新扫码首检/扫码报工记录，超窗或无异动 → 设备空置；窗口取配置 EquipmentThreshold/ScanActiveWindowHours；全屏自动翻页看板，仅需登录）
+            new() { Label = "设备轧拉看板", Href = "/cold-roll-draw-board" },
         ] },
 
         // ─── 生产执行（2026-09-15 用户决策：原「批次管理」更名，组内各叶子全属生产执行动作，
@@ -127,7 +129,9 @@ public static class AppMenu
             new() { Label = "巡检与自检", Children =
             [
                 new() { Label = "巡检", Href = "/quality/inspection-patrol" },
-                new() { Label = "自检", Href = "/quality/nonconforming-feedback" },
+                // 2026-12-23：轧拉首检（冷轧/冷拔开工时的自检记录，仿自检但不联动 NCR）
+                new() { Label = "轧拉首检", Href = "/quality/cold-roll-draw-first-inspection" },
+                new() { Label = "自检反馈", Href = "/quality/nonconforming-feedback" },
             ] },
             // 2026-12-10：不合格报告平铺至质量管理（原「不合格处置」分组取消）
             new() { Label = "不合格报告", Href = "/quality/ncr" },

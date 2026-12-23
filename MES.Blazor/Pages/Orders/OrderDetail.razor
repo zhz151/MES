@@ -65,9 +65,6 @@
                             <MudMenuItem OnClick="@(() => PrintOrder(true))">含金额确认单</MudMenuItem>
                             <MudMenuItem OnClick="@(() => PrintOrder(false))">不含金额确认单</MudMenuItem>
                         </MudMenu>
-                        <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Info"
-                                   StartIcon="@Icons.Material.Filled.Settings"
-                                   OnClick="OpenPrintSettings">打印设置</MudButton>
                     }
                     @if (_isEditMode)
                     {
@@ -1080,14 +1077,6 @@
         {
             Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
-    }
-
-    private async Task OpenPrintSettings()
-    {
-        var options = new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true };
-        var parameters = new DialogParameters { ["Scope"] = "Order" };
-        var dialog = await DialogService.ShowAsync<OrderPrintSettingsDialog>("订单打印设置", parameters, options);
-        await dialog.Result;
     }
 
     // ========== 渲染Header单元格 ==========

@@ -41,16 +41,24 @@ public static class ProcessCardPrintHelper
                         .FontFamily(GetStyleString(style, ProcessCardStyleKeys.PageFontFamily, "华文仿宋"))
                         .FontColor(Colors.Black));
 
-                    // 页眉主标题取版式配置 HeaderTitle（可自由填写 / 支持 2 行），缺省回退默认主标题（与前端默认配置一致）
-                    var resolvedTitle = GetStyleString(style, ProcessCardStyleKeys.HeaderTitle, DefaultHeaderTitle);
-                    // 「系统-打印配置」统一前缀：多行标题只对首行加前缀（已带前缀不重复），保留 companyName - 拼接语义
-                    resolvedTitle = PrintTitleResolver.ResolvePrefixOnly(resolvedTitle);
-                    var displayTitle = string.IsNullOrEmpty(companyName) ? resolvedTitle : $"{companyName} - {resolvedTitle}";
+                    // 页眉主标题取版式配置 HeaderTitle（可自由填写 / 支持 2 行），缺省回退默认主标题（与前端默认配置一致）。
+                    // 工艺流转卡标题豁免「系统-打印配置」统一前缀（2026-12-23：标题由 ProcessCardStyleDefinition 独立维护，与质量证明书同口径）。
+                    var displayTitle = ResolveDisplayTitle(style, companyName);
                     page.Header().Element(h => ComposeHeader(h, displayTitle, batch, style));
                     page.Content().Element(c => ComposeContent(c, batch, groups, visibleCols, style, sectionNameMap, processNameMap));
                 });
             }
         }).GeneratePdf();
+    }
+
+    /// <summary>
+    /// 页眉显示标题：版式配置 HeaderTitle（缺省回退默认主标题），可选叠加 companyName（保留 companyName - 拼接语义）。
+    /// 不调用 PrintTitleResolver（工艺流转卡标题豁免「系统-打印配置」统一前缀）。
+    /// </summary>
+    internal static string ResolveDisplayTitle(IReadOnlyDictionary<string, string>? style, string? companyName)
+    {
+        var resolvedTitle = GetStyleString(style, ProcessCardStyleKeys.HeaderTitle, DefaultHeaderTitle);
+        return string.IsNullOrEmpty(companyName) ? resolvedTitle : $"{companyName} - {resolvedTitle}";
     }
 
     // ========== 页眉 ==========
@@ -68,7 +76,7 @@ public static class ProcessCardPrintHelper
         if (titleLines.Length == 0) titleLines = new[] { title };
 
         // 中间区可用宽 = (页宽 − 左右边距) × 3/5 − 左右二维码 − 标题两侧留白。
-        // 主标题行超宽时（如叠加「神能-」统一前缀后 15 字 × 18pt ≈ 266pt > 242.7pt）会把 Row 撑爆，
+        // 主标题行超宽时（如较长自定义标题叠加后 15 字 × 18pt ≈ 266pt > 242.7pt）会把 Row 撑爆，
         // QuestPDF 抛 DocumentLayoutException（conflicting size constraints）致整页打印失败（2026-12-22 真库实证）→
         // 按可用宽同比缩小主标题字号（下限 6pt），同时标题容器改用 RelativeItem 由引擎兜底换行，双保险不溢出。
         const float pageContentWidth = 841.89f - 24f;

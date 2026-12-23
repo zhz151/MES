@@ -19,6 +19,7 @@ public class ScanQualityServiceTests
 {
     private readonly Mock<IInspectionPatrolService> _patrol = new();
     private readonly Mock<INonconformingFeedbackService> _feedback = new();
+    private readonly Mock<IColdRollDrawFirstInspectionService> _firstInspection = new();
     private readonly Mock<IEmployeeService> _employee = new();
     private readonly Mock<ICurrentUser> _currentUser = new();
 
@@ -33,7 +34,7 @@ public class ScanQualityServiceTests
     }
 
     private ScanQualityService CreateService() => new(
-        _patrol.Object, _feedback.Object, _employee.Object, _currentUser.Object);
+        _patrol.Object, _feedback.Object, _firstInspection.Object, _employee.Object, _currentUser.Object);
 
     private static CreateInspectionPatrolRequest PatrolRequest(string? inspector = null) => new()
     {

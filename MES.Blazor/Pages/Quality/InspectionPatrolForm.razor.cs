@@ -182,8 +182,24 @@ public partial class InspectionPatrolForm : IAsyncDisposable
         return result.Take(50);
     }
 
+    private static string EmployeeKey(EmployeeDto e)
+        => string.IsNullOrEmpty(e.Code) ? (e.Name ?? string.Empty) : $"{e.Code}|{e.Name}";
+
+    /// <summary>巡检人下拉过滤：候选优先（巡检职责），输入关键字时再并入全部启用员工命中项</summary>
     private Task<IEnumerable<EmployeeDto>> FilterInspectorAsync(string? keyword)
-        => Task.FromResult(FilterEmployees(_inspectorCandidates, keyword));
+    {
+        if (string.IsNullOrWhiteSpace(keyword))
+            return Task.FromResult(FilterEmployees(_inspectorCandidates, keyword));
+
+        var matched = FilterEmployees(_inspectorCandidates, keyword).ToList();
+        // 关键字再并入全部启用员工命中项（允许临时参与巡检的非职责人员被搜到）
+        var seen = matched.Select(EmployeeKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var e in FilterEmployees(_employees, keyword))
+        {
+            if (seen.Add(EmployeeKey(e))) matched.Add(e);
+        }
+        return Task.FromResult<IEnumerable<EmployeeDto>>(matched.Take(50));
+    }
 
     private void OnInspectorSelected(EmployeeDto? emp)
     {

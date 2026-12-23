@@ -49,9 +49,6 @@
                                    OnClick="PrintRequirements">
                             打印
                         </MudButton>
-                        <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Info"
-                                   StartIcon="@Icons.Material.Filled.Settings"
-                                   OnClick="OpenPrintSettings">打印设置</MudButton>
                     }
                     @if (_isEditMode)
                     {
@@ -879,14 +876,6 @@
         {
             Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
-    }
-
-    private async Task OpenPrintSettings()
-    {
-        var options = new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true };
-        var parameters = new DialogParameters { ["Scope"] = "Requirement" };
-        var dialog = await DialogService.ShowAsync<OrderPrintSettingsDialog>("技术要求打印设置", parameters, options);
-        await dialog.Result;
     }
 
     // ========== 辅助方法 ==========

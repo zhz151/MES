@@ -68,18 +68,39 @@
                 <MudProgressCircular Indeterminate="true" Size="Size.Small" />
             </div>
         }
-        else if (_searched && _batchId <= 0)
-        {
-            <MudAlert Severity="Severity.Info" Variant="Variant.Text" Dense="true">
-                未找到该生产批号的批次，请核对生产批号。
-            </MudAlert>
-        }
         else if (_batchId > 0)
         {
             <MudText Typo="Typo.caption" Class="text-hint mb-2 bpq-caption">批次：@_resolvedBatchNo</MudText>
             <div class="home-query-result">
                 <BatchProgressCard BatchId="_batchId" />
             </div>
+        }
+        else if (_candidates is { Count: > 0 })
+        {
+            @* 候选批号列表（2026-12-22）：非精确命中时列出，点选一行再渲染批次执行进度卡 *@
+            <div class="home-query-result">
+                <div class="d-flex flex-column">
+                    @foreach (var item in _candidates)
+                    {
+                        <div class="candidate-row d-flex align-center flex-wrap pa-2"
+                             style="gap:4px 12px; cursor:pointer; border-bottom:1px solid rgba(0,0,0,0.08)"
+                             @onclick="() => OnSelectCandidateAsync(item)">
+                            <span class="font-weight-bold">@item.ProductionBatchNo</span>
+                            <span class="text-hint">工单 @item.WorkOrderNo</span>
+                            @if (item.CreatedTime.HasValue)
+                            {
+                                <span class="text-hint">@item.CreatedTime.Value.ToString("yyyy-MM-dd")</span>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+        else if (_searched && !string.IsNullOrEmpty(_message))
+        {
+            <MudAlert Severity="Severity.Info" Variant="Variant.Text" Dense="true">
+                @_message
+            </MudAlert>
         }
 
         @if (_batchId > 0 && !string.IsNullOrWhiteSpace(PrintFooterDisplayHelper.BuildText(_printDate)))

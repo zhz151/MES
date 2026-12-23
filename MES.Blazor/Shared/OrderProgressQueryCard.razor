@@ -36,7 +36,7 @@
         <div class="home-query-bar print-hide">
             <MudTextField @bind-Value="_orderNo"
                           T="string"
-                          Label="订单号"
+                          Label="订单号 / 客户 / 业务员"
                           Variant="Variant.Outlined"
                           Dense="true"
                           Class="home-query-input"
@@ -67,17 +67,40 @@
                 <MudProgressCircular Indeterminate="true" Size="Size.Small" />
             </div>
         }
-        else if (_searched && _tree == null)
-        {
-            <MudAlert Severity="Severity.Info" Variant="Variant.Text" Dense="true">
-                未找到该订单的工单数据，请核对订单号。
-            </MudAlert>
-        }
         else if (_tree != null)
         {
             <div class="home-query-result">
                 <OrderProgressTree Tree="_tree" />
             </div>
+        }
+        else if (_candidates is { Count: > 0 })
+        {
+            @* 候选订单列表（2026-12-22）：非精确订单号命中时列出，点选一行再渲染该订单进度树 *@
+            <div class="home-query-result">
+                <div class="d-flex flex-column">
+                    @foreach (var item in _candidates)
+                    {
+                        <div class="candidate-row d-flex align-center flex-wrap pa-2"
+                             style="gap:4px 12px; cursor:pointer; border-bottom:1px solid rgba(0,0,0,0.08)"
+                             @onclick="() => OnSelectCandidateAsync(item)">
+                            <span class="font-weight-bold">@item.OrderNumber</span>
+                            <span>@item.CustomerShortName</span>
+                            <span class="text-hint">@item.Salesman</span>
+                            <span class="text-hint">@IntStatusDisplayHelper.GetScheduleStageText(item.ScheduleStage, "未排产")</span>
+                            @if (item.DeliveryEnd.HasValue)
+                            {
+                                <span class="text-hint">交期 @item.DeliveryEnd.Value.ToString("yyyy-MM-dd")</span>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+        else if (_searched && !string.IsNullOrEmpty(_message))
+        {
+            <MudAlert Severity="Severity.Info" Variant="Variant.Text" Dense="true">
+                @_message
+            </MudAlert>
         }
 
         @if (_tree != null)

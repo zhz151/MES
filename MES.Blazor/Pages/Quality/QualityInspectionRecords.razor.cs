@@ -74,27 +74,12 @@ public partial class QualityInspectionRecords
 
     // 操作员员工下拉（全量启用员工，实名制）
     private List<EmployeeDto> _allEmployees = new();
-    private Dictionary<string, EmployeeDto> _empByDisplay = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>按「姓名(工号)」或纯姓名反查员工；null 安全（Dictionary 键为 null 会抛 ArgumentNullException）</summary>
-    private EmployeeDto? ResolveEmp(string? key)
-        => key != null && _empByDisplay.TryGetValue(key, out var emp) ? emp : null;
-
-    /// <summary>加载全量启用员工（不做工段过滤，避免过度收窄阻断录入）；登记「姓名(工号)」与纯姓名两种回显键</summary>
+    /// <summary>加载全量启用员工（不做工段过滤，避免过度收窄阻断录入）</summary>
     private async Task LoadOperatorsAsync()
     {
         var resp = await EmployeeService.GetBySectionAsync(null);
         _allEmployees = resp.Success && resp.Data != null ? resp.Data : new();
-        _empByDisplay = new Dictionary<string, EmployeeDto>(StringComparer.OrdinalIgnoreCase);
-        foreach (var e in _allEmployees)
-        {
-            if (!string.IsNullOrWhiteSpace(e.Name))
-            {
-                _empByDisplay[$"{e.Name}({e.Code})"] = e;
-                if (!_empByDisplay.ContainsKey(e.Name))
-                    _empByDisplay[e.Name] = e;
-            }
-        }
     }
 
     /// <summary>
@@ -112,19 +97,6 @@ public partial class QualityInspectionRecords
             ? _allEmployees
             : _allEmployees.Where(e => MatchesSectionScope(e, sectionName)).ToList();
 
-    /// <summary>把「姓名(工号)、姓名(工号)」字符串反查为员工列表（多人，后端以「、」分隔）</summary>
-    private List<EmployeeDto> ParseOperators(string? text)
-    {
-        if (string.IsNullOrWhiteSpace(text)) return new();
-        var list = new List<EmployeeDto>();
-        foreach (var seg in OperatorNameHelper.Split(text))
-        {
-            var emp = ResolveEmp(seg);
-            if (emp != null && !list.Contains(emp)) list.Add(emp);
-        }
-        return list;
-    }
-
     /// <summary>
     /// SectionName 显示：2026-11-02 起统一存检验工段 Key（存量 VisualInspection 归一到 「表检」）。
     /// </summary>
@@ -132,16 +104,6 @@ public partial class QualityInspectionRecords
     {
         if (string.IsNullOrWhiteSpace(sectionName)) return "-";
         return SectionDisplayHelper.GetSectionNameText(InspectionItemDefs.ToSectionKey(sectionName));
-    }
-
-    /// <summary>员工多选列表 → 「姓名(工号)、」分隔字符串（与后端 OperatorNameHelper.Split 约定一致）</summary>
-    private string? FormatOperators(IEnumerable<EmployeeDto> list)
-    {
-        var arr = list.Where(e => e != null)
-            .Select(e => $"{e.Name}({e.Code})")
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        return arr.Count == 0 ? null : string.Join("、", arr);
     }
 
     private string _searchKeyword = string.Empty;
@@ -1643,31 +1605,13 @@ public partial class QualityInspectionRecords
             case "Inspector":
                 if (isEditing && cache != null)
                 {
-                    // 操作员多选：MudSelect<EmployeeDto> MultiSelection（checkbox 一次勾选多人）。
-                    // ⚠️ MudBlazor 6.19.1 MudAutocomplete 不支持 MultiSelection（误传会 unboxing 崩溃），
-                    // 故用 MudSelect 原生多选 + PopoverClass 宽下拉；显示只显姓名，存储仍「姓名(工号)」。
-                    builder.OpenComponent<MudSelect<EmployeeDto>>(0);
-                    builder.AddAttribute(1, "Dense", true);
-                    builder.AddAttribute(2, "Variant", Variant.Outlined);
-                    builder.AddAttribute(3, "Size", Size.Small);
-                    builder.AddAttribute(4, "MultiSelection", true);
-                    builder.AddAttribute(5, "SelectedValues", ParseOperators(cache.Inspector));
-                    builder.AddAttribute(6, "SelectedValuesChanged", EventCallback.Factory.Create<IEnumerable<EmployeeDto>>(this, list => cache.Inspector = FormatOperators(list)));
-                    builder.AddAttribute(7, "ToStringFunc", (Func<EmployeeDto, string>)(e => e?.Name ?? ""));
-                    builder.AddAttribute(8, "PopoverClass", "operator-select-popover");
-                    builder.AddAttribute(9, "Class", "compact-input operator-input");
-                    builder.AddAttribute(10, "Placeholder", "选择检验员");
-                    builder.AddAttribute(11, "MultiSelectionDelimiter", "、");
-                    builder.AddAttribute(12, "ChildContent", (RenderFragment)(b =>
-                    {
-                        foreach (var opt in GetRowOperatorOptions(item.SectionName.ToString()))
-                        {
-                            b.OpenComponent<MudSelectItem<EmployeeDto>>(0);
-                            b.AddAttribute(1, "Value", opt);
-                            b.AddAttribute(2, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, opt.Name)));
-                            b.CloseComponent();
-                        }
-                    }));
+                    // 检验员多选（候选优先 + 全员模糊搜索添加）：已选姓名标签可移除，下拉可搜非本工位启用员工
+                    builder.OpenComponent<OperatorMultiAutocomplete>(0);
+                    builder.AddAttribute(1, "Value", cache.Inspector);
+                    builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.Inspector = v));
+                    builder.AddAttribute(3, "Candidates", GetRowOperatorOptions(item.SectionName.ToString()));
+                    builder.AddAttribute(4, "AllEmployees", _allEmployees);
+                    builder.AddAttribute(5, "Placeholder", "搜索检验员");
                     builder.CloseComponent();
                 }
                 else

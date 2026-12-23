@@ -127,15 +127,13 @@ public partial class AppDbContext
         });
     }
 
-    /// <summary>打印标题全局配置（2026-12-20，「系统-打印配置」单行：统一标题前缀）</summary>
+    /// <summary>打印配置全局配置（2026-12-20，「系统-打印配置」单行：统一页脚/列表打印约定；2026-12-23 删统一标题前缀/备注）</summary>
     private static void ConfigurePrintTitleGlobalConfig(ModelBuilder builder)
     {
         builder.Entity<PrintTitleGlobalConfig>(entity =>
         {
             entity.ToTable("PrintTitleGlobalConfigs");
             entity.HasKey(e => e.Id);
-            entity.Property(e => e.TitlePrefix).HasMaxLength(50);
-            entity.Property(e => e.Remark).HasMaxLength(200);
             entity.Property(e => e.ListPageOrientation).HasMaxLength(20);
             entity.Property(e => e.ListHeaderAlign).HasMaxLength(20);
             entity.Property(e => e.ListDataAlign).HasMaxLength(20);
@@ -257,38 +255,6 @@ public partial class AppDbContext
             entity.HasIndex(e => e.Key)
                 .IsUnique()
                 .HasDatabaseName("UK_CPST_Key");
-        });
-    }
-    private static void ConfigureOrderPrintSetting(ModelBuilder builder)
-    {
-        builder.Entity<OrderPrintSetting>(entity =>
-        {
-            entity.ToTable("OrderPrintSettings");
-            entity.HasKey(e => e.Id);
-            entity.Property(e => e.Key).IsRequired().HasMaxLength(50);
-            entity.Property(e => e.Value).IsRequired().HasMaxLength(500);
-            entity.Property(e => e.DisplayName).IsRequired().HasMaxLength(50);
-            entity.Property(e => e.Remark).HasMaxLength(200);
-            entity.HasIndex(e => e.Key)
-                .IsUnique()
-                .HasDatabaseName("UK_OPST_Key");
-        });
-    }
-    private static void ConfigureOrderPrintColumnDefinition(ModelBuilder builder)
-    {
-        builder.Entity<OrderPrintColumnDefinition>(entity =>
-        {
-            entity.ToTable("OrderPrintColumnDefinitions");
-            entity.HasKey(e => e.Id);
-            entity.Property(e => e.BlockKey).IsRequired().HasMaxLength(50);
-            entity.Property(e => e.FieldKey).IsRequired().HasMaxLength(50);
-            entity.Property(e => e.Label).IsRequired().HasMaxLength(50);
-            entity.Property(e => e.Visible).IsRequired();
-            entity.Property(e => e.ColumnIndex).IsRequired();
-            entity.Property(e => e.ColumnWeight).IsRequired();
-            entity.HasIndex(e => new { e.BlockKey, e.FieldKey })
-                .IsUnique()
-                .HasDatabaseName("UK_OPCD_BlockKey_FieldKey");
         });
     }
     private static void ConfigureConfigParameter(ModelBuilder builder)

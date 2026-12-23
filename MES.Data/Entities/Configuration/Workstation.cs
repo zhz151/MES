@@ -9,7 +9,7 @@ namespace MES.Data.Entities.Configuration;
 /// </summary>
 public class Workstation : BaseEntity
 {
-    /// <summary>工位编码（如 W001, ACID-IN），二维码内容</summary>
+    /// <summary>工位编码（2026-12-22 重编：C=生产工位、J=检验工位、T=特殊工位，如 C001/C008/J001/T001），二维码内容</summary>
     public string Code { get; set; } = null!;
 
     /// <summary>工位名称（如"3号抛光机"），仅供界面显示</summary>

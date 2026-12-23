@@ -180,6 +180,30 @@ public class CertificatePdfContentCheckTests : TestBase
     };
 
     [Fact]
+    public void 页眉左栏公司名称可用宽_容纳13字16pt公司名不换行()
+    {
+        // 2026-12-23：真库公司名称「常州市神能金属制品有限公司」13 字 × 字号 16pt = 208pt；
+        // 页眉左栏（Logo 后）可用文本宽须 ≥ 208pt（原左栏权重 1.6 仅约 196.7pt，公司名称被迫换行成两行）
+        CertificatePrintHelper.HeaderCompanyTextWidth.Should().BeGreaterThanOrEqualTo(13 * 16f);
+    }
+
+    [Fact]
+    public void 页眉长公司名与16pt标题_生成PDF不抛布局异常()
+    {
+        var settings = BuildDbLikeSettings();
+        settings[CertificatePrintKeys.CompanyName] = "常州市神能金属制品有限公司";
+        settings[CertificatePrintKeys.HeaderCompanyNameFontSize] = "16";
+        settings[CertificatePrintKeys.HeaderFontSize] = "16";
+        settings[CertificatePrintKeys.HeaderTitleEnFontSize] = "12";
+
+        var pdfBytes = CertificatePrintHelper.GeneratePdf(
+            new List<Certificate> { BuildCert(4) },
+            settings);
+
+        pdfBytes.Length.Should().BeGreaterThan(0);
+    }
+
+    [Fact]
     public void FourItemsWithDbLikeSettingsFitsOnePage()
     {
         // 回归：真库默认字号（Material 8.5 / Chem 6.5 / Insp 5.5 / BasicInfoLabel 7）+ 两条页脚说明

@@ -50,6 +50,12 @@ public class AttachmentCleanupResult
     /// <summary>理化检验 / 炉号登记照片释放字节数</summary>
     public long QualityTestBytes { get; set; }
 
+    /// <summary>轧拉首检照片删除条数</summary>
+    public int ColdRollDrawFirstInspectionDeleted { get; set; }
+
+    /// <summary>轧拉首检照片释放字节数</summary>
+    public long ColdRollDrawFirstInspectionBytes { get; set; }
+
     /// <summary>文件删除失败次数（文件删除失败不阻断，只记日志）</summary>
     public int FileDeleteFailures { get; set; }
 
@@ -57,11 +63,13 @@ public class AttachmentCleanupResult
     public int TotalDeleted =>
         ProductionRecordDeleted + QualityInspectionDeleted
         + NonconformingFeedbackDeleted + InspectionPatrolDeleted
-        + BatchWeighingDeleted + RepairOrderDeleted + QualityTestDeleted;
+        + BatchWeighingDeleted + RepairOrderDeleted + QualityTestDeleted
+        + ColdRollDrawFirstInspectionDeleted;
 
     /// <summary>合计释放字节数</summary>
     public long TotalBytes =>
         ProductionRecordBytes + QualityInspectionBytes
         + NonconformingFeedbackBytes + InspectionPatrolBytes
-        + BatchWeighingBytes + RepairOrderBytes + QualityTestBytes;
+        + BatchWeighingBytes + RepairOrderBytes + QualityTestBytes
+        + ColdRollDrawFirstInspectionBytes;
 }

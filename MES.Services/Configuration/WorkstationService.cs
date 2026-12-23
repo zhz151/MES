@@ -115,7 +115,9 @@ public class WorkstationService : IWorkstationService
     /// 工位下拉选项（仅启用工位）。2026-12-12：扫码页步骤1 由「手输编码」改为「按报工类型→工段分组选择」，
     /// 并按登录员工档案工作范围过滤：普通报工/入缸看员工「工段」，巡检/委外收发/轧拉坯称重看「报工职责」，
     /// 自检不限制；管理员看全部。员工无档案或工段与职责皆空时返回空列表（前端提示联系管理员）。
-    /// 排序 = 报工类型枚举序 → 工段 → 工位编码，前端据此渲染组标题（不新增分组 DTO）。
+    /// 排序 = 工段配置顺序（StandardWorkDays.DisplayOrder，无工段/未配置排后）→ 工位编码，
+    /// 与工段/检验项设置的显示顺序一致（不同报工类型的工段按序号穿插排列，不再按报工类型枚举序分块）；
+    /// 前端据此渲染组标题（不新增分组 DTO）。
     /// </summary>
     public async Task<List<WorkstationOptionDto>> GetOptionsAsync(string? loginName, bool isAdmin)
     {
@@ -131,6 +133,16 @@ public class WorkstationService : IWorkstationService
                 SectionName = w.SectionName,
                 ReportType = Enum.Parse<ReportTemplateType>(w.ReportType)
             });
+
+        // 工段显示顺序（按现场配置的工艺流程顺序，而非英文 Key 字母序）
+        var orderRows = await _context.StandardWorkDays
+            .AsNoTracking()
+            .Where(s => s.SectionKey != null)
+            .Select(s => new { s.SectionKey, s.DisplayOrder })
+            .ToListAsync();
+        var displayOrderMap = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in orderRows)
+            displayOrderMap.TryAdd(row.SectionKey!, row.DisplayOrder);
 
         if (!isAdmin)
         {
@@ -152,9 +164,12 @@ public class WorkstationService : IWorkstationService
             options = options.Where(o => InEmployeeScope(o, sections, duties));
         }
 
+        // 2026-12-23：组顺序改由工段配置顺序（DisplayOrder）主导，工位编码兜底；
+        // 无工段类型（称重/巡检/自检/委外收发）与未配置工段排最后，按工位编码排序。
         return options
-            .OrderBy(w => w.ReportType)
-            .ThenBy(w => w.SectionName ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(w => string.IsNullOrEmpty(w.SectionName)
+                ? int.MaxValue
+                : displayOrderMap.GetValueOrDefault(w.SectionName, int.MaxValue))
             .ThenBy(w => w.Code, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
@@ -172,6 +187,8 @@ public class WorkstationService : IWorkstationService
         ReportTemplateType.BilletWeighing => duties.Contains(ReportDutyKeys.Weighing),
         // 自检不限制（能走到这里说明员工至少有工段或职责）
         ReportTemplateType.SelfInspection => true,
+        // 轧拉首检不限制（仿自检）
+        ReportTemplateType.ColdRollDrawFirstInspection => true,
         _ => false
     };
 

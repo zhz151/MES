@@ -1703,6 +1703,9 @@ namespace MES.Data.Migrations
                     b.Property<int>("BatchWeighingYears")
                         .HasColumnType("int");
 
+                    b.Property<int>("ColdRollDrawFirstInspectionYears")
+                        .HasColumnType("int");
+
                     b.Property<string>("CreatedBy")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -2342,115 +2345,6 @@ namespace MES.Data.Migrations
                     b.ToTable("NumberingRuleConfigs", (string)null);
                 });
 
-            modelBuilder.Entity("MES.Data.Entities.Configuration.OrderPrintColumnDefinition", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<string>("BlockKey")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
-
-                    b.Property<int>("ColumnIndex")
-                        .HasColumnType("int");
-
-                    b.Property<int>("ColumnWeight")
-                        .HasColumnType("int");
-
-                    b.Property<string>("CreatedBy")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
-
-                    b.Property<DateTimeOffset>("CreatedTime")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<string>("FieldKey")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
-
-                    b.Property<string>("Label")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
-
-                    b.Property<string>("UpdatedBy")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
-
-                    b.Property<DateTimeOffset>("UpdatedTime")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<bool>("Visible")
-                        .HasColumnType("bit");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("BlockKey", "FieldKey")
-                        .IsUnique()
-                        .HasDatabaseName("UK_OPCD_BlockKey_FieldKey");
-
-                    b.ToTable("OrderPrintColumnDefinitions", (string)null);
-                });
-
-            modelBuilder.Entity("MES.Data.Entities.Configuration.OrderPrintSetting", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<string>("CreatedBy")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
-
-                    b.Property<DateTimeOffset>("CreatedTime")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<string>("DisplayName")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
-
-                    b.Property<string>("Key")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
-
-                    b.Property<string>("Remark")
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)");
-
-                    b.Property<string>("UpdatedBy")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
-
-                    b.Property<DateTimeOffset>("UpdatedTime")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<string>("Value")
-                        .IsRequired()
-                        .HasMaxLength(500)
-                        .HasColumnType("nvarchar(500)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("Key")
-                        .IsUnique()
-                        .HasDatabaseName("UK_OPST_Key");
-
-                    b.ToTable("OrderPrintSettings", (string)null);
-                });
-
             modelBuilder.Entity("MES.Data.Entities.Configuration.PrintTitleConfig", b =>
                 {
                     b.Property<int>("Id")
@@ -2555,14 +2449,6 @@ namespace MES.Data.Migrations
 
                     b.Property<int?>("ListTitleFontSize")
                         .HasColumnType("int");
-
-                    b.Property<string>("Remark")
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)");
-
-                    b.Property<string>("TitlePrefix")
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
 
                     b.Property<string>("UpdatedBy")
                         .IsRequired()
@@ -5826,6 +5712,189 @@ namespace MES.Data.Migrations
                         .HasDatabaseName("IX_ChemicalAnalysis_Grade");
 
                     b.ToTable("ChemicalAnalysis", (string)null);
+                });
+
+            modelBuilder.Entity("MES.Data.Entities.Quality.ColdRollDrawFirstInspection", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AdditionalProblemDescription")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("AppearanceResult")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTimeOffset>("CreatedTime")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("DataSource")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<string>("EquipmentNo")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("InnerHoleResult")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int>("InspectionQuantity")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("InspectionTime")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("LengthRange")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("ManufacturingSpec")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<bool>("MeetsRequirement")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("OnSiteAction")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Operator")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("OuterDiameterRange")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("PlantGrade")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<int>("ProcessGroupId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ProcessName")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<int>("ProductionBatchId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ProductionBatchNo")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("SectionName")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<int?>("SequenceNumber")
+                        .HasColumnType("int");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTimeOffset>("UpdatedTime")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("WallThicknessRange")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("WorkOrderNo")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InspectionTime")
+                        .HasDatabaseName("IX_ColdRollDrawFirstInspection_InspectionTime");
+
+                    b.HasIndex("ProcessGroupId");
+
+                    b.HasIndex("ProductionBatchId")
+                        .HasDatabaseName("IX_ColdRollDrawFirstInspection_BatchId");
+
+                    b.HasIndex("ProductionBatchNo")
+                        .HasDatabaseName("IX_ColdRollDrawFirstInspection_ProductionBatchNo");
+
+                    b.ToTable("ColdRollDrawFirstInspection", (string)null);
+                });
+
+            modelBuilder.Entity("MES.Data.Entities.Quality.ColdRollDrawFirstInspectionAttachment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTimeOffset>("CreatedTime")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<int>("FirstInspectionId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("SortOrder")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<string>("StoredName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTimeOffset>("UpdatedTime")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FirstInspectionId")
+                        .HasDatabaseName("IX_ColdRollDrawFirstInspectionAttachment_FirstInspectionId");
+
+                    b.ToTable("ColdRollDrawFirstInspectionAttachment", (string)null);
                 });
 
             modelBuilder.Entity("MES.Data.Entities.Quality.FinishedPackagingAttachment", b =>
@@ -11992,6 +12061,36 @@ namespace MES.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("MES.Data.Entities.Quality.ColdRollDrawFirstInspection", b =>
+                {
+                    b.HasOne("MES.Data.Entities.Batch.ProcessGroup", "ProcessGroup")
+                        .WithMany()
+                        .HasForeignKey("ProcessGroupId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("MES.Data.Entities.Batch.ProductionBatch", "ProductionBatch")
+                        .WithMany()
+                        .HasForeignKey("ProductionBatchId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ProcessGroup");
+
+                    b.Navigation("ProductionBatch");
+                });
+
+            modelBuilder.Entity("MES.Data.Entities.Quality.ColdRollDrawFirstInspectionAttachment", b =>
+                {
+                    b.HasOne("MES.Data.Entities.Quality.ColdRollDrawFirstInspection", "FirstInspection")
+                        .WithMany("Attachments")
+                        .HasForeignKey("FirstInspectionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("FirstInspection");
+                });
+
             modelBuilder.Entity("MES.Data.Entities.Quality.FinishedPackagingAttachment", b =>
                 {
                     b.HasOne("MES.Data.Entities.Quality.FinishedPackagingRecord", "FinishedPackagingRecord")
@@ -12354,6 +12453,11 @@ namespace MES.Data.Migrations
             modelBuilder.Entity("MES.Data.Entities.Quality.Certificate", b =>
                 {
                     b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("MES.Data.Entities.Quality.ColdRollDrawFirstInspection", b =>
+                {
+                    b.Navigation("Attachments");
                 });
 
             modelBuilder.Entity("MES.Data.Entities.Quality.FinishedPackagingRecord", b =>

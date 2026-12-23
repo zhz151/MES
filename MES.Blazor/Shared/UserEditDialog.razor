@@ -306,25 +306,26 @@
         }
     }
 
-    /// <summary>甲方管理员预设（仅超级管理员可用）：全部业务域 + 生产参数 + 基础资料 + 用户管理 = 查增改删；
-    /// 报表/扫码及看板/数据工具（只读）= 查；不授予系统参数整组与数据工具写档、非超级管理员。</summary>
+    /// <summary>甲方管理员预设（仅超级管理员可用）：全部业务域 + 生产参数 + 基础资料 + 用户管理 + 扫码及看板 = 查增改删；
+    /// 报表/数据工具（只读）= 查；不授予系统参数整组与数据工具写档、非超级管理员。
+    /// 扫码及看板 = Full（ScanFull）→ 扫码页选工位不受员工档案归属限制（见 WorkstationController.GetOptions）。</summary>
     private void ApplyClientAdminPreset()
     {
         var tiers = UserRoleDisplayHelper.MenuTiers.ToDictionary(m => m.Prefix, _ => UserRoleDisplayHelper.TierNone);
         foreach (var prefix in new[]
                  {
                      "Order", "WorkOrder", "Scheduling", "Batch", "Quality", "Material", "Warehouse",
-                     "EntrustedWarehouse", "Equipment", "Standard", "ProductionParam", "BasicData", "User"
+                     "EntrustedWarehouse", "Equipment", "Standard", "ProductionParam", "BasicData", "User", "Scan"
                  })
             tiers[prefix] = UserRoleDisplayHelper.TierFull;
-        foreach (var prefix in new[] { "Report", "Scan", "DataTool" })
+        foreach (var prefix in new[] { "Report", "DataTool" })
             tiers[prefix] = UserRoleDisplayHelper.TierViewer;
 
         _tierByMenu = tiers;
         _isAdmin = false;
         _errorMessage = "";
         StateHasChanged();
-        Snackbar.Add("已填入甲方管理员预设（业务域+生产参数+基础资料+用户管理=查增改删，报表/扫码/数据工具只读），可微调", Severity.Success);
+        Snackbar.Add("已填入甲方管理员预设（业务域+生产参数+基础资料+用户管理+扫码及看板=查增改删，报表/数据工具只读），可微调", Severity.Success);
     }
 
     /// <summary>一级档位变更：同步字典</summary>

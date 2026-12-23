@@ -14,6 +14,9 @@ namespace MES.Tests.Controllers;
 ///   · <c>GET api/order/progress</c>（原 OrderView）
 ///   · <c>GET api/batch/by-batch-no/{batchNo}</c>（原 BatchView）
 ///   · <c>GET api/batch/{id}/tracking</c>（原 BatchView）
+/// 2026-12-22 卡片搜索升级新增两个候选搜索端点，同口径仅需登录：
+///   · <c>GET api/order/progress/search</c>（订单号 / 客户简称 / 业务员 模糊搜索）
+///   · <c>GET api/batch/by-batch-no/search</c>（生产批号归一化模糊搜索）
 /// 本测试是这条决策的护栏：谁把它们改回角色档，首页卡就会对无对应权限的用户 403（静默失效）。
 ///
 /// ⚠️ 同时守住「别顺手放宽」：按 Id 取批次详情 <c>GET api/batch/{id}</c> 仍属「生产执行」页职责，保持 BatchView。
@@ -31,7 +34,9 @@ public class HomeQueryEndpointAuthorizationTests
 
     [Theory]
     [InlineData(typeof(OrderProgressController), nameof(OrderProgressController.GetProgress))]
+    [InlineData(typeof(OrderProgressController), nameof(OrderProgressController.Search))]
     [InlineData(typeof(BatchController), nameof(BatchController.GetByBatchNo))]
+    [InlineData(typeof(BatchController), nameof(BatchController.SearchByBatchNo))]
     [InlineData(typeof(BatchController), nameof(BatchController.GetTrackingVisual))]
     public void 首页查询三端点_仅需登录_不得带业务角色档(Type controller, string methodName)
     {

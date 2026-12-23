@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using MES.Core.Constants;
 using MES.Core.Helpers;
 using MES.Data;
+using MES.Data.Entities.Order;
 using MES.Data.Entities.WorkOrder;
 using MES.Services.Helpers;
 
@@ -45,6 +46,38 @@ public class OrderProgressQueryService : IOrderProgressQueryService
     {
         _context = context;
         _processDefinitionService = processDefinitionService;
+    }
+
+    /// <summary>首页订单进度查询候选搜索的最小关键字长度</summary>
+    private const int SearchMinKeywordLength = 2;
+
+    public async Task<List<OrderProgressSearchItemDto>> SearchAsync(string keyword, int limit = 20)
+    {
+        var kw = keyword?.Trim();
+        if (string.IsNullOrEmpty(kw) || kw.Length < SearchMinKeywordLength)
+            return new List<OrderProgressSearchItemDto>();
+        if (limit <= 0) limit = 20;
+
+        // 取读模型快照：一条 SQL 出订单号/客户简称/业务员/交期/执行关注，不构建进度树。
+        // SQL Server 默认 CI collation，Contains（LIKE '%kw%'）对订单号大小写不敏感。
+        return await _context.Set<OrderListSummary>().AsNoTracking()
+            .Where(s => s.OrderNumber.Contains(kw)
+                        || s.CustomerShortName.Contains(kw)
+                        || s.Salesman.Contains(kw))
+            .OrderByDescending(s => s.OrderNumber == kw)
+            .ThenByDescending(s => s.DeliveryEnd)
+            .ThenByDescending(s => s.SignDate)
+            .Take(limit)
+            .Select(s => new OrderProgressSearchItemDto
+            {
+                OrderNumber = s.OrderNumber,
+                CustomerShortName = s.CustomerShortName,
+                Salesman = s.Salesman,
+                DeliveryEnd = s.DeliveryEnd,
+                ScheduleStage = s.ScheduleStage,
+                IsExactMatch = s.OrderNumber == kw,
+            })
+            .ToListAsync();
     }
 
     public async Task<OrderProgressTreeDto?> GetTreeAsync(string salesOrderNo)

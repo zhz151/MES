@@ -1,19 +1,13 @@
 namespace MES.Data.Entities.Configuration;
 
 /// <summary>
-/// 打印标题全局配置（「系统-打印配置」单行配置）。
-/// 统一前缀（如「神能-」）叠加到所有打印标题；空 = 不加前缀。
-/// 另承载统一页脚（打印人/打印时间/页码）与列表打印约定（方向/最小字号/序号列），
+/// 打印配置全局配置（「系统-打印配置」单行配置）。
+/// 承载统一页脚（打印人/打印时间/页码）与列表打印约定（方向/最小字号/序号列），
 /// 字段可空：NULL = 用 PrintLayoutDefaults 默认值（避免 EF 默认值哨兵陷阱）。
+/// 标题不再使用统一前缀机制（2026-12-23 删除 TitlePrefix/Remark）。
 /// </summary>
 public class PrintTitleGlobalConfig : BaseEntity
 {
-    /// <summary>统一标题前缀</summary>
-    public string? TitlePrefix { get; set; }
-
-    /// <summary>备注</summary>
-    public string? Remark { get; set; }
-
     /// <summary>统一页脚：显示打印人（NULL = 默认 true）</summary>
     public bool? FooterShowOperator { get; set; }
 

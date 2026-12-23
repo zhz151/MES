@@ -74,8 +74,9 @@ public class AppShortcutsTests
         // 2026-12-20：精简为 3 项后，两项扫码入口无策略（报表中心仍挂 ReportView）。
         // 2026-12-21：新增「急批跟踪看板」（仅需登录，与扫码组同策略）。
         // 2026-12-22：新增「产检急单看板」（仅需登录，同属「扫码及看板」分组）。
+        // 2026-12-23：新增「设备轧拉看板」（仅需登录，同属「扫码及看板」分组）。
         var loginOnly = AppShortcuts.Items.Where(i => i.Policy is null).Select(i => i.Href).ToList();
-        loginOnly.Should().BeEquivalentTo(new[] { "/mobile-report", "/repair-execute", "/urgent-inspection-board", "/urgent-batch-board" });
+        loginOnly.Should().BeEquivalentTo(new[] { "/mobile-report", "/repair-execute", "/urgent-inspection-board", "/urgent-batch-board", "/cold-roll-draw-board" });
     }
 
     [Fact]
@@ -85,9 +86,10 @@ public class AppShortcutsTests
         // 订单/工单/排程/质量/仓库等日常业务页面统一走侧栏菜单。
         // 2026-12-21：追加「急批跟踪看板」磁贴。
         // 2026-12-22：追加「产检急单看板」磁贴，置于「急批跟踪看板」之前。
-        AppShortcuts.Items.Select(i => i.Label).Should().Equal("报表中心", "扫码报工", "扫码报维修", "产检急单看板", "急批跟踪看板");
-        AppShortcuts.Items.Select(i => i.Href).Should().Equal("/reports/overview", "/mobile-report", "/repair-execute", "/urgent-inspection-board", "/urgent-batch-board");
-        AppShortcuts.Items.Select(i => i.Policy).Should().Equal(Roles.Policies.ReportView, null, null, null, null);
+        // 2026-12-23：追加「设备轧拉看板」磁贴（位于「急批跟踪看板」之后）。
+        AppShortcuts.Items.Select(i => i.Label).Should().Equal("报表中心", "扫码报工", "扫码报维修", "产检急单看板", "急批跟踪看板", "设备轧拉看板");
+        AppShortcuts.Items.Select(i => i.Href).Should().Equal("/reports/overview", "/mobile-report", "/repair-execute", "/urgent-inspection-board", "/urgent-batch-board", "/cold-roll-draw-board");
+        AppShortcuts.Items.Select(i => i.Policy).Should().Equal(Roles.Policies.ReportView, null, null, null, null, null);
     }
 
     [Fact]

@@ -108,6 +108,20 @@ public class BatchController : ControllerBase
         }
     }
 
+    /// <summary>
+    /// 首页「生产批次进度查询」卡候选搜索：按生产批号归一化（去空格、去连字符、忽略大小写）后模糊匹配，
+    /// 返回轻量候选列表（生产批号/工单号/创建时间）。
+    /// ⚠️ 仅需登录、不带批次角色档（同 <see cref="GetByBatchNo"/>，首页人人可查）。
+    /// 注：路由字面量段 search 优先于模板参数 {batchNo}。
+    /// </summary>
+    [HttpGet("by-batch-no/search")]
+    [Authorize]
+    public async Task<ActionResult<ApiResponse<List<BatchProgressSearchItemDto>>>> SearchByBatchNo([FromQuery] string? keyword)
+    {
+        var result = await _service.SearchByBatchNoAsync(keyword ?? string.Empty);
+        return Ok(ApiResponse<List<BatchProgressSearchItemDto>>.Ok(result));
+    }
+
     [HttpPost]
     [Authorize(Roles = Roles.Policies.BatchEdit)]
     public async Task<ActionResult<ApiResponse<ProductionBatchListDto>>> Create([FromBody] CreateProductionBatchRequest request)

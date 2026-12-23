@@ -13,17 +13,20 @@ public class ScanQualityService : IScanQualityService
 
     private readonly IInspectionPatrolService _patrolService;
     private readonly INonconformingFeedbackService _feedbackService;
+    private readonly IColdRollDrawFirstInspectionService _firstInspectionService;
     private readonly IEmployeeService _employeeService;
     private readonly ICurrentUser _currentUser;
 
     public ScanQualityService(
         IInspectionPatrolService patrolService,
         INonconformingFeedbackService feedbackService,
+        IColdRollDrawFirstInspectionService firstInspectionService,
         IEmployeeService employeeService,
         ICurrentUser currentUser)
     {
         _patrolService = patrolService;
         _feedbackService = feedbackService;
+        _firstInspectionService = firstInspectionService;
         _employeeService = employeeService;
         _currentUser = currentUser;
     }
@@ -96,4 +99,28 @@ public class ScanQualityService : IScanQualityService
 
     public Task<NonconformingFeedbackLookupResultDto?> LookupFeedbackBatchAsync(string batchNo)
         => _feedbackService.LookupBatchAsync(batchNo);
+
+    // ========== 轧拉首检 ==========
+
+    public Task<ColdRollDrawFirstInspectionLookupResultDto?> LookupFirstInspectionBatchAsync(string batchNo)
+        => _firstInspectionService.LookupBatchAsync(batchNo);
+
+    public async Task<ColdRollDrawFirstInspectionDto> CreateFirstInspectionAsync(CreateColdRollDrawFirstInspectionRequest request)
+    {
+        // 操作人取客户端所选员工（扫码员工步骤）；仅未提供时回退服务端解析结果
+        if (string.IsNullOrWhiteSpace(request.Operator))
+            request.Operator = await GetCurrentOperatorNameAsync();
+        request.DataSource = ScanDataSource;
+        return await _firstInspectionService.CreateAsync(request);
+    }
+
+    public Task<ColdRollDrawFirstInspectionAttachmentDto> AddFirstInspectionAttachmentAsync(
+        int firstInspectionId, Stream content, string fileName, string contentType)
+        => _firstInspectionService.AddAttachmentAsync(firstInspectionId, content, fileName, contentType);
+
+    public Task<AttachmentContent?> GetFirstInspectionAttachmentContentAsync(int firstInspectionId, int attachmentId)
+        => _firstInspectionService.GetAttachmentContentAsync(firstInspectionId, attachmentId);
+
+    public Task DeleteFirstInspectionAttachmentAsync(int firstInspectionId, int attachmentId)
+        => _firstInspectionService.DeleteAttachmentAsync(firstInspectionId, attachmentId);
 }

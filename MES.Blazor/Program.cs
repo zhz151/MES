@@ -102,6 +102,7 @@ builder.Services.AddScoped<NdtInspectionReportService>();
 builder.Services.AddScoped<NdtInspectionParamConfigService>();
 builder.Services.AddScoped<NcrService>();
 builder.Services.AddScoped<NonconformingFeedbackService>();
+builder.Services.AddScoped<ColdRollDrawFirstInspectionService>();
 builder.Services.AddScoped<InspectionPatrolService>();
 builder.Services.AddScoped<CertificateService>();
 
@@ -169,7 +170,5 @@ builder.Services.AddScoped<ProcessCardColumnDefinitionService>();
 builder.Services.AddScoped<ProcessCardStyleDefinitionService>();
 builder.Services.AddScoped<CertificatePrintSettingService>();
 builder.Services.AddScoped<CertificatePrintColumnDefinitionService>();
-builder.Services.AddScoped<OrderPrintSettingService>();
-builder.Services.AddScoped<OrderPrintColumnDefinitionService>();
 
 await builder.Build().RunAsync();

@@ -821,9 +821,6 @@
         WorkOrderNo = ""
     };
 
-    // ========== 仓库补充字段 ==========
-    private string? editSourceWorkOrderNo;
-
     // ========== 合并投料 - 已选来源批次 ==========
 
     public class SelectedSourceItem
@@ -1157,14 +1154,6 @@
             InitTechReqColumnsAsync(),
             InitProcessGroupColumnsAsync(),
             LoadWeightConfigsAsync());
-
-        // 用仓库实时数据更新来源工单号
-        if (originalBatch != null && !string.IsNullOrEmpty(originalBatch.SourceInventoryBatchNo))
-        {
-            var realTime = availableBatches.FirstOrDefault(b => b.InventoryBatchNo == originalBatch.SourceInventoryBatchNo);
-            if (realTime != null)
-                editSourceWorkOrderNo = realTime.WorkOrderNo;
-        }
     }
 
     /// <summary>加载加工损耗率与投料单重偏差容差配置（失败保持缺省值，不阻断页面）</summary>
@@ -1268,7 +1257,6 @@
         request.InputType = originalBatch.InputType;
         request.SourceRemark = originalBatch.SourceRemark;
         request.SourceProductionNo = originalBatch.SourceProductionNo;
-        editSourceWorkOrderNo = originalBatch.WorkOrderNo;
 
         // 合并投料来源
         _selectedSources = (originalBatch.SourceItems ?? new()).Select(s => new SelectedSourceItem
@@ -1441,7 +1429,6 @@
         request.InputQuantity = item.InputQuantity;
         request.InputWeight = item.InputWeight;
         request.InputType = item.SourceType;
-        editSourceWorkOrderNo = item.WorkOrderNo;
         Snackbar.Add($"已从批次 {item.InventoryBatchNo} 填充投料信息", Severity.Success);
     }
 
@@ -1480,7 +1467,6 @@
             : _selectedSources.Any(s => s.SourceType == BatchInputType.EntrustedProcessing)
                 ? BatchInputType.EntrustedProcessing
                 : BatchInputType.SplitFromNumber;
-        editSourceWorkOrderNo = first.WorkOrderNo;
     }
 
     private void SyncRequestFromSources()
@@ -1502,7 +1488,6 @@
         request.InputQuantity = null;
         request.InputWeight = null;
         request.SourceProductionNo = null;
-        editSourceWorkOrderNo = null;
     }
 
     // ========== 工单确认 ==========

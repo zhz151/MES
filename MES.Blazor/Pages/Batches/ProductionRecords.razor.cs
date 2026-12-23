@@ -143,16 +143,6 @@ public partial class ProductionRecords
         return list;
     }
 
-    /// <summary>员工多选列表 → 「姓名(工号)、」分隔字符串（与后端 OperatorNameHelper.Split 约定一致）</summary>
-    private string? FormatOperators(IEnumerable<EmployeeDto> list)
-    {
-        var arr = list.Where(e => e != null)
-            .Select(e => $"{e.Name}({e.Code})")
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        return arr.Count == 0 ? null : string.Join("、", arr);
-    }
-
     private string _searchKeyword = string.Empty;
     private string _dateFrom = string.Empty;
     private string _dateTo = string.Empty;
@@ -1085,31 +1075,13 @@ public partial class ProductionRecords
             case "Operator":
                 if (isEditing && cache != null)
                 {
-                    // 操作工多选：MudSelect<EmployeeDto> MultiSelection（checkbox 一次勾选多人）。
-                    // ⚠️ MudBlazor 6.19.1 MudAutocomplete 不支持 MultiSelection（误传会 unboxing 崩溃），
-                    // 故用 MudSelect 原生多选 + PopoverClass 宽下拉；显示只显姓名，存储仍「姓名(工号)」。
-                    builder.OpenComponent<MudSelect<EmployeeDto>>(0);
-                    builder.AddAttribute(1, "Dense", true);
-                    builder.AddAttribute(2, "Variant", Variant.Outlined);
-                    builder.AddAttribute(3, "Size", Size.Small);
-                    builder.AddAttribute(4, "MultiSelection", true);
-                    builder.AddAttribute(5, "SelectedValues", ParseOperators(cache.Operator));
-                    builder.AddAttribute(6, "SelectedValuesChanged", EventCallback.Factory.Create<IEnumerable<EmployeeDto>>(this, list => cache.Operator = FormatOperators(list)));
-                    builder.AddAttribute(7, "ToStringFunc", (Func<EmployeeDto, string>)(e => e?.Name ?? ""));
-                    builder.AddAttribute(8, "PopoverClass", "operator-select-popover");
-                    builder.AddAttribute(9, "Class", "compact-input operator-input");
-                    builder.AddAttribute(10, "Placeholder", "选择操作工");
-                    builder.AddAttribute(11, "MultiSelectionDelimiter", "、");
-                    builder.AddAttribute(12, "ChildContent", (RenderFragment)(b =>
-                    {
-                        foreach (var opt in GetRowOperatorOptions(cache.SectionName, item.ProcessName, cache.Operator))
-                        {
-                            b.OpenComponent<MudSelectItem<EmployeeDto>>(0);
-                            b.AddAttribute(1, "Value", opt);
-                            b.AddAttribute(2, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, opt.Name)));
-                            b.CloseComponent();
-                        }
-                    }));
+                    // 操作工多选（候选优先 + 全员模糊搜索添加）：已选姓名标签可移除，下拉可搜非本工位启用员工
+                    builder.OpenComponent<OperatorMultiAutocomplete>(0);
+                    builder.AddAttribute(1, "Value", cache.Operator);
+                    builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.Operator = v));
+                    builder.AddAttribute(3, "Candidates", GetRowOperatorOptions(cache.SectionName, item.ProcessName, cache.Operator));
+                    builder.AddAttribute(4, "AllEmployees", _allEmployees);
+                    builder.AddAttribute(5, "Placeholder", "搜索操作工");
                     builder.CloseComponent();
                 }
                 else

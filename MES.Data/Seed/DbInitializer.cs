@@ -637,6 +637,7 @@ public static class DbInitializer
                 new() { Category = "EquipmentThreshold", CategoryDisplay = "设备-设备阈值", Context = "设备", ParamKey = "PhotoMaxPerRecord", ParamValue = 4m, Remark = "维修记录照片张数上限（按记录计数，默认 4）" },
                 new() { Category = "EquipmentThreshold", CategoryDisplay = "设备-设备阈值", Context = "设备", ParamKey = "DefaultInspectionCycleDays", ParamValue = 7m, Remark = "新建设备默认点检周期(天)" },
                 new() { Category = "EquipmentThreshold", CategoryDisplay = "设备-设备阈值", Context = "设备", ParamKey = "DefaultMaintCycleDays", ParamValue = 30m, Remark = "新建设备默认保养周期(天)" },
+                new() { Category = "EquipmentThreshold", CategoryDisplay = "设备-设备阈值", Context = "设备", ParamKey = "ScanActiveWindowHours", ParamValue = 12m, Remark = "设备轧拉看板在产活跃窗口(小时)：扫码首检时/扫码报工时取最大值，超窗视为设备空置（依班次可调 8/12/14…）" },
 
                 // ===== 排程阈值（2026-12-16）=====
                 new() { Category = "SchedulingThreshold", CategoryDisplay = "排程-排程阈值", Context = "排程", ParamKey = "ColdRollNearDays", ParamValue = 6m, Remark = "冷轧排程「近期」窗口(天)：PositionDiff ≤ 此值视为近期" },

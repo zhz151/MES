@@ -499,16 +499,16 @@ public partial class RepairOrders
                 builder.CloseComponent();
                 break;
             case "ReportPerson":
-                builder.AddContent(0, item.ReportPerson);
+                builder.AddContent(0, MES.Core.Helpers.OperatorNameHelper.ToNamesOnly(item.ReportPerson));
                 break;
             case "ReportTime":
                 builder.AddContent(0, item.ReportTime.ToString("yyyy-MM-dd HH:mm"));
                 break;
             case "AcceptPerson":
-                builder.AddContent(0, item.AcceptPerson);
+                builder.AddContent(0, MES.Core.Helpers.OperatorNameHelper.ToNamesOnly(item.AcceptPerson));
                 break;
             case "RepairPerson":
-                builder.AddContent(0, item.RepairPerson);
+                builder.AddContent(0, MES.Core.Helpers.OperatorNameHelper.ToNamesOnly(item.RepairPerson));
                 break;
             case "RepairStartTime":
                 builder.AddContent(0, item.RepairStartTime?.ToString("yyyy-MM-dd HH:mm"));

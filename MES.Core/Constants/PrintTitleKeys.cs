@@ -36,7 +36,8 @@ public sealed record PrintTitleItem(string Key, string Mode, string DisplayName,
 
 /// <summary>
 /// 打印标题细类注册表（「系统-打印配置」细类覆盖的可选项来源）。
-/// 只登记默认标题唯一且稳定的细类；动态标题（如「生产批次 - {批号}」）不登记，仅受统一前缀影响。
+/// 只登记默认标题唯一且稳定的细类；动态标题（如「批次执行进度 批号」）不登记，标题原样输出。
+/// 标题不再使用统一前缀机制，完全由每个细类的「配置标题」手工设置（留空 = 默认标题）。
 /// </summary>
 public static class PrintTitleItems
 {
@@ -62,6 +63,7 @@ public static class PrintTitleItems
         new("list.purchase-order", PrintTitleModes.ListPdf, "采购订单", "采购订单"),
         new("list.inspection-patrol", PrintTitleModes.ListPdf, "巡检单", "巡检单"),
         new("list.nonconforming-feedback", PrintTitleModes.ListPdf, "自检反馈单", "自检反馈单"),
+        new("list.cold-roll-draw-first-inspection", PrintTitleModes.ListPdf, "轧拉首检", "轧拉首检"),
         new("list.equipment", PrintTitleModes.ListPdf, "设备台账", "设备台账"),
         new("list.employee", PrintTitleModes.ListPdf, "员工信息", "员工信息"),
         new("list.workstation", PrintTitleModes.ListPdf, "工位信息", "工位信息"),
@@ -111,18 +113,22 @@ public static class PrintTitleItems
         new("list.work-order-schedule", PrintTitleModes.ListPdf, "工单计划", "工单计划"),
         new("list.fixed-length-record", PrintTitleModes.ListPdf, "定尺数据", "定尺数据"),
         new("list.fixed-length-work-order", PrintTitleModes.ListPdf, "定尺工单定尺", "定尺工单定尺"),
+        new("list.certificate", PrintTitleModes.ListPdf, "质量证明书", "质量证明书"),
 
         // ===== 单据打印（自建 QuestPDF 单据） =====
-        // 注：质量证明书（单据与列表）豁免统一前缀与细类覆盖，标题由 CertificatePrintSetting 独立维护；
-        // 销售订单 / 技术要求 / 工艺流转卡由 OrderPrintSetting / ProcessCardStyleDefinition 维护，不纳入细类覆盖，仅受统一前缀影响。
+        // 注：质量证明书（单据）与工艺流转卡保留各自专门的「打印设置」，标题由 CertificatePrintSetting / ProcessCardStyleDefinition 独立维护，不纳入本表；
+        // 质量证明书列表打印纳入本表（list.certificate）；销售订单 / 技术要求确认单纳入本表（doc.sales-order / doc.requirement）。
         new("doc.inspection-patrol", PrintTitleModes.DocumentPdf, "巡检单（单据）", "巡检单"),
         new("doc.ncr", PrintTitleModes.DocumentPdf, "不合格报告（单据）", "不合格报告"),
         new("doc.nonconforming-feedback", PrintTitleModes.DocumentPdf, "自检反馈单（单据）", "自检反馈单"),
+        new("doc.cold-roll-draw-first-inspection", PrintTitleModes.DocumentPdf, "轧拉首检（单据）", "轧拉首检"),
         new("doc.quality-inspection-record", PrintTitleModes.DocumentPdf, "检验记录（单据）", "检验记录"),
         new("doc.subcontract-piercing-order", PrintTitleModes.DocumentPdf, "委外穿孔单", "委外穿孔单"),
         new("doc.work-order-card", PrintTitleModes.DocumentPdf, "工单详情卡", "工单详情卡"),
         new("doc.ndt-eddy", PrintTitleModes.DocumentPdf, "无损检验报告-涡流探伤", "无损检验报告-涡流探伤"),
         new("doc.ndt-ultrasonic", PrintTitleModes.DocumentPdf, "无损检验报告-超声波探伤", "无损检验报告-超声波探伤"),
+        new("doc.sales-order", PrintTitleModes.DocumentPdf, "销售订单确认单", "销售订单"),
+        new("doc.requirement", PrintTitleModes.DocumentPdf, "技术要求确认单", "技术要求"),
 
         // ===== 报表打印（前端 HTML 打印） =====
         new("html.cold-roll-summary", PrintTitleModes.ReportHtml, "冷轧排程汇总", "冷轧排程汇总"),

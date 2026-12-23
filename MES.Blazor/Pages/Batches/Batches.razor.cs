@@ -83,6 +83,9 @@ public partial class Batches
     private Dictionary<string, HashSet<string>> _columnFilters = new();
     private Dictionary<string, List<ExcelFilterOption>> _filterContextOptions = new();
 
+    // 空值筛选哨兵（与 ExcelFilter 组件/后端 Service 的 "__EXCEL_FILTER_NULL__" 一致）
+    private const string FilterNull = "__EXCEL_FILTER_NULL__";
+
     // ========== 列定义 ==========
 
     // v6（2026-11-01）：删除「成检附加」列（批次字段 InspectionStage 已删，改由生产模式实时派生）
@@ -374,12 +377,21 @@ public partial class Batches
         foreach (var kvp in _columnFilters)
         {
             if (kvp.Value.Count == 0) continue;
-            descriptors.Add(new FilterDescriptor
+            // 空值哨兵 → IncludeNull=true 生成 OR IS NULL；仅勾选空值时用 isnull 操作符
+            var values = kvp.Value;
+            var hasNull = values.Contains(FilterNull);
+            var actualValues = values.Where(v => v != FilterNull).ToList();
+            if (hasNull)
             {
-                Field = kvp.Key,
-                Operator = "in",
-                Values = kvp.Value.ToList()
-            });
+                if (actualValues.Count > 0)
+                    descriptors.Add(new FilterDescriptor { Field = kvp.Key, Operator = "in", Values = actualValues, IncludeNull = true });
+                else
+                    descriptors.Add(new FilterDescriptor { Field = kvp.Key, Operator = "isnull", IncludeNull = true });
+            }
+            else
+            {
+                descriptors.Add(new FilterDescriptor { Field = kvp.Key, Operator = "in", Values = actualValues });
+            }
         }
         return descriptors.Count > 0 ? JsonSerializer.Serialize(descriptors) : null;
     }
@@ -465,6 +477,13 @@ public partial class Batches
             {
                 _filterContextOptions[col.Key] = DisplayHelper.GetBoolFilterOptions(col);
             }
+        }
+
+        // 空值选项统一显示「空值」（哨兵 "__EXCEL_FILTER_NULL__"，须在各项中文映射之后执行）
+        foreach (var options in _filterContextOptions.Values)
+        {
+            foreach (var opt in options.Where(o => o.Value == FilterNull))
+                opt.Display = "空值";
         }
     }
 

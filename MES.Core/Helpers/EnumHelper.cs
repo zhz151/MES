@@ -39,6 +39,7 @@ public static class EnumHelper
         ["ReportTemplateType"] = "报工模板类型（决定报工写入哪张表及使用哪个表单模板）",
         ["NcrPendingSourceType"] = "不合格报告待处理批次来源类型（过程检验/成品检验/自检反馈/巡检）",
         ["InspectionResultJudgment"] = "巡检结果判定（合格/不合格）",
+        ["FirstInspectionItemResult"] = "轧拉首检检项结果（光洁/点印/轧毛）",
         ["NcrPendingBucket"] = "不合格报告待处理批次分组（正常提交/超阈值遗漏）",
         ["ShiftType"] = "班次",
         ["EquipmentTaskStatus"] = "设备点检/保养状况（查询时实时计算，不物化落库）",
@@ -282,7 +283,12 @@ public static class EnumHelper
                                       ("BilletWeighing", "轧拉坯称重"),
                                       ("Patrol", "巡检"),
                                       ("SelfInspection", "自检"),
-                                      ("FinishedPackaging", "成品包装"));
+                                      ("FinishedPackaging", "成品包装"),
+                                      ("ColdRollDrawFirstInspection", "轧拉首检"));
+
+        Register<FirstInspectionItemResult>(("Smooth", "光洁"),
+                                            ("SpotPrint", "点印"),
+                                            ("RollingBurr", "轧毛"));
 
         Register<NcrPendingSourceType>(("ProcessInspection", "过程检验"),
                                        ("FinalInspection", "成品检验"),

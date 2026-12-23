@@ -72,16 +72,19 @@ public class AppMenuTests
         quality.Children.Should().NotContain(n => n.Label == "炉号/化学");
         AppMenu.Find("炉号/化学").Should().BeNull();
 
-        // 巡检与自检（2026-12-10 合并为一级子组）：同一条现场自报链上的两个页面
+        // 巡检与自检（2026-12-10 合并为一级子组；2026-12-23 新增「轧拉首检」；菜单显示名「自检」→「自检反馈」）：
+        // 同一条现场自报链上的三个页面
         var patrolAndSelf = quality.Children.Single(n => n.Label == "巡检与自检");
         patrolAndSelf.IsLeaf.Should().BeFalse();
         // 子组自身不设 Policy → 有效策略仍回退到「质量管理」的 QualityMenu，权限零变更
         patrolAndSelf.Policy.Should().BeNull();
         patrolAndSelf.Children.Select(n => (n.Label, n.Href)).Should().Equal(
             ("巡检", "/quality/inspection-patrol"),
-            ("自检", "/quality/nonconforming-feedback"));
+            ("轧拉首检", "/quality/cold-roll-draw-first-inspection"),
+            ("自检反馈", "/quality/nonconforming-feedback"));
         AppMenu.AllLeaves().Count(n => n.Href == "/quality/nonconforming-feedback").Should().Be(1);
         AppMenu.AllLeaves().Count(n => n.Href == "/quality/inspection-patrol").Should().Be(1);
+        AppMenu.AllLeaves().Count(n => n.Href == "/quality/cold-roll-draw-first-inspection").Should().Be(1);
 
         // 不合格报告（2026-12-10）：原「不合格处置」子组取消，平铺至「质量管理」
         quality.Children.Should().ContainSingle(n => n.Label == "不合格报告" && n.Href == "/quality/ncr");
@@ -239,11 +242,14 @@ public class AppMenuTests
         // 2026-09-16：工位/员工管理已迁至「基础资料」组；本组回归纯扫码入口
         // 2026-12-21：追加「急批跟踪看板」（生产执行计划抢单=是且未完成，全屏自动翻页，仅需登录）
         // 2026-12-22：追加「产检急单看板」（位于「急批跟踪看板」上方）
-        scan.Children.Should().HaveCount(4);
+        // 2026-12-23：追加「设备轧拉看板」（设备台账冷轧/冷拔设备 × 窗口内最新扫码首检/扫码报工记录，超窗或无异动显示设备空置，仅需登录）
+        scan.Children.Should().HaveCount(5);
         scan.Children.Should().Contain(n => n.Label == "急批跟踪看板" && n.Href == "/urgent-batch-board" && n.Policy == null);
         scan.Children.Should().Contain(n => n.Label == "产检急单看板" && n.Href == "/urgent-inspection-board" && n.Policy == null);
+        scan.Children.Should().Contain(n => n.Label == "设备轧拉看板" && n.Href == "/cold-roll-draw-board" && n.Policy == null);
         var labels = scan.Children.Select(n => n.Label).ToList();
         labels.IndexOf("产检急单看板").Should().Be(labels.IndexOf("急批跟踪看板") - 1);
+        labels.IndexOf("设备轧拉看板").Should().Be(labels.IndexOf("急批跟踪看板") + 1);
         scan.Children.Should().OnlyContain(n => n.Policy == null && n.IsLeaf);
         scan.Children.Should().NotContain(n => n.Href == "/workstations" || n.Href == "/employees");
     }

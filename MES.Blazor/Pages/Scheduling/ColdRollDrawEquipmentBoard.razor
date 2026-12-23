@@ -1,0 +1,576 @@
+@page "/cold-roll-draw-board"
+@using MES.Blazor.Helpers
+@attribute [Authorize]
+@inject ColdRollDrawFirstInspectionService FirstInspectionSvc
+
+@if (IsMobile)
+{
+    @* 手机端：紧凑两行页头 + 卡片列表（每台设备一张卡），保留自动翻页与实时时钟 *@
+    <div class="crb-root crb-mobile">
+        <div class="crb-m-header">
+            <div class="crb-m-title-line">
+                <MudIcon Icon="@Icons.Material.Filled.PrecisionManufacturing" Size="Size.Small" Style="color: #ffd54f;" />
+                <span class="crb-m-title">设备轧拉看板</span>
+                <span class="crb-m-page">第 @(_page + 1) / @TotalPages 页</span>
+            </div>
+            <div class="crb-m-meta-line">
+                <span>共 @_all.Count 台 · 每页 @PageSize 台 · 每 @PageFlipSeconds 秒自动翻页</span>
+                <span class="crb-m-clock">@_now.ToString("MM-dd HH:mm:ss")</span>
+            </div>
+            <div class="crb-m-nav">
+                <button class="crb-nav-btn" disabled="@(!HasPrevPage)" @onclick="PrevPage">‹ 上一页</button>
+                <button class="crb-nav-btn" disabled="@(!HasNextPage)" @onclick="NextPage">下一页 ›</button>
+            </div>
+        </div>
+
+        @if (_loading)
+        {
+            <div class="crb-empty">加载中...</div>
+        }
+        else if (_all.Count == 0)
+        {
+            <div class="crb-empty">当前无冷轧/冷拔设备</div>
+        }
+        else
+        {
+            <div class="crb-m-list">
+                @foreach (var item in GetPageItems())
+                {
+                    <div class="crb-m-card">
+                        <div class="crb-m-card-head">
+                            <span class="crb-strong crb-m-batch">@item.EquipmentName</span>
+                            <span class="crb-m-loc">@Dash(item.Location)</span>
+                        </div>
+                        @if (!item.HasRecord)
+                        {
+                            <div class="crb-m-idle">设备空置</div>
+                        }
+                        else
+                        {
+                            <div class="crb-m-card-sub">
+                                <span>批次 @Dash(item.ProductionBatchNo)</span>
+                                <span>扫码报工时 @(item.ScanReportTime?.ToString("MM-dd HH:mm") ?? "-")</span>
+                            </div>
+                            <div class="crb-m-grid">
+                                <div class="crb-m-field">
+                                    <span class="crb-m-label">关联工单号</span>
+                                    <span class="crb-m-value">@Dash(item.WorkOrderNo)</span>
+                                </div>
+                                <div class="crb-m-field">
+                                    <span class="crb-m-label">紧急等级</span>
+                                    <span class="crb-m-value">
+                                        @if (item.PlanFlowLevel is int lvl)
+                                        {
+                                            <span class="crb-chip @GetLevelCss(lvl)">@IntStatusDisplayHelper.GetPlanFlowLevelText(lvl)</span>
+                                        }
+                                        else
+                                        {
+                                            <span>-</span>
+                                        }
+                                    </span>
+                                </div>
+                                <div class="crb-m-field">
+                                    <span class="crb-m-label">在产工段</span>
+                                    <span class="crb-m-value">@Dash(SectionDisplayHelper.GetSectionNameText(item.SectionName))</span>
+                                </div>
+                                <div class="crb-m-field">
+                                    <span class="crb-m-label">在产规格</span>
+                                    <span class="crb-m-value">@Dash(item.ManufacturingSpec)</span>
+                                </div>
+                                <div class="crb-m-field">
+                                    <span class="crb-m-label">操作人</span>
+                                    <span class="crb-m-value">@Dash(item.Operator)</span>
+                                </div>
+                                <div class="crb-m-field">
+                                    <span class="crb-m-label">首检合格</span>
+                                    <span class="crb-m-value">
+                                        @if (item.MeetsRequirement == true)
+                                        {
+                                            <span class="crb-ok">合格</span>
+                                        }
+                                        else if (item.MeetsRequirement == false)
+                                        {
+                                            <span class="crb-ng">不合格</span>
+                                        }
+                                        else
+                                        {
+                                            <span>-</span>
+                                        }
+                                    </span>
+                                </div>
+                                <div class="crb-m-field">
+                                    <span class="crb-m-label">扫码首检时</span>
+                                    <span class="crb-m-value">@(item.ScanInspectionTime?.ToString("MM-dd HH:mm") ?? "-")</span>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        }
+    </div>
+}
+else
+{
+    <div class="crb-root">
+        <div class="crb-header">
+            <div class="crb-title-wrap">
+                <MudIcon Icon="@Icons.Material.Filled.PrecisionManufacturing" Size="Size.Large" Style="color: #ffd54f;" />
+                <span class="crb-title">设备轧拉看板</span>
+                <span class="crb-subtitle">共 @_all.Count 台 · 每页 @PageSize 台 · 每 @PageFlipSeconds 秒自动翻页</span>
+            </div>
+            <div class="crb-meta">
+                <span class="crb-clock">@_now.ToString("yyyy-MM-dd HH:mm:ss")</span>
+                <button class="crb-nav-btn" disabled="@(!HasPrevPage)" @onclick="PrevPage">‹ 上一页</button>
+                <span class="crb-page">第 @(_page + 1) / @TotalPages 页</span>
+                <button class="crb-nav-btn" disabled="@(!HasNextPage)" @onclick="NextPage">下一页 ›</button>
+            </div>
+        </div>
+
+        @if (_loading)
+        {
+            <div class="crb-empty">加载中...</div>
+        }
+        else if (_all.Count == 0)
+        {
+            <div class="crb-empty">当前无冷轧/冷拔设备</div>
+        }
+        else
+        {
+            <div class="crb-table-wrap">
+                <table class="crb-table">
+                    <thead>
+                        <tr>
+                            <th>区域车间</th>
+                            <th>设备名称</th>
+                            <th>在产批次</th>
+                            <th>关联工单号</th>
+                            <th>紧急等级</th>
+                            <th>在产工段</th>
+                            <th>在产规格</th>
+                            <th>操作人</th>
+                            <th>首检合格</th>
+                            <th>扫码首检时</th>
+                            <th>扫码报工时</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in GetPageItems())
+                        {
+                            <tr class="@(item.HasRecord ? "" : "crb-row-idle")">
+                                <td>@Dash(item.Location)</td>
+                                <td class="crb-strong">@item.EquipmentName</td>
+                                @if (item.HasRecord)
+                                {
+                                    <td class="crb-strong">@Dash(item.ProductionBatchNo)</td>
+                                    <td>@Dash(item.WorkOrderNo)</td>
+                                    <td>
+                                        @if (item.PlanFlowLevel is int lvl)
+                                        {
+                                            <span class="crb-chip @GetLevelCss(lvl)">@IntStatusDisplayHelper.GetPlanFlowLevelText(lvl)</span>
+                                        }
+                                        else
+                                        {
+                                            <span>-</span>
+                                        }
+                                    </td>
+                                    <td>@Dash(SectionDisplayHelper.GetSectionNameText(item.SectionName))</td>
+                                    <td>@Dash(item.ManufacturingSpec)</td>
+                                    <td>@Dash(item.Operator)</td>
+                                    <td>
+                                        @if (item.MeetsRequirement == true)
+                                        {
+                                            <span class="crb-ok">合格</span>
+                                        }
+                                        else if (item.MeetsRequirement == false)
+                                        {
+                                            <span class="crb-ng">不合格</span>
+                                        }
+                                        else
+                                        {
+                                            <span>-</span>
+                                        }
+                                    </td>
+                                    <td>@(item.ScanInspectionTime?.ToString("MM-dd HH:mm") ?? "-")</td>
+                                    <td>@(item.ScanReportTime?.ToString("MM-dd HH:mm") ?? "-")</td>
+                                }
+                                else
+                                {
+                                    @* 窗口内无有效扫码首检/报工：在产批次 ~ 扫码报工时 9 列合并为一格醒目「设备空置」 *@
+                                    <td colspan="9" class="crb-idle">设备空置</td>
+                                }
+                            </tr>
+                        }
+                        @for (int i = GetPageRowCount(); i < PageSize; i++)
+                        {
+                            <tr class="crb-blank">
+                                <td colspan="11">&nbsp;</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+}
+
+<style>
+    .crb-root {
+        min-height: calc(100vh - 64px);
+        margin: -16px;
+        padding: 14px 20px;
+        background: linear-gradient(160deg, #0b1729 0%, #12263f 100%);
+        color: #e8f0fb;
+        box-sizing: border-box;
+    }
+
+    .crb-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding-bottom: 10px;
+        margin-bottom: 10px;
+        border-bottom: 2px solid rgba(100, 181, 246, 0.35);
+    }
+
+    .crb-title-wrap {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .crb-title {
+        font-size: 28px;
+        font-weight: 700;
+        letter-spacing: 2px;
+        color: #ffffff;
+    }
+
+    .crb-subtitle {
+        font-size: 14px;
+        color: #90caf9;
+        margin-left: 6px;
+    }
+
+    .crb-meta {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+    }
+
+    .crb-clock {
+        font-size: 20px;
+        font-weight: 600;
+        color: #ffd54f;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .crb-page {
+        font-size: 16px;
+        font-weight: 600;
+        color: #90caf9;
+        padding: 4px 12px;
+        border: 1px solid rgba(100, 181, 246, 0.5);
+        border-radius: 16px;
+    }
+
+    .crb-empty {
+        padding: 120px 0;
+        text-align: center;
+        font-size: 24px;
+        color: #90caf9;
+    }
+
+    .crb-table-wrap {
+        width: 100%;
+        overflow-x: auto;
+    }
+
+    .crb-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 18px;
+        table-layout: auto;
+    }
+
+    .crb-table th {
+        padding: 10px 10px;
+        text-align: center;
+        font-size: 17px;
+        font-weight: 600;
+        color: #ffffff;
+        background: rgba(33, 89, 158, 0.85);
+        border: 1px solid rgba(100, 181, 246, 0.35);
+        white-space: nowrap;
+    }
+
+    .crb-table td {
+        padding: 12px 10px;
+        text-align: center;
+        border: 1px solid rgba(100, 181, 246, 0.2);
+        white-space: nowrap;
+        vertical-align: middle;
+    }
+
+    .crb-table tbody tr:nth-child(even) td {
+        background: rgba(255, 255, 255, 0.04);
+    }
+
+    .crb-table tbody tr.crb-blank td {
+        height: 48px;
+        background: transparent;
+    }
+
+    .crb-table tbody tr.crb-row-idle td:not(.crb-idle) {
+        background: rgba(198, 40, 40, 0.22);
+    }
+
+    /* 「设备空置」显眼提示格（2026-12-23 用户要求底色显眼一点） */
+    .crb-table td.crb-idle {
+        background: linear-gradient(90deg, rgba(198, 40, 40, 0.88), rgba(229, 57, 53, 0.62));
+        color: #ffffff;
+        font-size: 20px;
+        font-weight: 700;
+        letter-spacing: 8px;
+        box-shadow: inset 0 0 18px rgba(255, 138, 128, 0.6);
+    }
+
+    .crb-strong {
+        font-weight: 700;
+        color: #ffd54f;
+    }
+
+    .crb-chip {
+        display: inline-block;
+        padding: 2px 12px;
+        border-radius: 12px;
+        font-size: 15px;
+        font-weight: 700;
+        white-space: nowrap;
+    }
+    .crb-lvl-1 { background: #e53935; color: #ffffff; }
+    .crb-lvl-2 { background: #43a047; color: #ffffff; }
+    .crb-lvl-3 { background: #f9a825; color: #1a1200; }
+    .crb-lvl-4 { background: #546e7a; color: #ffffff; }
+    .crb-lvl-5 { background: #455a64; color: #cfd8dc; }
+
+    .crb-ok {
+        display: inline-block;
+        padding: 2px 12px;
+        border-radius: 12px;
+        font-weight: 700;
+        background: #43a047;
+        color: #ffffff;
+        box-shadow: 0 0 8px rgba(67, 160, 71, 0.5);
+    }
+
+    .crb-ng {
+        display: inline-block;
+        padding: 2px 12px;
+        border-radius: 12px;
+        font-weight: 700;
+        background: #e53935;
+        color: #ffffff;
+        box-shadow: 0 0 8px rgba(229, 57, 53, 0.55);
+    }
+
+    /* ---- 手机端适配（MobileLayout 下传 IsMobile=true；桌面版零影响） ---- */
+    .crb-root.crb-mobile {
+        margin: 0;
+        padding: 0;
+        height: calc(100vh - 64px);
+        height: calc(100dvh - 64px);
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+    }
+
+    .crb-m-header {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        flex: 0 0 auto;
+        padding: 8px 10px 6px;
+        background: #0d1d32;
+        border-bottom: 2px solid rgba(100, 181, 246, 0.35);
+        box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
+        z-index: 2;
+    }
+
+    .crb-m-title-line {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .crb-m-title {
+        font-size: 18px;
+        font-weight: 700;
+        letter-spacing: 1px;
+        color: #ffffff;
+        white-space: nowrap;
+    }
+
+    .crb-m-page {
+        margin-left: auto;
+        font-size: 12px;
+        font-weight: 600;
+        color: #90caf9;
+        padding: 2px 8px;
+        border: 1px solid rgba(100, 181, 246, 0.5);
+        border-radius: 12px;
+        white-space: nowrap;
+    }
+
+    .crb-m-meta-line {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 2px 8px;
+        font-size: 11px;
+        color: #90caf9;
+    }
+
+    .crb-m-clock {
+        font-weight: 600;
+        color: #ffd54f;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+
+    .crb-mobile .crb-empty {
+        flex: 1 1 auto;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        font-size: 18px;
+    }
+
+    .crb-m-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior: contain;
+        padding: 8px 10px 12px;
+    }
+    .crb-m-list > * {
+        flex: 0 0 auto;
+    }
+
+    .crb-m-card {
+        border: 1px solid rgba(100, 181, 246, 0.35);
+        border-left: 4px solid #ffd54f;
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.05);
+        padding: 8px 10px 10px;
+    }
+
+    .crb-m-card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+
+    .crb-m-batch {
+        font-size: 16px;
+        letter-spacing: 0.3px;
+    }
+
+    .crb-m-loc {
+        font-size: 12px;
+        color: #90caf9;
+        white-space: nowrap;
+    }
+
+    .crb-m-idle {
+        margin-top: 8px;
+        padding: 14px 0;
+        text-align: center;
+        font-size: 18px;
+        font-weight: 700;
+        letter-spacing: 8px;
+        color: #ffffff;
+        background: linear-gradient(90deg, rgba(198, 40, 40, 0.9), rgba(229, 57, 53, 0.68));
+        border-radius: 6px;
+        box-shadow: 0 0 12px rgba(229, 57, 53, 0.55);
+    }
+
+    .crb-m-card-sub {
+        display: flex;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 2px 8px;
+        margin: 2px 0 8px;
+        padding-bottom: 6px;
+        font-size: 12px;
+        color: #90caf9;
+        border-bottom: 1px dashed rgba(100, 181, 246, 0.25);
+    }
+
+    .crb-m-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px 10px;
+    }
+
+    .crb-m-field {
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+        min-width: 0;
+    }
+
+    .crb-m-label {
+        font-size: 11px;
+        color: #90caf9;
+    }
+
+    .crb-m-value {
+        font-size: 14px;
+        font-weight: 600;
+        color: #e8f0fb;
+        word-break: break-all;
+    }
+
+    .crb-m-value .crb-chip,
+    .crb-m-value .crb-ok,
+    .crb-m-value .crb-ng {
+        font-size: 12px;
+        padding: 1px 8px;
+    }
+
+    /* ---- 手动翻页按钮（手机 / 桌面共用） ---- */
+    .crb-nav-btn {
+        padding: 5px 12px;
+        font-size: 14px;
+        font-weight: 600;
+        color: #e8f0fb;
+        background: rgba(100, 181, 246, 0.18);
+        border: 1px solid rgba(100, 181, 246, 0.5);
+        border-radius: 8px;
+        cursor: pointer;
+    }
+    .crb-nav-btn:disabled {
+        opacity: 0.35;
+        cursor: default;
+    }
+    .crb-m-nav {
+        display: flex;
+        gap: 8px;
+        margin-top: 6px;
+    }
+    .crb-m-nav .crb-nav-btn {
+        flex: 1;
+        padding: 8px 0;
+        font-size: 14px;
+    }
+</style>

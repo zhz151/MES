@@ -1,4 +1,5 @@
 @page "/mobile-report"
+@using System.Globalization
 @using MES.Blazor.Helpers
 @using MES.Core.Interfaces.Quality
 @implements IDisposable
@@ -87,7 +88,7 @@
                     </MudText>
 
                     <MudText Typo="Typo.body2" Class="mb-3" Color="Color.Secondary" Style="text-align: center;">
-                        请扫描工位上的二维码（如 D001）。<br />
+                        请扫描工位上的二维码（如 C001 生产 / J001 检验 / T001 特殊）。<br />
                         工位确定后，报工类型和工段将自动匹配。
                     </MudText>
 
@@ -191,15 +192,15 @@
                     <MudText Typo="Typo.body2" Class="mb-2" Color="Color.Secondary">
                         @if (_personMode == PersonMode.Multi)
                         {
-                            <span>操作人必选（可多人）。请从下方下拉选择，或扫描操作员工号二维码。</span>
+                            <span>操作人必选（可多人）。请从下方下拉选择（可输入姓名/工号模糊搜索，非本工位人员也可搜到），或扫描操作员工号二维码。</span>
                         }
                         else if (IsPatrol)
                         {
-                            <span>巡检人必选（单选，默认当前登录人，可更换）。请从下方下拉选择，或扫描员工工号二维码。</span>
+                            <span>巡检人必选（单选，默认当前登录人，可更换）。请从下方下拉选择（可输入姓名/工号模糊搜索），或扫描员工工号二维码。</span>
                         }
                         else
                         {
-                            <span>操作人（单选，默认当前登录人，可更换）。请从下方下拉选择，或扫描操作员工号二维码。</span>
+                            <span>操作人（单选，默认当前登录人，可更换）。请从下方下拉选择（可输入姓名/工号模糊搜索），或扫描操作员工号二维码。</span>
                         }
                     </MudText>
 
@@ -557,7 +558,7 @@
                                                     @(g.ManufacturingSpec ?? "-")
                                                 </MudText>
                                             </div>
-                                            @if ((IsPatrol || IsSelfInspection) && _batchGroupResult?.SuggestedProcessGroupId == g.Id)
+                                            @if ((IsPatrol || IsSelfInspection || IsFirstInspection) && _batchGroupResult?.SuggestedProcessGroupId == g.Id)
                                             {
                                                 <MudChip T="string" Size="Size.Small" Class="ml-auto"
                                                          Color="@(_batchGroupResult.SuggestedIsPending ? Color.Warning : Color.Success)">
@@ -650,10 +651,10 @@
                                          Label="生产设备（可选）"
                                          Variant="Variant.Outlined"
                                          Style="font-size: 0.875rem;"
-                                         Class="mb-2" />
+                                         Class="mb-4" />
 
                         @* 表单字段 — 通用字段（班次按当前时刻自动判定） *@
-                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;" class="mt-2">
                             <MudTextField @bind-Value="_execDateText"
                                           Label="执行日期"
                                           Placeholder="yyyy-MM-dd"
@@ -963,9 +964,9 @@
                                          Label="生产设备（可选）"
                                          Variant="Variant.Outlined"
                                          Style="font-size: 0.875rem;"
-                                         Class="mb-2" />
+                                         Class="mb-4" />
 
-                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;" class="mt-2">
                             <MudTextField @bind-Value="_inspectionDate"
                                           Label="检验日期"
                                           Placeholder="yyyy-MM-dd"
@@ -1158,9 +1159,9 @@
                                          Label="生产设备（可选）"
                                          Variant="Variant.Outlined"
                                          Style="font-size: 0.875rem;"
-                                         Class="mb-2" />
+                                         Class="mb-4" />
 
-                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;" class="mt-2">
                             <MudTextField @bind-Value="_finalInspectionDate"
                                           Label="检验日期"
                                           Placeholder="yyyy-MM-dd"
@@ -1931,6 +1932,176 @@
                         </div>
                     </div>
                 }
+
+                @* ========== 轧拉首检 ========== *@
+                @if (IsFirstInspection && _resolveResult != null)
+                {
+                    <div class="d-flex flex-column">
+                        <MudText Typo="Typo.h6" Class="mb-3 font-weight-bold">
+                            <MudIcon Icon="@Icons.Material.Filled.FactCheck" Color="Color.Primary" Class="mr-1" />
+                            轧拉首检 — @(ProcessDisplayHelper.GetProcessNameText(_resolveResult.ProcessName))
+                        </MudText>
+
+                        <MudPaper Class="pa-3 bg-subtle" Elevation="1">
+                            <div style="display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font-size: 0.85rem;">
+                                <MudText Typo="Typo.body2" Color="Color.Secondary">生产批号：</MudText>
+                                <MudText Typo="Typo.body2">@_resolveResult.ProductionBatchNo</MudText>
+                                <MudText Typo="Typo.body2" Color="Color.Secondary">工单号：</MudText>
+                                <MudText Typo="Typo.body2">@(string.IsNullOrWhiteSpace(_fiWorkOrderNo) ? "-" : _fiWorkOrderNo)</MudText>
+                                <MudText Typo="Typo.body2" Color="Color.Secondary">生产模式：</MudText>
+                                <MudText Typo="Typo.body2">@(ProcessDisplayHelper.GetProcessNameText(_resolveResult.ProcessName))</MudText>
+                                <MudText Typo="Typo.body2" Color="Color.Secondary">制造规格：</MudText>
+                                <MudText Typo="Typo.body2">@(_resolveResult.ManufacturingSpec ?? "-")</MudText>
+                                <MudText Typo="Typo.body2" Color="Color.Secondary">工厂牌号：</MudText>
+                                <MudText Typo="Typo.body2">@(string.IsNullOrWhiteSpace(_fiPlantGrade) ? "-" : _fiPlantGrade)</MudText>
+                                <MudText Typo="Typo.body2" Color="Color.Secondary">操作人：</MudText>
+                                <MudText Typo="Typo.body2">@(_operators.FirstOrDefault()?.Name ?? "-")</MudText>
+                            </div>
+                        </MudPaper>
+
+                        <div class="d-flex flex-column mt-3" style="gap: 12px;">
+                            @* 首检时间：日期 + 时分（禁用 MudDatePicker） *@
+                            <div style="display: grid; grid-template-columns: 1fr 120px; gap: 12px;">
+                                <MudTextField @bind-Value="_fiInspectionDate"
+                                              Label="首检日期 *"
+                                              Placeholder="yyyy-MM-dd"
+                                              Variant="Variant.Outlined"
+                                              Style="font-size: 0.875rem;" />
+                                <MudTextField @bind-Value="_fiInspectionTime"
+                                              Label="首检时间 *"
+                                              Placeholder="HH:mm"
+                                              Variant="Variant.Outlined"
+                                              Style="font-size: 0.875rem;" />
+                            </div>
+
+                            @* 设备号：必选，候选 = 「冷轧 + 冷拔」工段相关设备 *@
+                            <MudAutocomplete T="string"
+                                             Value="_fiEquipmentNo"
+                                             ValueChanged="@(EventCallback.Factory.Create<string?>(this, v => _fiEquipmentNo = v))"
+                                             SearchFunc="@SearchFirstInspectionEquipmentAsync"
+                                             MinCharacters="0"
+                                             CoerceValue="false"
+                                             MaxItems="@int.MaxValue"
+                                             Label="设备号 *"
+                                             Variant="Variant.Outlined"
+                                             Style="font-size: 0.875rem;" />
+
+                            @* 工段：固定两项（冷轧 / 冷拔），默认冷轧 *@
+                            <MudSelect T="string"
+                                       Label="工段 *"
+                                       Value="_selectedSection"
+                                       ValueExpression="@(() => _selectedSection)"
+                                       ValueChanged="@(EventCallback.Factory.Create<string?>(this, v => _selectedSection = v))"
+                                       ToStringFunc="@((string? v) => SectionDisplayHelper.GetSectionNameText(v))"
+                                       Variant="Variant.Outlined"
+                                       Style="font-size: 0.875rem;">
+                                <MudSelectItem T="string" Value="@SectionKeys.ColdRolling">@SectionDisplayHelper.GetSectionNameText(SectionKeys.ColdRolling)</MudSelectItem>
+                                <MudSelectItem T="string" Value="@SectionKeys.ColdDraw">@SectionDisplayHelper.GetSectionNameText(SectionKeys.ColdDraw)</MudSelectItem>
+                            </MudSelect>
+
+                            @* 首检支数单独一行 *@
+                            <MudNumericField T="int?"
+                                             Value="@_fiQuantity"
+                                             ValueChanged="@(EventCallback.Factory.Create<int?>(this, v => _fiQuantity = v))"
+                                             Label="首检支数 *"
+                                             Variant="Variant.Outlined"
+                                             HideSpinButtons="true"
+                                             Style="font-size: 0.875rem;" />
+
+                            @* 检项：外表 + 内孔 同行 *@
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                                <MudSelect T="FirstInspectionItemResult?"
+                                           Label="检项-外表 *"
+                                           Value="_fiAppearanceResult"
+                                           ValueExpression="@(() => _fiAppearanceResult)"
+                                           ValueChanged="@(EventCallback.Factory.Create<FirstInspectionItemResult?>(this, v => _fiAppearanceResult = v))"
+                                           ToStringFunc="@((FirstInspectionItemResult? v) => v.HasValue ? EnumHelper.GetDisplayName(v.Value) : "")"
+                                           Variant="Variant.Outlined"
+                                           Style="font-size: 0.875rem;">
+                                    @foreach (var r in Enum.GetValues<FirstInspectionItemResult>())
+                                    {
+                                        <MudSelectItem T="FirstInspectionItemResult?" Value="@((FirstInspectionItemResult?)r)">@EnumHelper.GetDisplayName(r)</MudSelectItem>
+                                    }
+                                </MudSelect>
+                                <MudSelect T="FirstInspectionItemResult?"
+                                           Label="检项-内孔 *"
+                                           Value="_fiInnerHoleResult"
+                                           ValueExpression="@(() => _fiInnerHoleResult)"
+                                           ValueChanged="@(EventCallback.Factory.Create<FirstInspectionItemResult?>(this, v => _fiInnerHoleResult = v))"
+                                           ToStringFunc="@((FirstInspectionItemResult? v) => v.HasValue ? EnumHelper.GetDisplayName(v.Value) : "")"
+                                           Variant="Variant.Outlined"
+                                           Style="font-size: 0.875rem;">
+                                    @foreach (var r in Enum.GetValues<FirstInspectionItemResult>())
+                                    {
+                                        <MudSelectItem T="FirstInspectionItemResult?" Value="@((FirstInspectionItemResult?)r)">@EnumHelper.GetDisplayName(r)</MudSelectItem>
+                                    }
+                                </MudSelect>
+                            </div>
+
+                            @* 外径 + 壁厚（必填）同行 *@
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                                <MudTextField @bind-Value="_fiOuterDiameterRange"
+                                              Label="检项-外径 *"
+                                              Variant="Variant.Outlined"
+                                              Style="font-size: 0.875rem;" />
+                                <MudTextField @bind-Value="_fiWallThicknessRange"
+                                              Label="检项-壁厚 *"
+                                              Variant="Variant.Outlined"
+                                              Style="font-size: 0.875rem;" />
+                            </div>
+
+                            <MudTextField @bind-Value="_fiLengthRange"
+                                          Label="检项-长度"
+                                          Variant="Variant.Outlined"
+                                          Style="font-size: 0.875rem;" />
+
+                            <MudTextField @bind-Value="_fiAdditionalProblemDescription"
+                                          Label="附加问题描述"
+                                          Variant="Variant.Outlined"
+                                          Style="font-size: 0.875rem;"
+                                          Lines="2" />
+
+                            <MudSelect T="bool"
+                                       Label="符合要求 *"
+                                       Value="_fiMeetsRequirement"
+                                       ValueExpression="@(() => _fiMeetsRequirement)"
+                                       ValueChanged="@(EventCallback.Factory.Create<bool>(this, v => _fiMeetsRequirement = v))"
+                                       ToStringFunc="@((bool v) => v ? "是" : "否")"
+                                       Variant="Variant.Outlined"
+                                       Style="font-size: 0.875rem;">
+                                <MudSelectItem T="bool" Value="@true">是</MudSelectItem>
+                                <MudSelectItem T="bool" Value="@false">否</MudSelectItem>
+                            </MudSelect>
+
+                            <MudTextField @bind-Value="_fiOnSiteAction"
+                                          Label="@(_fiMeetsRequirement ? "现场处理" : "现场处理 *")"
+                                          Variant="Variant.Outlined"
+                                          Style="font-size: 0.875rem;"
+                                          Lines="2" />
+                        </div>
+
+                        <div class="mt-3">
+                            <ScanPhotoPicker Title="首检照片"
+                                             Photos="_fiPhotos"
+                                             MaxCount="QualityPhotoLimits.PerRecord"
+                                             Disabled="_isSubmitting" />
+                        </div>
+
+                        <div class="d-flex mt-4" style="gap: 8px;">
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                                       FullWidth="true"
+                                       OnClick="SubmitAndContinue"
+                                       Disabled="@(_isSubmitting || string.IsNullOrEmpty(_selectedSection))">
+                                @(_isSubmitting ? "提交中..." : "提交并继续")
+                            </MudButton>
+                            <MudButton Variant="Variant.Outlined" Color="Color.Secondary"
+                                       OnClick="SubmitAndFinish"
+                                       Disabled="@(_isSubmitting || string.IsNullOrEmpty(_selectedSection))">
+                                提交并完成
+                            </MudButton>
+                        </div>
+                    </div>
+                }
             }
 
             @* ============================================================
@@ -2063,6 +2234,7 @@
     private bool IsBilletWeighing => _workstationContext?.ReportType == ReportTemplateType.BilletWeighing;
     private bool IsPatrol => _workstationContext?.ReportType == ReportTemplateType.Patrol;
     private bool IsSelfInspection => _workstationContext?.ReportType == ReportTemplateType.SelfInspection;
+    private bool IsFirstInspection => _workstationContext?.ReportType == ReportTemplateType.ColdRollDrawFirstInspection;
 
     /// <summary>
     /// 成品包装（2026-12-12 新增第 7 类报工）：工位 ReportType=FinishedPackaging，整批一包独立表单，
@@ -2077,7 +2249,7 @@
     /// </summary>
     private bool NeedsGroupPick
         => _step == ScanStep.ScanBatch
-           && (IsNormalProduction || IsInspectionWorkstation || IsPickleIn || IsSubcontractSend || IsPatrol || IsSelfInspection);
+           && (IsNormalProduction || IsInspectionWorkstation || IsPickleIn || IsSubcontractSend || IsPatrol || IsSelfInspection || IsFirstInspection);
 
     /// <summary>工位工段显示名</summary>
     private string? _sectionDisplay
@@ -2089,6 +2261,8 @@
     private EmployeeDto? _operatorSearchValue;            // 操作人下拉当前选中（选中后立即处理并清空）
     private EmployeeDto? _myEmployee;                      // 当前登录账号对应员工档案
     private bool _myEmployeeLoaded;
+    private List<EmployeeDto> _allActiveEmployees = new(); // 全部启用员工（下拉无命中时兜底模糊搜索，允许非本工位人员）
+    private bool _allActiveEmployeesLoaded;
     private string _operatorName = "";                     // 当前登录账号姓名（无员工档案时兜底）
 
     // ========== 设备（扫码后选，按工段 + 生产模式过滤候选） ==========
@@ -2203,6 +2377,24 @@
     private string? _problemDescription;
     private string? _feedbackOnSiteAction = NonconformingFeedbackDefaults.DefaultOnSiteAction;
     private List<ScanPhotoItem> _feedbackPhotos = new();
+
+    // ========== 轧拉首检专用状态 ==========
+    private string _fiInspectionDate = DateTime.Today.ToString("yyyy-MM-dd");
+    private string _fiInspectionTime = DateTime.Now.ToString("HH:mm");
+    private string? _fiEquipmentNo;
+    private string? _fiWorkOrderNo;
+    private string? _fiPlantGrade;
+    private int? _fiQuantity;
+    private FirstInspectionItemResult? _fiAppearanceResult;
+    private FirstInspectionItemResult? _fiInnerHoleResult;
+    private string? _fiOuterDiameterRange;
+    private string? _fiWallThicknessRange;
+    private string? _fiLengthRange;
+    private string? _fiAdditionalProblemDescription;
+    private bool _fiMeetsRequirement = true;
+    private string? _fiOnSiteAction;
+    private List<ScanPhotoItem> _fiPhotos = new();
+    private List<string>? _fiEquipmentOptions;
 
     // ========== 成品检验专用状态 ==========
     private string? _finalInspectionItem;
@@ -2438,7 +2630,7 @@
     private PersonMode DeterminePersonMode()
     {
         if (IsSelfInspection) return PersonMode.ReadOnly;
-        if (IsSubcontract || IsBilletWeighing || IsPatrol) return PersonMode.Single;
+        if (IsSubcontract || IsBilletWeighing || IsPatrol || IsFirstInspection) return PersonMode.Single;
         return PersonMode.Multi;
     }
 
@@ -2496,10 +2688,19 @@
                     var dutyResp = await EmployeeService.GetByDutyAsync(dutyKey);
                     if (dutyResp.Success && dutyResp.Data != null) list = dutyResp.Data;
                 }
+                else if (IsFirstInspection)
+                {
+                    // 轧拉首检本质是自检：默认人员 = 冷轧 + 冷拔工段启用员工并集（不含检验侧）
+                    list = await LoadFirstInspectionOperatorsAsync();
+                }
                 if (list.Count == 0)
                 {
                     var allResp = await EmployeeService.GetAllActiveAsync();
-                    if (allResp.Success && allResp.Data != null) list = allResp.Data;
+                    if (allResp.Success && allResp.Data != null)
+                    {
+                        list = allResp.Data;
+                        CacheAllActiveEmployees(allResp.Data);
+                    }
                 }
                 _sectionOperators = list;
                 _allOperators = list.ToList();
@@ -2513,8 +2714,9 @@
                     var allResp = await EmployeeService.GetAllActiveAsync();
                     if (allResp.Success && allResp.Data != null)
                     {
-                        _sectionOperators = allResp.Data;
+                        _sectionOperators = allResp.Data.ToList();
                         _allOperators = allResp.Data.ToList();
+                        CacheAllActiveEmployees(allResp.Data);
                     }
                 }
                 if (_myEmployee != null) _operators.Add(_myEmployee);
@@ -2593,6 +2795,24 @@
         StateHasChanged();
     }
 
+    /// <summary>轧拉首检操作人候选：冷轧 + 冷拔工段启用员工并集（本质自检，不含检验侧）</summary>
+    private async Task<List<EmployeeDto>> LoadFirstInspectionOperatorsAsync()
+    {
+        var merged = new List<EmployeeDto>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var section in new[] { SectionKeys.ColdRolling, SectionKeys.ColdDraw })
+        {
+            var resp = await EmployeeService.GetBySectionAsync(section);
+            if (!resp.Success || resp.Data == null) continue;
+            foreach (var emp in resp.Data)
+            {
+                var key = string.IsNullOrWhiteSpace(emp.Code) ? $"#{emp.Id}" : emp.Code;
+                if (seen.Add(key)) merged.Add(emp);
+            }
+        }
+        return merged;
+    }
+
     /// <summary>
     /// 按生产模式收窄操作人候选（仅多选模式）：员工生产模式空=通配；无命中保留工段候选（防阻断）。
     /// 每次都从工段基线重算，避免上一次收窄结果累积污染。
@@ -2621,40 +2841,57 @@
         _operatorSearchValue = null;
     }
 
-    private Task<IEnumerable<EmployeeDto>> SearchOperatorsAsync(string? keyword)
+    private void CacheAllActiveEmployees(List<EmployeeDto> employees)
     {
-        IEnumerable<EmployeeDto> result;
-        if (string.IsNullOrWhiteSpace(keyword))
-        {
-            result = _allOperators;
-        }
-        else
-        {
-            var kw = keyword.Trim();
-            result = _allOperators.Where(e =>
-                (e.Name?.Contains(kw, StringComparison.OrdinalIgnoreCase) ?? false)
-                || (e.Code?.Contains(kw, StringComparison.OrdinalIgnoreCase) ?? false));
-        }
-        return Task.FromResult(result.Take(50));
+        _allActiveEmployees = employees;
+        _allActiveEmployeesLoaded = true;
     }
 
-    /// <summary>自检反馈人候选（启用员工，按姓名/工号模糊匹配）</summary>
-    private Task<IEnumerable<EmployeeDto>> SearchFeedbackReporterAsync(string? keyword)
+    /// <summary>加载全部启用员工（懒加载一次；下拉无命中时兜底模糊搜索用）</summary>
+    private async Task EnsureAllActiveEmployeesAsync()
     {
-        IEnumerable<EmployeeDto> result;
-        if (string.IsNullOrWhiteSpace(keyword))
+        if (_allActiveEmployeesLoaded) return;
+        try
         {
-            result = _allOperators;
+            var resp = await EmployeeService.GetAllActiveAsync();
+            if (resp.Success && resp.Data != null)
+                CacheAllActiveEmployees(resp.Data);
         }
-        else
+        catch
         {
-            var kw = keyword.Trim();
-            result = _allOperators.Where(e =>
-                (e.Name?.Contains(kw, StringComparison.OrdinalIgnoreCase) ?? false)
-                || (e.Code?.Contains(kw, StringComparison.OrdinalIgnoreCase) ?? false));
+            // 兜底候选加载失败不影响既有工位候选搜索
         }
-        return Task.FromResult(result.Take(50));
     }
+
+    /// <summary>
+    /// 操作人/反馈人下拉模糊搜索：候选优先，关键字匹配时再并入「全部启用员工」命中项（按工号去重）。
+    /// 允许临时支援的非本工位人员被搜到并添加；提交仍只做启用员工实名校验，不限制工位归属。
+    /// </summary>
+    private async Task<IEnumerable<EmployeeDto>> SearchEmployeePoolAsync(string? keyword)
+    {
+        if (string.IsNullOrWhiteSpace(keyword)) return _allOperators.Take(50);
+        var kw = keyword.Trim();
+        static bool Match(EmployeeDto e, string kw2) =>
+            (e.Name?.Contains(kw2, StringComparison.OrdinalIgnoreCase) ?? false)
+            || (e.Code?.Contains(kw2, StringComparison.OrdinalIgnoreCase) ?? false);
+
+        var result = _allOperators.Where(e => Match(e, kw)).ToList();
+        await EnsureAllActiveEmployeesAsync();
+        if (_allActiveEmployees.Count > 0)
+        {
+            var existing = result.Select(e => e.Code ?? string.Empty).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            result.AddRange(_allActiveEmployees.Where(e =>
+                !existing.Contains(e.Code ?? string.Empty) && Match(e, kw)));
+        }
+        return result.Take(50);
+    }
+
+    private Task<IEnumerable<EmployeeDto>> SearchOperatorsAsync(string? keyword)
+        => SearchEmployeePoolAsync(keyword);
+
+    /// <summary>自检反馈人候选（候选优先 + 全部启用员工兜底，按姓名/工号模糊匹配）</summary>
+    private Task<IEnumerable<EmployeeDto>> SearchFeedbackReporterAsync(string? keyword)
+        => SearchEmployeePoolAsync(keyword);
 
     private void AddOperatorFromSearch(EmployeeDto? emp)
     {
@@ -2794,7 +3031,7 @@
         }
 
         // 巡检/自检：按批次当前位置（在产/待产）把建议的生产模式置顶，其余选项仍全部保留
-        if ((IsPatrol || IsSelfInspection) && _batchGroupResult.SuggestedProcessGroupId is int suggestedGroupId)
+        if ((IsPatrol || IsSelfInspection || IsFirstInspection) && _batchGroupResult.SuggestedProcessGroupId is int suggestedGroupId)
         {
             var suggestedIndex = _filteredGroups.FindIndex(g => g.Id == suggestedGroupId);
             if (suggestedIndex > 0)
@@ -3018,6 +3255,11 @@
         {
             _selectedSection = _batchGroupResult.SuggestedSectionKey;
         }
+        // 轧拉首检：工段固定两项（冷轧/冷拔），默认冷轧
+        if (IsFirstInspection)
+        {
+            _selectedSection = SectionKeys.ColdRolling;
+        }
 
         // 重置通用表单
         _execDateText = DateTime.Today.ToString("yyyy-MM-dd");
@@ -3062,6 +3304,18 @@
         ResetProcessInspectionState();
         ResetPatrolState();
         ResetFeedbackState();
+        ResetFirstInspectionState();
+
+        // 轧拉首检：带出工单号/工厂牌号
+        if (IsFirstInspection)
+        {
+            var fiLookup = await ScanService.LookupFirstInspectionBatchAsync(batchNo);
+            if (fiLookup.Success && fiLookup.Data != null)
+            {
+                _fiWorkOrderNo = fiLookup.Data.WorkOrderNo;
+                _fiPlantGrade = fiLookup.Data.PlantGrade;
+            }
+        }
 
         // 过程检验：检验侧口径（2026-12-14）—— 与手动检验记录一致，只认断切/定尺锚点、排除投料与称重。
         // 支数取检验侧锚点（quantityChangeOnly），重量按检验侧单支重换算（手工锁定不覆盖）。
@@ -3689,6 +3943,30 @@
         return names;
     }
 
+    /// <summary>轧拉首检：设备号候选 = 「冷轧 + 冷拔」工段相关设备（设备台账按关联工段过滤）</summary>
+    private async Task<IEnumerable<string>> SearchFirstInspectionEquipmentAsync(string? keyword)
+    {
+        if (_fiEquipmentOptions == null)
+        {
+            var resp = await EquipmentService.GetOptionsAsync();
+            var list = resp.Success && resp.Data != null ? resp.Data : new List<EquipmentOptionDto>();
+            _fiEquipmentOptions = list
+                .Where(e => EquipmentCandidateHelper.CsvContains(e.RelatedSection, SectionKeys.ColdRolling)
+                         || EquipmentCandidateHelper.CsvContains(e.RelatedSection, SectionKeys.ColdDraw))
+                .Select(EquipmentCandidateHelper.GetDisplayName)
+                .Where(s => !string.IsNullOrWhiteSpace(s))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(s => s, StringComparer.Ordinal)
+                .ToList();
+        }
+
+        if (string.IsNullOrWhiteSpace(keyword))
+            return _fiEquipmentOptions;
+
+        var kw = keyword.Trim();
+        return _fiEquipmentOptions.Where(n => n.Contains(kw, StringComparison.OrdinalIgnoreCase)).ToList();
+    }
+
     // ========== 巡检定：上下文 ==========
 
     private async Task LoadPatrolContextAsync()
@@ -3768,6 +4046,27 @@
         _feedbackPhotos = new();
     }
 
+    // ========== 轧拉首检 ==========
+
+    private void ResetFirstInspectionState()
+    {
+        _fiInspectionDate = DateTime.Today.ToString("yyyy-MM-dd");
+        _fiInspectionTime = DateTime.Now.ToString("HH:mm");
+        _fiEquipmentNo = null;
+        _fiWorkOrderNo = null;
+        _fiPlantGrade = null;
+        _fiQuantity = null;
+        _fiAppearanceResult = null;
+        _fiInnerHoleResult = null;
+        _fiOuterDiameterRange = null;
+        _fiWallThicknessRange = null;
+        _fiLengthRange = null;
+        _fiAdditionalProblemDescription = null;
+        _fiMeetsRequirement = true;
+        _fiOnSiteAction = null;
+        _fiPhotos = new();
+    }
+
     // ========== 步骤4：提交 ==========
 
     private async Task SubmitAndContinue()
@@ -3800,6 +4099,14 @@
             if (!string.IsNullOrWhiteSpace(primaryDateText) && !DateTime.TryParse(primaryDateText, out _))
             {
                 Snackbar.Add($"日期格式不正确（{primaryDateText}），请按 yyyy-MM-dd 填写", Severity.Warning);
+                return false;
+            }
+            // 轧拉首检：首检时间精确到时分，填了就必须合法
+            if (IsFirstInspection
+                && !TimeSpan.TryParseExact(_fiInspectionTime?.Trim(), new[] { "h\\:mm", "hh\\:mm" },
+                    CultureInfo.InvariantCulture, out _))
+            {
+                Snackbar.Add($"首检时间格式不正确（{_fiInspectionTime}），请按 HH:mm 填写", Severity.Warning);
                 return false;
             }
             // 委外发出：预计回收日期可选，但填了就必须合法
@@ -4500,6 +4807,99 @@
                 Snackbar.Add($"自检反馈单 FB{resp.Data.Id:D4} 已提交", Severity.Success);
                 submitted = true;
             }
+            // ====== 轧拉首检 ======
+            else if (IsFirstInspection)
+            {
+                if (_resolveResult == null)
+                {
+                    Snackbar.Add("批次信息未加载，请重新扫描批次", Severity.Warning);
+                    return false;
+                }
+                if (string.IsNullOrEmpty(_selectedSection))
+                {
+                    Snackbar.Add("请选择工段", Severity.Warning);
+                    return false;
+                }
+                var fiOperator = _operators.FirstOrDefault()?.Name;
+                if (string.IsNullOrWhiteSpace(fiOperator))
+                {
+                    Snackbar.Add("请先选择操作人", Severity.Warning);
+                    return false;
+                }
+                if (string.IsNullOrWhiteSpace(_fiEquipmentNo))
+                {
+                    Snackbar.Add("请选择设备号", Severity.Warning);
+                    return false;
+                }
+                if (_fiQuantity is not > 0)
+                {
+                    Snackbar.Add("请填写首检支数", Severity.Warning);
+                    return false;
+                }
+                if (!_fiAppearanceResult.HasValue)
+                {
+                    Snackbar.Add("请选择检项-外表", Severity.Warning);
+                    return false;
+                }
+                if (!_fiInnerHoleResult.HasValue)
+                {
+                    Snackbar.Add("请选择检项-内孔", Severity.Warning);
+                    return false;
+                }
+                if (string.IsNullOrWhiteSpace(_fiOuterDiameterRange))
+                {
+                    Snackbar.Add("请填写检项-外径", Severity.Warning);
+                    return false;
+                }
+                if (string.IsNullOrWhiteSpace(_fiWallThicknessRange))
+                {
+                    Snackbar.Add("请填写检项-壁厚", Severity.Warning);
+                    return false;
+                }
+                if (!_fiMeetsRequirement && string.IsNullOrWhiteSpace(_fiOnSiteAction))
+                {
+                    Snackbar.Add("符合要求为否时，请填写现场处理", Severity.Warning);
+                    return false;
+                }
+
+                var fiDate = DateTime.TryParse(_fiInspectionDate, out var fd) ? fd.Date : DateTime.Today;
+                var fiTime = TimeSpan.TryParseExact(_fiInspectionTime?.Trim(), new[] { "h\\:mm", "hh\\:mm" },
+                    CultureInfo.InvariantCulture, out var ft)
+                    ? ft
+                    : DateTime.Now.TimeOfDay;
+
+                var fiResp = await ScanService.CreateFirstInspectionAsync(new CreateColdRollDrawFirstInspectionRequest
+                {
+                    InspectionTime = fiDate + fiTime,
+                    Operator = fiOperator,
+                    EquipmentNo = string.IsNullOrWhiteSpace(_fiEquipmentNo) ? null : _fiEquipmentNo.Trim(),
+                    ProductionBatchNo = _resolveResult.ProductionBatchNo,
+                    ProcessGroupId = _resolveResult.ProcessGroupId,
+                    ProcessName = _resolveResult.ProcessName,
+                    ManufacturingSpec = _resolveResult.ManufacturingSpec,
+                    SectionName = _selectedSection,
+                    InspectionQuantity = _fiQuantity.Value,
+                    AppearanceResult = _fiAppearanceResult,
+                    InnerHoleResult = _fiInnerHoleResult,
+                    OuterDiameterRange = string.IsNullOrWhiteSpace(_fiOuterDiameterRange) ? null : _fiOuterDiameterRange.Trim(),
+                    WallThicknessRange = string.IsNullOrWhiteSpace(_fiWallThicknessRange) ? null : _fiWallThicknessRange.Trim(),
+                    LengthRange = string.IsNullOrWhiteSpace(_fiLengthRange) ? null : _fiLengthRange.Trim(),
+                    AdditionalProblemDescription = string.IsNullOrWhiteSpace(_fiAdditionalProblemDescription) ? null : _fiAdditionalProblemDescription.Trim(),
+                    MeetsRequirement = _fiMeetsRequirement,
+                    OnSiteAction = _fiMeetsRequirement || string.IsNullOrWhiteSpace(_fiOnSiteAction) ? null : _fiOnSiteAction.Trim()
+                });
+                if (!fiResp.Success || fiResp.Data == null)
+                {
+                    Snackbar.Add($"提交失败：{fiResp.Message ?? "提交失败"}", Severity.Error);
+                    return false;
+                }
+
+                await UploadFirstInspectionPhotosAsync(fiResp.Data.Id);
+                _submittedBatchNo = _resolveResult.ProductionBatchNo;
+                _submittedSection = _selectedSection;
+                Snackbar.Add($"首检单 SJ{fiResp.Data.Id:D4} 已提交", Severity.Success);
+                submitted = true;
+            }
 
             return submitted;
         }
@@ -4528,6 +4928,7 @@
             : IsBilletWeighing ? _weighDate
             : IsPatrol ? _patrolDate
             : IsSelfInspection ? _reportDate
+            : IsFirstInspection ? _fiInspectionDate
             : IsFinishedPackaging ? _pkgDate
             : null;
 
@@ -4779,6 +5180,29 @@
             Snackbar.Add($"提交成功，但 {failed} 张照片上传失败：{lastError}", Severity.Warning);
     }
 
+    /// <summary>上传轧拉首检照片</summary>
+    private async Task UploadFirstInspectionPhotosAsync(int firstInspectionId)
+    {
+        var pending = _fiPhotos.Where(p => !p.AttachmentId.HasValue).ToList();
+        if (pending.Count == 0) return;
+
+        var failed = 0;
+        string? lastError = null;
+        foreach (var photo in pending)
+        {
+            try
+            {
+                var bytes = Convert.FromBase64String(photo.Base64);
+                var resp = await ScanService.UploadFirstInspectionAttachmentAsync(firstInspectionId, bytes, photo.FileName, photo.ContentType);
+                if (!resp.Success) { failed++; lastError = resp.Message; }
+            }
+            catch (Exception ex) { failed++; lastError = ErrorMessageHelper.ToChinese(ex); }
+        }
+
+        if (failed > 0)
+            Snackbar.Add($"提交成功，但 {failed} 张首检照片上传失败：{lastError}", Severity.Warning);
+    }
+
     /// <summary>
     /// 记录创建成功后逐张上传待上传照片（逐张隔离：单张失败不阻断其它）。
     /// upload 返回是否上传成功，由各调用方绑定对应服务。
@@ -4880,6 +5304,7 @@
         ResetWeighingState();
         ResetPatrolState();
         ResetFeedbackState();
+        ResetFirstInspectionState();
         ResetPackagingState();
         if (IsInspectionWorkstation)
             _equipmentName = null;
@@ -4918,6 +5343,7 @@
         ResetWeighingState();
         ResetPatrolState();
         ResetFeedbackState();
+        ResetFirstInspectionState();
         ResetPackagingState();
         if (IsInspectionWorkstation)
             _equipmentName = null;
@@ -4996,6 +5422,7 @@
         ResetWeighingState();
         ResetPatrolState();
         ResetFeedbackState();
+        ResetFirstInspectionState();
         ResetPackagingState();
         _step = ScanStep.ScanWorkstation;
         Snackbar.Add("已退出当前工位，请扫描或选择新工位", Severity.Normal);

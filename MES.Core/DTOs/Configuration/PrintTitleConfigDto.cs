@@ -3,17 +3,11 @@ using MES.Core.Constants;
 namespace MES.Core.DTOs.Configuration;
 
 /// <summary>
-/// 打印配置（「系统-打印配置」页）：统一标题前缀 + 各细类标题覆盖。
-/// 2026-12-20 新增。
+/// 打印配置（「系统-打印配置」页）：各细类配置标题 + 统一页脚 / 列表打印约定。
+/// 2026-12-20 新增；2026-12-23 删除统一标题前缀与备注（标题全部由细类「配置标题」手工设置）。
 /// </summary>
 public class PrintTitleConfigDto
 {
-    /// <summary>统一标题前缀（如「神能-」，所有打印标题自动带此前缀；空 = 不加前缀）</summary>
-    public string? TitlePrefix { get; set; }
-
-    /// <summary>备注</summary>
-    public string? Remark { get; set; }
-
     // 统一页脚（标准 PDF：列表打印 + 7 个标准单据；质量证明书/销售订单/工艺流转卡页脚不动）
     /// <summary>统一页脚：显示打印人</summary>
     public bool FooterShowOperator { get; set; } = PrintLayoutDefaults.FooterShowOperator;

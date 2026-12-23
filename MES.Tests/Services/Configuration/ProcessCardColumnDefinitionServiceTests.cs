@@ -204,6 +204,32 @@ public class ProcessCardColumnDefinitionServiceTests : TestBase
     }
 
     [Fact]
+    public async Task SaveAllAsync_停用工段存量配置行_随全量提交清理()
+    {
+        var ctx = CreateDbContext();
+        ctx.ProcessCardColumnDefinitions.AddRange(
+            Row("ProcessGroup", "ColdRolling", "冷轧", 1),
+            Row("ProcessGroup", "ThicknessMeasure", "测壁厚", 2, visible: false),
+            Row("ProcessGroup", "Remark", "备注", 3),
+            Row("BatchInfo", "ProductionBatchNo", "生产批号", 1));
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        // 全量提交（启用工段 ColdRolling，不含已停用的 ThicknessMeasure）
+        await svc.SaveAllAsync(new List<ProcessCardColumnDefinitionDto>
+        {
+            Dto("ProcessGroup", "ColdRolling", "冷轧", 1),
+            Dto("BatchInfo", "ProductionBatchNo", "生产批号", 1)
+        });
+
+        var rows = ctx.ProcessCardColumnDefinitions.ToList();
+        rows.Should().NotContain(x => x.FieldKey == "ThicknessMeasure"); // 停用工段配置行被清理
+        rows.Should().Contain(x => x.FieldKey == "ColdRolling");
+        rows.Should().Contain(x => x.BlockKey == "ProcessGroup" && x.FieldKey == "Remark"); // 基础字段存量行保留
+        rows.Should().Contain(x => x.BlockKey == "BatchInfo" && x.FieldKey == "ProductionBatchNo");
+    }
+
+    [Fact]
     public async Task SaveAllAsync_写入后清缓存_再次查询反映最新()
     {
         var ctx = CreateDbContext();

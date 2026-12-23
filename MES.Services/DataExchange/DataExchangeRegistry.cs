@@ -1600,6 +1600,7 @@ public static class DataExchangeRegistry
             new("轧拉坯称重照片(年)", "BatchWeighingYears", typeof(int)),
             new("维修记录照片(年)", "RepairOrderYears", typeof(int)),
             new("理化检验照片(年)", "QualityTestYears", typeof(int)),
+            new("轧拉首检照片(年)", "ColdRollDrawFirstInspectionYears", typeof(int)),
             new("备注", "Remark", typeof(string), isRequired: false),
         }),
 
@@ -1734,6 +1735,32 @@ public static class DataExchangeRegistry
             new("结果判定", "ResultJudgment", typeof(MES.Core.Enums.InspectionResultJudgment), isEnum: true),
             new("现场处理", "OnSiteAction", typeof(string), isRequired: false),
             new("上报", "NeedReportToNcr", typeof(bool), valueConverter: v => v == "是" || v == "true" || v == "True"),
+            new("数据来源", "DataSource", typeof(string), isRequired: false, isSystem: true),
+        }),
+
+        // 质量上下文：轧拉首检（无自然业务键，覆盖导入按 ID 匹配）
+        ["ColdRollDrawFirstInspection"] = new EntityDef("质量-轧拉首检", "质量-轧拉首检", typeof(MES.Data.Entities.Quality.ColdRollDrawFirstInspection), 9, null, new List<ColumnDef>
+        {
+            new("首检时间", "InspectionTime", typeof(DateTime)),
+            new("操作人", "Operator"),
+            new("设备号", "EquipmentNo", typeof(string), isRequired: false),
+            new("生产批号", "ProductionBatchNo") { IsFkColumn = true, FkEntityKey = "ProductionBatch", FkLookupProperty = "ProductionBatchNo", FkTargetProperty = "ProductionBatchId" },
+            new("工单号", "WorkOrderNo", typeof(string), isRequired: false),
+            new("组内序号", null!) { IsFkColumn = true, FkEntityKey = "ProcessGroup", FkLookupProperty = "SequenceNumber", FkTargetProperty = "ProcessGroupId", FkRequiresJoin = true },
+            new("生产模式名称", "ProcessName"),
+            new("制造规格", "ManufacturingSpec", typeof(string), isRequired: false),
+            new("工段名称", "SectionName", typeof(string), isRequired: false),
+            new("执行序号", "SequenceNumber", typeof(int?), isRequired: false),
+            new("工厂牌号", "PlantGrade", typeof(string), isRequired: false),
+            new("首检支数", "InspectionQuantity", typeof(int)),
+            new("检项-外表", "AppearanceResult", typeof(MES.Core.Enums.FirstInspectionItemResult), isEnum: true, isRequired: false),
+            new("检项-内孔", "InnerHoleResult", typeof(MES.Core.Enums.FirstInspectionItemResult), isEnum: true, isRequired: false),
+            new("检项-外径", "OuterDiameterRange", typeof(string), isRequired: false),
+            new("检项-壁厚", "WallThicknessRange", typeof(string), isRequired: false),
+            new("检项-长度", "LengthRange", typeof(string), isRequired: false),
+            new("附加问题描述", "AdditionalProblemDescription", typeof(string), isRequired: false),
+            new("符合要求", "MeetsRequirement", typeof(bool), valueConverter: v => v == "是" || v == "true" || v == "True"),
+            new("现场处理", "OnSiteAction", typeof(string), isRequired: false),
             new("数据来源", "DataSource", typeof(string), isRequired: false, isSystem: true),
         }),
 
@@ -1993,11 +2020,9 @@ public static class DataExchangeRegistry
             new("说明", "Remark", typeof(string), isRequired: false),
         }),
 
-        // === 打印配置（2026-12-20 新增「系统-打印配置」页：统一标题前缀单行 + 细类标题覆盖明细） ===
+        // === 打印配置（2026-12-20 新增「系统-打印配置」页：全局布局/页脚单行 + 细类标题覆盖明细；2026-12-23 删统一标题前缀/备注） ===
         ["PrintTitleGlobalConfig"] = new EntityDef("系统参数-打印配置", "系统参数-打印配置", typeof(MES.Data.Entities.Configuration.PrintTitleGlobalConfig), 1, null, new List<ColumnDef>
         {
-            new("统一标题前缀", "TitlePrefix", typeof(string), isRequired: false),
-            new("备注", "Remark", typeof(string), isRequired: false),
             new("页脚-显示打印人", "FooterShowOperator", typeof(bool?), isRequired: false),
             new("页脚-显示打印时间", "FooterShowPrintTime", typeof(bool?), isRequired: false),
             new("页脚-显示页码", "FooterShowPageNumber", typeof(bool?), isRequired: false),
@@ -2026,7 +2051,7 @@ public static class DataExchangeRegistry
     {
         "Warehouse", "StandardGradeMapping", "CustomerProfile", "SupplierProfile",
         "FurnaceRegistration", "ChemicalComposition", "ChemicalValidationRule", "Ncr",
-        "NonconformingFeedback", "InspectionPatrol", "NdtInspectionParamConfig",
+        "NonconformingFeedback", "InspectionPatrol", "ColdRollDrawFirstInspection", "NdtInspectionParamConfig",
         "Certificate", "CertificateItem",
         "SalesOrder", "EntrustedProcessingOrder",
         "OrderItem", "ProductRequirement",

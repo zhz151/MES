@@ -60,4 +60,22 @@ public interface IScanQualityService
 
     /// <summary>按生产批号查询批次信息（生产模式下拉用）</summary>
     Task<NonconformingFeedbackLookupResultDto?> LookupFeedbackBatchAsync(string batchNo);
+
+    // ---------- 轧拉首检 ----------
+
+    /// <summary>按生产批号调取批次信息（工单号/工厂牌号/生产模式）</summary>
+    Task<ColdRollDrawFirstInspectionLookupResultDto?> LookupFirstInspectionBatchAsync(string batchNo);
+
+    /// <summary>扫码新建轧拉首检（操作人留空时回退当前登录人，数据来源 = SCAN）</summary>
+    Task<ColdRollDrawFirstInspectionDto> CreateFirstInspectionAsync(CreateColdRollDrawFirstInspectionRequest request);
+
+    /// <summary>上传首检照片</summary>
+    Task<ColdRollDrawFirstInspectionAttachmentDto> AddFirstInspectionAttachmentAsync(
+        int firstInspectionId, Stream content, string fileName, string contentType);
+
+    /// <summary>读取首检照片字节（返回 null 表示记录或文件不存在）</summary>
+    Task<AttachmentContent?> GetFirstInspectionAttachmentContentAsync(int firstInspectionId, int attachmentId);
+
+    /// <summary>删除首检照片（同时删除磁盘文件）</summary>
+    Task DeleteFirstInspectionAttachmentAsync(int firstInspectionId, int attachmentId);
 }

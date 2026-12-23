@@ -1,8 +1,6 @@
-using System.Globalization;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
-using MES.Core.Constants;
 using MES.Core.Helpers;
 
 namespace MES.Services.Printing;
@@ -10,13 +8,28 @@ namespace MES.Services.Printing;
 /// <summary>
 /// 销售订单 PDF 打印模板（QuestPDF）
 /// 页面方向：A4 横向（Landscape），因项次明细列数较多
-/// 版式可通过 OrderPrintSetting（styleMap：字号/标题/档名列宽）与
-/// OrderPrintColumnDefinition（columnMap：列显隐/列名/顺序/权重）覆盖，缺省走内置默认值。
+/// 版式固定走内置默认值（原 OrderPrintSetting / OrderPrintColumnDefinition 配置已整套删除，默认值即原库内现值）；
+/// 标题走「系统-打印配置」细类配置标题（doc.sales-order / doc.requirement）。
 /// </summary>
 public static class SalesOrderPrintHelper
 {
     /// <summary>内容区可用宽（pt）：A4 横向页宽 841.89 − 左右页边距 30×2</summary>
     private const float PageContentWidth = 841.89f - 60f;
+
+    // ========== 内置默认版式（原 OrderPrintSetting 库内现值） ==========
+
+    private const string DefaultPageFontFamily = "SimSun";
+    private const float DefaultTitleFontSize = 18f;
+    private const float DefaultDocumentHeaderFontSize = 10f;
+    private const float DefaultOrderTableHeaderFontSize = 9f;
+    private const float DefaultOrderTableCellFontSize = 9f;
+    private const float DefaultOrderSummaryFontSize = 9f;
+    private const float DefaultFooterFontSize = 9f;
+    private const float DefaultReqGroupTitleFontSize = 9f;
+    private const float DefaultReqSectionNameFontSize = 9f;
+    private const float DefaultReqFieldNameFontSize = 9f;
+    private const float DefaultReqFieldValueFontSize = 9f;
+    private const float DefaultReqSectionNameWidth = 50f;
 
     // ========== 列布局区块 Key ==========
 
@@ -32,11 +45,9 @@ public static class SalesOrderPrintHelper
     // ==============================
     public static byte[] GenerateOrderPdf(
         SalesOrderDetailDto order,
-        bool includeAmounts = true,
-        IReadOnlyDictionary<string, string>? styleMap = null,
-        IReadOnlyDictionary<string, OrderPrintColumnDefinitionDto>? columnMap = null)
+        bool includeAmounts = true)
     {
-        return GenerateBatchOrderPdf(new List<SalesOrderDetailDto> { order }, includeAmounts, styleMap, columnMap);
+        return GenerateBatchOrderPdf(new List<SalesOrderDetailDto> { order }, includeAmounts);
     }
 
     /// <summary>
@@ -44,17 +55,11 @@ public static class SalesOrderPrintHelper
     /// </summary>
     /// <param name="orders">订单详情列表（批量连续排版）</param>
     /// <param name="includeAmounts">true=含金额模式（显示结算方式/计价单位/单价/总价并合计订单总价）；false=不含金额模式（仅保留结算方式，供不同用户）</param>
-    /// <param name="styleMap">版式配置（OrderPrintSetting），null=全部走内置默认值</param>
-    /// <param name="columnMap">列布局配置（OrderPrintColumnDefinition），null=全部走内置默认值</param>
     public static byte[] GenerateBatchOrderPdf(
         List<SalesOrderDetailDto> orders,
-        bool includeAmounts = true,
-        IReadOnlyDictionary<string, string>? styleMap = null,
-        IReadOnlyDictionary<string, OrderPrintColumnDefinitionDto>? columnMap = null)
+        bool includeAmounts = true)
     {
-        var fontFamily = GetString(styleMap, OrderPrintStyleKeys.PageFontFamily, "SimSun");
-        var title = PrintTitleResolver.ResolvePrefixOnly(GetString(styleMap, OrderPrintStyleKeys.OrderTitle, "销售订单"));
-        var defaultFontSize = GetFloat(styleMap, OrderPrintStyleKeys.OrderTableCellFontSize, 10f);
+        var title = PrintTitleResolver.ResolveByKey("doc.sales-order", "销售订单");
 
         return Document.Create(container =>
         {
@@ -62,13 +67,13 @@ public static class SalesOrderPrintHelper
             {
                 page.Size(PageSizes.A4.Landscape());
                 page.Margin(30);
-                page.DefaultTextStyle(x => x.FontSize(defaultFontSize).FontFamily(fontFamily));
+                page.DefaultTextStyle(x => x.FontSize(DefaultOrderTableCellFontSize).FontFamily(DefaultPageFontFamily));
 
-                page.Header().Element(h => ComposeDocHeader(h, title, styleMap));
+                page.Header().Element(h => ComposeDocHeader(h, title));
 
-                page.Content().Element(c => ComposeOrderContent(c, orders, includeAmounts, styleMap, columnMap));
+                page.Content().Element(c => ComposeOrderContent(c, orders, includeAmounts));
 
-                page.Footer().Element(f => ComposeDocFooter(f, styleMap));
+                page.Footer().Element(ComposeDocFooter);
             });
         }).GeneratePdf();
     }
@@ -78,13 +83,9 @@ public static class SalesOrderPrintHelper
     // ==============================
     public static byte[] GenerateRequirementsPdf(
         SalesOrderDetailDto order,
-        List<ProductRequirementDto> requirements,
-        IReadOnlyDictionary<string, string>? styleMap = null,
-        IReadOnlyDictionary<string, OrderPrintColumnDefinitionDto>? columnMap = null)
+        List<ProductRequirementDto> requirements)
     {
-        var fontFamily = GetString(styleMap, OrderPrintStyleKeys.PageFontFamily, "SimSun");
-        var title = PrintTitleResolver.ResolvePrefixOnly(GetString(styleMap, OrderPrintStyleKeys.RequirementTitle, "技术要求"));
-        var defaultFontSize = GetFloat(styleMap, OrderPrintStyleKeys.ReqFieldValueFontSize, 10f);
+        var title = PrintTitleResolver.ResolveByKey("doc.requirement", "技术要求");
 
         return Document.Create(container =>
         {
@@ -92,27 +93,25 @@ public static class SalesOrderPrintHelper
             {
                 page.Size(PageSizes.A4.Landscape());
                 page.Margin(30);
-                page.DefaultTextStyle(x => x.FontSize(defaultFontSize).FontFamily(fontFamily));
+                page.DefaultTextStyle(x => x.FontSize(DefaultReqFieldValueFontSize).FontFamily(DefaultPageFontFamily));
 
-                page.Header().Element(h => ComposeDocHeader(h, title, styleMap));
+                page.Header().Element(h => ComposeDocHeader(h, title));
 
-                page.Content().Element(c => ComposeRequirementsContent(c, order, requirements, styleMap, columnMap));
+                page.Content().Element(c => ComposeRequirementsContent(c, order, requirements));
 
-                page.Footer().Element(f => ComposeDocFooter(f, styleMap));
+                page.Footer().Element(ComposeDocFooter);
             });
         }).GeneratePdf();
     }
 
     // ========== 页眉 ==========
 
-    private static void ComposeDocHeader(IContainer container, string title, IReadOnlyDictionary<string, string>? styleMap)
+    private static void ComposeDocHeader(IContainer container, string title)
     {
-        var titleFontSize = GetFloat(styleMap, OrderPrintStyleKeys.TitleFontSize, 18f);
-
         container.Column(col =>
         {
             col.Item().PaddingBottom(4).AlignCenter().Text(title)
-                .FontSize(titleFontSize).Bold();
+                .FontSize(DefaultTitleFontSize).Bold();
 
             col.Item().PaddingVertical(3)
                 .LineHorizontal(1).LineColor(Colors.Black);
@@ -121,10 +120,8 @@ public static class SalesOrderPrintHelper
 
     // ========== 页脚 ==========
 
-    private static void ComposeDocFooter(IContainer container, IReadOnlyDictionary<string, string>? styleMap)
+    private static void ComposeDocFooter(IContainer container)
     {
-        var footerFontSize = GetFloat(styleMap, OrderPrintStyleKeys.FooterFontSize, 9f);
-
         container.Column(col =>
         {
             col.Item().PaddingVertical(3)
@@ -132,12 +129,12 @@ public static class SalesOrderPrintHelper
 
             col.Item().PaddingTop(5).Row(row =>
             {
-                row.RelativeItem().Text($"打印日期：{DateTime.Now:yyyy-MM-dd}").FontSize(footerFontSize);
+                row.RelativeItem().Text($"打印日期：{DateTime.Now:yyyy-MM-dd}").FontSize(DefaultFooterFontSize);
                 row.RelativeItem().AlignRight().Text(t =>
                 {
-                    t.CurrentPageNumber().FontSize(footerFontSize);
-                    t.Span("/").FontSize(footerFontSize);
-                    t.TotalPages().FontSize(footerFontSize);
+                    t.CurrentPageNumber().FontSize(DefaultFooterFontSize);
+                    t.Span("/").FontSize(DefaultFooterFontSize);
+                    t.TotalPages().FontSize(DefaultFooterFontSize);
                 });
             });
         });
@@ -148,9 +145,7 @@ public static class SalesOrderPrintHelper
     private static void ComposeOrderContent(
         IContainer container,
         List<SalesOrderDetailDto> orders,
-        bool includeAmounts,
-        IReadOnlyDictionary<string, string>? styleMap,
-        IReadOnlyDictionary<string, OrderPrintColumnDefinitionDto>? columnMap)
+        bool includeAmounts)
     {
         container.Column(col =>
         {
@@ -165,17 +160,17 @@ public static class SalesOrderPrintHelper
                 }
 
                 // 订单头信息
-                ComposeOrderHeader(col.Item(), order, styleMap);
+                ComposeOrderHeader(col.Item(), order);
 
                 col.Item().PaddingVertical(3);
 
-                // 项次明细表（列可全隐藏时跳过）
-                var columns = BuildItemColumns(includeAmounts, columnMap);
+                // 项次明细表
+                var columns = BuildItemColumns(includeAmounts);
                 if (columns.Count > 0)
-                    ComposeOrderItemsTable(col.Item(), order.Items, columns, styleMap);
+                    ComposeOrderItemsTable(col.Item(), order.Items, columns);
 
                 // 汇总行
-                ComposeOrderSummary(col.Item(), order.Items, includeAmounts, styleMap);
+                ComposeOrderSummary(col.Item(), order.Items, includeAmounts);
             }
         });
     }
@@ -185,9 +180,9 @@ public static class SalesOrderPrintHelper
     /// 权重按内容实际宽度分配：订单编号 / 签订日期 / 业务员 收紧，客户简称 放宽，
     /// 使整行 4 个字段恒能在一行内显示完。2026-11-08：原「客户名称 + 最终客户」两字段合并为「客户简称」单字段（权重 5+4 → 9）。
     /// </summary>
-    private static void ComposeOrderHeader(IContainer container, SalesOrderDetailDto order, IReadOnlyDictionary<string, string>? styleMap)
+    private static void ComposeOrderHeader(IContainer container, SalesOrderDetailDto order)
     {
-        var fontSize = GetFloat(styleMap, OrderPrintStyleKeys.DocumentHeaderFontSize, 10f);
+        var fontSize = DefaultDocumentHeaderFontSize;
 
         container.Row(row =>
         {
@@ -216,16 +211,15 @@ public static class SalesOrderPrintHelper
 
     /// <summary>
     /// 项次明细表（含金额模式在结算方式之后追加 计价单位/单价/总价 三列）
-    /// 全部列使用相对权重（ColumnWeight）按比例铺满内容宽，默认权重按 10pt 字号从原版式等比换算。
+    /// 全部列使用相对权重（ColumnWeight）按比例铺满内容宽。
     /// </summary>
     private static void ComposeOrderItemsTable(
         IContainer container,
         List<OrderItemDto> items,
-        List<OrderPrintColumn> columns,
-        IReadOnlyDictionary<string, string>? styleMap)
+        List<OrderPrintColumn> columns)
     {
-        var headerFontSize = GetFloat(styleMap, OrderPrintStyleKeys.OrderTableHeaderFontSize, 10f);
-        var cellFontSize = GetFloat(styleMap, OrderPrintStyleKeys.OrderTableCellFontSize, 10f);
+        var headerFontSize = DefaultOrderTableHeaderFontSize;
+        var cellFontSize = DefaultOrderTableCellFontSize;
 
         // 权重总和很大时小权重列会被压到不足「单字符 + 内边距 + 边框」→ 分不到的列固定为最小宽，其余按原权重分剩余宽度
         var weights = columns.Select(c => (float)Math.Max(1, c.Weight)).ToList();
@@ -268,10 +262,9 @@ public static class SalesOrderPrintHelper
     private static void ComposeOrderSummary(
         IContainer container,
         List<OrderItemDto> items,
-        bool includeAmounts,
-        IReadOnlyDictionary<string, string>? styleMap)
+        bool includeAmounts)
     {
-        var fontSize = GetFloat(styleMap, OrderPrintStyleKeys.OrderSummaryFontSize, 9f);
+        var fontSize = DefaultOrderSummaryFontSize;
         var totalQty = items.Sum(i => i.Quantity ?? 0);
         var totalMeters = items.Sum(i => i.Meters ?? 0);
         var totalContractWeight = items.Sum(i => i.ContractWeight);
@@ -290,7 +283,7 @@ public static class SalesOrderPrintHelper
     }
 
     /// <summary>
-    /// 列规格（相对权重列；Key 对应 OrderPrintColumnDefinition.FieldKey，BlockKey=OrderItems）
+    /// 列规格（相对权重列）
     /// </summary>
     internal sealed class OrderPrintColumn
     {
@@ -311,91 +304,75 @@ public static class SalesOrderPrintHelper
     }
 
     /// <summary>
-    /// 订单项次列清单（默认按 10pt 字号等比换算权重；备注权重 = 交货日期 × 1.5）。
-    /// columnMap 命中「OrderItems|FieldKey」时覆盖：Visible=false 跳过、Label 改表头、ColumnIndex 改顺序、ColumnWeight 改权重。
+    /// 订单项次列清单（默认权重 = 原 OrderPrintColumnDefinition 库内现值）。
     /// </summary>
-    internal static List<OrderPrintColumn> BuildItemColumns(
-        bool includeAmounts = true,
-        IReadOnlyDictionary<string, OrderPrintColumnDefinitionDto>? columnMap = null)
+    internal static List<OrderPrintColumn> BuildItemColumns(bool includeAmounts = true)
     {
         // (Key, 默认权重, 表头, 取值, 右对齐)
-        var defaults = new List<(string Key, int Weight, string Header, Func<OrderItemDto, string> Render, bool AlignRight)>
+        var columns = new List<(string Key, int Weight, string Header, Func<OrderItemDto, string> Render, bool AlignRight)>
         {
-            ("Sequence", 22, "项次", it => it.Sequence.ToString(), false),
-            ("DeliveryDate", 54, "交货日期", it => it.DeliveryDate.ToString("yyyy-MM-dd"), false),
-            ("DelayPenalty", 44, "延期罚款", it => it.DelayPenalty ? "是" : "否", false),
-            ("PipeManufacturingType", 48, "物料名称", it => EnumHelper.GetDisplayName(it.PipeManufacturingType), false),
-            ("StandardNo", 60, "产品标准", it => it.StandardNo, false),
-            ("DeliveryState", 50, "交货状态", it => EnumHelper.GetDisplayName(it.DeliveryState), false),
-            ("DeliveryStateAppendix", 48, "交态附录", it => TextOrDash(it.DeliveryStateAppendix), false),
-            ("StandardGrade", 46, "标准牌号", it => it.StandardGrade, false),
-            ("OuterDiameter", 32, "外径", it => FormatDecimal(it.OuterDiameter), true),
-            ("WallThickness", 32, "壁厚", it => FormatDecimal(it.WallThickness), true),
-            ("LengthStatus", 46, "长度状态", it => EnumHelper.GetDisplayName(it.LengthStatus), false),
-            ("MinLength", 46, "最小长度", it => FormatNullableDecimal(it.MinLength), false),
-            ("MaxLength", 46, "最大长度", it => FormatNullableDecimal(it.MaxLength), false),
-            ("Quantity", 28, "支数", it => it.Quantity.HasValue ? it.Quantity.Value.ToString("G29") : "-", true),
-            ("Meters", 34, "米数", it => FormatWeightRound1(it.Meters), true),
-            ("ContractWeight", 46, "合同重量", it => FormatWeightRound1(it.ContractWeight), true),
-            ("SettlementMethod", 46, "结算方式", it => EnumHelper.GetDisplayName(it.SettlementMethod), false),
+            ("Sequence", 2, "项次", it => it.Sequence.ToString(), false),
+            ("DeliveryDate", 5, "交货日期", it => it.DeliveryDate.ToString("yyyy-MM-dd"), false),
+            ("DelayPenalty", 2, "延期罚款", it => it.DelayPenalty ? "是" : "否", false),
+            ("PipeManufacturingType", 4, "物料名称", it => EnumHelper.GetDisplayName(it.PipeManufacturingType), false),
+            ("StandardNo", 8, "产品标准", it => it.StandardNo, false),
+            ("DeliveryState", 5, "交货状态", it => EnumHelper.GetDisplayName(it.DeliveryState), false),
+            ("DeliveryStateAppendix", 4, "交态附录", it => TextOrDash(it.DeliveryStateAppendix), false),
+            ("StandardGrade", 6, "标准牌号", it => it.StandardGrade, false),
+            ("OuterDiameter", 3, "外径", it => FormatDecimal(it.OuterDiameter), true),
+            ("WallThickness", 3, "壁厚", it => FormatDecimal(it.WallThickness), true),
+            ("LengthStatus", 4, "长度状态", it => EnumHelper.GetDisplayName(it.LengthStatus), false),
+            ("MinLength", 4, "最小长度", it => FormatNullableDecimal(it.MinLength), false),
+            ("MaxLength", 4, "最大长度", it => FormatNullableDecimal(it.MaxLength), false),
+            ("Quantity", 2, "支数", it => it.Quantity.HasValue ? it.Quantity.Value.ToString("G29") : "-", true),
+            ("Meters", 2, "米数", it => FormatWeightRound1(it.Meters), true),
+            ("ContractWeight", 4, "合同重量", it => FormatWeightRound1(it.ContractWeight), true),
+            ("SettlementMethod", 3, "结算方式", it => EnumHelper.GetDisplayName(it.SettlementMethod), false),
         };
 
         if (includeAmounts)
         {
-            defaults.Add(("PricingUnit", 44, "计价单位", it => it.PricingUnit.HasValue ? EnumHelper.GetDisplayName(it.PricingUnit.Value) : "-", false));
-            defaults.Add(("UnitPrice", 34, "单价", it => it.UnitPrice.HasValue ? FormatMoney2(it.UnitPrice.Value) : "-", true));
-            defaults.Add(("TotalPrice", 46, "估算总价", it => it.TotalPrice.HasValue ? FormatMoney2(it.TotalPrice.Value) : "-", true));
+            columns.Add(("PricingUnit", 3, "计价单位", it => it.PricingUnit.HasValue ? EnumHelper.GetDisplayName(it.PricingUnit.Value) : "-", false));
+            columns.Add(("UnitPrice", 3, "单价", it => it.UnitPrice.HasValue ? FormatMoney2(it.UnitPrice.Value) : "-", true));
+            columns.Add(("TotalPrice", 3, "估算总价", it => it.TotalPrice.HasValue ? FormatMoney2(it.TotalPrice.Value) : "-", true));
         }
 
-        // 备注列权重 = 交货日期默认权重 × 1.5（54 → 81）
-        const int remarkWeight = 81;
-        defaults.Add(("Remark", remarkWeight, "备注", it => string.IsNullOrEmpty(it.Remark) ? "-" : it.Remark, false));
+        columns.Add(("Remark", 4, "备注", it => string.IsNullOrEmpty(it.Remark) ? "-" : it.Remark, false));
 
-        var resolved = new List<(int Order, int DefaultOrder, OrderPrintColumn Column)>();
-        for (var i = 0; i < defaults.Count; i++)
-        {
-            var d = defaults[i];
-            var header = d.Header;
-            var weight = d.Weight;
-            var order = i + 1;
-
-            if (columnMap != null && columnMap.TryGetValue($"{BlockOrderItems}|{d.Key}", out var cfg))
-            {
-                if (!cfg.Visible) continue;
-                if (!string.IsNullOrWhiteSpace(cfg.Label)) header = cfg.Label;
-                if (cfg.ColumnWeight > 0) weight = cfg.ColumnWeight;
-                if (cfg.ColumnIndex > 0) order = cfg.ColumnIndex;
-            }
-
-            resolved.Add((order, i, new OrderPrintColumn(d.Key, header, d.Render, Math.Max(1, weight), d.AlignRight)));
-        }
-
-        return resolved
-            .OrderBy(x => x.Order)
-            .ThenBy(x => x.DefaultOrder)
-            .Select(x => x.Column)
+        return columns
+            .Select(c => new OrderPrintColumn(c.Key, c.Header, c.Render, Math.Max(1, c.Weight), c.AlignRight))
             .ToList();
     }
 
     // ========== 技术要求内容 ==========
 
-    /// <summary>档名列默认宽度（pt，可经 OrderPrintSetting.ReqSectionNameWidth 覆盖）</summary>
-    private const float DefaultReqSectionNameWidth = 46f;
+    /// <summary>默认隐藏字段（原 OrderPrintColumnDefinition 库内 Visible=False 现值，不打印）</summary>
+    private static readonly HashSet<string> HiddenReqFieldKeys = new(StringComparer.Ordinal)
+    {
+        $"{BlockReqFinalInspection}|PortColoring",
+        $"{BlockReqFinalInspection}|RadiographicTest",
+        $"{BlockReqPhysicochemical}|TensileHighTemp",
+        $"{BlockReqPhysicochemical}|WeldJointTensile",
+        $"{BlockReqPhysicochemical}|ImpactTest",
+        $"{BlockReqPhysicochemical}|WeldJointImpact",
+        $"{BlockReqPhysicochemical}|WeldJointBend",
+        $"{BlockReqPhysicochemical}|Macrostructure",
+    };
 
-    /// <summary>技术要求字段默认相对权重（附加要求三项沿用原版式宽度比例：管帽 60 / 色标 78 / 喷印吃剩余 598）</summary>
+    /// <summary>技术要求字段默认相对权重（原 OrderPrintColumnDefinition 库内现值：附加要求 管帽 1 / 色标 4 / 喷印 8，其余统一 1）</summary>
     private static int DefaultReqFieldWeight(string blockKey, string fieldKey)
     {
         if (blockKey == BlockReqAdditional)
         {
             return fieldKey switch
             {
-                "PipeCap" => 60,
-                "ColorMarkRequirement" => 78,
-                "PrintingContent" => 598,
-                _ => 10
+                "PipeCap" => 1,
+                "ColorMarkRequirement" => 4,
+                "PrintingContent" => 8,
+                _ => 1
             };
         }
-        return 10;
+        return 1;
     }
 
     /// <summary>
@@ -404,21 +381,19 @@ public static class SalesOrderPrintHelper
     /// 每组内按 成检项目 / 表检明细 / 理化要求 / 附加要求 / 其它要求 五档各占一条带展示
     /// （每档一条带 = 上下结构两行：上行字段名、下行字段值，左侧档名竖跨两行）。
     /// 组内空值字段不打印；整组字段全为空时该组整体不打印。
-    /// 档内字段显隐/列名/顺序/权重可经 OrderPrintColumnDefinition 覆盖（区块 Key 见 BlockReq* 常量）。
+    /// 档内字段的默认显隐/权重对齐原 OrderPrintColumnDefinition 库内现值（区块 Key 见 BlockReq* 常量）。
     /// </summary>
     private static void ComposeRequirementsContent(
         IContainer container,
         SalesOrderDetailDto order,
-        List<ProductRequirementDto> requirements,
-        IReadOnlyDictionary<string, string>? styleMap,
-        IReadOnlyDictionary<string, OrderPrintColumnDefinitionDto>? columnMap)
+        List<ProductRequirementDto> requirements)
     {
-        var groupTitleFontSize = GetFloat(styleMap, OrderPrintStyleKeys.ReqGroupTitleFontSize, 10f);
+        var groupTitleFontSize = DefaultReqGroupTitleFontSize;
 
         container.Column(col =>
         {
             // 订单概要信息（与销售订单统一）
-            ComposeOrderHeader(col.Item(), order, styleMap);
+            ComposeOrderHeader(col.Item(), order);
 
             col.Item().PaddingVertical(5);
 
@@ -443,13 +418,13 @@ public static class SalesOrderPrintHelper
                     .Text(title).FontSize(groupTitleFontSize).Bold().AlignCenter();
 
                 // (1) 成检项目
-                ComposeSection(col, "成检项目", BlockReqFinalInspection, BuildFinalInspectionFields(req), styleMap, columnMap);
+                ComposeSection(col, "成检项目", BlockReqFinalInspection, BuildFinalInspectionFields(req));
 
                 // (2) 表检明细
-                ComposeSection(col, "表检明细", BlockReqSurfaceInspection, BuildInspectionFields(req), styleMap, columnMap);
+                ComposeSection(col, "表检明细", BlockReqSurfaceInspection, BuildInspectionFields(req));
 
                 // (3) 理化要求
-                ComposeSection(col, "理化要求", BlockReqPhysicochemical, BuildPhysicochemicalFields(req), styleMap, columnMap);
+                ComposeSection(col, "理化要求", BlockReqPhysicochemical, BuildPhysicochemicalFields(req));
 
                 // (4) 附加要求（管帽/色标要求 内容短 → 权重小；喷印内容 内容长 → 吃剩余）
                 ComposeSection(col, "附加要求", BlockReqAdditional, new List<(string Key, string Label, string Value)>
@@ -457,13 +432,13 @@ public static class SalesOrderPrintHelper
                     ("PipeCap", "管帽", TextOrDash(req.PipeCap)),
                     ("ColorMarkRequirement", "色标要求", TextOrDash(req.ColorMarkRequirement)),
                     ("PrintingContent", "喷印内容", TextOrDash(req.PrintingContent)),
-                }, styleMap, columnMap);
+                });
 
                 // (5) 其它要求（单字段组，省略字段名行；不含「要求类型」）
                 ComposeSection(col, "其它要求", BlockReqOther, new List<(string Key, string Label, string Value)>
                 {
                     ("OtherRequirement", "其他要求", TextOrDash(req.OtherRequirement)),
-                }, styleMap, columnMap, hideFieldNames: true);
+                }, hideFieldNames: true);
             }
         });
     }
@@ -626,54 +601,34 @@ public static class SalesOrderPrintHelper
     /// <summary>
     /// 单个档（分组）的「上下结构」单条带：左侧档名竖跨两行，右侧每字段一列
     /// —— 上行字段名、下行字段值；<paramref name="hideFieldNames"/> = true 时省略字段名行（单字段组用）。
-    /// 字段显隐/列名/顺序/权重可经 columnMap（锚点「blockKey|fieldKey」）覆盖；
-    /// 空值字段（`-` 或空白）不打印；该组字段全为空（或全被隐藏）时整组不渲染。
+    /// 空值字段（`-` 或空白）不打印；库内默认隐藏字段（HiddenReqFieldKeys）不打印；该组字段全为空时整组不渲染。
     /// </summary>
     private static void ComposeSection(
         ColumnDescriptor col,
         string sectionName,
         string blockKey,
         List<(string Key, string Label, string Value)> fields,
-        IReadOnlyDictionary<string, string>? styleMap,
-        IReadOnlyDictionary<string, OrderPrintColumnDefinitionDto>? columnMap,
         bool hideFieldNames = false)
     {
-        var sectionNameFontSize = GetFloat(styleMap, OrderPrintStyleKeys.ReqSectionNameFontSize, 10f);
-        var fieldNameFontSize = GetFloat(styleMap, OrderPrintStyleKeys.ReqFieldNameFontSize, 10f);
-        var fieldValueFontSize = GetFloat(styleMap, OrderPrintStyleKeys.ReqFieldValueFontSize, 10f);
+        var sectionNameFontSize = DefaultReqSectionNameFontSize;
+        var fieldNameFontSize = DefaultReqFieldNameFontSize;
+        var fieldValueFontSize = DefaultReqFieldValueFontSize;
 
-        var resolved = new List<(int Order, int DefaultIndex, string Label, string Value, int Weight)>();
-        for (var i = 0; i < fields.Count; i++)
+        var effective = new List<(string Label, string Value, int Weight)>();
+        foreach (var f in fields)
         {
-            var f = fields[i];
-            var label = f.Label;
-            var weight = DefaultReqFieldWeight(blockKey, f.Key);
-            var order = i + 1;
-
-            if (columnMap != null && columnMap.TryGetValue($"{blockKey}|{f.Key}", out var cfg))
-            {
-                if (!cfg.Visible) continue;
-                if (!string.IsNullOrWhiteSpace(cfg.Label)) label = cfg.Label;
-                if (cfg.ColumnWeight > 0) weight = cfg.ColumnWeight;
-                if (cfg.ColumnIndex > 0) order = cfg.ColumnIndex;
-            }
-
+            if (HiddenReqFieldKeys.Contains($"{blockKey}|{f.Key}")) continue;
             if (IsEmptyValue(f.Value)) continue;
-            resolved.Add((order, i, label, f.Value, Math.Max(1, weight)));
+            effective.Add((f.Label, f.Value, Math.Max(1, DefaultReqFieldWeight(blockKey, f.Key))));
         }
-
-        var effective = resolved
-            .OrderBy(x => x.Order)
-            .ThenBy(x => x.DefaultIndex)
-            .ToList();
         if (effective.Count == 0) return;
 
         var rowSpan = hideFieldNames ? 1u : 2u;
 
-        // 档名列宽（配置项）钳制在合理范围：至少 20pt，且给字段列留足最小宽，防止档名列把字段列挤成 0 宽触发布局异常
+        // 档名列宽钳制在合理范围：至少 20pt，且给字段列留足最小宽，防止档名列把字段列挤成 0 宽触发布局异常
         var minFieldColWidth = PrintColumnWidthHelper.MinColumnWidth(Math.Max(fieldNameFontSize, fieldValueFontSize), 2f, 0.5f);
         var maxSectionNameWidth = Math.Max(20f, PageContentWidth - effective.Count * minFieldColWidth);
-        var sectionNameWidth = Math.Clamp(GetFloat(styleMap, OrderPrintStyleKeys.ReqSectionNameWidth, DefaultReqSectionNameWidth), 20f, maxSectionNameWidth);
+        var sectionNameWidth = Math.Clamp(DefaultReqSectionNameWidth, 20f, maxSectionNameWidth);
         var availableFieldWidth = PageContentWidth - sectionNameWidth;
 
         // 字段列按权重分宽，分不到最小宽的列固定为最小宽，其余按原权重分剩余宽度
@@ -721,26 +676,6 @@ public static class SalesOrderPrintHelper
 
     /// <summary>文本打印：空白显示 "-"</summary>
     private static string TextOrDash(string? value) => string.IsNullOrWhiteSpace(value) ? "-" : value;
-
-    // ========== 配置读取 ==========
-
-    private static string GetString(IReadOnlyDictionary<string, string>? map, string key, string defaultValue)
-    {
-        if (map != null && map.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value))
-            return value.Trim();
-        return defaultValue;
-    }
-
-    private static float GetFloat(IReadOnlyDictionary<string, string>? map, string key, float defaultValue)
-    {
-        if (map != null && map.TryGetValue(key, out var value)
-            && float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
-            && parsed > 0)
-        {
-            return parsed;
-        }
-        return defaultValue;
-    }
 
     // ========== 表格单元格样式 ==========
 
