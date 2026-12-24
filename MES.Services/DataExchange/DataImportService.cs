@@ -2310,6 +2310,8 @@ public class DataImportService : IDataImportService
         if (underlyingType == typeof(decimal)) return decimal.Parse(value);
         if (underlyingType == typeof(double)) return double.Parse(value);
         if (underlyingType == typeof(DateTime)) return DateTime.Parse(value);
+        // 日志实体「时间」列（CreatedTime 为 DateTimeOffset）：导出格式 yyyy-MM-dd HH:mm:ss → 原样回读
+        if (underlyingType == typeof(DateTimeOffset)) return DateTimeOffset.Parse(value);
         if (underlyingType == typeof(bool))
         {
             if (value == "是" || value.ToLower() == "true" || value == "1") return true;

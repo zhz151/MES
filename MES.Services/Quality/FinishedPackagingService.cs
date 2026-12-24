@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
 using MES.Core.Constants;
 using MES.Core.Exceptions;
 using MES.Core.Helpers;
@@ -28,6 +29,8 @@ public class FinishedPackagingService : IFinishedPackagingService
     private readonly IConfigParameterService? _configService;
     private readonly INumberingRuleConfigService? _numberingRuleService;
     private readonly Dictionary<string, Dictionary<string, decimal>> _configMaps = new(StringComparer.OrdinalIgnoreCase);
+    private readonly IOperationLogService? _operationLogService;
+    private readonly ILogger<FinishedPackagingService>? _logger;
 
     public FinishedPackagingService(
         AppDbContext context,
@@ -36,7 +39,9 @@ public class FinishedPackagingService : IFinishedPackagingService
         IProductionRecordService productionRecordService,
         IOperatorNameValidator? operatorNameValidator = null,
         IConfigParameterService? configService = null,
-        INumberingRuleConfigService? numberingRuleService = null)
+        INumberingRuleConfigService? numberingRuleService = null,
+        IOperationLogService? operationLogService = null,
+        ILogger<FinishedPackagingService>? logger = null)
     {
         _context = context;
         _cache = cache;
@@ -45,6 +50,15 @@ public class FinishedPackagingService : IFinishedPackagingService
         _operatorNameValidator = operatorNameValidator;
         _configService = configService;
         _numberingRuleService = numberingRuleService;
+        _operationLogService = operationLogService;
+        _logger = logger;
+    }
+
+    private async Task LogOperationAsync(int entityId, string operationType, string detail, string? entityNo)
+    {
+        if (_operationLogService == null) return;
+        try { await _operationLogService.AddLogAsync("FinishedPackaging", entityId, operationType, detail, entityNo); }
+        catch (Exception ex) { _logger?.LogWarning(ex, "写操作日志失败（FinishedPackaging, {OperationType}, {EntityId}）", operationType, entityId); }
     }
 
     /// <summary>读取配置参数（实例内按类别缓存；未注入配置服务时回退默认值，便于既有单测）</summary>
@@ -268,6 +282,20 @@ public class FinishedPackagingService : IFinishedPackagingService
         // 主生产批号不允许改：一律以库内既有批号为准（批次派生字段全部按此批次重新覆写）
         // 附加批次可变 → 覆盖前保留旧值，刷新批次跟踪时新旧附加批次都要重算
         var oldAdditionalBatchNos = entity.AdditionalBatchNos;
+        var oldPackagingDate = entity.PackagingDate;
+        var oldShift = entity.Shift;
+        var oldOperator = entity.Operator;
+        var oldPackagingDestination = entity.PackagingDestination;
+        var oldQuantity = entity.Quantity;
+        var oldWeight = entity.Weight;
+        var oldPackageRemark = entity.PackageRemark;
+        var oldHeatNo = entity.HeatNo;
+        var oldPlantGrade = entity.PlantGrade;
+        var oldSpecification = entity.Specification;
+        var oldActualSpecification = entity.ActualSpecification;
+        var oldManufacturingStatus = entity.ManufacturingStatus;
+        var oldMeters = entity.Meters;
+        var oldCutLineCount = entity.CutLines.Count;
         await EnsureOperatorValidAsync(request.Operator);
         var snapshots = await LoadSnapshotsAsync(new[] { entity.ProductionBatchNo });
         var snapshot = RequireSnapshot(snapshots, entity.ProductionBatchNo);
@@ -314,12 +342,36 @@ public class FinishedPackagingService : IFinishedPackagingService
         entity.CutLines = rebuilt.CutLines;
 
         await _context.SaveChangesAsync();
+
+        var changes = new List<string>();
+        if (entity.PackagingDate != oldPackagingDate) changes.Add($"包装日期：{oldPackagingDate:yyyy-MM-dd} → {entity.PackagingDate:yyyy-MM-dd}");
+        if (entity.Shift != oldShift) changes.Add($"班次：{EnumText(oldShift)} → {EnumText(entity.Shift)}");
+        if (entity.Operator != oldOperator) changes.Add($"包装人：{oldOperator ?? "-"} → {entity.Operator ?? "-"}");
+        if (entity.PackagingDestination != oldPackagingDestination) changes.Add($"包装去向：{EnumHelper.GetDisplayName(oldPackagingDestination)} → {EnumHelper.GetDisplayName(entity.PackagingDestination)}");
+        if (entity.Quantity != oldQuantity) changes.Add($"支数：{oldQuantity?.ToString() ?? "-"} → {entity.Quantity?.ToString() ?? "-"}");
+        if (entity.Weight != oldWeight) changes.Add($"重量：{oldWeight:0.#} → {entity.Weight:0.#}");
+        if (entity.PackageRemark != oldPackageRemark) changes.Add($"包装备注：{oldPackageRemark ?? "-"} → {entity.PackageRemark ?? "-"}");
+        if (!string.Equals(entity.AdditionalBatchNos, oldAdditionalBatchNos, StringComparison.OrdinalIgnoreCase))
+            changes.Add($"附加批次：{oldAdditionalBatchNos ?? "-"} → {entity.AdditionalBatchNos ?? "-"}");
+        if (entity.HeatNo != oldHeatNo) changes.Add($"炉号：{oldHeatNo ?? "-"} → {entity.HeatNo ?? "-"}");
+        if (entity.PlantGrade != oldPlantGrade) changes.Add($"牌号：{oldPlantGrade ?? "-"} → {entity.PlantGrade ?? "-"}");
+        if (entity.Specification != oldSpecification) changes.Add($"规格：{oldSpecification ?? "-"} → {entity.Specification ?? "-"}");
+        if (entity.ActualSpecification != oldActualSpecification) changes.Add($"实际规格：{oldActualSpecification ?? "-"} → {entity.ActualSpecification ?? "-"}");
+        if (entity.ManufacturingStatus != oldManufacturingStatus) changes.Add($"制造状态：{oldManufacturingStatus ?? "-"} → {entity.ManufacturingStatus ?? "-"}");
+        if (entity.Meters != oldMeters) changes.Add($"米数：{oldMeters?.ToString("G29") ?? "-"} → {entity.Meters?.ToString("G29") ?? "-"}");
+        if (entity.CutLines.Count != oldCutLineCount) changes.Add($"定尺明细条数：{oldCutLineCount} → {entity.CutLines.Count}");
+        if (changes.Count > 0)
+            await LogOperationAsync(entity.Id, "变更", $"包装编号={entity.PackagingNo}；生产批号={entity.ProductionBatchNo}；" + string.Join("；", changes), entity.PackagingNo);
+
         InvalidateCaches();
         await RefreshBatchTrackingAsync(
             SplitBatchNos(entity.ProductionBatchNo, oldAdditionalBatchNos)
                 .Concat(SplitBatchNos(entity.ProductionBatchNo, entity.AdditionalBatchNos)));
         return MapToDto(entity);
     }
+
+    private static string EnumText<T>(T? value) where T : struct, Enum
+        => value.HasValue ? EnumHelper.GetDisplayName(value.Value) : "-";
 
     public async Task DeleteAsync(int id)
     {
@@ -328,6 +380,11 @@ public class FinishedPackagingService : IFinishedPackagingService
         var affectedBatchNos = SplitBatchNos(entity.ProductionBatchNo, entity.AdditionalBatchNos).ToList();
         _context.FinishedPackagingRecords.Remove(entity);
         await _context.SaveChangesAsync();
+
+        await LogOperationAsync(entity.Id, "删除",
+            $"包装编号={entity.PackagingNo}；生产批号={entity.ProductionBatchNo}；包装日期={entity.PackagingDate:yyyy-MM-dd}；包装人={entity.Operator ?? "-"}；包装去向={EnumHelper.GetDisplayName(entity.PackagingDestination)}；支数={entity.Quantity?.ToString() ?? "-"}；重量={entity.Weight:0.#}",
+            entity.PackagingNo);
+
         InvalidateCaches();
         await RefreshBatchTrackingAsync(affectedBatchNos);
     }

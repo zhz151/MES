@@ -597,11 +597,15 @@ public partial class AppDbContext
 
             entity.Property(e => e.Module).IsRequired().HasMaxLength(20);
             entity.Property(e => e.EntityId).IsRequired();
+            entity.Property(e => e.EntityNo).HasMaxLength(100);
             entity.Property(e => e.OperationType).IsRequired().HasMaxLength(20);
+            entity.Property(e => e.OperatorName).HasMaxLength(120);
             entity.Property(e => e.Detail).HasMaxLength(2000);
 
             entity.HasIndex(e => new { e.Module, e.EntityId })
                 .HasDatabaseName("IX_OperationLog_Module_EntityId");
+            entity.HasIndex(e => e.CreatedTime)
+                .HasDatabaseName("IX_OperationLog_CreatedTime");
         });
     }
 }

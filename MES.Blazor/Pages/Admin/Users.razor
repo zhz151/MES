@@ -17,6 +17,18 @@
                 </MudText>
             </CardHeaderContent>
             <CardHeaderActions>
+                <MudButton Variant="Variant.Outlined"
+                           Color="Color.Default"
+                           StartIcon="@Icons.Material.Filled.History"
+                           OnClick="OpenLoginLogsDialog" Class="mr-2">
+                    登录日志
+                </MudButton>
+                <MudButton Variant="Variant.Outlined"
+                           Color="Color.Default"
+                           StartIcon="@Icons.Material.Filled.ReceiptLong"
+                           OnClick="OpenOperationLogsDialog" Class="mr-2">
+                    操作日志
+                </MudButton>
                 <AuthorizeView Roles="@Roles.Policies.UserEdit">
                     <MudButton Variant="Variant.Filled"
                                Color="Color.Primary"

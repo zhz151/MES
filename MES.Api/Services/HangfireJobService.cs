@@ -95,6 +95,84 @@ public class HangfireJobService
     }
 
     /// <summary>
+    /// 登录日志过期清理定时任务（每天 03:40）：保留最近 365 天，分批删除更早记录。
+    /// </summary>
+    public async Task CleanupOldLoginLogsJob()
+    {
+        _logger.LogInformation("开始执行登录日志过期清理定时任务");
+
+        try
+        {
+            using var scope = _serviceProvider.CreateScope();
+            var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+            var cutoff = DateTimeOffset.Now.AddDays(-365);
+            const int batchSize = 500;
+            var total = 0;
+
+            while (true)
+            {
+                var batch = await context.LoginLogs
+                    .Where(l => l.CreatedTime < cutoff)
+                    .OrderBy(l => l.CreatedTime)
+                    .Take(batchSize)
+                    .ToListAsync();
+                if (batch.Count == 0) break;
+
+                context.LoginLogs.RemoveRange(batch);
+                await context.SaveChangesAsync();
+                total += batch.Count;
+            }
+
+            _logger.LogInformation("登录日志过期清理完成，共删除 {Count} 条记录（保留最近 365 天）", total);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "登录日志过期清理定时任务执行失败");
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// 操作日志过期清理定时任务（每天 03:50）：保留最近 365 天，分批删除更早记录。
+    /// </summary>
+    public async Task CleanupOldOperationLogsJob()
+    {
+        _logger.LogInformation("开始执行操作日志过期清理定时任务");
+
+        try
+        {
+            using var scope = _serviceProvider.CreateScope();
+            var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+            var cutoff = DateTimeOffset.Now.AddDays(-365);
+            const int batchSize = 500;
+            var total = 0;
+
+            while (true)
+            {
+                var batch = await context.OperationLogs
+                    .Where(l => l.CreatedTime < cutoff)
+                    .OrderBy(l => l.CreatedTime)
+                    .Take(batchSize)
+                    .ToListAsync();
+                if (batch.Count == 0) break;
+
+                context.OperationLogs.RemoveRange(batch);
+                await context.SaveChangesAsync();
+                total += batch.Count;
+            }
+
+            _logger.LogInformation("操作日志过期清理完成，共删除 {Count} 条记录（保留最近 365 天）", total);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "操作日志过期清理定时任务执行失败");
+            throw;
+        }
+    }
+
+    /// <summary>
     /// 全项目数据更新定时任务（中午 11:55 / 晚上 23:55 各一次）
     /// 兜底重建所有物化读模型 + 失效派生缓存，修复增量刷新漏网/异常数据导致的不同步。
     /// 执行顺序关键：WorkOrderExecutionSummary 先刷（数据源最广）→ OrderListSummary/WorkOrderListSummary（依赖执行读模型聚合）。

@@ -12,6 +12,7 @@ using MES.Data;
 using MES.Services.DataExchange;
 using MES.Tests.Tests;
 using MES.Data.Entities.Batch;
+using MES.Data.Entities.Infrastructure;
 using MES.Data.Entities.Configuration;
 using MES.Data.Entities.Materials;
 using MES.Data.Entities.Order;
@@ -45,9 +46,9 @@ public class DataExchangeServiceTests : TestBase
     // ========== Registry 验证 ==========
 
     [Fact]
-    public void Registry_包含所有88个实体()
+    public void Registry_包含所有93个实体()
     {
-        // （方法名 2026-12-18 起与实际一致：77 → 89，补登记漏登记实体 12 个；随即剔除读模型 FixedLengthWorkOrder → 88）
+        // 实体数变更记录（最新在上）
         // 2026-12-11：巡检平铺化 —— 删「质量-巡检明细」（InspectionPatrolItem）→ 78 → 77
         // 2026-10-15：删「工单-原锁预执行」（RawMaterialLockPreExecution）→ 91 → 90
         // 2026-10-15：删「工单-在产改制计划」「工单-在产主工单计划」及其工序组子表 → 90 → 87
@@ -74,7 +75,8 @@ public class DataExchangeServiceTests : TestBase
         // 2026-12-20：PrintTitleGlobalConfig 补 14 列（统一页脚 3 开关 + 列表打印约定 3 项 + 列表打印字体与样式 8 项），实体数不变（仍 90）
         // 2026-12-21：新增「计划排程-关联冷轧排程」（BatchColdRollPlan，G11 薄表）→ 90 → 91
         // 2026-12-23：新增「质量-轧拉首检」（ColdRollDrawFirstInspection）→ 91 → 92
-        DataExchangeRegistry.Registry.Should().HaveCount(92);
+        // 2026-12-25：新增「用户管理-登录日志」（LoginLog），原「其它-操作日志」更名「用户管理-操作日志」→ 92 → 93
+        DataExchangeRegistry.Registry.Should().HaveCount(93);
     }
 
     [Fact]
@@ -127,7 +129,7 @@ public class DataExchangeServiceTests : TestBase
     public void GetEntities_按上下文顺序排序()
     {
         var entities = DataExchangeRegistry.GetEntities();
-        entities.Should().HaveCount(92); // 2026-12-23 新增「质量-轧拉首检」（ColdRollDrawFirstInspection）后 91 → 92；2026-12-21 新增「计划排程-关联冷轧排程」（BatchColdRollPlan）后 90 → 91；2026-12-20 新增「系统参数-打印配置」+「系统参数-打印标题」后 88 → 90；2026-12-18 补登记漏登记实体 11 个（不含读模型 FixedLengthWorkOrder）后 77 → 88；2026-12-11 删「质量-巡检明细」后 78 → 77；2026-12-09 新增「周期-工作日历」后 77 → 78；2026-11-02 工资结算删除后 83 → 75；2026-11-04 计划排程删除后 75 → 72、交货状态附加天数删除后 72 → 71、工段天数/默认天数拆出（+2）后 71 → 73、附件保留期拆出（+1）后 73 → 74；2026-11-08 新增「批次-投料来源明细」后 74 → 75；2026-11-10 删「工单-库存使用计划」后 75 → 74；2026-11-17 新增「批次-轧拉坯称重」+「批次-定尺明细」后 74 → 76、新增「质量-成品包装」+「质量-成品包装定尺明细」后 76 → 78；2026-11-23 新增「物料-委外制成品单」后 78 → 79；2026-12-02 冷轧排程重构删除冷轧机台组/重点工段日产后 79 → 77
+        entities.Should().HaveCount(93); // 2026-12-25：新增「用户管理-登录日志」（LoginLog），原「其它-操作日志」更名「用户管理-操作日志」→ 92 → 93
 
         // 上下文分组出现顺序须与 ContextOrder 完全一致（组内按名称升序）
         var actual = entities.Select(e => e.Context).ToList();
@@ -340,6 +342,36 @@ public class DataExchangeServiceTests : TestBase
         // 下拉分组顺序：受托加工库组紧跟在仓库组之后出现
         var contexts = entities.Select(e => e.Context).Distinct().ToList();
         contexts.IndexOf("受托加工库").Should().Be(contexts.IndexOf("仓库") + 1);
+    }
+
+    [Fact]
+    public void Registry_用户管理日志_显示名与分组同步()
+    {
+        // 2026-12-25：原「其它-操作日志」更名并归入「用户管理」上下文；新增「用户管理-登录日志」；
+        // ContextOrder 新增「用户管理」（排最后）、移除已无实体使用的死前缀「其它」。
+        var opLog = DataExchangeRegistry.Registry["OperationLog"];
+        var loginLog = DataExchangeRegistry.Registry["LoginLog"];
+        opLog.DisplayName.Should().Be("用户管理-操作日志");
+        loginLog.DisplayName.Should().Be("用户管理-登录日志");
+        DataExchangeRegistry.GetContext(opLog.DisplayName).Should().Be("用户管理");
+        DataExchangeRegistry.GetContext(loginLog.DisplayName).Should().Be("用户管理");
+
+        DataExchangeRegistry.ContextOrder.Should().Contain("用户管理");
+        DataExchangeRegistry.ContextOrder.Should().NotContain("其它");
+        DataExchangeRegistry.ContextOrder.Last().Should().Be("用户管理");
+
+        // 两日志均为无业务键实体（导入按 ID 覆盖 / 无 ID 新增）
+        opLog.KeyColumn.Should().BeNull();
+        loginLog.KeyColumn.Should().BeNull();
+
+        // 列定义：时间列 CreatedTime 为 DateTimeOffset，登录日志 Success 为 bool
+        opLog.Columns.Should().Contain(c => c.Header == "时间" && c.Property == "CreatedTime" && c.PropertyType == typeof(DateTimeOffset));
+        loginLog.Columns.Should().Contain(c => c.Header == "时间" && c.Property == "CreatedTime" && c.PropertyType == typeof(DateTimeOffset));
+        loginLog.Columns.Should().Contain(c => c.Header == "是否成功" && c.Property == "Success" && c.PropertyType == typeof(bool));
+
+        var entities = DataExchangeRegistry.GetEntities();
+        entities.Where(e => e.Key == "OperationLog" || e.Key == "LoginLog")
+            .Select(e => e.Context).Should().OnlyContain(c => c == "用户管理");
     }
 
     [Fact]
@@ -663,6 +695,40 @@ public class DataExchangeServiceTests : TestBase
         saved!.Name.Should().Be("一号仓库");
         saved.SortOrder.Should().Be(1);
         saved.IsActive.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ImportAsync_日志类实体_保留Excel时间且模块中文翻译为Key()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateTestableService(ctx);
+
+        // 操作日志：Module 中文 → 英文 Key；「时间」列（CreatedTime）导入后不被 SaveChangesAsync 覆写为当前时间
+        var opBytes = CreateTestExcel("用户管理-操作日志",
+            new() { "时间", "模块", "操作类型", "业务编号", "操作人", "业务主键", "操作详情" },
+            new() { new() { "2026-03-15 08:30:45", "销售订单", "变更", "SO-001", "张三", "12", "修改备注" } });
+        var opResult = await svc.ImportAsync("OperationLog", opBytes, "test");
+        opResult.SuccessCount.Should().Be(1);
+
+        var op = await ctx.Set<OperationLog>().FirstAsync();
+        op.CreatedTime.DateTime.Should().Be(new DateTime(2026, 3, 15, 8, 30, 45));
+        op.Module.Should().Be("Order");
+        op.OperationType.Should().Be("变更");
+        op.EntityNo.Should().Be("SO-001");
+        op.OperatorName.Should().Be("张三");
+
+        // 登录日志：是否成功「是」→ true
+        var loginBytes = CreateTestExcel("用户管理-登录日志",
+            new() { "时间", "登录用户名", "姓名", "是否成功", "失败原因", "客户端IP" },
+            new() { new() { "2026-03-15 09:00:00", "zhou", "周某", "是", "", "127.0.0.1" } });
+        var loginResult = await svc.ImportAsync("LoginLog", loginBytes, "test");
+        loginResult.SuccessCount.Should().Be(1);
+
+        var login = await ctx.Set<MES.Data.Entities.Auth.LoginLog>().FirstAsync();
+        login.CreatedTime.DateTime.Should().Be(new DateTime(2026, 3, 15, 9, 0, 0));
+        login.UserName.Should().Be("zhou");
+        login.Success.Should().BeTrue();
+        login.Ip.Should().Be("127.0.0.1");
     }
 
     [Fact]
@@ -1316,10 +1382,16 @@ public class DataExchangeServiceTests : TestBase
         DataExchangeValueHelper.ToDisplay("ProcessType", "Piercing").Should().Be("穿孔");
         DataExchangeValueHelper.ToKey("ProcessType", "穿孔").Should().Be("Piercing");
 
-        DataExchangeValueHelper.ToDisplay("Module", "Order").Should().Be("订单");
-        DataExchangeValueHelper.ToDisplay("Module", "Batch").Should().Be("批次");
+        // 2026-12-25：Module 映射补全为 13 个模块（与操作日志弹窗 ModuleOptions 文案一致）
+        DataExchangeValueHelper.ToDisplay("Module", "Order").Should().Be("销售订单");
+        DataExchangeValueHelper.ToDisplay("Module", "Batch").Should().Be("生产批次");
         DataExchangeValueHelper.ToDisplay("Module", "WorkOrder").Should().Be("工单");
+        DataExchangeValueHelper.ToDisplay("Module", "FinishedPackaging").Should().Be("成品包装");
+        DataExchangeValueHelper.ToKey("Module", "销售订单").Should().Be("Order");
+        DataExchangeValueHelper.ToKey("Module", "生产批次").Should().Be("Batch");
+        // 兼容旧导出文案「订单」「批次」
         DataExchangeValueHelper.ToKey("Module", "订单").Should().Be("Order");
+        DataExchangeValueHelper.ToKey("Module", "批次").Should().Be("Batch");
 
         // 未识别属性/值 → null（原样兜底）
         DataExchangeValueHelper.ToDisplay("UnknownProp", "Any").Should().BeNull();

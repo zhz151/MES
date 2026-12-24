@@ -6,4 +6,9 @@ namespace MES.Core.Interfaces.Infrastructure;
 public interface ICurrentUser
 {
     string GetUserName();
+
+    /// <summary>
+    /// 当前登录用户是否为超级管理员（Admin 角色）
+    /// </summary>
+    bool IsAdmin();
 }

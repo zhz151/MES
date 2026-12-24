@@ -5,6 +5,7 @@ using MES.Core.DTOs.Materials;
 using MES.Core.Enums;
 using MES.Core.Exceptions;
 using MES.Core.Interfaces.Configuration;
+using MES.Core.Interfaces.Infrastructure;
 using MES.Core.Interfaces.Materials;
 using MES.Core.Interfaces.WorkOrder;
 using MES.Core.Models;
@@ -26,14 +27,14 @@ namespace MES.Tests.Services;
 public class SubcontractOrderServiceTests : TestBase
 {
     private SubcontractOrderService CreateService(AppDbContext ctx, Mock<IWorkOrderExecutionService>? woExecMock = null,
-        Dictionary<string, decimal>? configMap = null)
+        Dictionary<string, decimal>? configMap = null, IOperationLogService? operationLogService = null)
     {
         var configMock = new Mock<IConfigParameterService>();
         configMock.Setup(x => x.GetConfigMapAsync(It.IsAny<string>()))
             .ReturnsAsync(configMap ?? new Dictionary<string, decimal>());
         woExecMock ??= new Mock<IWorkOrderExecutionService>();
         var loggerMock = new Mock<ILogger<SubcontractOrderService>>();
-        return new SubcontractOrderService(ctx, new Mock<IPurchaseOrderService>().Object, configMock.Object, woExecMock.Object, loggerMock.Object, new MemoryCache(new MemoryCacheOptions()));
+        return new SubcontractOrderService(ctx, new Mock<IPurchaseOrderService>().Object, configMock.Object, woExecMock.Object, loggerMock.Object, new MemoryCache(new MemoryCacheOptions()), operationLogService: operationLogService);
     }
 
     private async Task<int> SeedSupplierAsync(AppDbContext ctx, string name = "委外供应商")
@@ -2211,5 +2212,60 @@ public class SubcontractOrderServiceTests : TestBase
         savedItem.PricingUnit.Should().Be(PricingUnit.PerKg);
         savedItem.ProcessUnitPrice.Should().Be(2m);
         savedItem.ProcessTotalAmount.Should().Be(500.00m); // 250kg × 2
+    }
+
+    // ========== 操作日志（仅变更/删除） ==========
+
+    [Fact]
+    public async Task UpdateAsync_字段变化_写变更日志()
+    {
+        var ctx = CreateDbContext();
+        var sid = await SeedSupplierAsync(ctx);
+        var order = await SeedOrderAsync(ctx, sid);
+        var logMock = new Mock<IOperationLogService>();
+        var svc = CreateService(ctx, operationLogService: logMock.Object);
+
+        await svc.UpdateAsync(order.Id, new UpdateSubcontractOrderRequest
+        {
+            SupplierId = sid,
+            ProcessType = "Piercing",
+            OutMaterialCategory = MaterialForm.RoundBar,
+            OutPlantGrade = "304",
+            OutSpecification = "273*10",
+            OutQuantity = 200,
+            OutWeight = 2000m,
+            RequiredRecoveryRate = 96.5m,
+            ReturnDeadline = DateTime.Today.AddDays(90),
+            ReturnItems = new List<MES.Core.DTOs.Materials.CreateReturnItemRequest>
+            {
+                new()
+                {
+                    MaterialCategory = MaterialForm.RoundBar,
+                    ProcessSpecification = "273*10",
+                    ProcessUnitPrice = 20m,
+                    ProcessTotalAmount = 4000m
+                }
+            }
+        });
+
+        logMock.Verify(x => x.AddLogAsync("SubcontractOrder", order.Id, "变更",
+            It.Is<string?>(d => d != null && d.Contains($"委外单号={order.OrderNo}") && d.Contains("发出数量：100 → 200") && d.Contains("委外牌号：")),
+            order.OrderNo), Times.Once);
+    }
+
+    [Fact]
+    public async Task DeleteAsync_写删除日志()
+    {
+        var ctx = CreateDbContext();
+        var sid = await SeedSupplierAsync(ctx);
+        var order = await SeedOrderAsync(ctx, sid);
+        var logMock = new Mock<IOperationLogService>();
+        var svc = CreateService(ctx, operationLogService: logMock.Object);
+
+        await svc.DeleteAsync(order.Id);
+
+        logMock.Verify(x => x.AddLogAsync("SubcontractOrder", order.Id, "删除",
+            It.Is<string?>(d => d != null && d.Contains($"委外单号={order.OrderNo}") && d.Contains("委外单位=") && d.Contains("明细条数=")),
+            order.OrderNo), Times.Once);
     }
 }

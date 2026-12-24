@@ -16,6 +16,7 @@ public class OutboundWriteService : IOutboundWriteService
     private readonly IWorkOrderExecutionService _workOrderExecutionService;
     private readonly ILogger<OutboundWriteService> _logger;
     private readonly IInventorySyncService? _syncService;
+    private readonly IOperationLogService? _operationLogService;
 
     private static readonly Expression<Func<OutboundRecord, OutboundRecordDto>> OutboundToDtoExpr = r => new OutboundRecordDto
     {
@@ -107,12 +108,28 @@ public class OutboundWriteService : IOutboundWriteService
         AppDbContext context,
         IWorkOrderExecutionService workOrderExecutionService,
         ILogger<OutboundWriteService> logger,
-        IInventorySyncService? syncService = null)
+        IInventorySyncService? syncService = null,
+        IOperationLogService? operationLogService = null)
     {
         _context = context;
         _workOrderExecutionService = workOrderExecutionService;
         _logger = logger;
         _syncService = syncService;
+        _operationLogService = operationLogService;
+    }
+
+    /// <summary>写操作日志（失败不影响业务，仅记警告）</summary>
+    private async Task LogOperationAsync(int entityId, string operationType, string? detail, string? entityNo)
+    {
+        if (_operationLogService == null) return;
+        try
+        {
+            await _operationLogService.AddLogAsync("OutboundRecord", entityId, operationType, detail, entityNo);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "写操作日志失败（OutboundRecord, {OperationType}, {EntityId}）", operationType, entityId);
+        }
     }
 
     private async Task TryRefreshExecutionSummaryAsync(string? workOrderNo)
@@ -597,6 +614,10 @@ public class OutboundWriteService : IOutboundWriteService
             await _context.SaveChangesAsync();
             await transaction.CommitAsync();
 
+            await LogOperationAsync((int)record.Id, "创建",
+                $"出库类型={EnumHelper.GetDisplayName(record.OutboundType)}, 入库号={record.InventoryBatchNo}, 出库工单号={record.WorkOrderNo}, 出库数量={record.OutboundQuantity}, 出库重量={record.OutboundWeight:G29}kg, 出库日期={record.OutboundDate:yyyy-MM-dd}, 备注={record.Remark}",
+                record.InventoryBatchNo);
+
             // 刷新出库记录实际写入的出库工单号（而非批次原工单号），保证计划所属工单读模型同步
             await TryRefreshExecutionSummaryAsync(record.WorkOrderNo);
 
@@ -725,6 +746,16 @@ public class OutboundWriteService : IOutboundWriteService
             await _context.SaveChangesAsync();
             await transaction.CommitAsync();
 
+            // 操作日志：批量出库合并为 1 条摘要（避免展开 N 条）
+            if (createdRecords.Count > 0)
+            {
+                var first = createdRecords[0];
+                var batchNos = string.Join("、", createdRecords.Select(r => r.InventoryBatchNo).Distinct());
+                await LogOperationAsync((int)first.Id, "创建",
+                    $"批量出库 {createdRecords.Count} 条, 入库号={batchNos}",
+                    first.InventoryBatchNo);
+            }
+
             // 刷新出库记录实际写入的出库工单号（而非批次原工单号），保证计划所属工单读模型同步
             var woNos = results
                 .Where(r => !string.IsNullOrWhiteSpace(r.WorkOrderNo))
@@ -781,6 +812,11 @@ public class OutboundWriteService : IOutboundWriteService
             var oldOutboundType = entity.OutboundType;
             var oldReturnSourceInventoryBatchNo = entity.ReturnSourceInventoryBatchNo;
             var oldSourceOrderNo = entity.SourceOrderNo;
+            // 变更检测基准值（覆写前捕获）
+            var oldOutboundDate = entity.OutboundDate;
+            var oldTargetCompany = entity.TargetCompany;
+            var oldRemark = entity.Remark;
+            var oldUsageDestination = entity.UsageDestination;
 
             entity.OutboundType = request.OutboundType ?? entity.OutboundType;
             entity.WorkOrderNo = request.WorkOrderNo ?? entity.WorkOrderNo;
@@ -854,6 +890,35 @@ public class OutboundWriteService : IOutboundWriteService
             await _context.SaveChangesAsync();
             await transaction.CommitAsync();
 
+            // 操作日志：汇总本次实际变更的字段
+            var outboundChanges = new List<string>();
+            if (oldOutboundType != entity.OutboundType)
+                outboundChanges.Add($"出库类型: {EnumHelper.GetDisplayName(oldOutboundType)} → {EnumHelper.GetDisplayName(entity.OutboundType)}");
+            if (!string.Equals(oldWorkOrderNo, entity.WorkOrderNo, StringComparison.Ordinal))
+                outboundChanges.Add($"出库工单号: {oldWorkOrderNo} → {entity.WorkOrderNo}");
+            if (!string.Equals(oldReturnSourceInventoryBatchNo, entity.ReturnSourceInventoryBatchNo, StringComparison.Ordinal))
+                outboundChanges.Add($"退货-原入库号: {oldReturnSourceInventoryBatchNo} → {entity.ReturnSourceInventoryBatchNo}");
+            if (!string.Equals(oldSourceOrderNo, entity.SourceOrderNo, StringComparison.Ordinal))
+                outboundChanges.Add($"来源单号: {oldSourceOrderNo} → {entity.SourceOrderNo}");
+            if (!string.Equals(oldTargetCompany, entity.TargetCompany, StringComparison.Ordinal))
+                outboundChanges.Add($"目标单位: {oldTargetCompany} → {entity.TargetCompany}");
+            if (oldQty != entity.OutboundQuantity)
+                outboundChanges.Add($"出库数量: {oldQty} → {entity.OutboundQuantity}");
+            if (oldWt != entity.OutboundWeight)
+                outboundChanges.Add($"出库重量: {oldWt:G29} → {entity.OutboundWeight:G29}kg");
+            if (oldOutboundMeters != entity.OutboundMeters)
+                outboundChanges.Add($"出库米数: {oldOutboundMeters?.ToString("G29") ?? "-"} → {entity.OutboundMeters?.ToString("G29") ?? "-"}");
+            if (oldOutboundDate != entity.OutboundDate)
+                outboundChanges.Add($"出库日期: {oldOutboundDate:yyyy-MM-dd} → {entity.OutboundDate:yyyy-MM-dd}");
+            if (!string.Equals(oldRemark, entity.Remark, StringComparison.Ordinal))
+                outboundChanges.Add($"备注: {oldRemark} → {entity.Remark}");
+            if (oldUsageDestination != entity.UsageDestination)
+                outboundChanges.Add($"领用去向: {oldUsageDestination} → {entity.UsageDestination}");
+            if (outboundChanges.Count > 0)
+                await LogOperationAsync((int)entity.Id, "变更",
+                    $"入库号={entity.InventoryBatchNo}, " + string.Join("; ", outboundChanges),
+                    entity.InventoryBatchNo);
+
             // 刷新出库记录实际工单号（可能被本次修改）；若工单号被变更，旧工单号也需重算（此前计入的出库量消失）
             await TryRefreshExecutionSummaryAsync(entity.WorkOrderNo);
             if (!string.IsNullOrWhiteSpace(oldWorkOrderNo)
@@ -924,6 +989,10 @@ public class OutboundWriteService : IOutboundWriteService
             _context.OutboundRecords.Remove(entity);
             await _context.SaveChangesAsync();
             await transaction.CommitAsync();
+
+            await LogOperationAsync((int)entity.Id, "删除",
+                $"出库类型={EnumHelper.GetDisplayName(entity.OutboundType)}, 入库号={entity.InventoryBatchNo}, 出库工单号={entity.WorkOrderNo}, 出库数量={entity.OutboundQuantity}, 出库重量={entity.OutboundWeight:G29}kg, 出库日期={entity.OutboundDate:yyyy-MM-dd}",
+                entity.InventoryBatchNo);
 
             // 刷新出库记录实际工单号（删除后该工单出库量减少）
             await TryRefreshExecutionSummaryAsync(workOrderNo);

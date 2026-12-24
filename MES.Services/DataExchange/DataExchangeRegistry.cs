@@ -958,12 +958,28 @@ public static class DataExchangeRegistry
 
         // === 去油/酸洗：入缸-出缸 1:1 合并进 ProductionRecord（2026-10-18），原两实体注册已删除 ===
 
-        ["OperationLog"] = new EntityDef("其它-操作日志", "其它-操作日志", typeof(MES.Data.Entities.Infrastructure.OperationLog), 8, null, new List<ColumnDef>
+        // 用户管理日志（2026-12-25）：原「其它-操作日志」改前缀「用户管理-」并补全列（时间/业务编号/操作人），同时新增登录日志
+        ["OperationLog"] = new EntityDef("用户管理-操作日志", "用户管理-操作日志", typeof(MES.Data.Entities.Infrastructure.OperationLog), 8, null, new List<ColumnDef>
         {
+            new("时间", "CreatedTime", typeof(DateTimeOffset)),
             new("模块", "Module"),
-            new("业务主键", "EntityId", typeof(int)),
             new("操作类型", "OperationType"),
+            new("业务编号", "EntityNo", typeof(string), isRequired: false),
+            new("操作人", "OperatorName", typeof(string), isRequired: false),
+            new("业务主键", "EntityId", typeof(int)),
             new("操作详情", "Detail", typeof(string), isRequired: false),
+        }),
+
+        ["LoginLog"] = new EntityDef("用户管理-登录日志", "用户管理-登录日志", typeof(MES.Data.Entities.Auth.LoginLog), 8, null, new List<ColumnDef>
+        {
+            new("时间", "CreatedTime", typeof(DateTimeOffset)),
+            new("登录用户名", "UserName"),
+            new("姓名", "FullName", typeof(string), isRequired: false),
+            new("用户ID", "UserId", typeof(string), isRequired: false),
+            new("是否成功", "Success", typeof(bool)),
+            new("失败原因", "FailReason", typeof(string), isRequired: false),
+            new("客户端IP", "Ip", typeof(string), isRequired: false),
+            new("User-Agent", "UserAgent", typeof(string), isRequired: false),
         }),
 
         ["InventoryBatch"] = new EntityDef("仓库-库存记录", "仓库-库存记录", typeof(MES.Data.Entities.Warehouse.InventoryBatch), 8, "InventoryBatchNo", new List<ColumnDef>
@@ -2056,7 +2072,7 @@ public static class DataExchangeRegistry
         "OrderItem", "ProductRequirement",
         "WorkOrder", "OrderDemandAdjustment", "WorkOrderPlan",
         "PurchaseOrder", "SubcontractOrder", "SubcontractFinishedOrder", "SubcontractReturnItem", "ProductionBatch",
-        "ProcessGroup", "ProductionRecord", "ProductionRecordCutLine", "BatchWeighing", "SectionOutsource", "OutsourceRecovery", "OutsourceVendorProfile", "QualityInspectionRecord", "FinishedPackagingRecord", "FinishedPackagingCutLine", "NdtInspectionReport", "ChemicalAnalysis", "HardnessTest", "GrainSizeTest", "PittingCorrosionTest", "IntergranularCorrosionTest", "TensileTest", "MetallographicTest", "FlatteningTest", "FlaringTest", "OperationLog", "InventoryBatch", "OutboundRecord", "ProductionBatchInventory",
+        "ProcessGroup", "ProductionRecord", "ProductionRecordCutLine", "BatchWeighing", "SectionOutsource", "OutsourceRecovery", "OutsourceVendorProfile", "QualityInspectionRecord", "FinishedPackagingRecord", "FinishedPackagingCutLine", "NdtInspectionReport", "ChemicalAnalysis", "HardnessTest", "GrainSizeTest", "PittingCorrosionTest", "IntergranularCorrosionTest", "TensileTest", "MetallographicTest", "FlatteningTest", "FlaringTest", "InventoryBatch", "OutboundRecord", "ProductionBatchInventory",
         // 受托加工库（2026-12-19 自仓库管理独立为一级菜单）
         "EntrustedInventoryBatch", "EntrustedOutboundRecord",
         "Equipment", "RepairOrder", "MaintenanceOrder", "InspectionRecord",
@@ -2075,19 +2091,23 @@ public static class DataExchangeRegistry
         "BatchPlanSchedule", "BatchColdRollPlan", "ColdRollSpecSchedule",
         "ProcessCardColumnDefinition", "ProcessCardStyleDefinition", "CertificatePrintColumnDefinition", "CertificatePrintSetting",
         "PrintTitleGlobalConfig", "PrintTitleConfig",
+        // 用户管理日志（2026-12-25）：无依赖，排最后
+        "OperationLog", "LoginLog",
     };
 
     /// <summary>
     /// 上下文归类顺序（数据工具「选择数据类型」下拉按此排序显示）：
-    /// 订单 → 工单 → 计划排程 → 生产执行 → 质量 → 物料 → 仓库 → 受托加工库 → 设备 → 产品标准 → 基础资料 → 生产参数 → 系统参数 → 其它
+    /// 订单 → 工单 → 计划排程 → 生产执行 → 质量 → 物料 → 仓库 → 受托加工库 → 设备 → 产品标准 → 基础资料 → 生产参数 → 系统参数 → 用户管理
     /// ⚠️ 2026-12-18：前缀统一按菜单上下文全名（批次→生产执行、标准→产品标准、结构/系统→系统参数、
-    /// 周期/排程→生产参数）；无菜单归属的实体（操作日志）以「其它-」为前缀并排最后；分组顺序同步重排。
+    /// 周期/排程→生产参数）；分组顺序同步重排。
     /// ⚠️ 2026-12-19：受托加工库自仓库管理独立为一级菜单，新增「受托加工库」上下文（排在「仓库」之后）。
+    /// ⚠️ 2026-12-25：操作日志/登录日志归「用户管理」上下文（原「其它-操作日志」更名「用户管理-操作日志」）；
+    /// 已无实体使用的死前缀「其它」移除（GetContext 未命中前缀时仍以「其它」兜底，护栏测试会拦未声明前缀）。
     /// </summary>
     public static readonly List<string> ContextOrder = new()
     {
         "订单", "工单", "计划排程", "生产执行", "质量", "物料", "仓库", "受托加工库", "设备", "产品标准",
-        "基础资料", "生产参数", "系统参数", "其它"
+        "基础资料", "生产参数", "系统参数", "用户管理"
     };
 
     /// <summary>

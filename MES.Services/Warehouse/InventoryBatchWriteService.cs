@@ -24,6 +24,7 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
     private readonly IWorkOrderListSummaryRefreshService? _listSummaryService;
     private readonly IConfigParameterService? _configService;
     private readonly INumberingRuleConfigService? _numberingRuleService;
+    private readonly IOperationLogService? _operationLogService;
     private static readonly SemaphoreSlim _batchNoLock = new(1, 1);
 
     private static InventoryBatchDto BatchToDto(
@@ -294,7 +295,8 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
         ILogger<InventoryBatchWriteService> logger,
         IWorkOrderListSummaryRefreshService? listSummaryService = null,
         IConfigParameterService? configService = null,
-        INumberingRuleConfigService? numberingRuleService = null)
+        INumberingRuleConfigService? numberingRuleService = null,
+        IOperationLogService? operationLogService = null)
     {
         _context = context;
         _workOrderExecutionService = workOrderExecutionService;
@@ -306,6 +308,21 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
         _listSummaryService = listSummaryService;
         _configService = configService;
         _numberingRuleService = numberingRuleService;
+        _operationLogService = operationLogService;
+    }
+
+    /// <summary>写操作日志（失败不影响业务，仅记警告）</summary>
+    private async Task LogOperationAsync(int entityId, string operationType, string? detail, string? entityNo)
+    {
+        if (_operationLogService == null) return;
+        try
+        {
+            await _operationLogService.AddLogAsync("InventoryBatch", entityId, operationType, detail, entityNo);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "写操作日志失败（InventoryBatch, {OperationType}, {EntityId}）", operationType, entityId);
+        }
     }
 
     private async Task TryRefreshExecutionSummaryAsync(string? workOrderNo)
@@ -949,6 +966,10 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
             await _context.SaveChangesAsync();
         }
 
+        await LogOperationAsync(entity.Id, "创建",
+            $"入库号={entity.InventoryBatchNo}, 仓库={warehouse.Name}, 来源={entity.InboundSource}, 牌号={entity.PlantGrade}, 规格={entity.Specification}, 生产批号={entity.ProductionBatchNo}, 入库数量={entity.InitialQuantity}, 入库重量={entity.InitialWeight:G29}kg",
+            entity.InventoryBatchNo);
+
         // 订单类成品入库 → 定尺联通视图 G5 成品入库聚合源，主动失效其列表缓存（2026-09-08 缓存新鲜度治理）
         if (IsOrderFinished(entity.MaterialForm, entity.QualityStatus, entity.WorkOrderNo))
             _fixedLengthWorkOrderService.InvalidateCaches();
@@ -1518,6 +1539,16 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
             }
         }
 
+        // 操作日志：批量入库合并为 1 条摘要（避免展开 N 条）
+        if (createdEntities.Count > 0)
+        {
+            var first = createdEntities[0];
+            var batchNos = string.Join("、", createdEntities.Select(e => e.InventoryBatchNo));
+            await LogOperationAsync(first.Id, "创建",
+                $"批量入库 {createdEntities.Count} 条, 仓库={warehouse.Name}, 入库号={batchNos}",
+                first.InventoryBatchNo);
+        }
+
         // 订单类成品批量入库 → 定尺联通视图 G5 成品入库聚合源，主动失效其列表缓存（2026-09-08 缓存新鲜度治理）
         if (createdEntities.Any(e => IsOrderFinished(e.MaterialForm, e.QualityStatus, e.WorkOrderNo)))
             _fixedLengthWorkOrderService.InvalidateCaches();
@@ -1571,6 +1602,22 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
         var oldWeight = entity.InitialWeight;
         var oldMeters = entity.Meters;
         var oldRemainingMeters = entity.RemainingMeters;
+        // 变更检测基准值（覆写前捕获）
+        var oldBatchNo = entity.InventoryBatchNo;
+        var oldInboundDate = entity.InboundDate;
+        var oldHeatNo = entity.HeatNo;
+        var oldLengthStatus = entity.LengthStatus;
+        var oldMinLength = entity.MinLength;
+        var oldMaxLength = entity.MaxLength;
+        var oldUnitWeight = entity.UnitWeight;
+        var oldManufacturingStatus = entity.ManufacturingStatus;
+        var oldManufacturingStatusAppendix = entity.ManufacturingStatusAppendix;
+        var oldLocationArea = entity.LocationArea;
+        var oldLocationRack = entity.LocationRack;
+        var oldRemark = entity.Remark;
+        var oldMaterialForm = entity.MaterialForm;
+        var oldQualityStatus = entity.QualityStatus;
+        var oldAdditionalBatchEntries = entity.AdditionalBatchEntries;
         // 变更前是否订单类成品（参与定尺联通视图 G5 聚合），物料三维可在此翻转（2026-09-08 缓存新鲜度治理）
         var wasAffectsFixedLengthView = IsOrderFinished(entity.MaterialForm, entity.QualityStatus, entity.WorkOrderNo);
 
@@ -1709,6 +1756,51 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
 
         await _context.SaveChangesAsync();
 
+        // 操作日志：汇总本次实际变更的字段
+        var batchUpdateChanges = new List<string>();
+        if (!string.Equals(oldBatchNo, entity.InventoryBatchNo, StringComparison.Ordinal))
+            batchUpdateChanges.Add($"入库号: {oldBatchNo} → {entity.InventoryBatchNo}");
+        if (oldInboundDate != entity.InboundDate)
+            batchUpdateChanges.Add($"入库日期: {oldInboundDate:yyyy-MM-dd} → {entity.InboundDate:yyyy-MM-dd}");
+        if (!string.Equals(oldHeatNo, entity.HeatNo, StringComparison.Ordinal))
+            batchUpdateChanges.Add($"炉号: {oldHeatNo} → {entity.HeatNo}");
+        if (!string.Equals(oldLengthStatus, entity.LengthStatus, StringComparison.Ordinal))
+            batchUpdateChanges.Add($"长度状态: {oldLengthStatus} → {entity.LengthStatus}");
+        if (oldMinLength != entity.MinLength)
+            batchUpdateChanges.Add($"最小长度: {oldMinLength?.ToString("G29") ?? "-"} → {entity.MinLength?.ToString("G29") ?? "-"}");
+        if (oldMaxLength != entity.MaxLength)
+            batchUpdateChanges.Add($"最大长度: {oldMaxLength?.ToString("G29") ?? "-"} → {entity.MaxLength?.ToString("G29") ?? "-"}");
+        if (oldUnitWeight != entity.UnitWeight)
+            batchUpdateChanges.Add($"单重: {oldUnitWeight?.ToString("G29") ?? "-"} → {entity.UnitWeight?.ToString("G29") ?? "-"}");
+        if (oldQuantity != entity.InitialQuantity)
+            batchUpdateChanges.Add($"入库数量: {oldQuantity} → {entity.InitialQuantity}");
+        if (oldWeight != entity.InitialWeight)
+            batchUpdateChanges.Add($"入库重量: {oldWeight:G29} → {entity.InitialWeight:G29}kg");
+        if (oldMeters != entity.Meters)
+            batchUpdateChanges.Add($"米数: {oldMeters?.ToString("G29") ?? "-"} → {entity.Meters?.ToString("G29") ?? "-"}");
+        if (!string.Equals(oldManufacturingStatus, entity.ManufacturingStatus, StringComparison.Ordinal))
+            batchUpdateChanges.Add($"制造状态: {oldManufacturingStatus} → {entity.ManufacturingStatus}");
+        if (!string.Equals(oldManufacturingStatusAppendix, entity.ManufacturingStatusAppendix, StringComparison.Ordinal))
+            batchUpdateChanges.Add($"制态附录: {oldManufacturingStatusAppendix} → {entity.ManufacturingStatusAppendix}");
+        if (!string.Equals(oldLocationArea, entity.LocationArea, StringComparison.Ordinal))
+            batchUpdateChanges.Add($"库区: {oldLocationArea} → {entity.LocationArea}");
+        if (!string.Equals(oldLocationRack, entity.LocationRack, StringComparison.Ordinal))
+            batchUpdateChanges.Add($"库位: {oldLocationRack} → {entity.LocationRack}");
+        if (!string.Equals(oldRemark, entity.Remark, StringComparison.Ordinal))
+            batchUpdateChanges.Add($"备注: {oldRemark} → {entity.Remark}");
+        if (oldMaterialForm != entity.MaterialForm)
+            batchUpdateChanges.Add($"物料类型: {oldMaterialForm} → {entity.MaterialForm}");
+        if (oldQualityStatus != entity.QualityStatus)
+            batchUpdateChanges.Add($"质量状态: {oldQualityStatus} → {entity.QualityStatus}");
+        if (!string.Equals(oldAdditionalBatchEntries, entity.AdditionalBatchEntries, StringComparison.Ordinal))
+            batchUpdateChanges.Add($"附加生产批号: {oldAdditionalBatchEntries} → {entity.AdditionalBatchEntries}");
+        if (!string.Equals(oldLinkedWorkOrderNo, entity.WorkOrderNo, StringComparison.Ordinal))
+            batchUpdateChanges.Add($"工单号: {oldLinkedWorkOrderNo} → {entity.WorkOrderNo}");
+        if (batchUpdateChanges.Count > 0)
+            await LogOperationAsync(entity.Id, "变更",
+                $"入库号={entity.InventoryBatchNo}, 生产批号={entity.ProductionBatchNo}, " + string.Join("; ", batchUpdateChanges),
+                entity.InventoryBatchNo);
+
         // 定尺切割长度匹配标识重算（长度状态/最小长度可能已变更；仅成品库 FG 核查；生产批次+工单号任一缺失 → 清空）
         var matchValue = hasBothLinks
             ? ComputeCutLengthMatch(updWhCode, entity.MaterialForm, entity.QualityStatus, entity.LengthStatus,
@@ -1777,6 +1869,10 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
 
         _context.InventoryBatches.Remove(entity);
         await _context.SaveChangesAsync();
+
+        await LogOperationAsync(id, "删除",
+            $"入库号={entity.InventoryBatchNo}, 生产批号={entity.ProductionBatchNo}, 牌号={entity.PlantGrade}, 规格={entity.Specification}, 入库数量={entity.InitialQuantity}, 入库重量={entity.InitialWeight:G29}kg",
+            entity.InventoryBatchNo);
 
         if (wasAffectsFixedLengthView)
             _fixedLengthWorkOrderService.InvalidateCaches();

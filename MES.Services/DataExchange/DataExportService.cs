@@ -121,7 +121,8 @@ public class DataExportService : IDataExportService
                 }
                 else if (value is DateTimeOffset dto)
                 {
-                    sheet.Cells[row, col + 1].Value = dto.ToString("yyyy-MM-dd HH:mm");
+                    // 日志类实体「时间」列（CreatedTime）：导出精确到秒（yyyy-MM-dd HH:mm:ss）
+                    sheet.Cells[row, col + 1].Value = dto.ToString("yyyy-MM-dd HH:mm:ss");
                 }
                 else if (value is bool b)
                 {
@@ -308,6 +309,11 @@ public class DataExportService : IDataExportService
             {
                 sheet.Cells[sampleRow, importColumns.IndexOf(colDef) + 1].Value = DateTime.Today.ToString("yyyy-MM-dd");
             }
+            else if (colDef.PropertyType == typeof(DateTimeOffset) || colDef.PropertyType == typeof(DateTimeOffset?))
+            {
+                // 日志实体「时间」列（DateTimeOffset）：导出/导入均为 yyyy-MM-dd HH:mm:ss
+                sheet.Cells[sampleRow, importColumns.IndexOf(colDef) + 1].Value = DateTime.Today.ToString("yyyy-MM-dd") + " 00:00:00";
+            }
             else if (colDef.PropertyType == typeof(bool) || colDef.PropertyType == typeof(bool?))
             {
                 sheet.Cells[sampleRow, importColumns.IndexOf(colDef) + 1].Value = "是";
@@ -326,7 +332,7 @@ public class DataExportService : IDataExportService
                 sheet.Cells[sampleRow, importColumns.IndexOf(colDef) + 1].Value = colDef.Property switch
                 {
                     "ProcessType" => "穿孔",
-                    "Module" => "订单",
+                    "Module" => "销售订单",
                     _ => colDef.Header
                 };
             }

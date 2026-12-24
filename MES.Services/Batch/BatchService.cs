@@ -909,7 +909,7 @@ public class BatchService : IBatchService
 
         _logger.LogInformation("创建生产批次 {ProductionBatchNo} (工单: {WorkOrderNo})", batchNo, entity.WorkOrderNo);
 
-        await _operationLogService.AddLogAsync("Batch",entity.Id, "创建", $"工单号={entity.WorkOrderNo}, 生产类型={entity.ProductionType}, 制造物品={entity.ManufacturingItem}, 制成倍数={entity.ProductionRatio}, 领料支数={entity.InputQuantity}, 领料重量={entity.InputWeight?.ToString("G29")}kg");
+        await _operationLogService.AddLogAsync("Batch",entity.Id, "创建", $"工单号={entity.WorkOrderNo}, 生产类型={entity.ProductionType}, 制造物品={entity.ManufacturingItem}, 制成倍数={entity.ProductionRatio}, 领料支数={entity.InputQuantity}, 领料重量={entity.InputWeight?.ToString("G29")}kg", entity.ProductionBatchNo);
 
         await TryRefreshExecutionSummaryAsync(entity.WorkOrderNo);
         await TryRefreshListSummaryAsync(entity.SalesOrderNo);
@@ -1223,7 +1223,7 @@ public class BatchService : IBatchService
         if (entity.CurrentValidQty != oldValidQty) changes.Add($"领料支数: {oldValidQty} → {entity.CurrentValidQty}");
         if (entity.CurrentValidWeight != oldValidWeight) changes.Add($"领料重量: {oldValidWeight?.ToString("G29")} → {entity.CurrentValidWeight?.ToString("G29")}kg");
         if (changes.Count > 0)
-            await _operationLogService.AddLogAsync("Batch",id, "变更", string.Join("; ", changes));
+            await _operationLogService.AddLogAsync("Batch",id, "变更", string.Join("; ", changes), entity.ProductionBatchNo);
 
 
         _logger.LogInformation("更新生产批次 {ProductionBatchNo} (Id={Id})", entity.ProductionBatchNo, id);
@@ -1288,12 +1288,12 @@ public class BatchService : IBatchService
 
             if (isForceCompleteRelease)
             {
-                await _operationLogService.AddLogAsync("Batch", id, "变更", "释放强制完成");
+                await _operationLogService.AddLogAsync("Batch", id, "变更", "释放强制完成", entity.ProductionBatchNo);
             }
             else
             {
                 var logDetail = $"状态变更: {oldStatus} → {newStatus}";
-                await _operationLogService.AddLogAsync("Batch", id, "变更", logDetail);
+                await _operationLogService.AddLogAsync("Batch", id, "变更", logDetail, entity.ProductionBatchNo);
             }
 
             await transaction.CommitAsync();
@@ -1424,7 +1424,7 @@ public class BatchService : IBatchService
         }
 
         // 先记录删除日志
-        await _operationLogService.AddLogAsync("Batch", id, "删除", $"生产批号={entity.ProductionBatchNo}, 工单号={entity.WorkOrderNo}");
+        await _operationLogService.AddLogAsync("Batch", id, "删除", $"生产批号={entity.ProductionBatchNo}, 工单号={entity.WorkOrderNo}", entity.ProductionBatchNo);
 
         // 删除批次（ProcessGroup 通过 Cascade 自动删除）
         _context.ProductionBatches.Remove(entity);
@@ -2047,7 +2047,7 @@ public class BatchService : IBatchService
                 $"删除生产模式「{string.Join("、", cleanupRemovedProcessNames)}」时一并清理关联记录："
                 + $"生产记录{cleanupProdRecords.Count}个、委外记录{cleanupOutsources.Count}个（含回收记录{cleanupOutsourceRecoveries.Count}条）、"
                 + $"检验记录{cleanupInspections.Count}个、巡检记录{cleanupPatrols.Count}个、"
-                + $"自检反馈{cleanupFeedbacks.Count}个、称重记录{cleanupWeighingIds.Count}个");
+                + $"自检反馈{cleanupFeedbacks.Count}个、称重记录{cleanupWeighingIds.Count}个", entity.ProductionBatchNo);
         }
 
         // 3d. 创建新生产模式
@@ -2199,7 +2199,7 @@ public class BatchService : IBatchService
         if (entity.CurrentValidQty != oldValidQty) changes.Add($"领料支数: {oldValidQty} → {entity.CurrentValidQty}");
         if (entity.CurrentValidWeight != oldValidWeight) changes.Add($"领料重量: {oldValidWeight?.ToString("G29")} → {entity.CurrentValidWeight?.ToString("G29")}kg");
         if (changes.Count > 0)
-            await _operationLogService.AddLogAsync("Batch",id, "变更", string.Join("; ", changes));
+            await _operationLogService.AddLogAsync("Batch",id, "变更", string.Join("; ", changes), entity.ProductionBatchNo);
 
 
         // ===== 5. 生产模式已变更，刷新批次跟踪字段 =====
@@ -2638,7 +2638,7 @@ public class BatchService : IBatchService
 
         _logger.LogInformation("拆分创建生产批次 {ProductionBatchNo} (原批次: {SourceBatchNo})", splitNo, source.ProductionBatchNo);
 
-        await _operationLogService.AddLogAsync("Batch", child.Id, "拆分", $"由原批次 {source.ProductionBatchNo} 拆分创建，领料支数={child.InputQuantity}, 领料重量={child.InputWeight?.ToString("G29")}kg");
+        await _operationLogService.AddLogAsync("Batch", child.Id, "拆分", $"由原批次 {source.ProductionBatchNo} 拆分创建，领料支数={child.InputQuantity}, 领料重量={child.InputWeight?.ToString("G29")}kg", child.ProductionBatchNo);
 
         await TryRefreshExecutionSummaryAsync(child.WorkOrderNo);
         await TryRefreshListSummaryAsync(child.SalesOrderNo);

@@ -1,0 +1,226 @@
+@* 登录日志只读弹窗（入口：用户管理页「登录日志」按钮）
+   展示成功/失败登录审计记录：时间、用户名、结果、失败原因、IP、User-Agent。
+   数据由 Hangfire 定时任务保留最近 365 天。 *@
+@using MES.Core.Models
+@inject LoginLogService LoginLogService
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <div class="d-flex align-center flex-wrap" Style="gap:6px;">
+            <MudIcon Icon="@Icons.Material.Filled.History" Size="Size.Small" Color="Color.Primary" />
+            <MudText Typo="Typo.h6">登录日志</MudText>
+        </div>
+    </TitleContent>
+    <DialogContent>
+        <MudGrid Class="mb-2">
+            <MudItem xs="12" md="4">
+                <MudTextField T="string"
+                              Label="搜索 - 用户名/姓名/IP/失败原因/UA"
+                              Value="_keyword"
+                              ValueExpression="@(() => _keyword)"
+                              Immediate="true"
+                              DebounceInterval="400"
+                              ValueChanged="OnFilterChanged"
+                              Adornment="Adornment.End"
+                              AdornmentIcon="@Icons.Material.Filled.Search"
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense" />
+            </MudItem>
+            <MudItem xs="12" md="2">
+                <MudSelect T="string"
+                           Label="结果"
+                           Value="_successFilter"
+                           ValueChanged="OnSuccessFilterChanged"
+                           Variant="Variant.Outlined"
+                           Margin="Margin.Dense"
+                           Dense="true">
+                    <MudSelectItem T="string" Value="@((string?)null)">全部</MudSelectItem>
+                    <MudSelectItem T="string" Value="@("true")">成功</MudSelectItem>
+                    <MudSelectItem T="string" Value="@("false")">失败</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <div class="d-flex align-center" Style="gap:6px;">
+                    <MudTextField T="string"
+                                  Label="开始日期"
+                                  Placeholder="yyyy-MM-dd"
+                                  @bind-Value="_dateFromText"
+                                  Variant="Variant.Outlined"
+                                  Margin="Margin.Dense"
+                                  Style="flex:1;min-width:0;" />
+                    <MudTextField T="string"
+                                  Label="结束日期"
+                                  Placeholder="yyyy-MM-dd"
+                                  @bind-Value="_dateToText"
+                                  Variant="Variant.Outlined"
+                                  Margin="Margin.Dense"
+                                  Style="flex:1;min-width:0;" />
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
+                               OnClick="ApplyDateFilter">查询</MudButton>
+                    <MudButton Variant="Variant.Text" Size="Size.Small"
+                               OnClick="ClearFilters">清除</MudButton>
+                </div>
+            </MudItem>
+        </MudGrid>
+
+        <MudTable @ref="_table"
+                  T="LoginLogDto"
+                  ServerData="LoadServerData"
+                  Dense="true"
+                  Hover="true"
+                  Class="auto-table"
+                  Elevation="0"
+                  Breakpoint="Breakpoint.None"
+                  RowsPerPage="_pageSize"
+                  RowsPerPageLabel="每页行数:">
+            <HeaderContent>
+                <MudTh>时间</MudTh>
+                <MudTh>用户名</MudTh>
+                <MudTh>姓名</MudTh>
+                <MudTh>结果</MudTh>
+                <MudTh>失败原因</MudTh>
+                <MudTh>IP</MudTh>
+                <MudTh>User-Agent</MudTh>
+            </HeaderContent>
+            <RowTemplate Context="item">
+                <MudTd Style="white-space:nowrap;">@item.CreatedTime.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")</MudTd>
+                <MudTd>@(string.IsNullOrWhiteSpace(item.UserName) ? "-" : item.UserName)</MudTd>
+                <MudTd>@(string.IsNullOrWhiteSpace(item.FullName) ? "-" : item.FullName)</MudTd>
+                <MudTd>
+                    <MudChip Size="Size.Small" Color="@(item.Success ? Color.Success : Color.Error)">
+                        @(item.Success ? "成功" : "失败")
+                    </MudChip>
+                </MudTd>
+                <MudTd>@(string.IsNullOrWhiteSpace(item.FailReason) ? "-" : item.FailReason)</MudTd>
+                <MudTd>@(string.IsNullOrWhiteSpace(item.Ip) ? "-" : item.Ip)</MudTd>
+                <MudTd>
+                    @{ var ua = string.IsNullOrWhiteSpace(item.UserAgent) ? "-" : item.UserAgent; }
+                    <div class="cell-clamp" title="@ua">@ua</div>
+                </MudTd>
+            </RowTemplate>
+            <NoRecordsContent>
+                <MudText Typo="Typo.body2" Class="text-secondary">暂无登录日志</MudText>
+            </NoRecordsContent>
+            <LoadingContent>
+                <MudText Typo="Typo.body2" Class="text-secondary">加载中...</MudText>
+            </LoadingContent>
+            <PagerContent>
+                <MudTablePager PageSizeOptions="new int[]{10,20,50,100}" />
+            </PagerContent>
+        </MudTable>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Text" OnClick="Close">关闭</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private MudDialogInstance MudDialog { get; set; } = default!;
+
+    private MudTable<LoginLogDto>? _table;
+    private int _pageSize = 20;
+    private string _keyword = string.Empty;
+    private string? _successFilter;
+    private string _dateFromText = string.Empty;
+    private string _dateToText = string.Empty;
+    private DateTime? _dateFrom;
+    private DateTime? _dateTo;
+    private int _loadVersion;
+
+    private bool? _successBool => string.IsNullOrEmpty(_successFilter) ? null : _successFilter == "true";
+
+    private async Task<TableData<LoginLogDto>> LoadServerData(TableState state)
+    {
+        _pageSize = state.PageSize;
+        var version = ++_loadVersion;
+        try
+        {
+            var result = await LoginLogService.GetPagedAsync(
+                state.Page + 1,
+                state.PageSize,
+                string.IsNullOrWhiteSpace(_keyword) ? null : _keyword.Trim(),
+                _successBool,
+                _dateFrom,
+                _dateTo,
+                isDescending: true);
+
+            if (version != _loadVersion)
+                return new TableData<LoginLogDto> { Items = Array.Empty<LoginLogDto>(), TotalItems = 0 };
+
+            if (result.Success && result.Data != null)
+                return new TableData<LoginLogDto> { Items = result.Data.Items, TotalItems = result.Data.TotalCount };
+
+            Snackbar.Add($"加载登录日志失败: {result.Message}", Severity.Error);
+            return new TableData<LoginLogDto> { Items = Array.Empty<LoginLogDto>(), TotalItems = 0 };
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"加载登录日志失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
+            return new TableData<LoginLogDto> { Items = Array.Empty<LoginLogDto>(), TotalItems = 0 };
+        }
+    }
+
+    private async Task OnFilterChanged(string value)
+    {
+        _keyword = value ?? string.Empty;
+        if (_table != null) await _table.ReloadServerData();
+    }
+
+    private async Task OnSuccessFilterChanged(string? value)
+    {
+        _successFilter = value;
+        if (_table != null) await _table.ReloadServerData();
+    }
+
+    private async Task ApplyDateFilter()
+    {
+        DateTime? from = null;
+        DateTime? to = null;
+        if (!string.IsNullOrWhiteSpace(_dateFromText))
+        {
+            if (!DateTime.TryParse(_dateFromText.Trim(), out var f))
+            {
+                Snackbar.Add("开始日期格式错误，应为 yyyy-MM-dd", Severity.Warning);
+                return;
+            }
+            from = f.Date;
+        }
+        if (!string.IsNullOrWhiteSpace(_dateToText))
+        {
+            if (!DateTime.TryParse(_dateToText.Trim(), out var t))
+            {
+                Snackbar.Add("结束日期格式错误，应为 yyyy-MM-dd", Severity.Warning);
+                return;
+            }
+            to = t.Date;
+        }
+        if (from.HasValue && to.HasValue && from > to)
+        {
+            Snackbar.Add("开始日期不能晚于结束日期", Severity.Warning);
+            return;
+        }
+        _dateFrom = from;
+        _dateTo = to;
+        if (_table != null) await _table.ReloadServerData();
+    }
+
+    private async Task ClearFilters()
+    {
+        _keyword = string.Empty;
+        _successFilter = null;
+        _dateFromText = string.Empty;
+        _dateToText = string.Empty;
+        _dateFrom = null;
+        _dateTo = null;
+        if (_table != null) await _table.ReloadServerData();
+    }
+
+    private void Close() => MudDialog.Close();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && _table != null)
+            await _table.ReloadServerData();
+    }
+}

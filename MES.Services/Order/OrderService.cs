@@ -1180,7 +1180,7 @@ public class OrderService : IOrderService
 
         _logger.LogInformation("创建订单成功: {OrderNumber}", salesOrder.OrderNumber);
 
-        await _operationLogService.AddLogAsync("Order", salesOrder.Id, "创建", $"订单号={salesOrder.OrderNumber}, 客户={salesOrder.CustomerShortName}");
+        await _operationLogService.AddLogAsync("Order", salesOrder.Id, "创建", $"订单号={salesOrder.OrderNumber}, 客户={salesOrder.CustomerShortName}", salesOrder.OrderNumber);
 
         return new SalesOrderListDto
         {
@@ -1243,6 +1243,10 @@ public class OrderService : IOrderService
             throw new BusinessException("订单不存在");
 
         var oldOrderNumber = salesOrder.OrderNumber;
+        var oldSignDate = salesOrder.SignDate;
+        var oldCustomerShortName = salesOrder.CustomerShortName;
+        var oldSalesman = salesOrder.Salesman;
+        var oldStatus = salesOrder.Status;
 
         if (!string.IsNullOrEmpty(request.OrderNumber) && request.OrderNumber != salesOrder.OrderNumber)
         {
@@ -1305,14 +1309,20 @@ public class OrderService : IOrderService
         await RefreshByOrderIdAsync(salesOrder.Id);
         await RefreshExecutionAndListSummaryAsync(oldOrderNumber, salesOrder.OrderNumber);
 
-        // 记录变更日志
+        // 记录变更日志（对比修改前值，仅记录实际变化字段）
         var updateChanges = new List<string>();
-        if (!string.IsNullOrEmpty(request.OrderNumber) && request.OrderNumber != salesOrder.OrderNumber)
-            updateChanges.Add($"订单号变更");
-        if (request.Status.HasValue)
-            updateChanges.Add($"状态: {GetStatusText(request.Status.Value)}");
+        if (oldOrderNumber != salesOrder.OrderNumber)
+            updateChanges.Add($"订单号: {oldOrderNumber} → {salesOrder.OrderNumber}");
+        if (oldSignDate != salesOrder.SignDate)
+            updateChanges.Add($"签订日期: {oldSignDate:yyyy-MM-dd} → {salesOrder.SignDate:yyyy-MM-dd}");
+        if (!string.Equals(oldCustomerShortName, salesOrder.CustomerShortName, StringComparison.Ordinal))
+            updateChanges.Add($"客户简称: {oldCustomerShortName} → {salesOrder.CustomerShortName}");
+        if (!string.Equals(oldSalesman, salesOrder.Salesman, StringComparison.Ordinal))
+            updateChanges.Add($"业务员: {oldSalesman} → {salesOrder.Salesman}");
+        if (oldStatus != salesOrder.Status)
+            updateChanges.Add($"状态: {GetStatusText(oldStatus)} → {GetStatusText(salesOrder.Status)}");
         if (updateChanges.Count > 0)
-            await _operationLogService.AddLogAsync("Order", id, "变更", string.Join("; ", updateChanges));
+            await _operationLogService.AddLogAsync("Order", id, "变更", string.Join("; ", updateChanges), salesOrder.OrderNumber);
 
         return new SalesOrderListDto
         {
@@ -1410,7 +1420,7 @@ public class OrderService : IOrderService
         // 6. 刷新读模型（事务已提交，在 using 块之外执行）
         await RefreshByOrderIdAsync(salesOrder.Id);
 
-        await _operationLogService.AddLogAsync("Order", id, "删除", $"订单号={salesOrder.OrderNumber}");
+        await _operationLogService.AddLogAsync("Order", id, "删除", $"订单号={salesOrder.OrderNumber}", salesOrder.OrderNumber);
 
         _logger.LogInformation("订单 {OrderNumber} 已被删除，同时自动清理了 {Count} 个关联工单",
             salesOrder.OrderNumber, workOrderCount);
@@ -1454,7 +1464,7 @@ public class OrderService : IOrderService
             throw;
         }
 
-        await _operationLogService.AddLogAsync("Order", orderId, "变更", $"删除项次: {orderItem.Sequence}");
+        await _operationLogService.AddLogAsync("Order", orderId, "变更", $"删除项次: {orderItem.Sequence}", salesOrder.OrderNumber);
 
         // 项次变更后先标记工单为"待修正"，再刷新读模型
         await MarkWorkOrdersPendingAsync(salesOrder.OrderNumber);
@@ -1727,7 +1737,7 @@ public class OrderService : IOrderService
             salesOrder.OrderNumber, request.NewItems.Count, request.UpdatedItems.Count, request.DeletedItemIds.Count);
 
         await _operationLogService.AddLogAsync("Order", id, "变更",
-            $"批量保存: 新增{request.NewItems.Count}项, 更新{request.UpdatedItems.Count}项, 删除{request.DeletedItemIds.Count}项");
+            $"批量保存: 新增{request.NewItems.Count}项, 更新{request.UpdatedItems.Count}项, 删除{request.DeletedItemIds.Count}项", salesOrder.OrderNumber);
 
         var resultItems = salesOrder.OrderItems
             .Where(oi => !request.DeletedItemIds.Contains(oi.Id))

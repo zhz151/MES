@@ -19,7 +19,24 @@ public static class DataExchangeValueHelper
             // 2026-11-03：记录来源与完工来源共用同一取值域（SCAN/MANUAL）
             "DataSource" or "CompletedDataSource" => value is "SCAN" or "MANUAL" ? StringEnumDisplayHelper.GetDataSourceText(value) : null,
             "ProcessType" => value switch { "Piercing" => "穿孔", _ => null },
-            "Module" => value switch { "Order" => "订单", "Batch" => "批次", "WorkOrder" => "工单", _ => null },
+            // 操作日志模块（与用户管理「操作日志」弹窗 ModuleOptions 显示文案一致）
+            "Module" => value switch
+            {
+                "Order" => "销售订单",
+                "Batch" => "生产批次",
+                "WorkOrder" => "工单",
+                "ProductionRecord" => "生产记录",
+                "QualityInspectionRecord" => "检验记录",
+                "InventoryBatch" => "仓库入库",
+                "OutboundRecord" => "仓库出库",
+                "SectionOutsource" => "委外发出",
+                "OutsourceRecovery" => "委外回收",
+                "Ncr" => "不合格报告",
+                "PurchaseOrder" => "采购订单",
+                "SubcontractOrder" => "委外订单",
+                "FinishedPackaging" => "成品包装",
+                _ => null
+            },
             // 2026-11-02：检验项与生产工段并级，工位/无损检验/自检反馈的检验项列存工段英文 Key
             "InspectionItem" => ConvertInspectionItems(value, toKey: false),
             "InspectionType" => ConvertInspectionItems(value, toKey: false),
@@ -37,7 +54,24 @@ public static class DataExchangeValueHelper
         {
             "DataSource" or "CompletedDataSource" => value switch { "扫码" => "SCAN", "手动" => "MANUAL", _ => null },
             "ProcessType" => value switch { "穿孔" => "Piercing", _ => null },
-            "Module" => value switch { "订单" => "Order", "批次" => "Batch", "工单" => "WorkOrder", _ => null },
+            // 兼容旧导出文案「订单/批次/工单」
+            "Module" => value switch
+            {
+                "销售订单" or "订单" => "Order",
+                "生产批次" or "批次" => "Batch",
+                "工单" => "WorkOrder",
+                "生产记录" => "ProductionRecord",
+                "检验记录" => "QualityInspectionRecord",
+                "仓库入库" => "InventoryBatch",
+                "仓库出库" => "OutboundRecord",
+                "委外发出" => "SectionOutsource",
+                "委外回收" => "OutsourceRecovery",
+                "不合格报告" => "Ncr",
+                "采购订单" => "PurchaseOrder",
+                "委外订单" => "SubcontractOrder",
+                "成品包装" => "FinishedPackaging",
+                _ => null
+            },
             "InspectionItem" => ConvertInspectionItems(value, toKey: true),
             "InspectionType" => ConvertInspectionItems(value, toKey: true),
             "CompletionType" => ConvertColdRollScheduleType(value, toKey: true),

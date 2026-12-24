@@ -103,6 +103,8 @@ public static class ApiEndpoints
 
     // ===== User Management =====
     public const string Users = "api/users";
+    public const string LoginLog = "api/login-log";
+    public const string OperationLog = "api/operation-log";
 
     // ===== Configuration 配置 =====
     public const string ProcessDefinition = "api/process-definition";

@@ -20,13 +20,15 @@ public class PurchaseOrderService : IPurchaseOrderService
     private readonly ILogger<PurchaseOrderService> _logger;
     private readonly Dictionary<string, Dictionary<string, decimal>> _configMaps = new();
     private readonly IMemoryCache _cache;
+    private readonly IOperationLogService? _operationLogService;
 
     // 空值筛选哨兵（与前端 ExcelFilter/BatchPlans 的 "__EXCEL_FILTER_NULL__" 一致）
     private const string FilterNull = "__EXCEL_FILTER_NULL__";
 
     public PurchaseOrderService(AppDbContext context, IConfigParameterService configService,
         IWorkOrderExecutionService workOrderExecutionService, ILogger<PurchaseOrderService> logger, IMemoryCache cache,
-        INumberingRuleConfigService? numberingRuleService = null)
+        INumberingRuleConfigService? numberingRuleService = null,
+        IOperationLogService? operationLogService = null)
     {
         _context = context;
         _configService = configService;
@@ -34,6 +36,14 @@ public class PurchaseOrderService : IPurchaseOrderService
         _workOrderExecutionService = workOrderExecutionService;
         _logger = logger;
         _cache = cache;
+        _operationLogService = operationLogService;
+    }
+
+    private async Task LogOperationAsync(int entityId, string operationType, string detail, string? entityNo)
+    {
+        if (_operationLogService == null) return;
+        try { await _operationLogService.AddLogAsync("PurchaseOrder", entityId, operationType, detail, entityNo); }
+        catch (Exception ex) { _logger.LogWarning(ex, "写操作日志失败（PurchaseOrder, {OperationType}, {EntityId}）", operationType, entityId); }
     }
 
     private async Task TryRefreshExecutionSummaryAsync(string? sourceWorkOrderNo)
@@ -551,6 +561,19 @@ public class PurchaseOrderService : IPurchaseOrderService
         // 来源工单号变更时，旧工单读模型也需刷新（G4~G10 可用余量等）
         var oldSourceWorkOrderNo = entity.SourceWorkOrderNo;
 
+        var oldSupplierName = entity.SupplierName;
+        var oldMaterialCategory = entity.MaterialCategory;
+        var oldPlantGrade = entity.PlantGrade;
+        var oldSpecification = entity.Specification;
+        var oldQuantity = entity.Quantity;
+        var oldWeight = entity.Weight;
+        var oldRequiredDate = entity.RequiredDate;
+        var oldPricingUnit = entity.PricingUnit;
+        var oldUnitPrice = entity.UnitPrice;
+        var oldTotalAmount = entity.TotalAmount;
+        var oldRemark = entity.Remark;
+        var oldStatus = entity.Status;
+
         // 管理员可无视状态编辑任何采购单（Completed 也可改），但改了内容同样必须重算状态
         // ⚠️ 2026-11-09：原管理员分支直接返回、跳过 RecalcPurchaseStatus，导致管理员改重量/支数后状态长期背离实际到货
         if (entity.Status == PurchaseOrderStatus.Completed && !isAdmin)
@@ -583,6 +606,24 @@ public class PurchaseOrderService : IPurchaseOrderService
         }
 
         await _context.SaveChangesAsync();
+
+        var changes = new List<string>();
+        if (entity.SupplierName != oldSupplierName) changes.Add($"供应商：{oldSupplierName ?? "-"} → {entity.SupplierName ?? "-"}");
+        if (entity.MaterialCategory != oldMaterialCategory) changes.Add($"物料分类：{EnumHelper.GetDisplayName(oldMaterialCategory)} → {EnumHelper.GetDisplayName(entity.MaterialCategory)}");
+        if (entity.PlantGrade != oldPlantGrade) changes.Add($"牌号：{oldPlantGrade ?? "-"} → {entity.PlantGrade ?? "-"}");
+        if (entity.Specification != oldSpecification) changes.Add($"规格：{oldSpecification ?? "-"} → {entity.Specification ?? "-"}");
+        if (entity.Quantity != oldQuantity) changes.Add($"数量：{oldQuantity?.ToString() ?? "-"} → {entity.Quantity?.ToString() ?? "-"}");
+        if (entity.Weight != oldWeight) changes.Add($"重量：{oldWeight:0.#} → {entity.Weight:0.#}");
+        if (entity.RequiredDate != oldRequiredDate) changes.Add($"要求到货日期：{oldRequiredDate:yyyy-MM-dd} → {entity.RequiredDate:yyyy-MM-dd}");
+        if (entity.PricingUnit != oldPricingUnit) changes.Add($"计价单位：{(oldPricingUnit.HasValue ? EnumHelper.GetDisplayName(oldPricingUnit.Value) : "-")} → {(entity.PricingUnit.HasValue ? EnumHelper.GetDisplayName(entity.PricingUnit.Value) : "-")}");
+        if (entity.UnitPrice != oldUnitPrice) changes.Add($"单价：{oldUnitPrice?.ToString("G29") ?? "-"} → {entity.UnitPrice?.ToString("G29") ?? "-"}");
+        if (entity.TotalAmount != oldTotalAmount) changes.Add($"总金额：{oldTotalAmount:0.##} → {entity.TotalAmount:0.##}");
+        if (!string.Equals(entity.SourceWorkOrderNo, oldSourceWorkOrderNo, StringComparison.OrdinalIgnoreCase))
+            changes.Add($"来源工单号：{oldSourceWorkOrderNo ?? "-"} → {entity.SourceWorkOrderNo ?? "-"}");
+        if (entity.Remark != oldRemark) changes.Add($"备注：{oldRemark ?? "-"} → {entity.Remark ?? "-"}");
+        if (entity.Status != oldStatus) changes.Add($"状态：{EnumHelper.GetDisplayName(oldStatus)} → {EnumHelper.GetDisplayName(entity.Status)}");
+        if (changes.Count > 0)
+            await LogOperationAsync(entity.Id, "变更", $"采购单号={entity.OrderNo}；" + string.Join("；", changes), entity.OrderNo);
 
         // 来源工单号变更 → 级联更新该采购单入库的库存批次（排除订单成品区）
         await TryCascadeInventoryBatchWorkOrderAsync(entity.OrderNo, oldSourceWorkOrderNo, entity.SourceWorkOrderNo);
@@ -663,6 +704,8 @@ public class PurchaseOrderService : IPurchaseOrderService
 
         entity.IsForceCompleted = request.IsForceCompleted;
 
+        var oldStatus = entity.Status;
+
         if (entity.IsForceCompleted)
             entity.Status = PurchaseOrderStatus.Completed;
         else
@@ -676,6 +719,10 @@ public class PurchaseOrderService : IPurchaseOrderService
         }
 
         await _context.SaveChangesAsync();
+        if (entity.Status != oldStatus)
+            await LogOperationAsync(entity.Id, "变更",
+                $"采购单号={entity.OrderNo}；状态：{EnumHelper.GetDisplayName(oldStatus)} → {EnumHelper.GetDisplayName(entity.Status)}（强制完成={entity.IsForceCompleted}）",
+                entity.OrderNo);
         await TryRefreshExecutionSummaryAsync(entity.SourceWorkOrderNo);
     }
 
@@ -701,6 +748,11 @@ public class PurchaseOrderService : IPurchaseOrderService
         var deletedWoNo = entity.SourceWorkOrderNo;
         _context.PurchaseOrders.Remove(entity);
         await _context.SaveChangesAsync();
+
+        await LogOperationAsync(entity.Id, "删除",
+            $"采购单号={entity.OrderNo}；供应商={entity.SupplierName ?? "-"}；物料分类={entity.MaterialCategory}；牌号={entity.PlantGrade}；规格={entity.Specification}；数量={entity.Quantity}；重量={entity.Weight:0.#}；状态={EnumHelper.GetDisplayName(entity.Status)}",
+            entity.OrderNo);
+
         await TryRefreshExecutionSummaryAsync(deletedWoNo);
     }
 

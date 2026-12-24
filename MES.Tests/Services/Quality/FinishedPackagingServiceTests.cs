@@ -31,6 +31,10 @@ public class FinishedPackagingServiceTests : TestBase
     private static FinishedPackagingService CreateService(AppDbContext ctx, IAttachmentStorage storage)
         => new(ctx, new MemoryCache(new MemoryCacheOptions()), storage, Mock.Of<IProductionRecordService>());
 
+    private static FinishedPackagingService CreateService(AppDbContext ctx, IOperationLogService operationLogService)
+        => new(ctx, new MemoryCache(new MemoryCacheOptions()), CreateStorageMock().Object,
+            Mock.Of<IProductionRecordService>(), operationLogService: operationLogService);
+
     private static FinishedPackagingService CreateService(
         AppDbContext ctx, IProductionRecordService productionRecordService)
         => new(ctx, new MemoryCache(new MemoryCacheOptions()), CreateStorageMock().Object, productionRecordService);
@@ -1269,6 +1273,57 @@ public class FinishedPackagingServiceTests : TestBase
         }
 
         await ctx.SaveChangesAsync();
+    }
+
+    // ========== 操作日志（仅变更/删除） ==========
+
+    [Fact]
+    public async Task CreateAsync_不写操作日志()
+    {
+        var ctx = CreateDbContext();
+        await SeedBatchAsync(ctx, "PB-1", LengthStatus.NonFixed);
+        var logMock = new Mock<IOperationLogService>();
+        var svc = CreateService(ctx, logMock.Object);
+
+        await svc.CreateAsync(NewRequest("PB-1"));
+
+        logMock.Verify(x => x.AddLogAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<string>(),
+            It.IsAny<string?>(), It.IsAny<string?>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_字段变化_写变更日志()
+    {
+        var ctx = CreateDbContext();
+        await SeedBatchAsync(ctx, "PB-1", LengthStatus.NonFixed);
+        var logMock = new Mock<IOperationLogService>();
+        var svc = CreateService(ctx, logMock.Object);
+        var created = await svc.CreateAsync(NewRequest("PB-1"));
+
+        var update = NewRequest("PB-1");
+        update.PackagingDate = new DateTime(2026, 12, 1);
+        update.Weight = 1300m;
+        await svc.UpdateAsync(created.Id, update);
+
+        logMock.Verify(x => x.AddLogAsync("FinishedPackaging", created.Id, "变更",
+            It.Is<string?>(d => d != null && d.Contains($"包装编号={created.PackagingNo}") && d.Contains("包装日期：") && d.Contains("重量：1200 → 1300")),
+            created.PackagingNo), Times.Once);
+    }
+
+    [Fact]
+    public async Task DeleteAsync_写删除日志()
+    {
+        var ctx = CreateDbContext();
+        await SeedBatchAsync(ctx, "PB-1", LengthStatus.NonFixed);
+        var logMock = new Mock<IOperationLogService>();
+        var svc = CreateService(ctx, logMock.Object);
+        var created = await svc.CreateAsync(NewRequest("PB-1"));
+
+        await svc.DeleteAsync(created.Id);
+
+        logMock.Verify(x => x.AddLogAsync("FinishedPackaging", created.Id, "删除",
+            It.Is<string?>(d => d != null && d.Contains($"包装编号={created.PackagingNo}") && d.Contains("生产批号=PB-1") && d.Contains("包装人=张三")),
+            created.PackagingNo), Times.Once);
     }
 
     private static OrderItem NewOrderItem(string orderNo, int sequence, LengthStatus lengthStatus,

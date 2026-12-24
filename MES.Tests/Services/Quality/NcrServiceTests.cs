@@ -27,11 +27,17 @@ public class NcrServiceTests : TestBase
         => CreateService(ctx, Mock.Of<IAttachmentStorage>());
 
     private NcrService CreateService(AppDbContext ctx, IAttachmentStorage storage)
+        => CreateService(ctx, storage, null);
+
+    private NcrService CreateService(AppDbContext ctx, IOperationLogService operationLogService)
+        => CreateService(ctx, Mock.Of<IAttachmentStorage>(), operationLogService);
+
+    private NcrService CreateService(AppDbContext ctx, IAttachmentStorage storage, IOperationLogService? operationLogService)
     {
         var configMock = new Mock<IConfigParameterService>();
         configMock.Setup(x => x.GetConfigMapAsync(It.IsAny<string>()))
             .ReturnsAsync(new Dictionary<string, decimal>());
-        return new(ctx, Microsoft.Extensions.Logging.Abstractions.NullLogger<NcrService>.Instance, configMock.Object, new MemoryCache(new MemoryCacheOptions()), storage);
+        return new(ctx, Microsoft.Extensions.Logging.Abstractions.NullLogger<NcrService>.Instance, configMock.Object, new MemoryCache(new MemoryCacheOptions()), storage, operationLogService);
     }
 
     private async Task<ProductionBatch> SeedBatchAsync(AppDbContext ctx, string batchNo = "BATCH001")
@@ -1636,5 +1642,102 @@ public class NcrServiceTests : TestBase
         var act = () => svc.PrintSelectedAsync(new[] { 9999 }, new List<PrintColumnDef>());
 
         await act.Should().ThrowAsync<BusinessException>();
+    }
+
+    // ========== 操作日志（仅变更/删除） ==========
+
+    [Fact]
+    public async Task CreateAsync_不写操作日志()
+    {
+        var ctx = CreateDbContext();
+        await SeedBatchAsync(ctx);
+        var logMock = new Mock<IOperationLogService>();
+        var svc = CreateService(ctx, logMock.Object);
+
+        await svc.CreateAsync(new CreateNcrRequest
+        {
+            ReportDate = DateTime.Today,
+            ProductionBatchNo = "BATCH001",
+            DefectiveQuantity = 5,
+            DefectiveWeight = 30,
+            ProblemDescription = "表面裂纹"
+        });
+
+        logMock.Verify(x => x.AddLogAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<string>(),
+            It.IsAny<string?>(), It.IsAny<string?>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_字段变化_写变更日志()
+    {
+        var ctx = CreateDbContext();
+        var ncr = await SeedNcrAsync(ctx);
+        var logMock = new Mock<IOperationLogService>();
+        var svc = CreateService(ctx, logMock.Object);
+
+        await svc.UpdateAsync(ncr.Id, new UpdateNcrRequest
+        {
+            ReportDate = DateTime.Today,
+            DefectiveQuantity = 20,
+            DefectiveWeight = 40,
+            ProblemDescription = "更新描述"
+        });
+
+        logMock.Verify(x => x.AddLogAsync("Ncr", ncr.Id, "变更",
+            It.Is<string?>(d => d != null && d.Contains("生产批号=BATCH001") && d.Contains("次品支数：10 → 20") && d.Contains("次品重量：- → 40")),
+            "BATCH001"), Times.Once);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_无字段变化_不写日志()
+    {
+        var ctx = CreateDbContext();
+        var ncr = await SeedNcrAsync(ctx);
+        var logMock = new Mock<IOperationLogService>();
+        var svc = CreateService(ctx, logMock.Object);
+
+        await svc.UpdateAsync(ncr.Id, new UpdateNcrRequest
+        {
+            ReportDate = DateTime.Today,
+            DefectiveQuantity = 10
+        });
+
+        logMock.Verify(x => x.AddLogAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<string>(),
+            It.IsAny<string?>(), It.IsAny<string?>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task DeleteAsync_写删除日志()
+    {
+        var ctx = CreateDbContext();
+        var ncr = await SeedNcrAsync(ctx);
+        var logMock = new Mock<IOperationLogService>();
+        var svc = CreateService(ctx, logMock.Object);
+
+        await svc.DeleteAsync(ncr.Id);
+
+        logMock.Verify(x => x.AddLogAsync("Ncr", ncr.Id, "删除",
+            It.Is<string?>(d => d != null && d.Contains("生产批号=BATCH001") && d.Contains("处置方式=")),
+            "BATCH001"), Times.Once);
+    }
+
+    [Fact]
+    public async Task UpdateStatusAsync_状态变化_写变更日志()
+    {
+        var ctx = CreateDbContext();
+        var ncr = await SeedNcrAsync(ctx);
+        ncr.DisposalCompleteDate = DateTime.Today;
+        ncr.AnalysisConfirmer = "张三";
+        ncr.AnalysisConfirmDate = DateTime.Today;
+        ncr.VerifyResult = VerifyResult.Passed;
+        await ctx.SaveChangesAsync();
+        var logMock = new Mock<IOperationLogService>();
+        var svc = CreateService(ctx, logMock.Object);
+
+        await svc.UpdateStatusAsync(ncr.Id, new UpdateNcrStatusRequest { Status = NcrStatus.Closed });
+
+        logMock.Verify(x => x.AddLogAsync("Ncr", ncr.Id, "变更",
+            It.Is<string?>(d => d != null && d.Contains("生产批号=BATCH001") && d.Contains("状态：") && d.Contains("→")),
+            "BATCH001"), Times.Once);
     }
 }

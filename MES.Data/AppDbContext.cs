@@ -48,6 +48,7 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<CustomerProfile> CustomerProfiles { get; set; } = null!;
     public DbSet<ProductRequirement> ProductRequirements { get; set; } = null!;
     public DbSet<RefreshToken> RefreshTokens { get; set; } = null!;
+    public DbSet<LoginLog> LoginLogs { get; set; } = null!;
     public DbSet<OrderDemandAdjustment> OrderDemandAdjustments { get; set; } = null!;
     public DbSet<OrderListSummary> OrderListSummaries { get; set; } = null!;
 
@@ -215,6 +216,7 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
         ConfigureCustomerProfile(builder);
         ConfigureProductRequirement(builder);
         ConfigureRefreshToken(builder);
+        ConfigureLoginLog(builder);
         ConfigureOrderDemandAdjustment(builder);
         ConfigureOrderListSummary(builder);
 
@@ -356,7 +358,11 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
             switch (entry.State)
             {
                 case EntityState.Added:
-                    entry.Entity.CreatedTime = now;
+                    // 数据工具导入日志类实体时会显式带入原业务时间（「时间」列 = CreatedTime），
+                    // 仅在未显式赋值（default）时兜底当前时间，避免把 Excel 中的日志时间覆写为导入时间；
+                    // 其余新建路径 CreatedTime 均为 default，行为不变
+                    if (entry.Entity.CreatedTime == default)
+                        entry.Entity.CreatedTime = now;
                     entry.Entity.UpdatedTime = now;
                     entry.Entity.CreatedBy = currentUser;
                     entry.Entity.UpdatedBy = currentUser;

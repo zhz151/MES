@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using MES.Core.Interfaces.Infrastructure;
+using MES.Shared.Constants;
 
 namespace MES.Api.Services;
 
@@ -26,5 +27,10 @@ public class CurrentUserService : ICurrentUser
             return emailClaim.Value;
 
         return "system";
+    }
+
+    public bool IsAdmin()
+    {
+        return _httpContextAccessor.HttpContext?.User?.IsInRole(Roles.Admin) ?? false;
     }
 }

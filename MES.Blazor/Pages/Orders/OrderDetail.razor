@@ -232,7 +232,7 @@
                                 </MudChip>
                             </MudTd>
                             <MudTd><MudText Typo="Typo.body2">@(context.Detail ?? "-")</MudText></MudTd>
-                            <MudTd><MudText Typo="Typo.body2">@context.CreatedBy</MudText></MudTd>
+                            <MudTd><MudText Typo="Typo.body2">@(string.IsNullOrWhiteSpace(context.OperatorName) ? context.CreatedBy : context.OperatorName)</MudText></MudTd>
                             <MudTd><MudText Typo="Typo.body2">@context.CreatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")</MudText></MudTd>
                         </RowTemplate>
                     </MudTable>

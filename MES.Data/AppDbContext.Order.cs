@@ -170,6 +170,23 @@ public partial class AppDbContext
             entity.HasIndex(e => e.Expires).HasDatabaseName("IX_RefreshToken_Expires");
         });
     }
+    private static void ConfigureLoginLog(ModelBuilder builder)
+    {
+        builder.Entity<LoginLog>(entity =>
+        {
+            entity.ToTable("LoginLogs");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.UserName).IsRequired().HasMaxLength(100);
+            entity.Property(e => e.FullName).HasMaxLength(100);
+            entity.Property(e => e.UserId).HasMaxLength(100);
+            entity.Property(e => e.Success).IsRequired();
+            entity.Property(e => e.FailReason).HasMaxLength(100);
+            entity.Property(e => e.Ip).HasMaxLength(45);
+            entity.Property(e => e.UserAgent).HasMaxLength(300);
+            entity.HasIndex(e => e.CreatedTime).HasDatabaseName("IX_LoginLogs_CreatedTime");
+            entity.HasIndex(e => e.UserName).HasDatabaseName("IX_LoginLogs_UserName");
+        });
+    }
     private static void ConfigureOrderListSummary(ModelBuilder builder)
     {
         builder.Entity<OrderListSummary>(entity =>

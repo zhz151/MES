@@ -7,6 +7,7 @@ using MES.Core.Enums;
 using MES.Core.Constants;
 using MES.Core.Exceptions;
 using MES.Core.Interfaces.Configuration;
+using MES.Core.Interfaces.Infrastructure;
 using MES.Core.Interfaces.WorkOrder;
 using MES.Core.Models;
 using MES.Services.Materials;
@@ -26,14 +27,15 @@ namespace MES.Tests.Services;
 /// </summary>
 public class PurchaseOrderServiceTests : TestBase
 {
-    private PurchaseOrderService CreateService(AppDbContext ctx, Mock<IWorkOrderExecutionService>? woExecMock = null)
+    private PurchaseOrderService CreateService(AppDbContext ctx, Mock<IWorkOrderExecutionService>? woExecMock = null,
+        IOperationLogService? operationLogService = null)
     {
         var configMock = new Mock<IConfigParameterService>();
         configMock.Setup(x => x.GetConfigMapAsync(It.IsAny<string>()))
             .ReturnsAsync(new Dictionary<string, decimal>());
         woExecMock ??= new Mock<IWorkOrderExecutionService>();
         var loggerMock = new Mock<ILogger<PurchaseOrderService>>();
-        return new PurchaseOrderService(ctx, configMock.Object, woExecMock.Object, loggerMock.Object, new MemoryCache(new MemoryCacheOptions()));
+        return new PurchaseOrderService(ctx, configMock.Object, woExecMock.Object, loggerMock.Object, new MemoryCache(new MemoryCacheOptions()), operationLogService: operationLogService);
     }
 
     private async Task<int> SeedSupplierAsync(AppDbContext ctx, string name = "测试供应商", string? shortName = null)
@@ -546,6 +548,50 @@ public class PurchaseOrderServiceTests : TestBase
 
         var deleted = await ctx.PurchaseOrders.FindAsync(order.Id);
         deleted.Should().BeNull();
+    }
+
+    // ========== 操作日志（仅变更/删除） ==========
+
+    [Fact]
+    public async Task UpdateAsync_字段变化_写变更日志()
+    {
+        var ctx = CreateDbContext();
+        var sid = await SeedSupplierAsync(ctx);
+        var order = await SeedOrderAsync(ctx, sid, quantity: 100);
+        var logMock = new Mock<IOperationLogService>();
+        var svc = CreateService(ctx, operationLogService: logMock.Object);
+
+        await svc.UpdateAsync(order.Id, new UpdatePurchaseOrderRequest
+        {
+            SupplierId = sid,
+            MaterialCategory = MaterialForm.RoughTube,
+            PlantGrade = "25#",
+            Specification = "273*10",
+            Quantity = 200,
+            Weight = 2000m,
+            RequiredDate = DateTime.Today.AddDays(60),
+            UnitPrice = 80m
+        });
+
+        logMock.Verify(x => x.AddLogAsync("PurchaseOrder", order.Id, "变更",
+            It.Is<string?>(d => d != null && d.Contains($"采购单号={order.OrderNo}") && d.Contains("牌号：20# → 25#") && d.Contains("数量：100 → 200")),
+            order.OrderNo), Times.Once);
+    }
+
+    [Fact]
+    public async Task DeleteAsync_写删除日志()
+    {
+        var ctx = CreateDbContext();
+        var sid = await SeedSupplierAsync(ctx);
+        var order = await SeedOrderAsync(ctx, sid);
+        var logMock = new Mock<IOperationLogService>();
+        var svc = CreateService(ctx, operationLogService: logMock.Object);
+
+        await svc.DeleteAsync(order.Id);
+
+        logMock.Verify(x => x.AddLogAsync("PurchaseOrder", order.Id, "删除",
+            It.Is<string?>(d => d != null && d.Contains($"采购单号={order.OrderNo}") && d.Contains("供应商=") && d.Contains("牌号=")),
+            order.OrderNo), Times.Once);
     }
 
     [Fact]

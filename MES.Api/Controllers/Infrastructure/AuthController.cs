@@ -25,7 +25,17 @@ public class AuthController : ControllerBase
     {
         if (!ModelState.IsValid)
             return BadRequest(ApiResponse<LoginResponse>.Fail("请求参数无效"));
-        var result = await _authService.LoginAsync(loginRequest);
+
+        // 登录审计：取真实客户端 IP（UseForwardedHeaders 之后即 nginx 转发的真实来源）与 User-Agent
+        var ipAddress = HttpContext?.Connection?.RemoteIpAddress;
+        if (ipAddress != null && ipAddress.IsIPv4MappedToIPv6)
+            ipAddress = ipAddress.MapToIPv4();
+        var ip = ipAddress?.ToString();
+
+        var userAgentHeader = HttpContext?.Request?.Headers["User-Agent"];
+        var userAgent = string.IsNullOrWhiteSpace(userAgentHeader.ToString()) ? null : userAgentHeader.ToString();
+
+        var result = await _authService.LoginAsync(loginRequest, ip, userAgent);
         return Ok(result);
     }
 

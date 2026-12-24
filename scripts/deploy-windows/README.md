@@ -211,5 +211,23 @@ powershell -ExecutionPolicy Bypass -File .\06-verify.ps1
 | `07-setup-backup.ps1` | **Express 用**：一键注册每日备份计划任务（会当场试跑一次） |
 | `08-restore-db.ps1` | **服务器**：从 `.bak` 整库恢复（灾难恢复用，会覆盖现有库） |
 | `09-apply-deploy.ps1` | **服务器**：增量发布（校验包体 + 路由门禁 + 备份回滚 + 起服务探活） |
+| `11-clean-api-logs.ps1` | **服务器**：按大小阈值清理 `api.out.log` / `api.err.log`（停服务→归档→保留 N 份→起服务→探活；`-RegisterTask` 注册每周日 03:00 计划任务） |
 | `backup-mes.ps1` | 被计划任务调用：每日压缩备份 + 清理 5 天前（日志 `C:\mes\logs\backup.log`） |
 | `nginx-mes.conf.template` | nginx 配置模板 |
+
+### 清理 API 日志（NSSM stdout/stderr）
+
+NSSM 的 `api.out.log` / `api.err.log` 只追加不轮转。`11-clean-api-logs.ps1` 在文件超过阈值（默认 50MB）时才清理：停 `MES.API` → 改名移入 `C:\mes\logs\archive\`（`api.out-<时间戳>.log`）→ 每类只保留最新 4 份 → 重启并探活，执行记录写入 `C:\mes\logs\cleanup-task.log`。低于阈值直接跳过，不重启服务。
+
+```powershell
+# 手动检查/清理（管理员）
+powershell -ExecutionPolicy Bypass -File C:\mes\deploy\11-clean-api-logs.ps1
+
+# 注册每周日 03:00 自动执行（SYSTEM 账号，会记住当前脚本路径与参数）
+powershell -ExecutionPolicy Bypass -File C:\mes\deploy\11-clean-api-logs.ps1 -RegisterTask
+
+# 不论大小强制执行
+powershell -ExecutionPolicy Bypass -File C:\mes\deploy\11-clean-api-logs.ps1 -Force
+```
+
+> `11-clean-api-logs.ps1` 依赖同目录的 `00-params.ps1`（取 `$LogsDir` / `$ApiServiceName` / `$NssmExe` / `$ApiBindUrl`），部署目录请保持两者相邻。

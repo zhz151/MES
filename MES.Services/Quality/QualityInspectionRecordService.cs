@@ -29,6 +29,7 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
     private readonly IProductionRecordService _productionRecordService;
     private readonly IConfigParameterService _configService;
     private readonly IProcessDefinitionService _processDefService;
+    private readonly IOperationLogService? _operationLogService;
     private readonly Dictionary<string, Dictionary<string, decimal>> _configMaps = new();
 
     public QualityInspectionRecordService(
@@ -41,7 +42,8 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
         IAttachmentStorage storage,
         IProductionRecordService productionRecordService,
         IConfigParameterService configService,
-        IProcessDefinitionService processDefService)
+        IProcessDefinitionService processDefService,
+        IOperationLogService? operationLogService = null)
     {
         _context = context;
         _logger = logger;
@@ -53,6 +55,21 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
         _productionRecordService = productionRecordService;
         _configService = configService;
         _processDefService = processDefService;
+        _operationLogService = operationLogService;
+    }
+
+    /// <summary>写操作日志（失败不影响业务，仅记警告）</summary>
+    private async Task LogOperationAsync(int entityId, string operationType, string? detail, string? entityNo)
+    {
+        if (_operationLogService == null) return;
+        try
+        {
+            await _operationLogService.AddLogAsync("QualityInspectionRecord", entityId, operationType, detail, entityNo);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "写操作日志失败（QualityInspectionRecord, {OperationType}, {EntityId}）", operationType, entityId);
+        }
     }
 
     /// <summary>读取配置参数（进程内按类别缓存）</summary>
@@ -943,6 +960,8 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
         _context.QualityInspectionRecords.Add(entity);
         await _context.SaveChangesAsync();
 
+        // 操作日志：实体自带检验员字段，创建不记录，仅记录变更/删除
+
         // 正式成检（表检项目 + 正式类型 + 定尺长度有值，参与定尺联通视图聚合）→ 主动失效其列表缓存（2026-09-08）
         if (string.Equals(entity.SectionName, nameof(SectionKeys.Inspection), StringComparison.OrdinalIgnoreCase)
             && InspectionModeHelper.IsFinalInspectionMode(entity.ProcessName)
@@ -1133,6 +1152,19 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
                 throw new BusinessException("该批次已存在相同日期/检验项目/操作人/定尺长度的检验记录，不能重复保存");
         }
 
+        // 变更检测基准值（覆写前捕获）
+        var oldInspectionDate = entity.InspectionDate;
+        var oldProcessName = entity.ProcessName;
+        var oldInspector = entity.Inspector;
+        var oldQuantity = entity.Quantity;
+        var oldWeight = entity.Weight;
+        var oldQualifiedQuantity = entity.QualifiedQuantity;
+        var oldConcessionQuantity = entity.ConcessionQuantity;
+        var oldDefectTotalQuantity = entity.DefectTotalQuantity;
+        var oldRemark = entity.Remark;
+        var oldFixedLength = entity.FixedLength;
+        var oldEquipmentName = entity.EquipmentName;
+
         entity.InspectionDate = request.InspectionDate;
         entity.ProcessGroupId = processGroupId;
         entity.ProcessName = processName;
@@ -1179,6 +1211,35 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
         }
 
         await _context.SaveChangesAsync();
+
+        // 操作日志：汇总本次实际变更的字段
+        var updateChanges = new List<string>();
+        if (oldInspectionDate != entity.InspectionDate)
+            updateChanges.Add($"检验日期: {oldInspectionDate:yyyy-MM-dd} → {entity.InspectionDate:yyyy-MM-dd}");
+        if (!string.Equals(oldProcessName, entity.ProcessName, StringComparison.Ordinal))
+            updateChanges.Add($"生产模式: {oldProcessName} → {entity.ProcessName}");
+        if (!string.Equals(oldInspector, entity.Inspector, StringComparison.Ordinal))
+            updateChanges.Add($"检验员: {oldInspector} → {entity.Inspector}");
+        if (oldQuantity != entity.Quantity)
+            updateChanges.Add($"支数: {oldQuantity?.ToString() ?? "-"} → {entity.Quantity?.ToString() ?? "-"}");
+        if (oldWeight != entity.Weight)
+            updateChanges.Add($"重量: {oldWeight?.ToString("G29") ?? "-"} → {entity.Weight?.ToString("G29") ?? "-"}");
+        if (oldQualifiedQuantity != entity.QualifiedQuantity)
+            updateChanges.Add($"合格支数: {oldQualifiedQuantity?.ToString() ?? "-"} → {entity.QualifiedQuantity?.ToString() ?? "-"}");
+        if (oldConcessionQuantity != entity.ConcessionQuantity)
+            updateChanges.Add($"让步支数: {oldConcessionQuantity?.ToString() ?? "-"} → {entity.ConcessionQuantity?.ToString() ?? "-"}");
+        if (oldDefectTotalQuantity != entity.DefectTotalQuantity)
+            updateChanges.Add($"不合格支数: {oldDefectTotalQuantity?.ToString() ?? "-"} → {entity.DefectTotalQuantity?.ToString() ?? "-"}");
+        if (!string.Equals(oldFixedLength, entity.FixedLength, StringComparison.Ordinal))
+            updateChanges.Add($"定尺长度: {oldFixedLength} → {entity.FixedLength}");
+        if (!string.Equals(oldEquipmentName, entity.EquipmentName, StringComparison.Ordinal))
+            updateChanges.Add($"设备: {oldEquipmentName} → {entity.EquipmentName}");
+        if (!string.Equals(oldRemark, entity.Remark, StringComparison.Ordinal))
+            updateChanges.Add($"备注: {oldRemark} → {entity.Remark}");
+        if (updateChanges.Count > 0)
+            await LogOperationAsync(entity.Id, "变更",
+                $"生产批号={entity.ProductionBatchNo}, 检验项目={SectionKeys.ToChinese(entity.SectionName) ?? entity.SectionName}, " + string.Join("; ", updateChanges),
+                entity.ProductionBatchNo);
 
         // 正式成检变更（表检项目 + 正式类型 + 定尺长度有值，参与定尺联通视图聚合）→ 主动失效其列表缓存（2026-09-08）
         if (string.Equals(entity.SectionName, nameof(SectionKeys.Inspection), StringComparison.OrdinalIgnoreCase)
@@ -1252,6 +1313,11 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             && !string.IsNullOrWhiteSpace(entity.FixedLength);
         _context.QualityInspectionRecords.Remove(entity);
         await _context.SaveChangesAsync();
+
+        await LogOperationAsync(id, "删除",
+            $"生产批号={entity.ProductionBatchNo}, 检验项目={SectionKeys.ToChinese(entity.SectionName) ?? entity.SectionName}, 生产模式={entity.ProcessName}, 检验日期={entity.InspectionDate:yyyy-MM-dd}, 检验员={entity.Inspector}, 支数={entity.Quantity}, 重量={entity.Weight?.ToString("G29") ?? "-"}kg",
+            entity.ProductionBatchNo);
+
         if (affectsFixedLengthView)
             _fixedLengthWorkOrderService.InvalidateCaches();
 
@@ -1685,6 +1751,8 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
 
         _context.QualityInspectionRecords.AddRange(entities);
         await _context.SaveChangesAsync();
+
+        // 操作日志：实体自带检验员字段，创建不记录，仅记录变更/删除
 
         // 批量含正式成检（表检项目，参与定尺联通视图聚合）→ 主动失效其列表缓存（2026-09-08）
         if (entities.Any(e => string.Equals(e.SectionName, nameof(SectionKeys.Inspection), StringComparison.OrdinalIgnoreCase)

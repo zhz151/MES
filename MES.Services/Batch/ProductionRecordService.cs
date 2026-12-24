@@ -32,6 +32,7 @@ public class ProductionRecordService : IProductionRecordService
     private readonly IOperatorNameValidator _operatorNameValidator;
     private readonly IAttachmentStorage _storage;
     private readonly IBatchPlanScheduleService? _batchPlanScheduleService;
+    private readonly IOperationLogService? _operationLogService;
 
     /// <summary>
     /// 变形三工段：同一批次同一生产模式允许存在多条记录；
@@ -73,7 +74,8 @@ public class ProductionRecordService : IProductionRecordService
         IOperatorNameValidator operatorNameValidator,
         IAttachmentStorage storage,
         IWorkOrderListSummaryRefreshService? listSummaryService = null,
-        IBatchPlanScheduleService? batchPlanScheduleService = null)
+        IBatchPlanScheduleService? batchPlanScheduleService = null,
+        IOperationLogService? operationLogService = null)
     {
         _context = context;
         _logger = logger;
@@ -88,6 +90,21 @@ public class ProductionRecordService : IProductionRecordService
         _storage = storage;
         _listSummaryService = listSummaryService;
         _batchPlanScheduleService = batchPlanScheduleService;
+        _operationLogService = operationLogService;
+    }
+
+    /// <summary>写操作日志（失败不影响业务，仅记警告）</summary>
+    private async Task LogOperationAsync(int entityId, string operationType, string? detail, string? entityNo)
+    {
+        if (_operationLogService == null) return;
+        try
+        {
+            await _operationLogService.AddLogAsync("ProductionRecord", entityId, operationType, detail, entityNo);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "写操作日志失败（ProductionRecord, {OperationType}, {EntityId}）", operationType, entityId);
+        }
     }
 
     /// <summary>
@@ -1178,6 +1195,8 @@ public class ProductionRecordService : IProductionRecordService
         _context.ProductionRecords.AddRange(entities);
         await _context.SaveChangesAsync();
 
+        // 操作日志：实体自带操作人字段，创建不记录，仅记录变更/删除
+
         // 批量含定尺记录 → 定尺联通视图聚合源，主动失效其列表缓存（2026-09-08 缓存新鲜度治理）
         if (entities.Any(e => e.SectionName == SectionKeys.CutToLength))
         {
@@ -1256,6 +1275,18 @@ public class ProductionRecordService : IProductionRecordService
         if (string.IsNullOrWhiteSpace(effectiveOperator))
             throw new BusinessException("操作人不能为空");
         await _operatorNameValidator.EnsureValidOrThrowAsync(effectiveOperator);
+
+        // 变更检测基准值（必须在覆写前捕获，保存后按新旧对比生成操作日志）
+        var oldExecDate = entity.ExecDate;
+        var oldEquipmentName = entity.EquipmentName;
+        var oldOperator = entity.Operator;
+        var oldShift = entity.Shift;
+        var oldQuantity = entity.Quantity;
+        var oldWeight = entity.Weight;
+        var oldTagNo = entity.TagNo;
+        var oldPlantGrade = entity.PlantGrade;
+        var oldRemark = entity.Remark;
+        var oldUncutRemainderRemark = entity.UncutRemainderRemark;
 
         entity.ExecDate = request.ExecDate;
         entity.EquipmentName = request.EquipmentName ?? entity.EquipmentName;
@@ -1379,6 +1410,35 @@ public class ProductionRecordService : IProductionRecordService
         _context.ProductionRecords.Update(entity);
         await _context.SaveChangesAsync();
 
+        // 操作日志：汇总本次实际变更的字段
+        var updateChanges = new List<string>();
+        if (oldExecDate != entity.ExecDate)
+            updateChanges.Add($"执行日期: {oldExecDate:yyyy-MM-dd} → {entity.ExecDate:yyyy-MM-dd}");
+        if (!string.Equals(oldEquipmentName, entity.EquipmentName, StringComparison.Ordinal))
+            updateChanges.Add($"设备: {oldEquipmentName} → {entity.EquipmentName}");
+        if (!string.Equals(oldOperator, entity.Operator, StringComparison.Ordinal))
+            updateChanges.Add($"操作人: {oldOperator} → {entity.Operator}");
+        if (!string.Equals(oldShift, entity.Shift, StringComparison.Ordinal))
+            updateChanges.Add($"班次: {oldShift} → {entity.Shift}");
+        if (oldQuantity != entity.Quantity)
+            updateChanges.Add($"支数: {oldQuantity?.ToString() ?? "-"} → {entity.Quantity?.ToString() ?? "-"}");
+        if (oldWeight != entity.Weight)
+            updateChanges.Add($"重量: {oldWeight?.ToString("G29") ?? "-"} → {entity.Weight?.ToString("G29") ?? "-"}");
+        if (!string.Equals(oldTagNo, entity.TagNo, StringComparison.Ordinal))
+            updateChanges.Add($"标签号: {oldTagNo} → {entity.TagNo}");
+        if (!string.Equals(oldPlantGrade, entity.PlantGrade, StringComparison.Ordinal))
+            updateChanges.Add($"牌号: {oldPlantGrade} → {entity.PlantGrade}");
+        if (!string.Equals(oldRemark, entity.Remark, StringComparison.Ordinal))
+            updateChanges.Add($"备注: {oldRemark} → {entity.Remark}");
+        if (!string.Equals(oldUncutRemainderRemark, entity.UncutRemainderRemark, StringComparison.Ordinal))
+            updateChanges.Add($"余料未切量: {oldUncutRemainderRemark} → {entity.UncutRemainderRemark}");
+        if (request.CutLines != null)
+            updateChanges.Add($"定尺明细: 已更新（{entity.CutLines.Count} 行）");
+        if (updateChanges.Count > 0)
+            await LogOperationAsync(entity.Id, "变更",
+                $"生产批号={entity.ProductionBatchNo}, 工段={SectionDisplayText(entity.SectionName, null)}, " + string.Join("; ", updateChanges),
+                entity.ProductionBatchNo);
+
         // 定尺成品记录变更（改切后支数/成品长度等）→ 定尺联通视图聚合源，主动失效其列表缓存（2026-09-08）
         if (entity.SectionName == SectionKeys.CutToLength)
             _fixedLengthWorkOrderService.InvalidateCaches();
@@ -1415,6 +1475,10 @@ public class ProductionRecordService : IProductionRecordService
             entity.SectionName, lines, batch?.WorkOrderNo ?? "",
             await _fixedLengthWorkOrderService.GetLengthsByWorkOrderNoAsync(batch?.WorkOrderNo ?? ""));
 
+        // 变更检测基准值（覆写前捕获）
+        var oldLineCount = entity.CutLines.Count;
+        var oldQuantity = entity.Quantity;
+
         entity.CutLines.Clear();
         foreach (var line in normalized)
         {
@@ -1436,6 +1500,10 @@ public class ProductionRecordService : IProductionRecordService
 
         _context.ProductionRecords.Update(entity);
         await _context.SaveChangesAsync();
+
+        await LogOperationAsync(entity.Id, "变更",
+            $"生产批号={entity.ProductionBatchNo}, 工段={SectionDisplayText(entity.SectionName, null)}, 定尺明细: {oldLineCount} 行 → {entity.CutLines.Count} 行, 支数: {oldQuantity?.ToString() ?? "-"} → {entity.Quantity?.ToString() ?? "-"}",
+            entity.ProductionBatchNo);
 
         // 定尺成品记录变更 → 定尺联通视图聚合源，主动失效其列表缓存
         _fixedLengthWorkOrderService.InvalidateCaches();
@@ -1471,6 +1539,10 @@ public class ProductionRecordService : IProductionRecordService
         var wasCut = entity.SectionName == SectionKeys.CutToLength;
         _context.ProductionRecords.Remove(entity);
         await _context.SaveChangesAsync();
+
+        await LogOperationAsync(id, "删除",
+            $"生产批号={entity.ProductionBatchNo}, 工段={SectionDisplayText(entity.SectionName, null)}, 生产模式={entity.ProcessName}, 操作人={entity.Operator}, 执行日期={entity.ExecDate:yyyy-MM-dd}, 支数={entity.Quantity?.ToString() ?? "-"}, 重量={entity.Weight?.ToString("G29") ?? "-"}kg",
+            entity.ProductionBatchNo);
 
         // 定尺成品记录删除 → 定尺联通视图聚合源，主动失效其列表缓存（2026-09-08 缓存新鲜度治理）
         if (wasCut)

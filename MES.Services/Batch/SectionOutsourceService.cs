@@ -24,11 +24,12 @@ public class SectionOutsourceService : ISectionOutsourceService
     private readonly ISectionNameDisplayService _sectionNameDisplay;
     private readonly IProcessDefinitionService _processDefService;
     private readonly IOperatorNameValidator _operatorNameValidator;
+    private readonly IOperationLogService? _operationLogService;
 
     public SectionOutsourceService(AppDbContext context, ILogger<SectionOutsourceService> logger,
         IProductionRecordService productionRecordService, IConfigParameterService configService, IMemoryCache cache,
         ISectionNameDisplayService sectionNameDisplay, IProcessDefinitionService processDefService,
-        IOperatorNameValidator operatorNameValidator)
+        IOperatorNameValidator operatorNameValidator, IOperationLogService? operationLogService = null)
     {
         _context = context;
         _logger = logger;
@@ -38,6 +39,21 @@ public class SectionOutsourceService : ISectionOutsourceService
         _sectionNameDisplay = sectionNameDisplay;
         _processDefService = processDefService;
         _operatorNameValidator = operatorNameValidator;
+        _operationLogService = operationLogService;
+    }
+
+    /// <summary>写操作日志（失败不影响业务，仅记警告）</summary>
+    private async Task LogOperationAsync(string module, int entityId, string operationType, string? detail, string? entityNo)
+    {
+        if (_operationLogService == null) return;
+        try
+        {
+            await _operationLogService.AddLogAsync(module, entityId, operationType, detail, entityNo);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "写操作日志失败（{Module}, {OperationType}, {EntityId}）", module, operationType, entityId);
+        }
     }
 
     private async Task<decimal> GetConfigAsync(string category, string key, decimal defaultValue)
@@ -789,6 +805,8 @@ public class SectionOutsourceService : ISectionOutsourceService
         _context.SectionOutsources.Add(entity);
         await _context.SaveChangesAsync();
 
+        // 操作日志：实体自带发出人字段，创建不记录，仅记录变更/删除
+
         await _productionRecordService.RefreshBatchTrackingFieldsAsync(batch.Id);
 
         _logger.LogInformation("创建工段委外 {SectionName}/{ProcessName} → 批次 {ProductionBatchNo}",
@@ -1126,6 +1144,8 @@ public class SectionOutsourceService : ISectionOutsourceService
         _context.SectionOutsources.AddRange(entities);
         await _context.SaveChangesAsync();
 
+        // 操作日志：实体自带发出人字段，创建不记录，仅记录变更/删除
+
         // 批量刷新跟踪字段
         var distinctBatchIds = entities.Select(e => e.ProductionBatchId).Distinct().ToList();
         await _productionRecordService.BatchUpdateBatchTrackingAsync(distinctBatchIds);
@@ -1142,6 +1162,25 @@ public class SectionOutsourceService : ISectionOutsourceService
             .Include(s => s.ProductionBatch)
             .FirstOrDefaultAsync(s => s.Id == id)
             ?? throw new BusinessException($"工段委外记录不存在 (Id={id})");
+
+        // 操作日志：覆写前捕获旧值
+        var oldSendOutDate = entity.SendOutDate;
+        var oldSendQuantity = entity.SendQuantity;
+        var oldSendWeight = entity.SendWeight;
+        var oldExpectedReturnDate = entity.ExpectedReturnDate;
+        var oldIsUrgent = entity.IsUrgent;
+        var oldRemark = entity.Remark;
+        var oldOperatorName = entity.OperatorName;
+        var oldOutsourceVendor = entity.OutsourceVendor;
+        var oldProcessGroupId = entity.ProcessGroupId;
+        var oldSectionName = entity.SectionName;
+        var oldEndProcessGroupId = entity.EndProcessGroupId;
+        var oldEndSectionName = entity.EndSectionName;
+        var oldManufacturingSpec = entity.ManufacturingSpec;
+        var oldOutsourceSpec = entity.OutsourceSpec;
+        var oldPricingUnit = entity.PricingUnit;
+        var oldUnitPrice = entity.UnitPrice;
+        var oldTotalAmount = entity.TotalAmount;
 
         // 发出重量下调不得低于已回收量（正常 + 非正常）：回收允许超出 105%（表面带油/磅差）
         var overRatio = await GetConfigAsync("SubcontractThreshold", "SubcontractOverRatio", 1.05m);
@@ -1442,6 +1481,50 @@ public class SectionOutsourceService : ISectionOutsourceService
 
         await _context.SaveChangesAsync();
 
+        {
+            var changes = new List<string>();
+            if (oldSendOutDate != entity.SendOutDate)
+                changes.Add($"发出日期: {oldSendOutDate:yyyy-MM-dd} → {entity.SendOutDate:yyyy-MM-dd}");
+            if (oldSendQuantity != entity.SendQuantity)
+                changes.Add($"发出数量: {oldSendQuantity} → {entity.SendQuantity}");
+            if (oldSendWeight != entity.SendWeight)
+                changes.Add($"发出重量: {oldSendWeight:0.#} → {entity.SendWeight:0.#}");
+            if (oldExpectedReturnDate != entity.ExpectedReturnDate)
+                changes.Add($"预计返回日期: {oldExpectedReturnDate:yyyy-MM-dd} → {entity.ExpectedReturnDate:yyyy-MM-dd}");
+            if (oldIsUrgent != entity.IsUrgent)
+                changes.Add($"是否加急: {oldIsUrgent} → {entity.IsUrgent}");
+            if (oldRemark != entity.Remark)
+                changes.Add($"备注: {oldRemark} → {entity.Remark}");
+            if (oldOperatorName != entity.OperatorName)
+                changes.Add($"发出人: {oldOperatorName} → {entity.OperatorName}");
+            if (!string.Equals(oldOutsourceVendor, entity.OutsourceVendor, StringComparison.OrdinalIgnoreCase))
+                changes.Add($"委外单位: {oldOutsourceVendor} → {entity.OutsourceVendor}");
+            if (oldProcessGroupId != entity.ProcessGroupId
+                || oldEndProcessGroupId != entity.EndProcessGroupId
+                || !string.Equals(SectionKeys.ToKey(oldSectionName), SectionKeys.ToKey(entity.SectionName), StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(SectionKeys.ToKey(oldEndSectionName), SectionKeys.ToKey(entity.EndSectionName), StringComparison.OrdinalIgnoreCase))
+            {
+                changes.Add($"工段区间: {SectionDisplayText(oldSectionName, null)} → {SectionDisplayText(oldEndSectionName, null)} ⇒ {SectionDisplayText(entity.SectionName, null)} → {SectionDisplayText(entity.EndSectionName, null)}");
+            }
+            if (!string.Equals(oldManufacturingSpec, entity.ManufacturingSpec, StringComparison.Ordinal))
+                changes.Add($"制造规格: {oldManufacturingSpec} → {entity.ManufacturingSpec}");
+            if (!string.Equals(oldOutsourceSpec, entity.OutsourceSpec, StringComparison.Ordinal))
+                changes.Add($"委外规格: {oldOutsourceSpec} → {entity.OutsourceSpec}");
+            if (oldPricingUnit != entity.PricingUnit)
+                changes.Add($"计价单位: {oldPricingUnit} → {entity.PricingUnit}");
+            if (oldUnitPrice != entity.UnitPrice)
+                changes.Add($"单价: {oldUnitPrice} → {entity.UnitPrice}");
+            if (oldTotalAmount != entity.TotalAmount)
+                changes.Add($"总金额: {oldTotalAmount} → {entity.TotalAmount}");
+
+            if (changes.Count > 0)
+            {
+                await LogOperationAsync("SectionOutsource", entity.Id, "变更",
+                    $"生产批号={entity.ProductionBatchNo}；" + string.Join("；", changes),
+                    entity.ProductionBatchNo);
+            }
+        }
+
         // 发出重量/单位变更后重算回收状态，再刷新批次跟踪字段（先状态、后跟踪，顺序不可颠倒）
         await UpdateOutsourceStatusByWeightAsync(entity);
         await _productionRecordService.RefreshBatchTrackingFieldsAsync(entity.ProductionBatchId);
@@ -1464,6 +1547,10 @@ public class SectionOutsourceService : ISectionOutsourceService
         var batchId = entity.ProductionBatchId;
         _context.SectionOutsources.Remove(entity);
         await _context.SaveChangesAsync();
+
+        await LogOperationAsync("SectionOutsource", id, "删除",
+            $"生产批号={entity.ProductionBatchNo}；工段={SectionRangeTextOf(entity, null)}；生产模式={entity.ProcessName}；委外单位={entity.OutsourceVendor}；发出数量={entity.SendQuantity}；发出重量={entity.SendWeight:0.#}；发出日期={entity.SendOutDate:yyyy-MM-dd}；发出人={entity.OperatorName}",
+            entity.ProductionBatchNo);
 
         await _productionRecordService.RefreshBatchTrackingFieldsAsync(batchId);
 
@@ -1712,6 +1799,8 @@ public class SectionOutsourceService : ISectionOutsourceService
         _context.OutsourceRecoveries.Add(entity);
         await _context.SaveChangesAsync();
 
+        // 操作日志：实体自带回收人字段，创建不记录，仅记录变更/删除
+
         // 按重量阈值（SubcontractThreshold/OutsourceRecoveryRatio，默认 97%）更新委外状态
         await UpdateOutsourceStatusByWeightAsync(outsource);
 
@@ -1831,6 +1920,8 @@ public class SectionOutsourceService : ISectionOutsourceService
         _context.OutsourceRecoveries.AddRange(entities);
         await _context.SaveChangesAsync();
 
+        // 操作日志：实体自带回收人字段，创建不记录，仅记录变更/删除
+
         // 批量更新委外状态（单次查询 + 单次 SaveChangesAsync）
         var modifiedOutsourceIds = requests.Select(r => r.SectionOutsourceId).Distinct().ToList();
         var affectedOutsources = modifiedOutsourceIds.Select(oid => outsourceLookup[oid]).ToList();
@@ -1898,6 +1989,15 @@ public class SectionOutsourceService : ISectionOutsourceService
         if (!string.IsNullOrWhiteSpace(request.OperatorName))
             await _operatorNameValidator.EnsureValidOrThrowAsync(request.OperatorName);
 
+        // 操作日志：覆写前捕获旧值
+        var oldRecoveryDate = entity.RecoveryDate;
+        var oldRecoveryQuantity = entity.RecoveryQuantity;
+        var oldRecoveryWeight = entity.RecoveryWeight;
+        var oldUnprocessedQuantity = entity.UnprocessedQuantity;
+        var oldUnprocessedWeight = entity.UnprocessedWeight;
+        var oldOperatorName = entity.OperatorName;
+        var oldRemark = entity.Remark;
+
         entity.RecoveryDate = recoveryDate;
         entity.RecoveryQuantity = request.RecoveryQuantity ?? entity.RecoveryQuantity;
         entity.RecoveryWeight = recoveryWeight;
@@ -1907,6 +2007,31 @@ public class SectionOutsourceService : ISectionOutsourceService
         if (request.Remark != null) entity.Remark = request.Remark;
 
         await _context.SaveChangesAsync();
+
+        {
+            var changes = new List<string>();
+            if (oldRecoveryDate != entity.RecoveryDate)
+                changes.Add($"回收日期: {oldRecoveryDate:yyyy-MM-dd} → {entity.RecoveryDate:yyyy-MM-dd}");
+            if (oldRecoveryQuantity != entity.RecoveryQuantity)
+                changes.Add($"回收数量: {oldRecoveryQuantity} → {entity.RecoveryQuantity}");
+            if (oldRecoveryWeight != entity.RecoveryWeight)
+                changes.Add($"回收重量: {oldRecoveryWeight:0.#} → {entity.RecoveryWeight:0.#}");
+            if (oldUnprocessedQuantity != entity.UnprocessedQuantity)
+                changes.Add($"非正常数量: {oldUnprocessedQuantity} → {entity.UnprocessedQuantity}");
+            if (oldUnprocessedWeight != entity.UnprocessedWeight)
+                changes.Add($"非正常重量: {oldUnprocessedWeight:0.#} → {entity.UnprocessedWeight:0.#}");
+            if (oldOperatorName != entity.OperatorName)
+                changes.Add($"回收人: {oldOperatorName} → {entity.OperatorName}");
+            if (oldRemark != entity.Remark)
+                changes.Add($"备注: {oldRemark} → {entity.Remark}");
+
+            if (changes.Count > 0)
+            {
+                await LogOperationAsync("OutsourceRecovery", entity.Id, "变更",
+                    $"生产批号={outsource.ProductionBatchNo}；" + string.Join("；", changes),
+                    outsource.ProductionBatchNo);
+            }
+        }
 
         // 重新计算委外状态
         await UpdateOutsourceStatusByWeightAsync(outsource);
@@ -1942,6 +2067,10 @@ public class SectionOutsourceService : ISectionOutsourceService
         var outsource = await _context.SectionOutsources.FindAsync(outsourceId);
         if (outsource != null)
         {
+            await LogOperationAsync("OutsourceRecovery", id, "删除",
+                $"生产批号={outsource.ProductionBatchNo}；工段={SectionRangeTextOf(outsource, null)}；委外单位={outsource.OutsourceVendor}；回收日期={entity.RecoveryDate:yyyy-MM-dd}；回收数量={entity.RecoveryQuantity}；回收重量={entity.RecoveryWeight:0.#}；非正常数量={entity.UnprocessedQuantity}；非正常重量={entity.UnprocessedWeight:0.#}；回收人={entity.OperatorName}",
+                outsource.ProductionBatchNo);
+
             await UpdateOutsourceStatusByWeightAsync(outsource);
             await _productionRecordService.RefreshBatchTrackingFieldsAsync(outsource.ProductionBatchId);
         }

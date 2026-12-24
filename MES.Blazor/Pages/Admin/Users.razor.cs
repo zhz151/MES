@@ -232,6 +232,30 @@ public partial class Users
         await PageState.SaveAsync("users", state);
     }
 
+    // ========== 登录日志弹窗 ==========
+
+    private async Task OpenLoginLogsDialog()
+    {
+        await DialogService.ShowAsync<LoginLogsDialog>("登录日志", new DialogOptions
+        {
+            MaxWidth = MaxWidth.Large,
+            FullWidth = true,
+            CloseButton = true
+        });
+    }
+
+    // ========== 操作日志弹窗 ==========
+
+    private async Task OpenOperationLogsDialog()
+    {
+        await DialogService.ShowAsync<OperationLogsDialog>("操作日志", new DialogOptions
+        {
+            MaxWidth = MaxWidth.Large,
+            FullWidth = true,
+            CloseButton = true
+        });
+    }
+
     // ========== 创建用户弹窗 ==========
 
     private async Task OpenCreateDialog()

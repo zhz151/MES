@@ -145,6 +145,8 @@ builder.Services.AddScoped<BatchPlanScheduleService>();
 
 // ========== 用户管理 ==========
 builder.Services.AddScoped<UserService>();
+builder.Services.AddScoped<LoginLogService>();
+builder.Services.AddScoped<OperationLogService>();
 
 // ========== Configuration 上下文 ==========
 // 冷轧产能/机台/机台组配置（基础资料上下文：2026-11-04 由计划排程迁入）

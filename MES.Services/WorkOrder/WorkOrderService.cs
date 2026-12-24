@@ -727,7 +727,8 @@ public class WorkOrderService : IWorkOrderService
                 // 记录创建日志（事务已提交）
                 foreach (var wo in workOrdersToAdd)
                     await _operationLogService.AddLogAsync("WorkOrder", wo.Id, "创建",
-                        $"工单号={wo.WorkOrderNo}, 订单号={request.SalesOrderNo}, 交货日期={wo.DeliveryDate:yyyy-MM-dd}, 交货状态={EnumHelper.GetDisplayName(wo.DeliveryState)}, 规格={wo.Specification}, 长度状态={EnumHelper.GetDisplayName(wo.LengthStatus)}, 最小长度={wo.MinLength?.ToString("G29")}, 最大长度={wo.MaxLength?.ToString("G29")}, 总支数={wo.TotalQuantity}, 总重量={wo.TotalWeight:G29}kg, 项次数={wo.TotalItemCount}");
+                        $"工单号={wo.WorkOrderNo}, 订单号={request.SalesOrderNo}, 交货日期={wo.DeliveryDate:yyyy-MM-dd}, 交货状态={EnumHelper.GetDisplayName(wo.DeliveryState)}, 规格={wo.Specification}, 长度状态={EnumHelper.GetDisplayName(wo.LengthStatus)}, 最小长度={wo.MinLength?.ToString("G29")}, 最大长度={wo.MaxLength?.ToString("G29")}, 总支数={wo.TotalQuantity}, 总重量={wo.TotalWeight:G29}kg, 项次数={wo.TotalItemCount}",
+                        wo.WorkOrderNo);
             }
             catch (DbUpdateException ex) when (ex.InnerException?.Message?.Contains("UK_WorkOrder_WorkOrderNo") == true)
             {
@@ -2595,7 +2596,7 @@ public class WorkOrderService : IWorkOrderService
         _logger.LogInformation("更新工单状态成功: 工单号 {WorkOrderNo}, 新状态 {Status}",
             workOrder.WorkOrderNo, request.Status);
 
-        await _operationLogService.AddLogAsync("WorkOrder", id, "变更", $"工单号={workOrder.WorkOrderNo}, 状态: {oldStatusText} → {GetStatusText(request.Status)}");
+        await _operationLogService.AddLogAsync("WorkOrder", id, "变更", $"工单号={workOrder.WorkOrderNo}, 状态: {oldStatusText} → {GetStatusText(request.Status)}", workOrder.WorkOrderNo);
 
         await TryRefreshExecutionSummaryAsync(workOrder.WorkOrderNo);
 
@@ -2649,7 +2650,7 @@ public class WorkOrderService : IWorkOrderService
         _context.WorkOrders.Remove(workOrder);
         await _context.SaveChangesAsync();
 
-        await _operationLogService.AddLogAsync("WorkOrder", id, "删除", $"工单号={workOrder.WorkOrderNo}");
+        await _operationLogService.AddLogAsync("WorkOrder", id, "删除", $"工单号={workOrder.WorkOrderNo}", workOrder.WorkOrderNo);
 
         _logger.LogInformation("删除工单成功: 工单号 {WorkOrderNo}, 关联订单 {OrderNo} 剩余 {Count} 个工单已标记为待修正",
             workOrder.WorkOrderNo, workOrder.SalesOrderNo, remainingWorkOrders.Count);

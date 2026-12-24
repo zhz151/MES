@@ -22,17 +22,27 @@ public class NcrService : INcrService
     private readonly Dictionary<string, Dictionary<string, decimal>> _configMaps = new();
     private readonly IMemoryCache _cache;
     private readonly IAttachmentStorage _storage;
+    private readonly IOperationLogService? _operationLogService;
 
     public NcrService(AppDbContext context, ILogger<NcrService> logger,
         IConfigParameterService configService,
         IMemoryCache cache,
-        IAttachmentStorage storage)
+        IAttachmentStorage storage,
+        IOperationLogService? operationLogService = null)
     {
         _context = context;
         _logger = logger;
         _configService = configService;
         _cache = cache;
         _storage = storage;
+        _operationLogService = operationLogService;
+    }
+
+    private async Task LogOperationAsync(int entityId, string operationType, string detail, string? entityNo)
+    {
+        if (_operationLogService == null) return;
+        try { await _operationLogService.AddLogAsync("Ncr", entityId, operationType, detail, entityNo); }
+        catch (Exception ex) { _logger.LogWarning(ex, "写操作日志失败（Ncr, {OperationType}, {EntityId}）", operationType, entityId); }
     }
 
     private async Task<decimal> GetConfigAsync(string category, string key, decimal defaultValue)
@@ -459,6 +469,21 @@ public class NcrService : INcrService
         var entity = await _context.Ncrs.FindAsync(id)
             ?? throw new BusinessException("不合格品报告不存在");
 
+        var oldReportDate = entity.ReportDate;
+        var oldDefectiveQuantity = entity.DefectiveQuantity;
+        var oldDefectiveWeight = entity.DefectiveWeight;
+        var oldDisposalMethod = entity.DisposalMethod;
+        var oldDisposalConfirmer = entity.DisposalConfirmer;
+        var oldDisposalCompleteDate = entity.DisposalCompleteDate;
+        var oldSeverity = entity.Severity;
+        var oldResponsibilityCategory = entity.ResponsibilityCategory;
+        var oldResponsibleDept = entity.ResponsibleDept;
+        var oldResponsiblePerson = entity.ResponsiblePerson;
+        var oldCorrectiveAction = entity.CorrectiveAction;
+        var oldActionVerifier = entity.ActionVerifier;
+        var oldVerifyResult = entity.VerifyResult;
+        var oldStatus = entity.Status;
+
         // G1（来源类型为只读字段，由建单来源决定，编辑时不可改）
         entity.ReportDate = request.ReportDate;
         entity.SectionName = request.SectionName ?? entity.SectionName;
@@ -509,10 +534,31 @@ public class NcrService : INcrService
 
         await _context.SaveChangesAsync();
 
+        var changes = new List<string>();
+        if (entity.ReportDate != oldReportDate) changes.Add($"报告日期：{oldReportDate:yyyy-MM-dd} → {entity.ReportDate:yyyy-MM-dd}");
+        if (entity.DefectiveQuantity != oldDefectiveQuantity) changes.Add($"次品支数：{oldDefectiveQuantity?.ToString() ?? "-"} → {entity.DefectiveQuantity?.ToString() ?? "-"}");
+        if (entity.DefectiveWeight != oldDefectiveWeight) changes.Add($"次品重量：{oldDefectiveWeight?.ToString() ?? "-"} → {entity.DefectiveWeight?.ToString() ?? "-"}");
+        if (entity.DisposalMethod != oldDisposalMethod) changes.Add($"处置方式：{oldDisposalMethod ?? "-"} → {entity.DisposalMethod ?? "-"}");
+        if (entity.DisposalConfirmer != oldDisposalConfirmer) changes.Add($"处置确认人：{oldDisposalConfirmer ?? "-"} → {entity.DisposalConfirmer ?? "-"}");
+        if (entity.DisposalCompleteDate != oldDisposalCompleteDate) changes.Add($"处置完结日期：{oldDisposalCompleteDate:yyyy-MM-dd} → {entity.DisposalCompleteDate:yyyy-MM-dd}");
+        if (entity.Severity != oldSeverity) changes.Add($"严重程度：{EnumText(oldSeverity)} → {EnumText(entity.Severity)}");
+        if (entity.ResponsibilityCategory != oldResponsibilityCategory) changes.Add($"责任类别：{oldResponsibilityCategory ?? "-"} → {entity.ResponsibilityCategory ?? "-"}");
+        if (entity.ResponsibleDept != oldResponsibleDept) changes.Add($"责任部门：{oldResponsibleDept ?? "-"} → {entity.ResponsibleDept ?? "-"}");
+        if (entity.ResponsiblePerson != oldResponsiblePerson) changes.Add($"责任人：{oldResponsiblePerson ?? "-"} → {entity.ResponsiblePerson ?? "-"}");
+        if (entity.CorrectiveAction != oldCorrectiveAction) changes.Add($"纠正措施：{oldCorrectiveAction ?? "-"} → {entity.CorrectiveAction ?? "-"}");
+        if (entity.ActionVerifier != oldActionVerifier) changes.Add($"验证人：{oldActionVerifier ?? "-"} → {entity.ActionVerifier ?? "-"}");
+        if (entity.VerifyResult != oldVerifyResult) changes.Add($"验证结果：{EnumText(oldVerifyResult)} → {EnumText(entity.VerifyResult)}");
+        if (entity.Status != oldStatus) changes.Add($"状态：{EnumHelper.GetDisplayName(oldStatus)} → {EnumHelper.GetDisplayName(entity.Status)}");
+        if (changes.Count > 0)
+            await LogOperationAsync(entity.Id, "变更", $"生产批号={entity.ProductionBatchNo}；" + string.Join("；", changes), entity.ProductionBatchNo);
+
         var dto = MapToDto(entity);
         await FillBatchInfoAsync(new[] { dto });
         return dto;
     }
+
+    private static string EnumText<T>(T? value) where T : struct, Enum
+        => value.HasValue ? EnumHelper.GetDisplayName(value.Value) : "-";
 
     public async Task DeleteAsync(int id)
     {
@@ -521,6 +567,10 @@ public class NcrService : INcrService
 
         _context.Ncrs.Remove(entity);
         await _context.SaveChangesAsync();
+
+        await LogOperationAsync(entity.Id, "删除",
+            $"生产批号={entity.ProductionBatchNo}；工单号={entity.WorkOrderNo ?? "-"}；来源类型={entity.SourceType ?? "-"}；处置方式={entity.DisposalMethod ?? "-"}；状态={EnumHelper.GetDisplayName(entity.Status)}；责任人={entity.ResponsiblePerson ?? "-"}",
+            entity.ProductionBatchNo);
     }
 
     public async Task<NcrDto> UpdateStatusAsync(int id, UpdateNcrStatusRequest request)
@@ -541,8 +591,14 @@ public class NcrService : INcrService
                 throw new BusinessException("纠正措施验证未通过，不能关闭");
         }
 
+        var oldStatus = entity.Status;
         entity.Status = newStatus;
         await _context.SaveChangesAsync();
+
+        if (oldStatus != newStatus)
+            await LogOperationAsync(entity.Id, "变更",
+                $"生产批号={entity.ProductionBatchNo}；状态：{EnumHelper.GetDisplayName(oldStatus)} → {EnumHelper.GetDisplayName(newStatus)}",
+                entity.ProductionBatchNo);
 
         var dto = MapToDto(entity);
         await FillBatchInfoAsync(new[] { dto });

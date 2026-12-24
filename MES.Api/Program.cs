@@ -371,6 +371,9 @@ builder.Services.AddScoped<IBatchPlanScheduleService, BatchPlanScheduleService>(
 // 操作日志服务
 builder.Services.AddScoped<IOperationLogService, OperationLogService>();
 
+// 登录审计日志查询服务
+builder.Services.AddScoped<ILoginLogService, LoginLogService>();
+
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, CurrentUserService>();
 
@@ -493,6 +496,18 @@ recurringJobManager.AddOrUpdate<HangfireJobService>(
     "cleanup-expired-attachments",
     service => service.CleanupExpiredAttachmentsJob(),
     "10 3 * * *");
+
+// 登录日志过期清理：每天 03:40 执行，保留最近 365 天
+recurringJobManager.AddOrUpdate<HangfireJobService>(
+    "cleanup-old-login-logs",
+    service => service.CleanupOldLoginLogsJob(),
+    "40 3 * * *");
+
+// 操作日志过期清理：每天 03:50 执行，保留最近 365 天
+recurringJobManager.AddOrUpdate<HangfireJobService>(
+    "cleanup-old-operation-logs",
+    service => service.CleanupOldOperationLogsJob(),
+    "50 3 * * *");
 
 // 全项目数据更新兜底任务：中午 11:55 + 晚上 23:55 各一次
 // 重建所有物化读模型（工单执行/订单列表/用料计划总览）+ 失效派生缓存，

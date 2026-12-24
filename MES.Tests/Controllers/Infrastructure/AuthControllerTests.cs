@@ -23,7 +23,7 @@ public class AuthControllerTests : ControllerTestBase
         // Arrange
         var request = new LoginRequest { Email = "admin@test.com", Password = "pass" };
         var response = ApiResponse<LoginResponse>.Ok(new LoginResponse { Token = "token123" }, "登录成功");
-        _serviceMock.Setup(x => x.LoginAsync(request)).ReturnsAsync(response);
+        _serviceMock.Setup(x => x.LoginAsync(request, It.IsAny<string?>(), It.IsAny<string?>())).ReturnsAsync(response);
 
         // Act
         var result = await _controller.Login(request);

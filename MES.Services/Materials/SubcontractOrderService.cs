@@ -25,6 +25,7 @@ public class SubcontractOrderService : ISubcontractOrderService
     private readonly INumberingRuleConfigService? _numberingRuleService;
     private readonly Dictionary<string, Dictionary<string, decimal>> _configMaps = new();
     private readonly IMemoryCache _cache;
+    private readonly IOperationLogService? _operationLogService;
 
     // 空值筛选哨兵（与前端 ExcelFilter/BatchPlans 的 "__EXCEL_FILTER_NULL__" 一致）
     private const string FilterNull = "__EXCEL_FILTER_NULL__";
@@ -32,7 +33,8 @@ public class SubcontractOrderService : ISubcontractOrderService
     public SubcontractOrderService(AppDbContext context, IPurchaseOrderService purchaseService,
         IConfigParameterService configService, IWorkOrderExecutionService workOrderExecutionService,
         ILogger<SubcontractOrderService> logger, IMemoryCache cache,
-        INumberingRuleConfigService? numberingRuleService = null)
+        INumberingRuleConfigService? numberingRuleService = null,
+        IOperationLogService? operationLogService = null)
     {
         _context = context;
         _purchaseService = purchaseService;
@@ -41,6 +43,14 @@ public class SubcontractOrderService : ISubcontractOrderService
         _logger = logger;
         _cache = cache;
         _numberingRuleService = numberingRuleService;
+        _operationLogService = operationLogService;
+    }
+
+    private async Task LogOperationAsync(int entityId, string operationType, string detail, string? entityNo)
+    {
+        if (_operationLogService == null) return;
+        try { await _operationLogService.AddLogAsync("SubcontractOrder", entityId, operationType, detail, entityNo); }
+        catch (Exception ex) { _logger.LogWarning(ex, "写操作日志失败（SubcontractOrder, {OperationType}, {EntityId}）", operationType, entityId); }
     }
 
     private async Task TryRefreshExecutionSummaryAsync(string? sourceWorkOrderNo)
@@ -547,6 +557,18 @@ public class SubcontractOrderService : ISubcontractOrderService
             .Where(n => !string.IsNullOrWhiteSpace(n))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
+        var oldSupplierName = entity.SupplierName;
+        var oldOutMaterialCategory = entity.OutMaterialCategory;
+        var oldOutPlantGrade = entity.OutPlantGrade;
+        var oldOutSpecification = entity.OutSpecification;
+        var oldOutQuantity = entity.OutQuantity;
+        var oldOutWeight = entity.OutWeight;
+        var oldReturnDeadline = entity.ReturnDeadline;
+        var oldRequiredRecoveryRate = entity.RequiredRecoveryRate;
+        var oldRemark = entity.Remark;
+        var oldStatus = entity.Status;
+        var oldItemCount = entity.ReturnItems.Count;
+
         // 级联用：按序号记录旧来源工单号（全量替换子表后原集合失效，故先快照）
         var oldSourceWorkOrderBySeq = entity.ReturnItems
             .GroupBy(r => r.Sequence)
@@ -631,6 +653,21 @@ public class SubcontractOrderService : ISubcontractOrderService
         }
 
         await _context.SaveChangesAsync();
+
+        var changes = new List<string>();
+        if (entity.SupplierName != oldSupplierName) changes.Add($"委外单位：{oldSupplierName ?? "-"} → {entity.SupplierName ?? "-"}");
+        if (entity.OutMaterialCategory != oldOutMaterialCategory) changes.Add($"委外物料分类：{EnumHelper.GetDisplayName(oldOutMaterialCategory)} → {EnumHelper.GetDisplayName(entity.OutMaterialCategory)}");
+        if (entity.OutPlantGrade != oldOutPlantGrade) changes.Add($"委外牌号：{oldOutPlantGrade ?? "-"} → {entity.OutPlantGrade ?? "-"}");
+        if (entity.OutSpecification != oldOutSpecification) changes.Add($"委外规格：{oldOutSpecification ?? "-"} → {entity.OutSpecification ?? "-"}");
+        if (entity.OutQuantity != oldOutQuantity) changes.Add($"发出数量：{oldOutQuantity} → {entity.OutQuantity}");
+        if (entity.OutWeight != oldOutWeight) changes.Add($"发出重量：{oldOutWeight:0.#} → {entity.OutWeight:0.#}");
+        if (entity.ReturnDeadline != oldReturnDeadline) changes.Add($"回收截止日期：{oldReturnDeadline:yyyy-MM-dd} → {entity.ReturnDeadline:yyyy-MM-dd}");
+        if (entity.RequiredRecoveryRate != oldRequiredRecoveryRate) changes.Add($"要求回收率：{oldRequiredRecoveryRate} → {entity.RequiredRecoveryRate}");
+        if (entity.Remark != oldRemark) changes.Add($"备注：{oldRemark ?? "-"} → {entity.Remark ?? "-"}");
+        if (entity.ReturnItems.Count != oldItemCount) changes.Add($"明细条数：{oldItemCount} → {entity.ReturnItems.Count}");
+        if (entity.Status != oldStatus) changes.Add($"状态：{EnumHelper.GetDisplayName(oldStatus)} → {EnumHelper.GetDisplayName(entity.Status)}");
+        if (changes.Count > 0)
+            await LogOperationAsync(entity.Id, "变更", $"委外单号={entity.OrderNo}；" + string.Join("；", changes), entity.OrderNo);
 
         // 来源工单号变更 → 级联更新对应序号的回收入库批（排除订单成品区）
         var savedItems = await _context.SubcontractReturnItems.AsNoTracking()
@@ -743,6 +780,8 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
 
         entity.IsForceCompleted = request.IsForceCompleted;
 
+        var oldStatus = entity.Status;
+
         if (entity.IsForceCompleted)
         {
             entity.Status = SubcontractOrderStatus.Completed;
@@ -776,6 +815,11 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
         }
 
         await _context.SaveChangesAsync();
+
+        if (entity.Status != oldStatus)
+            await LogOperationAsync(entity.Id, "变更",
+                $"委外单号={entity.OrderNo}；状态：{EnumHelper.GetDisplayName(oldStatus)} → {EnumHelper.GetDisplayName(entity.Status)}（强制完成={entity.IsForceCompleted}）",
+                entity.OrderNo);
 
         foreach (var item in entity.ReturnItems)
             await TryRefreshExecutionSummaryAsync(item.SourceWorkOrderNo);
@@ -813,6 +857,11 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
             .ToList();
         _context.SubcontractOrders.Remove(entity);
         await _context.SaveChangesAsync();
+
+        await LogOperationAsync(entity.Id, "删除",
+            $"委外单号={entity.OrderNo}；委外单位={entity.SupplierName ?? "-"}；委外物料分类={entity.OutMaterialCategory}；委外牌号={entity.OutPlantGrade}；委外规格={entity.OutSpecification}；发出数量={entity.OutQuantity}；发出重量={entity.OutWeight:0.#}；明细条数={entity.ReturnItems.Count}；状态={EnumHelper.GetDisplayName(entity.Status)}",
+            entity.OrderNo);
+
         foreach (var woNo in woNos) await TryRefreshExecutionSummaryAsync(woNo);
     }
 
