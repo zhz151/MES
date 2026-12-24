@@ -298,8 +298,8 @@
                         <div class="col-group-header-item" style="width:90px;flex:none;"></div>
                     </div>
                 </div>
-                <MudTable Items="@_rows" Dense="true" Hover="true" Elevation="0" Striped="true"
-                          Class="inbound-edit-table auto-table" SortMode="SortMode.None" FixedHeader="true">
+                <MudTable Items="@_rows" Dense="true" Hover="true" Elevation="0"
+                          Class="inbound-edit-table auto-table" SortMode="SortMode.None">
                     <HeaderContent>
                         @{
                             int? _prevGk = null;
@@ -309,12 +309,13 @@
                             var _isGroupStart = col.GroupKey.HasValue && col.GroupKey != _prevGk;
                             _prevGk = col.GroupKey;
                             var _headerClass = GetHeaderGroupCss(col.GroupKey, _isGroupStart);
-                            <MudTh Class="@_headerClass" Style="@($"width:{GetColWidth(col.Key)}px")">
-                                @col.Label
+                            <MudTh Class="@_headerClass">
+                                <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle(GetColWidth(col.Key)))">@col.Label
                                 @if (col.IsRequired)
                                 {
                                     <span class="required-star">*</span>
                                 }
+                                </div>
                             </MudTh>
                         }
                         <MudTh Style="width:90px;">操作</MudTh>
@@ -328,7 +329,7 @@
                             var _isGroupStart2 = col.GroupKey.HasValue && col.GroupKey != _prevGk2;
                             _prevGk2 = col.GroupKey;
                             var _cellClass = GetCellGroupCss(col.GroupKey, _isGroupStart2);
-                            <MudTd Class="@($"{_cellClass} {GetCellClass(col.Key)}")" Style="@($"width:{GetColWidth(col.Key)}px")">
+                            <MudTd Class="@($"{_cellClass} {col.GetAlignClass()}")">
                                 @RenderInlineEditor(r, col)
                             </MudTd>
                         }
@@ -353,7 +354,7 @@
                             var _isGroupStart3 = col.GroupKey.HasValue && col.GroupKey != _prevGk3;
                             _prevGk3 = col.GroupKey;
                             var _footerClass = GetCellGroupCss(col.GroupKey, _isGroupStart3);
-                            <MudTd Class="@($"{_footerClass} {GetCellClass(col.Key)}")" Style="@($"width:{GetColWidth(col.Key)}px")">
+                            <MudTd Class="@($"{_footerClass} {col.GetAlignClass()}")">
                                 @RenderFooter(col)
                             </MudTd>
                         }
@@ -834,7 +835,7 @@
     // ========== B23 分组列标题栏 ==========
 
     private int _totalTableWidth =>
-        _visibleColumns.Sum(c => GetColWidth(c.Key)) + 90; // +90px 操作列
+        _visibleColumns.Sum(c => c.GetEffectiveWidthPx(GetColWidth(c.Key))) + 90; // +90px 操作列
 
     private List<GroupHeaderInfo> _groupHeaders => GetGroupHeaders();
 
@@ -868,7 +869,7 @@
                 totalWidth = 0; count = 0;
             }
             groupKey = gk; groupName = col.GroupName ?? "";
-            totalWidth += GetColWidth(col.Key);
+            totalWidth += col.GetEffectiveWidthPx(GetColWidth(col.Key));
             count++; lastKey = gk;
         }
         if (count > 0)
@@ -897,15 +898,8 @@
         return cls;
     }
 
-    private static int GetColWidth(string key) => WarehouseBatchColumnTemplate.Width(key, isCreatePage: true);
+    private static int GetColWidth(string key) => WarehouseBatchColumnTemplate.Width(key);
 
-    private static string GetCellClass(string key) => key switch
-    {
-        "InitialQuantity" or "InitialWeight" or "UnitWeight"
-        or "MinLength" or "MaxLength" or "Meters"
-        or "SourceOrderSequence" => "text-center",
-        _ => ""
-    };
 
     // ========== 仓库模板默认列 ==========
 
@@ -940,6 +934,8 @@
                 if (match != null)
                 {
                     match.Visible = s.Visible;
+
+                    match.UserWidth = s.UserWidth;
                 }
             }
             // 恢复顺序：将saved中存在的列按saved顺序重排，新列追加在末尾

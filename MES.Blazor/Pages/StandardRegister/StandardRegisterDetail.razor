@@ -203,27 +203,26 @@
                     }
                 </div>
 
-                <MudTable Breakpoint="Breakpoint.None"
+                <MudTable
                           Items="@_items"
                           Dense="true"
                           Hover="true"
                           Elevation="0"
                           Class="auto-table"
-                          Striped="true"
                           ReadOnly="@(!_isEditMode && !_isCreateMode)">
                     <HeaderContent>
-                        <MudTh Style="width:50px;">序号</MudTh>
-                        <MudTh Style="width:120px;">检验项目类别</MudTh>
-                        <MudTh Style="width:150px;">检验项目</MudTh>
-                        <MudTh Style="width:70px;">强制性</MudTh>
-                        <MudTh Style="width:150px;">取样要求</MudTh>
-                        <MudTh Style="width:120px;">适用范围</MudTh>
-                        <MudTh Style="width:120px;">引用标准</MudTh>
+                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:50px;">序号</div></MudTh>
+                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">检验项目类别</div></MudTh>
+                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:220px;">检验项目</div></MudTh>
+                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">强制性</div></MudTh>
+                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">取样要求</div></MudTh>
+                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">适用范围</div></MudTh>
+                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">引用标准</div></MudTh>
                         <MudTh>详细要求</MudTh>
                         @if (_isEditMode || _isCreateMode) { <MudTh Style="width:60px;">操作</MudTh> }
                     </HeaderContent>
                     <RowTemplate Context="item">
-                        <MudTd>
+                        <MudTd Class="text-center">
                             @if (_isEditMode || _isCreateMode)
                             {
                                 <MudNumericField @bind-Value="item.SeqNo"

@@ -27,25 +27,25 @@
 
             @if (IsFinished)
             {
-                <MudTable Items="@_rows" Dense="true" Hover="true" Elevation="0" Striped="true"
-                          Class="edit-table auto-table" SortMode="SortMode.None" FixedHeader="true">
+                <MudTable Items="@_rows" Dense="true" Hover="true" Elevation="0"
+                          Class="edit-table auto-table" SortMode="SortMode.None">
                     <HeaderContent>
-                        <MudTh style="min-width:130px;">入库日期 *</MudTh>
-                        <MudTh style="min-width:120px;">入库类型</MudTh>
-                        <MudTh style="min-width:170px;">包装编号</MudTh>
-                        <MudTh style="min-width:150px;">生产批号</MudTh>
-                        <MudTh style="min-width:160px;">加工单号 *</MudTh>
-                        <MudTh style="min-width:130px;">委托客户</MudTh>
-                        <MudTh style="min-width:120px;">来料形态</MudTh>
-                        <MudTh style="min-width:120px;">标准牌号</MudTh>
-                        <MudTh style="min-width:120px;">工厂牌号</MudTh>
-                        <MudTh style="min-width:140px;">规格</MudTh>
-                        <MudTh style="min-width:130px;">制造状态</MudTh>
-                        <MudTh style="min-width:120px;">制态附录</MudTh>
-                        <MudTh style="min-width:90px;">支数 *</MudTh>
-                        <MudTh style="min-width:120px;">重量(kg) *</MudTh>
-                        <MudTh style="min-width:140px;">备注</MudTh>
-                        <MudTh style="min-width:60px;">操作</MudTh>
+                        <MudTh style="width:120px;">入库日期 *</MudTh>
+                        <MudTh style="width:120px;">入库类型</MudTh>
+                        <MudTh style="width:130px;">包装编号</MudTh>
+                        <MudTh style="width:110px;">生产批号</MudTh>
+                        <MudTh style="width:120px;">加工单号 *</MudTh>
+                        <MudTh style="width:210px;">委托客户</MudTh>
+                        <MudTh style="width:110px;">来料形态</MudTh>
+                        <MudTh style="width:170px;">标准牌号</MudTh>
+                        <MudTh style="width:120px;">工厂牌号</MudTh>
+                        <MudTh style="width:120px;">规格</MudTh>
+                        <MudTh style="width:120px;">制造状态</MudTh>
+                        <MudTh style="width:80px;">制态附录</MudTh>
+                        <MudTh style="width:80px;">支数 *</MudTh>
+                        <MudTh style="width:120px;">重量(kg) *</MudTh>
+                        <MudTh style="width:240px;">备注</MudTh>
+                        <MudTh style="width:60px;">操作</MudTh>
                     </HeaderContent>
                     <RowTemplate Context="row">
                         <MudTd>
@@ -127,11 +127,11 @@
                         <MudTd>
                             <MudTextField T="string" @bind-Value="row.ManufacturingStatusAppendix" Variant="Variant.Outlined" Margin="Margin.Dense" />
                         </MudTd>
-                        <MudTd>
+                        <MudTd Class="text-center">
                             <MudNumericField T="int" @bind-Value="row.InitialQuantity" HideSpinButtons="true"
                                              Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" />
                         </MudTd>
-                        <MudTd>
+                        <MudTd Class="text-center">
                             <MudNumericField T="decimal" @bind-Value="row.InitialWeight" HideSpinButtons="true" Format="G29"
                                              Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" />
                         </MudTd>
@@ -150,23 +150,23 @@
             }
             else
             {
-                <MudTable Items="@_rows" Dense="true" Hover="true" Elevation="0" Striped="true"
-                          Class="edit-table auto-table" SortMode="SortMode.None" FixedHeader="true">
+                <MudTable Items="@_rows" Dense="true" Hover="true" Elevation="0"
+                          Class="edit-table auto-table" SortMode="SortMode.None">
                     <HeaderContent>
-                        <MudTh style="min-width:160px;">加工单号 *</MudTh>
-                        <MudTh style="min-width:120px;">入库类型</MudTh>
-                        <MudTh style="min-width:130px;">委托客户</MudTh>
-                        <MudTh style="min-width:120px;">来料形态</MudTh>
-                        <MudTh style="min-width:120px;">标准牌号</MudTh>
-                        <MudTh style="min-width:120px;">工厂牌号</MudTh>
-                        <MudTh style="min-width:140px;">规格</MudTh>
-                        <MudTh style="min-width:130px;">制造状态</MudTh>
-                        <MudTh style="min-width:120px;">制态附录</MudTh>
-                        <MudTh style="min-width:90px;">支数 *</MudTh>
-                        <MudTh style="min-width:120px;">重量(kg) *</MudTh>
-                        <MudTh style="min-width:130px;">入库日期 *</MudTh>
-                        <MudTh style="min-width:140px;">备注</MudTh>
-                        <MudTh style="min-width:60px;">操作</MudTh>
+                        <MudTh style="width:120px;">加工单号 *</MudTh>
+                        <MudTh style="width:120px;">入库类型</MudTh>
+                        <MudTh style="width:210px;">委托客户</MudTh>
+                        <MudTh style="width:110px;">来料形态</MudTh>
+                        <MudTh style="width:170px;">标准牌号</MudTh>
+                        <MudTh style="width:120px;">工厂牌号</MudTh>
+                        <MudTh style="width:120px;">规格</MudTh>
+                        <MudTh style="width:120px;">制造状态</MudTh>
+                        <MudTh style="width:80px;">制态附录</MudTh>
+                        <MudTh style="width:80px;">支数 *</MudTh>
+                        <MudTh style="width:120px;">重量(kg) *</MudTh>
+                        <MudTh style="width:120px;">入库日期 *</MudTh>
+                        <MudTh style="width:240px;">备注</MudTh>
+                        <MudTh style="width:60px;">操作</MudTh>
                     </HeaderContent>
                     <RowTemplate Context="row">
                         <MudTd>
@@ -213,11 +213,11 @@
                         <MudTd>
                             <MudTextField T="string" @bind-Value="row.ManufacturingStatusAppendix" Variant="Variant.Outlined" Margin="Margin.Dense" />
                         </MudTd>
-                        <MudTd>
+                        <MudTd Class="text-center">
                             <MudNumericField T="int" @bind-Value="row.InitialQuantity" HideSpinButtons="true"
                                              Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" />
                         </MudTd>
-                        <MudTd>
+                        <MudTd Class="text-center">
                             <MudNumericField T="decimal" @bind-Value="row.InitialWeight" HideSpinButtons="true" Format="G29"
                                              Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" />
                         </MudTd>

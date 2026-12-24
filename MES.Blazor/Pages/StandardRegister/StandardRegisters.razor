@@ -76,7 +76,7 @@
                     </MudText>
                 </div>
             </div>
-            <MudTable Breakpoint="Breakpoint.None" @ref="table"
+            <MudTable @ref="table"
                       T="StandardRegisterDto"
                       ServerData="@LoadDataFromServer"
                       Dense="true"
@@ -116,7 +116,7 @@
                     </MudTd>
                     @foreach (var col in _visibleColumns)
                     {
-                        <MudTd>@RenderCell(item, col)</MudTd>
+                        <MudTd Class="@col.GetAlignClass()">@RenderCell(item, col)</MudTd>
                     }
                     <MudTd Style="white-space: nowrap;">
                         <AuthorizeView Roles="@Roles.Policies.StandardEdit">
@@ -138,7 +138,7 @@
                 <FooterContent>
                     @foreach (var col in _visibleColumns)
                     {
-                        <MudTd Class="col-footer-cell"><span class="col-footer-sum">@RenderFooterCell(col)</span></MudTd>
+                        <MudTd Class="@($"col-footer-cell {col.GetAlignClass()}")"><span class="col-footer-sum">@RenderFooterCell(col)</span></MudTd>
                     }
                     <MudTd Class="col-footer-cell"></MudTd>
                 </FooterContent>

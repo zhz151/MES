@@ -131,7 +131,7 @@ public class MetallographicTestService : IMetallographicTestService
 
             var all = await _context.MetallographicTests
                 .AsNoTracking()
-                .Select(r => new { r.Inspector, r.ProductionBatchNo, r.Grade, r.Specification, r.InspectionStandard, r.EtchingMethod, r.Magnification, r.Judgment, r.InspectionDate })
+                .Select(r => new { r.Inspector, r.ProductionBatchNo, r.Grade, r.Specification, r.InspectionStandard, r.EtchingMethod, r.Magnification, r.Judgment, r.SampleSize, r.ElectrolyticVoltage, r.ElectrolyticTime, r.InspectionDate })
                 .ToListAsync();
 
             return new Dictionary<string, List<string>>
@@ -144,6 +144,9 @@ public class MetallographicTestService : IMetallographicTestService
                 ["EtchingMethod"] = all.Select(x => x.EtchingMethod ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
                 ["Magnification"] = all.Select(x => x.Magnification ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
                 ["Judgment"] = all.Select(x => x.Judgment ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
+                ["SampleSize"] = all.Select(x => x.SampleSize ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
+                ["ElectrolyticVoltage"] = all.Select(x => x.ElectrolyticVoltage ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
+                ["ElectrolyticTime"] = all.Select(x => x.ElectrolyticTime ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
                 ["InspectionDate"] = all.Select(x => x.InspectionDate.ToString("yyyy-MM-dd")).Distinct().OrderBy(v => v).ToList()
             };
         }) ?? new Dictionary<string, List<string>>();

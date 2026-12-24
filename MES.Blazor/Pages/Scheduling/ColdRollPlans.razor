@@ -134,7 +134,7 @@
                     <table class="summary-flow-table">
                         <thead>
                             <tr>
-                                <th style="width: 120px;">轧机类型</th>
+                                <th style="width: 100px;">轧机类型</th>
                                 <th>流转总量(kg)</th>
                                 <th>在制品(kg)</th>
                                 <th>成品(kg)</th>
@@ -170,7 +170,7 @@
                 <div class="d-flex justify-space-between align-center mb-2">
                     <MudText Typo="Typo.subtitle2">
                         <b>冷轧机台数配置</b>
-                        <span class="ml-2 text-hint" style="font-size: 0.8rem; font-weight: normal;">排程建议产能平衡输入，保存后自动刷新排机估算/排程建议</span>
+                        <span class="ml-2 text-hint" style="font-size: 0.8rem; font-weight: normal;">排程建议产能平衡输入，保存后自动刷新排机估算/排程建议；「本厂数量」仅档案参考，不参与排程计算</span>
                     </MudText>
                     <AuthorizeView Roles="@Roles.Policies.SchedulingEdit">
                         <MudButton Variant="Variant.Filled" Size="Size.Small" Color="Color.Primary"
@@ -445,18 +445,18 @@
                             <thead>
                                 <tr>
                                     <th style="width: 140px;">外径跨度</th>
-                                    <th style="width: 80px;">批次数</th>
+                                    <th style="width: 60px;">批次数</th>
                                     <th style="width: 110px;">流转总量</th>
                                     <th style="width: 110px;">在轧总量</th>
-                                    <th style="width: 110px;">在轧(优先急)</th>
-                                    <th style="width: 110px;">在轧(顺位急)</th>
-                                    <th style="width: 110px;">在轧(待料急)</th>
-                                    <th style="width: 110px;">在轧(一般)</th>
+                                    <th style="width: 80px;">在轧(优先急)</th>
+                                    <th style="width: 80px;">在轧(顺位急)</th>
+                                    <th style="width: 80px;">在轧(待料急)</th>
+                                    <th style="width: 100px;">在轧(一般)</th>
                                     <th style="width: 110px;">待轧总量</th>
-                                    <th style="width: 110px;">待轧(优先急)</th>
-                                    <th style="width: 110px;">待轧(顺位急)</th>
-                                    <th style="width: 110px;">待轧(待料急)</th>
-                                    <th style="width: 110px;">待轧(一般)</th>
+                                    <th style="width: 100px;">待轧(优先急)</th>
+                                    <th style="width: 100px;">待轧(顺位急)</th>
+                                    <th style="width: 100px;">待轧(待料急)</th>
+                                    <th style="width: 100px;">待轧(一般)</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -525,7 +525,7 @@
         <MudCardContent>
             @{
                 var _groupHeaders = GetGroupHeaders();
-                var _totalTableWidth = _visibleColumns.Sum(c => int.TryParse(c.Width, out var w) ? w : 100) + 40;
+                var _totalTableWidth = _visibleColumns.Sum(c => c.GetEffectiveWidthPx(100)) + 40;
             }
 
             @* 工具栏：列显隐 + 重置（左），与其它列表页风格统一 *@
@@ -567,7 +567,7 @@
                 </div>
             </div>
 
-            <MudTable Breakpoint="Breakpoint.None" @ref="table"
+            <MudTable @ref="table"
                       T="ColdRollPlanRowDto"
                       ServerData="@LoadDataFromServer"
                       Dense="true"
@@ -588,8 +588,8 @@
                         var _isGroupStart = col.GroupKey.HasValue && col.GroupKey != _prevGk;
                         _prevGk = col.GroupKey;
                         var _headerClass = GetHeaderGroupCss(col.GroupKey, _isGroupStart);
-                        <MudTh Class="@_headerClass" Style="@($"width: {col.Width}px")">
-                            <div class="col-header-cell sortable-header" @onclick="@(() => ToggleSort(col.Key))" style="cursor: pointer; user-select: none;">
+                        <MudTh Class="@_headerClass">
+                            <div class="col-header-cell sortable-header" @onclick="@(() => ToggleSort(col.Key))" style="cursor: pointer; user-select: none; @(col.GetWidthStyle())">
                                 <span class="th-label">@col.Label</span>
                                 <span class="sort-indicator" style="font-size: 0.7rem; color: #666;">@GetSortIcon(col.Key)</span>
                             </div>
@@ -620,7 +620,7 @@
                     {
                         var _isGroupStart2 = col.GroupKey.HasValue && col.GroupKey != _prevGk2;
                         _prevGk2 = col.GroupKey;
-                        var _cellClass = GetCellGroupCss(col.GroupKey, _isGroupStart2) + " " + GetCellExtraClass(col) + " " + GetAlignClass(col);
+                        var _cellClass = GetCellGroupCss(col.GroupKey, _isGroupStart2) + " " + GetCellExtraClass(col) + " " + col.GetAlignClass();
                         var _edit = GetEdit(item);
                         @if (_isSchedulingMode && col.Key == "CompletionType")
                         {
@@ -686,7 +686,7 @@
                         var _isGroupStart3 = col.GroupKey.HasValue && col.GroupKey != _prevGk3;
                         _prevGk3 = col.GroupKey;
                         var _footerClass = GetCellGroupCss(col.GroupKey, _isGroupStart3) + " col-footer-cell";
-                        <MudTd Class="@($"{_footerClass} {GetAlignClass(col)}")">
+                        <MudTd Class="@($"{_footerClass} {col.GetAlignClass()}")">
                             <span class="col-footer-sum">@RenderFooterCell(col)</span>
                         </MudTd>
                     }

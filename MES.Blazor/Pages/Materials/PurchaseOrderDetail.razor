@@ -52,7 +52,7 @@
                 </div>
 
                 <div id="purchase-order-detail-table" style="overflow-x: auto;">
-                    <MudTable Breakpoint="Breakpoint.None" Items="@_singleItemList" Dense="true" Hover="true" Elevation="0" Class="auto-table" ReadOnly="true">
+                    <MudTable Items="@_singleItemList" Dense="true" Hover="true" Elevation="0" Class="auto-table" ReadOnly="true">
                         <HeaderContent>
                             @foreach (var col in _visibleColumns)
                             {
@@ -65,7 +65,7 @@
                         <RowTemplate Context="item">
                             @foreach (var col in _visibleColumns)
                             {
-                                var _cellAlignClass = IsNumericColumn(col) ? " text-center" : "";
+                                var _cellAlignClass = col.IsNumericColumn() ? " text-center" : "";
                                 <MudTd Class="@_cellAlignClass">@RenderCell(item, col)</MudTd>
                             }
                         </RowTemplate>
@@ -128,14 +128,6 @@
     private List<ColumnDef> _allColumns = new();
     private List<ColumnDef> _visibleColumns => _allColumns.Where(c => c.Visible).ToList();
 
-    // ========== 数值列（数据格居中） ==========
-    private static readonly HashSet<string> _centerColumnKeys = new(StringComparer.Ordinal)
-    {
-        "unitweight", "quantity", "inputmultiple", "weight", "unitprice", "totalamount",
-        "receivedquantity", "receivedweight",
-        "womaxlength", "wototalquantity", "wototalweight", "wototalitemcount"
-    };
-    private static bool IsNumericColumn(ColumnDef col) => _centerColumnKeys.Contains(col.Key);
 
     // ========== 内部模型 ==========
     private class EditOrderModel
@@ -179,46 +171,46 @@
         _allColumns = new List<ColumnDef>
         {
             // 基本信息
-            new() { Key = "orderno", Label = "采购单号", Visible = true, IsRequired = true },
-            new() { Key = "suppliername", Label = "供应商", Visible = true, IsRequired = true },
-            new() { Key = "orderdate", Label = "下单日期", Visible = true, IsRequired = true },
-            new() { Key = "status", Label = "状态", Visible = true },
+            new() { Key = "orderno", Width = "90", Label = "采购单号", Visible = true, IsRequired = true },
+            new() { Key = "suppliername", Width = "80", Label = "供应商", Visible = true, IsRequired = true },
+            new() { Key = "orderdate", Width = "80", Label = "下单日期", Visible = true, IsRequired = true },
+            new() { Key = "status", Width = "60", Label = "状态", Visible = true },
             // 物料信息
-            new() { Key = "materialcategory", Label = "物料分类", Visible = true, IsRequired = true },
-            new() { Key = "plantgrade", Label = "工厂牌号", Visible = true },
-            new() { Key = "specification", Label = "规格", Visible = true },
-            new() { Key = "unitweight", Label = "单支重量", Visible = true },
-            new() { Key = "quantity", Label = "采购支数", Visible = true },
-            new() { Key = "inputmultiple", Label = "投料制成倍", Visible = true },
-            new() { Key = "weight", Label = "采购重量", Visible = true },
-            new() { Key = "requireddate", Label = "要求到货日", Visible = true },
-            new() { Key = "pricingunit", Label = "计价单位", Visible = true },
-            new() { Key = "unitprice", Label = "单价", Visible = true },
-            new() { Key = "totalamount", Label = "估算总价", Visible = true },
-            new() { Key = "sourceworkorderno", Label = "来源工单号", Visible = true },
+            new() { Key = "materialcategory", Width = "60", Label = "物料分类", Visible = true, IsRequired = true },
+            new() { Key = "plantgrade", Width = "60", Label = "工厂牌号", Visible = true },
+            new() { Key = "specification", Width = "80", Label = "规格", Visible = true },
+            new() { Key = "unitweight", Width = "60", Label = "单支重量", Visible = true },
+            new() { Key = "quantity", Width = "60", Label = "采购支数", Visible = true },
+            new() { Key = "inputmultiple", Width = "60", Label = "投料制成倍", Visible = true },
+            new() { Key = "weight", Width = "80", Label = "采购重量", Visible = true },
+            new() { Key = "requireddate", Width = "80", Label = "要求到货日", Visible = true },
+            new() { Key = "pricingunit", Width = "60", Label = "计价单位", Visible = true },
+            new() { Key = "unitprice", Width = "60", Label = "单价", Visible = true },
+            new() { Key = "totalamount", Width = "60", Label = "估算总价", Visible = true },
+            new() { Key = "sourceworkorderno", Width = "120", Label = "来源工单号", Visible = true },
             // 到货进度
-            new() { Key = "receivedquantity", Label = "已到货支数", Visible = true },
-            new() { Key = "receivedweight", Label = "已到货重量", Visible = true },
-            new() { Key = "lastarrivaldate", Label = "最后到货日", Visible = false },
+            new() { Key = "receivedquantity", Width = "60", Label = "已到货支数", Visible = true },
+            new() { Key = "receivedweight", Width = "60", Label = "已到货重量", Visible = true },
+            new() { Key = "lastarrivaldate", Width = "80", Label = "最后到货日", Visible = false },
             // 备注
-            new() { Key = "remark", Label = "备注", Visible = false },
+            new() { Key = "remark", Width = "160", Label = "备注", Visible = false },
             // Wo* 字段（16个）
-            new() { Key = "wosalesorderno", Label = "订单号", Visible = false },
-            new() { Key = "wosigndate", Label = "签订日期", Visible = false },
-            new() { Key = "wosalesman", Label = "业务员", Visible = false },
-            new() { Key = "customershortname", Label = "客户简称", Visible = false },
-            new() { Key = "wodeliverydate", Label = "交货日期", Visible = false },
-            new() { Key = "wodelaypenalty", Label = "延期罚款", Visible = false },
-            new() { Key = "wosettlementmethod", Label = "结算方式", Visible = false },
-            new() { Key = "woplantgrade", Label = "工厂牌号", Visible = false },
-            new() { Key = "wospecification", Label = "成品规格", Visible = false },
-            new() { Key = "wolengthstatus", Label = "长度状态", Visible = false },
-            new() { Key = "womaxlength", Label = "最长长度", Visible = false },
-            new() { Key = "wototalquantity", Label = "总支数", Visible = false },
-            new() { Key = "wototalweight", Label = "总重量", Visible = false },
-            new() { Key = "wodeliverystate", Label = "交货状态", Visible = false },
-            new() { Key = "wodeliverystateappendix", Label = "交态附录", Visible = false },
-            new() { Key = "wototalitemcount", Label = "总项次数", Visible = false },
+            new() { Key = "wosalesorderno", Width = "60", Label = "订单号", Visible = false },
+            new() { Key = "wosigndate", Width = "60", Label = "签订日期", Visible = false },
+            new() { Key = "wosalesman", Width = "60", Label = "业务员", Visible = false },
+            new() { Key = "customershortname", Width = "60", Label = "客户简称", Visible = false },
+            new() { Key = "wodeliverydate", Width = "60", Label = "交货日期", Visible = false },
+            new() { Key = "wodelaypenalty", Width = "60", Label = "延期罚款", Visible = false },
+            new() { Key = "wosettlementmethod", Width = "60", Label = "结算方式", Visible = false },
+            new() { Key = "woplantgrade", Width = "60", Label = "工厂牌号", Visible = false },
+            new() { Key = "wospecification", Width = "60", Label = "成品规格", Visible = false },
+            new() { Key = "wolengthstatus", Width = "60", Label = "长度状态", Visible = false },
+            new() { Key = "womaxlength", Width = "60", Label = "最长长度", Visible = false },
+            new() { Key = "wototalquantity", Width = "60", Label = "总支数", Visible = false },
+            new() { Key = "wototalweight", Width = "60", Label = "总重量", Visible = false },
+            new() { Key = "wodeliverystate", Width = "60", Label = "交货状态", Visible = false },
+            new() { Key = "wodeliverystateappendix", Width = "60", Label = "交态附录", Visible = false },
+            new() { Key = "wototalitemcount", Width = "60", Label = "总项次数", Visible = false },
         };
     }
 
@@ -237,7 +229,7 @@
         foreach (var t in target)
         {
             if (savedByKey.TryGetValue(t.Key, out var pref))
-                t.Visible = pref.Visible;
+                { t.Visible = pref.Visible; t.UserWidth = pref.UserWidth; }
         }
         var savedKeys = saved.Select(s => s.Key).ToHashSet();
         var merged = saved

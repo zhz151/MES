@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 using MudBlazor;
 using MES.Blazor.Components;
@@ -83,43 +84,44 @@ public partial class WorkOrders : IAsyncDisposable
         _allColumns.Where(c => c.Visible).ToList();
 
     // 列显隐默认布局版本：调整默认显隐后须递增，使已持久化列偏好失效、新默认立即生效（2026-09-08）
-    private const string ColumnPrefsVersion = "v5";
+    // v6（2026-12-24）：订单号列改为点击弹「订单详情」卡片（不跳转）
+    private const string ColumnPrefsVersion = "v6";
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
         new() { Key = "WorkOrderNo",       Label = "工单号",   SortKey = "WorkOrderNo",       FilterType = "string", Width = "120" },
-        new() { Key = "SalesOrderNo",      Label = "订单号",   SortKey = "SalesOrderNo",      FilterType = "string", Width = "120" },
-        new() { Key = "CombinedItemNos",   Label = "合项次",   SortKey = "CombinedItemNos",   FilterType = "string", Width = "120" },
+        new() { Key = "SalesOrderNo",      Label = "订单号",   SortKey = "SalesOrderNo",      FilterType = "string", Width = "90" },
+        new() { Key = "CombinedItemNos",   Label = "合项次",   SortKey = "CombinedItemNos",   FilterType = "string", Width = "60" },
         new() { Key = "SignDate",          Label = "签订日期", SortKey = "SignDate", FilterType = "date", Width = "120" },
-        new() { Key = "Salesman",          Label = "业务员",   SortKey = "Salesman",          FilterType = "string", Width = "120" },
-        new() { Key = "CustomerShortName", Label = "客户简称", SortKey = "CustomerShortName", FilterType = "string", Width = "120" },
+        new() { Key = "Salesman",          Label = "业务员",   SortKey = "Salesman",          FilterType = "string", Width = "60" },
+        new() { Key = "CustomerShortName", Label = "客户简称", SortKey = "CustomerShortName", FilterType = "string", Width = "60" },
         new() { Key = "DeliveryDate",      Label = "交货日期", SortKey = "DeliveryDate", FilterType = "date", Width = "120" },
         new() { Key = "DelayPenalty",      Label = "延期罚款", SortKey = "DelayPenalty",      FilterType = "boolean", Width = "60", BoolTrueLabel = "是", BoolFalseLabel = "否" },
-        new() { Key = "SettlementMethod",  Label = "结算方式", SortKey = "SettlementMethod",  FilterType = "enum", Width = "120",
+        new() { Key = "SettlementMethod",  Label = "结算方式", SortKey = "SettlementMethod",  FilterType = "enum", Width = "60",
                EnumOptions = DisplayHelper.GetEnumFilterOptions<SettlementMethod>() },
-        new() { Key = "StandardGrade",     Label = "标准牌号", SortKey = "StandardGrade",     FilterType = "string", Width = "120" },
-        new() { Key = "PlantGrade",        Label = "工厂牌号", SortKey = "PlantGrade",        FilterType = "string", Width = "120" },
-        new() { Key = "MaterialName",      Label = "物料名称", SortKey = "MaterialName",      FilterType = "enum", Width = "120",
+        new() { Key = "StandardGrade",     Label = "标准牌号", SortKey = "StandardGrade",     FilterType = "string", Width = "80" },
+        new() { Key = "PlantGrade",        Label = "工厂牌号", SortKey = "PlantGrade",        FilterType = "string", Width = "60" },
+        new() { Key = "MaterialName",      Label = "物料名称", SortKey = "MaterialName",      FilterType = "enum", Width = "60",
                EnumOptions = DisplayHelper.GetEnumFilterOptions<PipeManufacturingType>(), Visible = false },
-        new() { Key = "Specification",     Label = "规格",     SortKey = "Specification",     FilterType = "string", Width = "120" },
-        new() { Key = "LengthStatus",      Label = "长度状态", SortKey = "LengthStatus",      FilterType = "enum", Width = "120",
+        new() { Key = "Specification",     Label = "规格",     SortKey = "Specification",     FilterType = "string", Width = "80" },
+        new() { Key = "LengthStatus",      Label = "长度状态", SortKey = "LengthStatus",      FilterType = "enum", Width = "60",
                EnumOptions = DisplayHelper.GetEnumFilterOptions<LengthStatus>() },
-        new() { Key = "WallThicknessType", Label = "壁厚类型", SortKey = "WallThicknessType", FilterType = "enum", Width = "90",
+        new() { Key = "WallThicknessType", Label = "壁厚类型", SortKey = "WallThicknessType", FilterType = "enum", Width = "60",
                EnumOptions = DisplayHelper.GetEnumFilterOptions<WallThicknessType>() },
-        new() { Key = "MinLength",         Label = "最小长度", SortKey = "MinLength", Width = "80" },
-        new() { Key = "MaxLength",         Label = "最大长度", SortKey = "MaxLength", Width = "80" },
-        new() { Key = "TotalQuantity",     Label = "总支数",   SortKey = "TotalQuantity", Width = "80" },
+        new() { Key = "MinLength",         Label = "最小长度", SortKey = "MinLength", Width = "60" },
+        new() { Key = "MaxLength",         Label = "最大长度", SortKey = "MaxLength", Width = "60" },
+        new() { Key = "TotalQuantity",     Label = "总支数",   SortKey = "TotalQuantity", Width = "60" },
         new() { Key = "TotalWeight",       Label = "总重量",   SortKey = "TotalWeight", Width = "80" },
-        new() { Key = "DeliveryState",     Label = "交货状态", SortKey = "DeliveryState",    FilterType = "enum", Width = "120",
+        new() { Key = "DeliveryState",     Label = "交货状态", SortKey = "DeliveryState",    FilterType = "enum", Width = "60",
                EnumOptions = DisplayHelper.GetEnumFilterOptions<DeliveryState>() },
-        new() { Key = "DeliveryStateAppendix", Label = "交态附录", SortKey = "DeliveryStateAppendix", FilterType = "string", Width = "120" },
-        new() { Key = "TotalItemCount",    Label = "含项次数", SortKey = "TotalItemCount", Width = "80" },
-        new() { Key = "Status",            Label = "状态",     SortKey = "Status",            FilterType = "enum", Width = "120",
+        new() { Key = "DeliveryStateAppendix", Label = "交态附录", SortKey = "DeliveryStateAppendix", FilterType = "string", Width = "60" },
+        new() { Key = "TotalItemCount",    Label = "含项次数", SortKey = "TotalItemCount", Width = "60" },
+        new() { Key = "Status",            Label = "状态",     SortKey = "Status",            FilterType = "enum", Width = "60",
                EnumOptions = DisplayHelper.GetEnumFilterOptions<WorkOrderStatus>() },
         new() { Key = "CreatedBy",         Label = "创建人",   SortKey = "CreatedBy",         FilterType = "string", Width = "100", Visible = false },
-        new() { Key = "CreatedTime",       Label = "创建时间", SortKey = "CreatedTime",       FilterType = "date", Width = "130", Visible = false },
+        new() { Key = "CreatedTime",       Label = "创建时间", SortKey = "CreatedTime",       FilterType = "date", Width = "120", Visible = false },
         new() { Key = "UpdatedBy",         Label = "更新人",   SortKey = "UpdatedBy",         FilterType = "string", Width = "100", Visible = false },
-        new() { Key = "UpdatedTime",       Label = "更新时间", SortKey = "UpdatedTime",       FilterType = "date", Width = "130", Visible = false },
+        new() { Key = "UpdatedTime",       Label = "更新时间", SortKey = "UpdatedTime",       FilterType = "date", Width = "120", Visible = false },
     };
 
     // ========== 分页汇总 ==========
@@ -163,12 +165,6 @@ public partial class WorkOrders : IAsyncDisposable
         return "-";
     }
 
-    /// <summary>单元格对齐：数值类字段居中，其它字段靠左</summary>
-    private static string GetAlignClass(ColumnDef col) => col.Key switch
-    {
-        "MinLength" or "MaxLength" or "TotalQuantity" or "TotalWeight" or "TotalItemCount" => "text-center",
-        _ => ""
-    };
 
     // ========== 服务端数据加载 ==========
 
@@ -447,7 +443,9 @@ public partial class WorkOrders : IAsyncDisposable
 
     private async Task ResetColumnDisplay()
     {
-        _allColumns = GetAllColumnDefs();
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         await SaveColumnPrefs();
         if (table != null) await table.ReloadServerData();
     }
@@ -464,6 +462,18 @@ public partial class WorkOrders : IAsyncDisposable
 
     // ========== 单元格渲染 ==========
 
+    /// <summary>点击「订单号」弹出订单详情卡片（只读，不跳转）。</summary>
+    private async Task OpenOrderDetailDialogAsync(string? salesOrderNo)
+    {
+        if (string.IsNullOrWhiteSpace(salesOrderNo)) return;
+        var parameters = new DialogParameters
+        {
+            { nameof(OrderDetailDialog.OrderNumber), salesOrderNo }
+        };
+        var options = new DialogOptions { MaxWidth = MaxWidth.Large, CloseOnEscapeKey = true };
+        await DialogService.ShowAsync<OrderDetailDialog>("订单详情", parameters, options);
+    }
+
     private RenderFragment RenderCell(WorkOrderListItemDto item, ColumnDef col) => builder =>
     {
         switch (col.Key)
@@ -472,7 +482,19 @@ public partial class WorkOrders : IAsyncDisposable
                 builder.AddContent(0, item.WorkOrderNo);
                 break;
             case "SalesOrderNo":
-                builder.AddContent(0, item.SalesOrderNo);
+                if (string.IsNullOrWhiteSpace(item.SalesOrderNo))
+                {
+                    builder.AddContent(0, item.SalesOrderNo);
+                }
+                else
+                {
+                    builder.OpenComponent<MudLink>(0);
+                    builder.AddAttribute(1, "Typo", Typo.body2);
+                    builder.AddAttribute(2, "OnClick", EventCallback.Factory.Create<MouseEventArgs?>(this,
+                        () => OpenOrderDetailDialogAsync(item.SalesOrderNo)));
+                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, item.SalesOrderNo)));
+                    builder.CloseComponent();
+                }
                 break;
             case "CombinedItemNos":
                 builder.AddContent(0, string.IsNullOrEmpty(item.CombinedItemNos) ? "-" : item.CombinedItemNos);
@@ -569,7 +591,11 @@ public partial class WorkOrders : IAsyncDisposable
             {
                 var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
                 if (match != null)
-                    match.Visible = s.Visible;
+                    {
+                        match.Visible = s.Visible;
+
+                        match.UserWidth = s.UserWidth;
+                    }
             }
             var reordered = new List<ColumnDef>();
             foreach (var s in saved)

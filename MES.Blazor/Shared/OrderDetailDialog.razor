@@ -1,0 +1,201 @@
+@* 订单详情卡片弹窗（只读）：工单生成页点击「订单号」打开，**不跳转**订单详情页。
+   数据：OrderService.GetIdByOrderNumberAsync(订单号) → GetByIdAsync(id)；
+   展示口径与「订单详情」页只读态一致（枚举中文、金额/重量格式化、定尺米数自动推导、圆棒理算重量显示「-」）。 *@
+@namespace MES.Blazor.Shared
+@using MES.Blazor.Helpers
+@inject OrderService OrderService
+
+<MudDialog>
+    <TitleContent>
+        <div class="d-flex align-center flex-wrap" Style="gap:6px;">
+            <MudIcon Icon="@Icons.Material.Filled.Receipt" Size="Size.Small" Color="Color.Primary" />
+            <MudText Typo="Typo.h6">订单详情</MudText>
+            @if (!string.IsNullOrWhiteSpace(OrderNumber))
+            {
+                <MudText Typo="Typo.body2" Color="Color.Primary" Class="font-weight-bold">@OrderNumber</MudText>
+            }
+            @if (_order != null)
+            {
+                <MudChip Size="Size.Small" Color="@DisplayHelper.GetSalesOrderStatusColor(_order.Status)">
+                    @DisplayHelper.GetSalesOrderStatusText(_order.Status)
+                </MudChip>
+            }
+        </div>
+    </TitleContent>
+    <DialogContent>
+        @if (_isLoading)
+        {
+            <MudProgressCircular Indeterminate Size="Size.Medium" Class="d-flex justify-center ma-4" />
+        }
+        else if (_order == null)
+        {
+            <MudText Color="Color.Error" Class="pa-2">@(_loadError ?? "订单不存在")</MudText>
+        }
+        else
+        {
+            <div style="overflow:auto; max-height:66vh;">
+                <MudText Typo="Typo.subtitle2" Class="font-weight-bold mb-1">订单基本信息</MudText>
+                <table style="border-collapse:collapse; width:100%; font-size:0.8125rem; margin-bottom:12px;">
+                    <thead>
+                        <tr>
+                            <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:left;">订单号</th>
+                            <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:left;">签订日期</th>
+                            <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:left;">业务员</th>
+                            <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:left;">客户简称</th>
+                            <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:left;">状态</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td style="padding:4px 8px; border:1px solid #e0e0e0; white-space:nowrap;">@_order.OrderNumber</td>
+                            <td style="padding:4px 8px; border:1px solid #e0e0e0; white-space:nowrap;">@_order.SignDate.ToString("yyyy-MM-dd")</td>
+                            <td style="padding:4px 8px; border:1px solid #e0e0e0; white-space:nowrap;">@_order.Salesman</td>
+                            <td style="padding:4px 8px; border:1px solid #e0e0e0; white-space:nowrap;">@_order.CustomerShortName</td>
+                            <td style="padding:4px 8px; border:1px solid #e0e0e0; white-space:nowrap;">@DisplayHelper.GetSalesOrderStatusText(_order.Status)</td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <MudText Typo="Typo.subtitle2" Class="font-weight-bold mb-1">订单项次列表（共 @_order.Items.Count 项）</MudText>
+                @if (_order.Items.Count == 0)
+                {
+                    <MudText Class="text-hint">该订单暂无项次</MudText>
+                }
+                else
+                {
+                    <div style="overflow:auto;">
+                        <table style="border-collapse:collapse; width:max-content; min-width:100%; font-size:0.8125rem;">
+                            <thead>
+                                <tr>
+                                    @foreach (var c in ItemColumns)
+                                    {
+                                        <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:@(c.RightAlign ? "right" : "left"); white-space:nowrap;">@c.Label</th>
+                                    }
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var item in _order.Items.OrderBy(i => i.Sequence))
+                                {
+                                    <tr>
+                                        @foreach (var c in ItemColumns)
+                                        {
+                                            <td style="padding:4px 8px; border:1px solid #e0e0e0; text-align:@(c.RightAlign ? "right" : "left"); white-space:nowrap;">@GetItemCellText(item, c.Key)</td>
+                                        }
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Text" OnClick="Close">关闭</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private MudDialogInstance MudDialog { get; set; } = default!;
+
+    /// <summary>订单号（工单生成页点击的「订单号」单元格）。</summary>
+    [Parameter] public string OrderNumber { get; set; } = string.Empty;
+
+    private SalesOrderDetailDto? _order;
+    private bool _isLoading = true;
+    private string? _loadError;
+
+    // 项次只读列（与「订单详情」页默认显示列一致）
+    private static readonly (string Key, string Label, bool RightAlign)[] ItemColumns =
+    {
+        ("Sequence", "项次", true),
+        ("DeliveryDate", "交货日期", false),
+        ("DelayPenalty", "延期罚款", false),
+        ("MaterialName", "物料名称", false),
+        ("StandardNo", "产品标准", false),
+        ("DeliveryState", "交货状态", false),
+        ("DeliveryStateAppendix", "交态附录", false),
+        ("StandardGrade", "标准牌号", false),
+        ("OuterDiameter", "外径", true),
+        ("WallThickness", "壁厚", true),
+        ("LengthStatus", "长度状态", false),
+        ("MinLength", "最小长度", true),
+        ("MaxLength", "最大长度", true),
+        ("Quantity", "支数", true),
+        ("Meters", "米数", true),
+        ("ContractWeight", "合同重量", true),
+        ("TheoreticalWeight", "理算重量", true),
+        ("SettlementMethod", "结算方式", false),
+        // 2026-12-24：移除「计价单位/单价/估算总价」三列，新增「交态附录」（紧随交货状态）
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(OrderNumber))
+            {
+                _loadError = "订单号为空";
+                return;
+            }
+
+            var idResp = await OrderService.GetIdByOrderNumberAsync(OrderNumber);
+            if (!idResp.Success || idResp.Data is null)
+            {
+                _loadError = string.IsNullOrWhiteSpace(idResp.Message) ? "订单不存在" : idResp.Message;
+                return;
+            }
+
+            var detailResp = await OrderService.GetByIdAsync(idResp.Data.Value);
+            if (!detailResp.Success || detailResp.Data is null)
+            {
+                _loadError = string.IsNullOrWhiteSpace(detailResp.Message) ? "加载订单详情失败" : detailResp.Message;
+                return;
+            }
+
+            _order = detailResp.Data;
+        }
+        catch (Exception ex)
+        {
+            _loadError = ErrorMessageHelper.ToChinese(ex);
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private static bool IsRoundBar(OrderItemDto item) =>
+        item.PipeManufacturingType == PipeManufacturingType.RoundBar;
+
+    /// <summary>米数取值口径与订单详情页一致：定尺 = 最大长度 × 支数 / 1000，其余取手填米数。</summary>
+    private static decimal? EffectiveMeters(OrderItemDto item) =>
+        item.LengthStatus == LengthStatus.Fixed
+            ? OrderItemDerivationHelper.ComputeMeters(LengthStatus.Fixed, item.MaxLength, item.Quantity, null)
+            : item.Meters;
+
+    private static string GetItemCellText(OrderItemDto item, string key) => key switch
+    {
+        "Sequence" => item.Sequence.ToString(),
+        "DeliveryDate" => item.DeliveryDate.ToString("yyyy-MM-dd"),
+        "DelayPenalty" => DisplayHelper.GetYesNoText(item.DelayPenalty),
+        "MaterialName" => DisplayHelper.GetPipeManufacturingTypeText(item.PipeManufacturingType),
+        "StandardNo" => item.StandardNo,
+        "DeliveryState" => DisplayHelper.GetDeliveryStateText(item.DeliveryState),
+        "DeliveryStateAppendix" => string.IsNullOrWhiteSpace(item.DeliveryStateAppendix) ? "-" : item.DeliveryStateAppendix,
+        "StandardGrade" => item.StandardGrade,
+        "OuterDiameter" => item.OuterDiameter.ToString("G29"),
+        "WallThickness" => item.WallThickness.ToString("G29"),
+        "LengthStatus" => DisplayHelper.GetLengthStatusText(item.LengthStatus),
+        "MinLength" => item.MinLength?.ToString("G29") ?? "",
+        "MaxLength" => item.MaxLength?.ToString("G29") ?? "",
+        "Quantity" => item.Quantity?.ToString() ?? "",
+        "Meters" => DisplayHelper.FormatWeight1(EffectiveMeters(item)),
+        "ContractWeight" => DisplayHelper.FormatWeight1(item.ContractWeight),
+        "TheoreticalWeight" => IsRoundBar(item) ? "-" : DisplayHelper.FormatWeight1(item.TheoreticalWeight),
+        "SettlementMethod" => DisplayHelper.GetSettlementMethodText(item.SettlementMethod),
+        _ => string.Empty
+    };
+
+    private void Close() => MudDialog.Close();
+}

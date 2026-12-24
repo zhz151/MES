@@ -44,13 +44,6 @@ public partial class CertificateCreate
     private Dictionary<string, HashSet<string>> _columnFilters = new();
     private Dictionary<string, List<ExcelFilterOption>> _filterContextOptions = new();
 
-    private static readonly HashSet<string> _numericColumnKeys = new(StringComparer.Ordinal)
-    {
-        "MinLength", "MaxLength",
-        "RemainingQuantity", "RemainingWeight", "RemainingMeters",
-        "OutboundQuantity", "OutboundWeight", "OutboundMeters"
-    };
-    private static bool IsNumericColumn(ColumnDef col) => _numericColumnKeys.Contains(col.Key);
 
     private const string InventoryColumnPrefsPage = "certificate_candidate_inventory";
     private const string OutboundColumnPrefsPage = "certificate_candidate_outbound";
@@ -204,51 +197,51 @@ public partial class CertificateCreate
 
     private static List<ColumnDef> GetAllInventoryColumnDefs() => new()
     {
-        new() { Key = "InventoryBatchNo",      Label = "入库号",     SortKey = "InventoryBatchNo",      FilterType = "string" },
-        new() { Key = "InboundDate",           Label = "入库日期",   SortKey = "InboundDate" },
-        new() { Key = "InboundSource",         Label = "来源类型",   SortKey = "InboundSource",         FilterType = "string" },
-        new() { Key = "OrderMatch",            Label = "成品归属",   SortKey = "OrderMatch",            FilterType = "string" },
-        new() { Key = "SalesOrderNo",          Label = "订单号",     SortKey = "SalesOrderNo",          FilterType = "string" },
-        new() { Key = "WorkOrderNo",           Label = "工单号",     SortKey = "WorkOrderNo",           FilterType = "string" },
-        new() { Key = "CustomerShortName",     Label = "客户简称",   SortKey = "CustomerShortName",     FilterType = "string" },
-        new() { Key = "ProductionBatchNo",     Label = "生产批号",   SortKey = "ProductionBatchNo",     FilterType = "string" },
-        new() { Key = "HeatNo",                Label = "炉号",       SortKey = "HeatNo",                FilterType = "string" },
-        new() { Key = "DeliveryStatus",        Label = "交货状态",   SortKey = "DeliveryStatus",        FilterType = "enum" },
-        new() { Key = "DeliveryStateAppendix", Label = "交态附录",   SortKey = "DeliveryStateAppendix", FilterType = "string" },
-        new() { Key = "StandardGrade",         Label = "标准牌号",   SortKey = "StandardGrade",         FilterType = "string" },
-        new() { Key = "ProductStandard",       Label = "产品标准",   SortKey = "ProductStandard",       FilterType = "string" },
-        new() { Key = "Specification",         Label = "规格",       SortKey = "Specification",         FilterType = "string" },
-        new() { Key = "LengthStatus",          Label = "长度状态",   SortKey = "LengthStatus",          FilterType = "enum" },
-        new() { Key = "MinLength",             Label = "最小长度",   SortKey = "MinLength" },
-        new() { Key = "MaxLength",             Label = "最大长度",   SortKey = "MaxLength" },
-        new() { Key = "RemainingQuantity",     Label = "剩余支数",   SortKey = "RemainingQuantity" },
-        new() { Key = "RemainingWeight",       Label = "剩余重量",   SortKey = "RemainingWeight" },
-        new() { Key = "RemainingMeters",       Label = "剩余米数",   SortKey = "RemainingMeters" },
+        new() { Key = "InventoryBatchNo", Width = "90",      Label = "入库号",     SortKey = "InventoryBatchNo",      FilterType = "string" },
+        new() { Key = "InboundDate", Width = "120",           Label = "入库日期",   SortKey = "InboundDate" },
+        new() { Key = "InboundSource", Width = "60",         Label = "来源类型",   SortKey = "InboundSource",         FilterType = "string" },
+        new() { Key = "OrderMatch", Width = "60",            Label = "成品归属",   SortKey = "OrderMatch",            FilterType = "string" },
+        new() { Key = "SalesOrderNo", Width = "90",          Label = "订单号",     SortKey = "SalesOrderNo",          FilterType = "string" },
+        new() { Key = "WorkOrderNo", Width = "120",           Label = "工单号",     SortKey = "WorkOrderNo",           FilterType = "string" },
+        new() { Key = "CustomerShortName", Width = "60",     Label = "客户简称",   SortKey = "CustomerShortName",     FilterType = "string" },
+        new() { Key = "ProductionBatchNo", Width = "70",     Label = "生产批号",   SortKey = "ProductionBatchNo",     FilterType = "string" },
+        new() { Key = "HeatNo", Width = "90",                Label = "炉号",       SortKey = "HeatNo",                FilterType = "string" },
+        new() { Key = "DeliveryStatus", Width = "60",        Label = "交货状态",   SortKey = "DeliveryStatus",        FilterType = "enum" },
+        new() { Key = "DeliveryStateAppendix", Width = "60", Label = "交态附录",   SortKey = "DeliveryStateAppendix", FilterType = "string" },
+        new() { Key = "StandardGrade", Width = "80",         Label = "标准牌号",   SortKey = "StandardGrade",         FilterType = "string" },
+        new() { Key = "ProductStandard", Width = "120",       Label = "产品标准",   SortKey = "ProductStandard",       FilterType = "string" },
+        new() { Key = "Specification", Width = "80",         Label = "规格",       SortKey = "Specification",         FilterType = "string" },
+        new() { Key = "LengthStatus", Width = "60",          Label = "长度状态",   SortKey = "LengthStatus",          FilterType = "enum" },
+        new() { Key = "MinLength", Width = "60",             Label = "最小长度",   SortKey = "MinLength" },
+        new() { Key = "MaxLength", Width = "60",             Label = "最大长度",   SortKey = "MaxLength" },
+        new() { Key = "RemainingQuantity", Width = "60",     Label = "剩余支数",   SortKey = "RemainingQuantity" },
+        new() { Key = "RemainingWeight", Width = "70",       Label = "剩余重量",   SortKey = "RemainingWeight" },
+        new() { Key = "RemainingMeters", Width = "60",       Label = "剩余米数",   SortKey = "RemainingMeters" },
     };
 
     private static List<ColumnDef> GetAllOutboundColumnDefs() => new()
     {
-        new() { Key = "OutboundId",            Label = "出库号",     SortKey = "OutboundId" },
-        new() { Key = "InventoryBatchNo",      Label = "入库号",     SortKey = "InventoryBatchNo",      FilterType = "string" },
-        new() { Key = "OutboundDate",          Label = "出库日期",   SortKey = "OutboundDate" },
-        new() { Key = "OutboundType",          Label = "出库类型",   SortKey = "OutboundType",          FilterType = "enum" },
-        new() { Key = "OrderMatch",            Label = "成品归属",   SortKey = "OrderMatch",            FilterType = "string" },
-        new() { Key = "SalesOrderNo",          Label = "订单号",     SortKey = "SalesOrderNo",          FilterType = "string" },
-        new() { Key = "WorkOrderNo",           Label = "工单号",     SortKey = "WorkOrderNo",           FilterType = "string" },
-        new() { Key = "CustomerShortName",     Label = "客户简称",   SortKey = "CustomerShortName",     FilterType = "string" },
-        new() { Key = "ProductionBatchNo",     Label = "生产批号",   SortKey = "ProductionBatchNo",     FilterType = "string" },
-        new() { Key = "HeatNo",                Label = "炉号",       SortKey = "HeatNo",                FilterType = "string" },
-        new() { Key = "DeliveryStatus",        Label = "交货状态",   SortKey = "DeliveryStatus",        FilterType = "enum" },
-        new() { Key = "DeliveryStateAppendix", Label = "交态附录",   SortKey = "DeliveryStateAppendix", FilterType = "string" },
-        new() { Key = "StandardGrade",         Label = "标准牌号",   SortKey = "StandardGrade",         FilterType = "string" },
-        new() { Key = "ProductStandard",       Label = "产品标准",   SortKey = "ProductStandard",       FilterType = "string" },
-        new() { Key = "Specification",         Label = "规格",       SortKey = "Specification",         FilterType = "string" },
-        new() { Key = "LengthStatus",          Label = "长度状态",   SortKey = "LengthStatus",          FilterType = "enum" },
-        new() { Key = "MinLength",             Label = "最小长度",   SortKey = "MinLength" },
-        new() { Key = "MaxLength",             Label = "最大长度",   SortKey = "MaxLength" },
-        new() { Key = "OutboundQuantity",      Label = "出库支数",   SortKey = "OutboundQuantity" },
-        new() { Key = "OutboundWeight",        Label = "出库重量",   SortKey = "OutboundWeight" },
-        new() { Key = "OutboundMeters",        Label = "出库米数",   SortKey = "OutboundMeters" },
+        new() { Key = "OutboundId", Width = "60",            Label = "出库号",     SortKey = "OutboundId" },
+        new() { Key = "InventoryBatchNo", Width = "90",      Label = "入库号",     SortKey = "InventoryBatchNo",      FilterType = "string" },
+        new() { Key = "OutboundDate", Width = "120",          Label = "出库日期",   SortKey = "OutboundDate" },
+        new() { Key = "OutboundType", Width = "60",          Label = "出库类型",   SortKey = "OutboundType",          FilterType = "enum" },
+        new() { Key = "OrderMatch", Width = "60",            Label = "成品归属",   SortKey = "OrderMatch",            FilterType = "string" },
+        new() { Key = "SalesOrderNo", Width = "90",          Label = "订单号",     SortKey = "SalesOrderNo",          FilterType = "string" },
+        new() { Key = "WorkOrderNo", Width = "120",           Label = "工单号",     SortKey = "WorkOrderNo",           FilterType = "string" },
+        new() { Key = "CustomerShortName", Width = "60",     Label = "客户简称",   SortKey = "CustomerShortName",     FilterType = "string" },
+        new() { Key = "ProductionBatchNo", Width = "70",     Label = "生产批号",   SortKey = "ProductionBatchNo",     FilterType = "string" },
+        new() { Key = "HeatNo", Width = "90",                Label = "炉号",       SortKey = "HeatNo",                FilterType = "string" },
+        new() { Key = "DeliveryStatus", Width = "60",        Label = "交货状态",   SortKey = "DeliveryStatus",        FilterType = "enum" },
+        new() { Key = "DeliveryStateAppendix", Width = "60", Label = "交态附录",   SortKey = "DeliveryStateAppendix", FilterType = "string" },
+        new() { Key = "StandardGrade", Width = "80",         Label = "标准牌号",   SortKey = "StandardGrade",         FilterType = "string" },
+        new() { Key = "ProductStandard", Width = "120",       Label = "产品标准",   SortKey = "ProductStandard",       FilterType = "string" },
+        new() { Key = "Specification", Width = "80",         Label = "规格",       SortKey = "Specification",         FilterType = "string" },
+        new() { Key = "LengthStatus", Width = "60",          Label = "长度状态",   SortKey = "LengthStatus",          FilterType = "enum" },
+        new() { Key = "MinLength", Width = "60",             Label = "最小长度",   SortKey = "MinLength" },
+        new() { Key = "MaxLength", Width = "60",             Label = "最大长度",   SortKey = "MaxLength" },
+        new() { Key = "OutboundQuantity", Width = "60",      Label = "出库支数",   SortKey = "OutboundQuantity" },
+        new() { Key = "OutboundWeight", Width = "60",        Label = "出库重量",   SortKey = "OutboundWeight" },
+        new() { Key = "OutboundMeters", Width = "60",        Label = "出库米数",   SortKey = "OutboundMeters" },
     };
 
     private async Task LoadColumnsAsync()
@@ -262,7 +255,7 @@ public partial class CertificateCreate
                 foreach (var s in saved)
                 {
                     var match = cols.FirstOrDefault(c => c.Key == s.Key);
-                    if (match != null) match.Visible = s.Visible;
+                    if (match != null) { match.Visible = s.Visible; match.UserWidth = s.UserWidth; }
                 }
                 var reordered = new List<ColumnDef>();
                 foreach (var s in saved)
@@ -287,7 +280,10 @@ public partial class CertificateCreate
 
     private async Task ResetColumnDisplayAsync()
     {
-        _allColumns = _sourceType == "Inventory" ? GetAllInventoryColumnDefs() : GetAllOutboundColumnDefs();
+        // 重置只恢复显隐与顺序，保留用户列宽（2026-12-24）
+        var defaults = _sourceType == "Inventory" ? GetAllInventoryColumnDefs() : GetAllOutboundColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         await SaveColumnPrefsAsync();
     }
 

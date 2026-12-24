@@ -141,7 +141,6 @@ public class SectionParagraphConfigService : ISectionParagraphConfigService
             LowerLimitDays = s.LowerLimitDays,
             UpperLimitDays = s.UpperLimitDays,
             SubstituteByMode = s.SubstituteByMode,
-            KeySectionOrder = s.KeySectionOrder,
             Remark = s.Remark,
         }).ToList();
     }
@@ -177,7 +176,6 @@ public class SectionParagraphConfigService : ISectionParagraphConfigService
         entity.LowerLimitDays = dto.LowerLimitDays;
         entity.UpperLimitDays = dto.UpperLimitDays;
         entity.SubstituteByMode = string.IsNullOrWhiteSpace(dto.SubstituteByMode) ? null : dto.SubstituteByMode.Trim();
-        entity.KeySectionOrder = dto.KeySectionOrder;
         entity.Remark = dto.Remark;
 
         await _context.SaveChangesAsync();

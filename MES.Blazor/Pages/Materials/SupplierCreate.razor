@@ -30,18 +30,18 @@
             <div id="suppliers-create-table" style="overflow-x: auto;">
                 <MudTable T="SupplierRow" Items="@rows" Dense="true" Hover="true" Elevation="0" Class="auto-table">
                     <HeaderContent>
-                        <MudTh Style="min-width: 50px;">行号</MudTh>
-                        <MudTh Style="min-width:130px;">供应商简称<span class="required-star">*</span></MudTh>
-                        <MudTh Style="min-width:160px;">供应商全称<span class="required-star">*</span></MudTh>
-                        <MudTh Style="min-width: 110px;">外购物料</MudTh>
-                        <MudTh Style="min-width: 90px;">圆棒穿孔</MudTh>
-                        <MudTh Style="min-width: 90px;">委外制成品</MudTh>
-                        <MudTh Style="min-width: 110px;">联系人</MudTh>
-                        <MudTh Style="min-width: 130px;">联系电话</MudTh>
-                        <MudTh Style="min-width:180px;">地址</MudTh>
-                        <MudTh Style="min-width:200px;">备注</MudTh>
-                        <MudTh Style="min-width: 60px;">启用</MudTh>
-                        <MudTh Style="min-width: 60px;">操作</MudTh>
+                        <MudTh Style="width:50px;">行号</MudTh>
+                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">供应商简称<span class="required-star">*</span></div></MudTh>
+                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:240px;">供应商全称<span class="required-star">*</span></div></MudTh>
+                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">外购物料</div></MudTh>
+                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">圆棒穿孔</div></MudTh>
+                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">委外制成品</div></MudTh>
+                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">联系人</div></MudTh>
+                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">联系电话</div></MudTh>
+                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">地址</div></MudTh>
+                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:240px;">备注</div></MudTh>
+                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">启用</div></MudTh>
+                        <MudTh Style="width:60px;">操作</MudTh>
                     </HeaderContent>
                         <RowTemplate Context="row">
                             <MudTd Class="text-center">

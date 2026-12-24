@@ -8,9 +8,6 @@
 @attribute [Authorize(Roles = Roles.Policies.WorkOrderEdit)]
 
 <style>
-    .rework-inventory-table table {
-        table-layout: fixed;
-    }
     .rework-inventory-table table th,
     .rework-inventory-table table td {
         white-space: nowrap;
@@ -96,67 +93,78 @@
                     </div>
 
                     <div Style="border:1px solid var(--mud-palette-lines-default); border-radius:8px;" Class="mb-3">
-                        <MudTable Breakpoint="Breakpoint.None" Items="@filteredBatches" Class="rework-inventory-table auto-table" Dense="true" Hover="true" Striped="true" Elevation="0" RowsPerPage="5" RowsPerPageLabel="每页行数:">
+                        <MudTable Items="@filteredBatches" Class="rework-inventory-table auto-table" Dense="true" Hover="true" Elevation="0" RowsPerPage="5" RowsPerPageLabel="每页行数:">
                             <HeaderContent>
                                 <MudTh Style="width:32px;">选择</MudTh>
-                                <MudTh Style="width:62px;">
-                                    <span @onclick="() => SortBy(nameof(AvailableInventoryBatchDto.MaterialForm))" Style="cursor:pointer;">
+                                <MudTh>
+                                    <div style="display:inline-flex; align-items:center; gap:4px; width:110px;"><span @onclick="() => SortBy(nameof(AvailableInventoryBatchDto.MaterialForm))" Style="cursor:pointer;">
                                         @SortIcon("MaterialForm") 物料形态/质量
                                     </span>
+                                    </div>
                                 </MudTh>
-                                <MudTh Style="width:50px;">
-                                    <span @onclick="() => SortBy(nameof(AvailableInventoryBatchDto.PlantGrade))" Style="cursor:pointer;">
+                                <MudTh>
+                                    <div style="display:inline-flex; align-items:center; gap:4px; width:120px;"><span @onclick="() => SortBy(nameof(AvailableInventoryBatchDto.PlantGrade))" Style="cursor:pointer;">
                                         @SortIcon("PlantGrade") 工厂牌号
                                     </span>
+                                    </div>
                                 </MudTh>
-                                <MudTh Style="width:55px;">
-                                    <span @onclick="() => SortBy(nameof(AvailableInventoryBatchDto.Specification))" Style="cursor:pointer;">
+                                <MudTh>
+                                    <div style="display:inline-flex; align-items:center; gap:4px; width:120px;"><span @onclick="() => SortBy(nameof(AvailableInventoryBatchDto.Specification))" Style="cursor:pointer;">
                                         @SortIcon("Specification") 名义规格
                                     </span>
+                                    </div>
                                 </MudTh>
-                                <MudTh Style="width:40px;">
-                                    <span @onclick="() => SortBy(nameof(AvailableInventoryBatchDto.LengthStatus))" Style="cursor:pointer;">
+                                <MudTh>
+                                    <div style="display:inline-flex; align-items:center; gap:4px; width:120px;"><span @onclick="() => SortBy(nameof(AvailableInventoryBatchDto.LengthStatus))" Style="cursor:pointer;">
                                         @SortIcon("LengthStatus") 长度状态
                                     </span>
+                                    </div>
                                 </MudTh>
-                                <MudTh Style="width:35px;">
-                                    <span @onclick="() => SortBy(nameof(AvailableInventoryBatchDto.MinLength))" Style="cursor:pointer;">
+                                <MudTh>
+                                    <div style="display:inline-flex; align-items:center; gap:4px; width:110px;"><span @onclick="() => SortBy(nameof(AvailableInventoryBatchDto.MinLength))" Style="cursor:pointer;">
                                         @SortIcon("MinLength") 最小长度
                                     </span>
+                                    </div>
                                 </MudTh>
-                                <MudTh Style="width:35px;">
-                                    <span @onclick="() => SortBy(nameof(AvailableInventoryBatchDto.MaxLength))" Style="cursor:pointer;">
+                                <MudTh>
+                                    <div style="display:inline-flex; align-items:center; gap:4px; width:110px;"><span @onclick="() => SortBy(nameof(AvailableInventoryBatchDto.MaxLength))" Style="cursor:pointer;">
                                         @SortIcon("MaxLength") 最大长度
                                     </span>
+                                    </div>
                                 </MudTh>
-                                <MudTh Style="width:45px;">
-                                    <span @onclick="() => SortBy(nameof(AvailableInventoryBatchDto.RemainingQuantity))" Style="cursor:pointer;">
+                                <MudTh>
+                                    <div style="display:inline-flex; align-items:center; gap:4px; width:110px;"><span @onclick="() => SortBy(nameof(AvailableInventoryBatchDto.RemainingQuantity))" Style="cursor:pointer;">
                                         @SortIcon("RemainingQuantity") 可用支数
                                     </span>
+                                    </div>
                                 </MudTh>
-                                <MudTh Style="width:45px;">
-                                    <span @onclick="() => SortBy(nameof(AvailableInventoryBatchDto.RemainingWeight))" Style="cursor:pointer;">
+                                <MudTh>
+                                    <div style="display:inline-flex; align-items:center; gap:4px; width:110px;"><span @onclick="() => SortBy(nameof(AvailableInventoryBatchDto.RemainingWeight))" Style="cursor:pointer;">
                                         @SortIcon("RemainingWeight") 可用重量
                                     </span>
+                                    </div>
                                 </MudTh>
-                                <MudTh Style="width:45px;">
-                                    <span @onclick="() => SortBy(nameof(AvailableInventoryBatchDto.UnitWeight))" Style="cursor:pointer;">
+                                <MudTh>
+                                    <div style="display:inline-flex; align-items:center; gap:4px; width:110px;"><span @onclick="() => SortBy(nameof(AvailableInventoryBatchDto.UnitWeight))" Style="cursor:pointer;">
                                         @SortIcon("UnitWeight") 理论单支重
                                     </span>
+                                    </div>
                                 </MudTh>
-                                <MudTh Style="width:40px;">
-                                    <span @onclick="() => SortBy(nameof(AvailableInventoryBatchDto.ManufacturingStatus))" Style="cursor:pointer;">
+                                <MudTh>
+                                    <div style="display:inline-flex; align-items:center; gap:4px; width:120px;"><span @onclick="() => SortBy(nameof(AvailableInventoryBatchDto.ManufacturingStatus))" Style="cursor:pointer;">
                                         @SortIcon("ManufacturingStatus") 制造状态
                                     </span>
+                                    </div>
                                 </MudTh>
-                                <MudTh Style="width:48px;">
-                                    <span @onclick="() => SortBy(nameof(AvailableInventoryBatchDto.LocationArea))" Style="cursor:pointer;">
+                                <MudTh>
+                                    <div style="display:inline-flex; align-items:center; gap:4px; width:100px;"><span @onclick="() => SortBy(nameof(AvailableInventoryBatchDto.LocationArea))" Style="cursor:pointer;">
                                         @SortIcon("LocationArea") 放置框架
                                     </span>
+                                    </div>
                                 </MudTh>
-                                <MudTh Style="width:48px; background-color: rgba(255, 152, 0, 0.08);">投料制成倍</MudTh>
-                                <MudTh Style="width:48px; background-color: rgba(255, 152, 0, 0.08);">计划出库支数</MudTh>
-                                <MudTh Style="width:48px; background-color: rgba(255, 152, 0, 0.08);">计划出库重量</MudTh>
+                                <MudTh Style="background-color: rgba(255, 152, 0, 0.08);"><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">投料制成倍</div></MudTh>
+                                <MudTh Style="background-color: rgba(255, 152, 0, 0.08);"><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">计划出库支数</div></MudTh>
+                                <MudTh Style="background-color: rgba(255, 152, 0, 0.08);"><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">计划出库重量</div></MudTh>
                             </HeaderContent>
                             <RowTemplate>
                                 <MudTd>

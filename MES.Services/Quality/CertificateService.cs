@@ -445,7 +445,12 @@ public class CertificateService : ICertificateService
                 c.ProductStandard,
                 c.ProductName,
                 c.DeliveryStatus,
-                c.DeliveryStateAppendix
+                c.DeliveryStateAppendix,
+                c.IssueDate,
+                c.CreatedBy,
+                c.CreatedTime,
+                c.UpdatedBy,
+                c.UpdatedTime
             })
             .Distinct()
             .ToListAsync();
@@ -459,7 +464,12 @@ public class CertificateService : ICertificateService
             ["productStandard"] = certs.Select(c => c.ProductStandard).Where(v => !string.IsNullOrEmpty(v)).Distinct().Take(200).Cast<string>().ToList(),
             ["productName"] = certs.Select(c => c.ProductName).Where(v => !string.IsNullOrEmpty(v)).Distinct().Take(200).Cast<string>().ToList(),
             ["deliveryStatus"] = certs.Select(c => c.DeliveryStatus).Where(v => !string.IsNullOrEmpty(v)).Distinct().Take(200).Cast<string>().ToList(),
-            ["deliveryStateAppendix"] = certs.Select(c => c.DeliveryStateAppendix).Where(v => !string.IsNullOrEmpty(v)).Distinct().Take(200).Cast<string>().ToList()
+            ["deliveryStateAppendix"] = certs.Select(c => c.DeliveryStateAppendix).Where(v => !string.IsNullOrEmpty(v)).Distinct().Take(200).Cast<string>().ToList(),
+            ["issueDate"] = certs.Select(c => c.IssueDate.ToString("yyyy-MM-dd")).Distinct().OrderBy(v => v).ToList(),
+            ["createdBy"] = certs.Select(c => c.CreatedBy).Where(v => !string.IsNullOrEmpty(v)).Distinct().OrderBy(v => v).Cast<string>().ToList(),
+            ["createdTime"] = certs.Select(c => c.CreatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")).Distinct().OrderBy(v => v).ToList(),
+            ["updatedBy"] = certs.Select(c => c.UpdatedBy).Where(v => !string.IsNullOrEmpty(v)).Distinct().OrderBy(v => v).Cast<string>().ToList(),
+            ["updatedTime"] = certs.Select(c => c.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")).Distinct().OrderBy(v => v).ToList()
         };
     }
 

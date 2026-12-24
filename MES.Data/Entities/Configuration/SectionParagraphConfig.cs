@@ -33,8 +33,5 @@ public class SectionParagraphConfig : BaseEntity
     /// </summary>
     public string? SubstituteByMode { get; set; }
 
-    /// <summary>重点工段序号（非空 = 属于「重点工段」；用于订单总况等排序/标记，替代旧「重点工段日产」表）</summary>
-    public int? KeySectionOrder { get; set; }
-
     public string? Remark { get; set; }
 }

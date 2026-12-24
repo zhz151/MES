@@ -138,14 +138,6 @@ public partial class InboundHistory
     private List<ColumnDef> _visibleColumns =>
         _allColumns.Where(c => c.IsApplicable && c.Visible).ToList();
 
-    // ========== 数值列（数据格居中） ==========
-    private static readonly HashSet<string> _centerColumnKeys = new(StringComparer.Ordinal)
-    {
-        "SourceOrderSequence", "InitialQuantity", "InitialWeight", "UnitWeight",
-        "MinLength", "MaxLength", "Meters",
-        "RemainingQuantity", "RemainingWeight", "RemainingMeters"
-    };
-    private static bool IsNumericColumn(ColumnDef col) => _centerColumnKeys.Contains(col.Key);
 
     private readonly List<(string Value, string Text)> _lengthStatusOptions = new()
     {
@@ -245,7 +237,7 @@ public partial class InboundHistory
     // ========== B23 分组列标题栏 ==========
 
     private int _totalTableWidth =>
-        40 + _visibleColumns.Sum(c => GetColWidth(c.Key)) + 150;
+        40 + _visibleColumns.Sum(c => c.GetEffectiveWidthPx(GetColWidth(c.Key))) + 150;
 
     private List<GroupHeaderInfo> _groupHeaders => GetGroupHeaders();
 
@@ -279,7 +271,7 @@ public partial class InboundHistory
                 totalWidth = 0; count = 0;
             }
             groupKey = gk; groupName = col.GroupName ?? "";
-            totalWidth += GetColWidth(col.Key);
+            totalWidth += col.GetEffectiveWidthPx(GetColWidth(col.Key));
             count++; lastKey = gk;
         }
         if (count > 0)
@@ -325,7 +317,9 @@ public partial class InboundHistory
 
     private async Task ResetColumnDisplay()
     {
-        _allColumns = GetAllColumnDefs();
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         ApplyWarehouseDefaults(_allColumns, Code?.ToUpperInvariant() ?? "");
         await SaveColumnPrefs();
         if (_table != null) await _table.ReloadServerData();
@@ -1084,7 +1078,11 @@ public partial class InboundHistory
             {
                 var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
                 if (match != null)
-                    match.Visible = s.Visible;
+                    {
+                        match.Visible = s.Visible;
+
+                        match.UserWidth = s.UserWidth;
+                    }
             }
             var reordered = new List<ColumnDef>();
             foreach (var s in saved)

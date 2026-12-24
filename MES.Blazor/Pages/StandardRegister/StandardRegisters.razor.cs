@@ -66,12 +66,12 @@ public partial class StandardRegisters
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "standardno",        Label = "标准号",     SortKey = "standardno",        FilterType = "string", IsRequired = true },
-        new() { Key = "standardname",      Label = "标准名称",   SortKey = "standardname",      FilterType = "string", IsRequired = true },
-        new() { Key = "refspecification",  Label = "引用规范",   SortKey = "refspecification",  FilterType = "string" },
-        new() { Key = "standardlevel",     Label = "标准级别",   SortKey = "standardlevel",     FilterType = "string" },
-        new() { Key = "manufacturemethod", Label = "制造方式",   SortKey = "manufacturemethod", FilterType = "string" },
-        new() { Key = "steeltype",         Label = "钢类",       SortKey = "steeltype",         FilterType = "string" },
+        new() { Key = "standardno", Width = "120",        Label = "标准号",     SortKey = "standardno",        FilterType = "string", IsRequired = true },
+        new() { Key = "standardname", Width = "160",      Label = "标准名称",   SortKey = "standardname",      FilterType = "string", IsRequired = true },
+        new() { Key = "refspecification", Width = "80",  Label = "引用规范",   SortKey = "refspecification",  FilterType = "string" },
+        new() { Key = "standardlevel", Width = "60",     Label = "标准级别",   SortKey = "standardlevel",     FilterType = "string" },
+        new() { Key = "manufacturemethod", Width = "70", Label = "制造方式",   SortKey = "manufacturemethod", FilterType = "string" },
+        new() { Key = "steeltype", Width = "60",         Label = "钢类",       SortKey = "steeltype",         FilterType = "string" },
     };
 
     // ========== 分页汇总 ==========
@@ -309,7 +309,9 @@ public partial class StandardRegisters
 
     private async Task ResetColumnDisplay()
     {
-        _allColumns = GetAllColumnDefs();
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         await SaveColumnPrefs();
     }
 
@@ -335,7 +337,10 @@ public partial class StandardRegisters
             {
                 var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
                 if (match != null)
-                    match.Visible = s.Visible;
+                    {
+                        match.Visible = s.Visible;
+                        match.UserWidth = s.UserWidth;
+                    }
             }
             var reordered = new List<ColumnDef>();
             foreach (var s in saved)

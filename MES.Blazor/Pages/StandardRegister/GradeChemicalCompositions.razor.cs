@@ -62,24 +62,24 @@ public partial class GradeChemicalCompositions
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "StandardGrade",        Label = "标准牌号",      SortKey = "standardgrade",          FilterType = "string", IsRequired = true },
-        new() { Key = "StandardGradeCategory",Label = "标准牌号类别",  SortKey = "standardgradecategory",  FilterType = "string" },
-        new() { Key = "Carbon",               Label = "C",             SortKey = "carbon",                 FilterType = "string" },
-        new() { Key = "Silicon",              Label = "Si",            SortKey = "silicon",                FilterType = "string" },
-        new() { Key = "Manganese",            Label = "Mn",            SortKey = "manganese",              FilterType = "string" },
-        new() { Key = "Phosphorus",           Label = "P",             SortKey = "phosphorus",             FilterType = "string" },
-        new() { Key = "Sulfur",               Label = "S",             SortKey = "sulfur",                 FilterType = "string" },
-        new() { Key = "Nickel",               Label = "Ni",            SortKey = "nickel",                 FilterType = "string" },
-        new() { Key = "Chromium",             Label = "Cr",            SortKey = "chromium",               FilterType = "string" },
-        new() { Key = "Molybdenum",           Label = "Mo",            SortKey = "molybdenum",             FilterType = "string" },
-        new() { Key = "Copper",               Label = "Cu",            SortKey = "copper",                 FilterType = "string" },
-        new() { Key = "Nitrogen",             Label = "N",             SortKey = "nitrogen",               FilterType = "string" },
-        new() { Key = "Niobium",              Label = "Nb",            SortKey = "niobium",                FilterType = "string" },
-        new() { Key = "Titanium",             Label = "Ti",            SortKey = "titanium",               FilterType = "string" },
-        new() { Key = "Iron",                 Label = "Fe",            SortKey = "iron",                   FilterType = "string" },
-        new() { Key = "Aluminum",             Label = "Al",            SortKey = "aluminum",               FilterType = "string" },
-        new() { Key = "Tungsten",             Label = "W",             SortKey = "tungsten",               FilterType = "string" },
-        new() { Key = "Vanadium",             Label = "V",             SortKey = "vanadium",               FilterType = "string" },
+        new() { Key = "StandardGrade", Width = "80",        Label = "标准牌号",      SortKey = "standardgrade",          FilterType = "string", IsRequired = true },
+        new() { Key = "StandardGradeCategory", Width = "80",Label = "标准牌号类别",  SortKey = "standardgradecategory",  FilterType = "string" },
+        new() { Key = "Carbon", Width = "60",               Label = "C",             SortKey = "carbon",                 FilterType = "string" },
+        new() { Key = "Silicon", Width = "60",              Label = "Si",            SortKey = "silicon",                FilterType = "string" },
+        new() { Key = "Manganese", Width = "60",            Label = "Mn",            SortKey = "manganese",              FilterType = "string" },
+        new() { Key = "Phosphorus", Width = "60",           Label = "P",             SortKey = "phosphorus",             FilterType = "string" },
+        new() { Key = "Sulfur", Width = "60",               Label = "S",             SortKey = "sulfur",                 FilterType = "string" },
+        new() { Key = "Nickel", Width = "60",               Label = "Ni",            SortKey = "nickel",                 FilterType = "string" },
+        new() { Key = "Chromium", Width = "60",             Label = "Cr",            SortKey = "chromium",               FilterType = "string" },
+        new() { Key = "Molybdenum", Width = "60",           Label = "Mo",            SortKey = "molybdenum",             FilterType = "string" },
+        new() { Key = "Copper", Width = "60",               Label = "Cu",            SortKey = "copper",                 FilterType = "string" },
+        new() { Key = "Nitrogen", Width = "60",             Label = "N",             SortKey = "nitrogen",               FilterType = "string" },
+        new() { Key = "Niobium", Width = "60",              Label = "Nb",            SortKey = "niobium",                FilterType = "string" },
+        new() { Key = "Titanium", Width = "60",             Label = "Ti",            SortKey = "titanium",               FilterType = "string" },
+        new() { Key = "Iron", Width = "60",                 Label = "Fe",            SortKey = "iron",                   FilterType = "string" },
+        new() { Key = "Aluminum", Width = "60",             Label = "Al",            SortKey = "aluminum",               FilterType = "string" },
+        new() { Key = "Tungsten", Width = "60",             Label = "W",             SortKey = "tungsten",               FilterType = "string" },
+        new() { Key = "Vanadium", Width = "60",             Label = "V",             SortKey = "vanadium",               FilterType = "string" },
     };
 
     // ========== 服务端数据加载 ==========
@@ -240,7 +240,9 @@ public partial class GradeChemicalCompositions
 
     private async Task ResetColumnDisplay()
     {
-        _allColumns = GetAllColumnDefs();
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         await SaveColumnPrefs();
         if (table != null) await table.ReloadServerData();
     }
@@ -267,7 +269,11 @@ public partial class GradeChemicalCompositions
             {
                 var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
                 if (match != null)
-                    match.Visible = s.Visible;
+                    {
+                        match.Visible = s.Visible;
+
+                        match.UserWidth = s.UserWidth;
+                    }
             }
             var reordered = new List<ColumnDef>();
             foreach (var s in saved)

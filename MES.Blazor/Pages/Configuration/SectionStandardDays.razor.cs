@@ -34,11 +34,11 @@ public partial class SectionStandardDays
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "SectionName",     Label = "工段名称",   SortKey = "sectionname",     FilterType = null, IsRequired = true },
-        new() { Key = "SectionKey",      Label = "稳定 Key",   SortKey = "sectionkey",      FilterType = null },
-        new() { Key = "DisplayOrder",    Label = "显示顺序",   SortKey = "displayorder",    FilterType = null },
-        new() { Key = "StandardDays",    Label = "标准天数",   SortKey = "standarddays",    FilterType = null, IsRequired = true },
-        new() { Key = "Remark",          Label = "备注",       SortKey = "remark",          FilterType = null },
+        new() { Key = "SectionName", Width = "80",     Label = "工段名称",   SortKey = "sectionname",     FilterType = null, IsRequired = true },
+        new() { Key = "SectionKey", Width = "60",      Label = "稳定 Key",   SortKey = "sectionkey",      FilterType = null },
+        new() { Key = "DisplayOrder", Width = "60",    Label = "显示顺序",   SortKey = "displayorder",    FilterType = null },
+        new() { Key = "StandardDays", Width = "60",    Label = "标准天数",   SortKey = "standarddays",    FilterType = null, IsRequired = true },
+        new() { Key = "Remark", Width = "160",          Label = "备注",       SortKey = "remark",          FilterType = null },
     };
 
     // ========== 服务端数据加载 ==========
@@ -138,7 +138,9 @@ public partial class SectionStandardDays
 
     private async Task ResetColumnDisplay()
     {
-        _allColumns = GetAllColumnDefs();
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         await SaveColumnPrefs();
         if (table != null) await table.ReloadServerData();
     }
@@ -159,7 +161,11 @@ public partial class SectionStandardDays
             {
                 var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
                 if (match != null)
-                    match.Visible = s.Visible;
+                    {
+                        match.Visible = s.Visible;
+
+                        match.UserWidth = s.UserWidth;
+                    }
             }
             var reordered = new List<ColumnDef>();
             foreach (var s in saved)

@@ -176,7 +176,7 @@
             <div id="batches-list-table">
             @{
                 var _groupHeaders = GetGroupHeaders();
-                var _totalTableWidth = _visibleColumns.Sum(c => int.TryParse(c.Width, out var w) ? w : 100) + 40 + 90;
+                var _totalTableWidth = _visibleColumns.Sum(c => c.GetEffectiveWidthPx(100)) + 40 + 90;
             }
             @* 工具栏 *@
             <div class="list-toolbar">
@@ -215,7 +215,7 @@
                     }
                 </div>
             </div>
-            <MudTable Breakpoint="Breakpoint.None" @ref="table"
+            <MudTable @ref="table"
                       T="ProductionBatchListDto"
                       ServerData="@LoadDataFromServer"
                       Dense="true"
@@ -236,8 +236,8 @@
                         var _isGroupStart = col.GroupKey.HasValue && col.GroupKey != _prevGk;
                         _prevGk = col.GroupKey;
                         var _headerClass = GetHeaderGroupCss(col.GroupKey, _isGroupStart);
-                        <MudTh Class="@_headerClass" Style="@($"width:{col.Width}px")">
-                            <div style="display:inline-flex; align-items:center; gap:4px;">
+                        <MudTh Class="@_headerClass">
+                            <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">
                                 <span @onclick='() => ToggleSort(col.Key)' style="cursor:pointer">
                                     @if (col.HeaderLines is { Length: > 0 })
                                     {
@@ -289,7 +289,7 @@
                         var _isGroupStart2 = col.GroupKey.HasValue && col.GroupKey != _prevGk2;
                         _prevGk2 = col.GroupKey;
                         var _cellClass = GetCellGroupCss(col.GroupKey, _isGroupStart2);
-                        <MudTd Class="@($"{_cellClass} {GetAlignClass(col)}")">@RenderCell(item, col)</MudTd>
+                        <MudTd Class="@($"{_cellClass} {col.GetAlignClass()}")">@RenderCell(item, col)</MudTd>
                     }
                     <MudTd>
                         <MudIconButton Icon="@Icons.Material.Filled.Visibility"
@@ -323,7 +323,7 @@
                         var _isGroupStart3 = col.GroupKey.HasValue && col.GroupKey != _prevGk3;
                         _prevGk3 = col.GroupKey;
                         var _footerClass = GetCellGroupCss(col.GroupKey, _isGroupStart3) + " col-footer-cell";
-                        <MudTd Class="@($"{_footerClass} {GetAlignClass(col)}")"><span class="col-footer-sum">@RenderFooterCell(col)</span></MudTd>
+                        <MudTd Class="@($"{_footerClass} {col.GetAlignClass()}")"><span class="col-footer-sum">@RenderFooterCell(col)</span></MudTd>
                     }
                     <MudTd Class="col-footer-cell"></MudTd>
                 </FooterContent>

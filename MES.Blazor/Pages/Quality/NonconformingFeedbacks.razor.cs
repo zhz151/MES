@@ -54,29 +54,25 @@ public partial class NonconformingFeedbacks
     private List<ColumnDef> _allColumns = new();
     private List<ColumnDef> _visibleColumns => _allColumns.Where(c => c.IsApplicable && c.Visible).ToList();
 
-    /// <summary>数值列（照片张数，数据格居中）</summary>
-    private static readonly HashSet<string> _centerColumnKeys = new(StringComparer.Ordinal)
-    { "AttachmentCount" };
-    private static bool IsNumericColumn(ColumnDef col) => _centerColumnKeys.Contains(col.Key);
 
     private const string ColumnPrefsVersion = "v6";
     private const string PageKey = "quality_nonconforming_feedback";
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "ReportDate",         Label = "反馈日期",     SortKey = "reportdate", FilterType = "date", Width = "110" },
-        new() { Key = "Reporter",           Label = "反馈人",       SortKey = "reporter", FilterType = "string", Width = "90" },
-        new() { Key = "ProductionBatchNo",            Label = "生产批号",     SortKey = "productionbatchno", FilterType = "string", Width = "110" },
-        new() { Key = "WorkOrderNo",        Label = "工单号",       SortKey = "workorderno", FilterType = "string", Width = "110" },
-        new() { Key = "ProcessName",        Label = "生产模式",     SortKey = "processname", FilterType = "string", Width = "110" },
-        new() { Key = "SectionName",        Label = "工段名称",     SortKey = "sectionname", FilterType = "string", Width = "100" },
-        new() { Key = "PlantGrade",         Label = "工厂牌号",     SortKey = "plantgrade", FilterType = "string", Width = "110" },
-        new() { Key = "ManufacturingSpec",  Label = "制造规格",     SortKey = "manufacturingspec", FilterType = "string", Width = "110" },
-        new() { Key = "ProblemDescription", Label = "问题描述",     SortKey = "problemdescription", FilterType = "string", Width = "220" },
-        new() { Key = "OnSiteAction",       Label = "现场处理",     SortKey = "onsiteaction", Width = "180" },
-        new() { Key = "AttachmentCount",    Label = "照片",         SortKey = "attachmentcount", Width = "70" },
-        new() { Key = "DataSource",         Label = "数据来源",     SortKey = "datasource", FilterType = "string", Width = "90", Visible = false },
-        new() { Key = "UpdatedTime",        Label = "更新时间",     SortKey = "updatedtime", Width = "140", Visible = false },
+        new() { Key = "ReportDate",         Label = "反馈日期",     SortKey = "reportdate", FilterType = "date", Width = "120" },
+        new() { Key = "Reporter",           Label = "反馈人",       SortKey = "reporter", FilterType = "string", Width = "60" },
+        new() { Key = "ProductionBatchNo",            Label = "生产批号",     SortKey = "productionbatchno", FilterType = "string", Width = "70" },
+        new() { Key = "WorkOrderNo",        Label = "工单号",       SortKey = "workorderno", FilterType = "string", Width = "120" },
+        new() { Key = "ProcessName",        Label = "生产模式",     SortKey = "processname", FilterType = "string", Width = "80" },
+        new() { Key = "SectionName",        Label = "工段名称",     SortKey = "sectionname", FilterType = "string", Width = "80" },
+        new() { Key = "PlantGrade",         Label = "工厂牌号",     SortKey = "plantgrade", FilterType = "string", Width = "60" },
+        new() { Key = "ManufacturingSpec",  Label = "制造规格",     SortKey = "manufacturingspec", FilterType = "string", Width = "80" },
+        new() { Key = "ProblemDescription", Label = "问题描述",     SortKey = "problemdescription", FilterType = "string", Width = "100" },
+        new() { Key = "OnSiteAction",       Label = "现场处理",     SortKey = "onsiteaction", Width = "60" },
+        new() { Key = "AttachmentCount",    Label = "照片",         SortKey = "attachmentcount", Width = "60" },
+        new() { Key = "DataSource",         Label = "数据来源",     SortKey = "datasource", FilterType = "string", Width = "60", Visible = false },
+        new() { Key = "UpdatedTime",        Label = "更新时间",     SortKey = "updatedtime", Width = "120", Visible = false },
     };
 
     private async Task<TableData<NonconformingFeedbackDto>> LoadDataFromServer(TableState state)
@@ -201,7 +197,7 @@ public partial class NonconformingFeedbacks
     private async Task OnColumnToggle(ColumnDef col) => await SaveColumnPrefs();
     private async Task SaveColumnPrefs() => await ColumnPrefs.SaveAsync(PageKey, ColumnPrefsVersion, _allColumns);
     private async Task ResetColumnDisplay()
-    { _allColumns = GetAllColumnDefs(); await SaveColumnPrefs(); }
+    { var defaults = GetAllColumnDefs(); ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns); _allColumns = defaults; await SaveColumnPrefs(); }
     private async Task MoveColumnUp(ColumnDef col) => await SaveColumnPrefs();
     private async Task MoveColumnDown(ColumnDef col) => await SaveColumnPrefs();
 
@@ -212,7 +208,7 @@ public partial class NonconformingFeedbacks
         if (saved.Count > 0)
         {
             foreach (var s in saved)
-            { var m = _allColumns.FirstOrDefault(c => c.Key == s.Key); if (m != null) m.Visible = s.Visible; }
+            { var m = _allColumns.FirstOrDefault(c => c.Key == s.Key); if (m != null) { m.Visible = s.Visible; m.UserWidth = s.UserWidth; } }
             var re = new List<ColumnDef>();
             foreach (var s in saved)
             { var m = _allColumns.FirstOrDefault(c => c.Key == s.Key); if (m != null && !re.Contains(m)) re.Add(m); }

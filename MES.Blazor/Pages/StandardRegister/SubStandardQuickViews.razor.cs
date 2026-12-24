@@ -62,30 +62,30 @@ public partial class SubStandardQuickViews
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "StandardNo",             Label = "标准号",         SortKey = "standardno",            FilterType = "string", IsRequired = true },
-        new() { Key = "ChemicalComposition",    Label = "化学分析(成品)", SortKey = "chemicalcomposition",   FilterType = "string" },
-        new() { Key = "HydrostaticTest",        Label = "液压检验",       SortKey = "hydrostatictest",       FilterType = "string" },
-        new() { Key = "EddyCurrent",            Label = "涡流探伤",       SortKey = "eddycurrent",           FilterType = "string" },
-        new() { Key = "UltrasonicTest",         Label = "超声波检验",     SortKey = "ultrasonictest",        FilterType = "string" },
-        new() { Key = "RadiographicTest",       Label = "射线探伤",       SortKey = "radiographictest",      FilterType = "string" },
-        new() { Key = "HardnessRockwell",       Label = "硬度(洛氏)",     SortKey = "hardnessrockwell",      FilterType = "string" },
-        new() { Key = "HardnessBrinell",        Label = "硬度(布氏)",     SortKey = "hardnessbrinell",       FilterType = "string" },
-        new() { Key = "HardnessVickers",        Label = "硬度(维氏)",     SortKey = "hardnessvickers",       FilterType = "string" },
-        new() { Key = "TensileRoomTemp",        Label = "拉伸(室温)",     SortKey = "tensileroomtemp",       FilterType = "string" },
-        new() { Key = "TensileHighTemp",        Label = "拉伸(高温)",     SortKey = "tensilehightemp",       FilterType = "string" },
-        new() { Key = "WeldJointTensile",       Label = "焊接接头拉伸",   SortKey = "weldjointtensile",      FilterType = "string" },
-        new() { Key = "ImpactTest",             Label = "冲击试验",       SortKey = "impacttest",            FilterType = "string" },
-        new() { Key = "WeldJointImpact",        Label = "焊接接头冲击",   SortKey = "weldjointimpact",       FilterType = "string" },
-        new() { Key = "FlatteningTest",         Label = "压扁试验",       SortKey = "flatteningtest",        FilterType = "string" },
-        new() { Key = "FlaringTest",            Label = "卷边试验",       SortKey = "flaringtest",           FilterType = "string" },
-        new() { Key = "ExpandingTest",          Label = "扩口试验",       SortKey = "expandingtest",         FilterType = "string" },
-        new() { Key = "BendTest",               Label = "弯曲试验",       SortKey = "bendtest",              FilterType = "string" },
-        new() { Key = "WeldJointBend",          Label = "焊接接头弯曲",   SortKey = "weldjointbend",         FilterType = "string" },
-        new() { Key = "GrainSize",              Label = "晶粒度",         SortKey = "grainsize",             FilterType = "string" },
-        new() { Key = "IntergranularCorrosion", Label = "晶间腐蚀",       SortKey = "intergranularcorrosion",FilterType = "string" },
-        new() { Key = "PittingCorrosion",       Label = "点腐蚀",         SortKey = "pittingcorrosion",      FilterType = "string" },
-        new() { Key = "FerriteContent",         Label = "金相检验",       SortKey = "ferritecontent",        FilterType = "string" },
-        new() { Key = "Macrostructure",         Label = "低倍组织",       SortKey = "macrostructure",        FilterType = "string" },
+        new() { Key = "StandardNo", Width = "120",             Label = "标准号",         SortKey = "standardno",            FilterType = "string", IsRequired = true },
+        new() { Key = "ChemicalComposition", Width = "90",    Label = "化学分析(成品)", SortKey = "chemicalcomposition",   FilterType = "string" },
+        new() { Key = "HydrostaticTest", Width = "60",        Label = "液压检验",       SortKey = "hydrostatictest",       FilterType = "string" },
+        new() { Key = "EddyCurrent", Width = "60",            Label = "涡流探伤",       SortKey = "eddycurrent",           FilterType = "string" },
+        new() { Key = "UltrasonicTest", Width = "80",         Label = "超声波检验",     SortKey = "ultrasonictest",        FilterType = "string" },
+        new() { Key = "RadiographicTest", Width = "60",       Label = "射线探伤",       SortKey = "radiographictest",      FilterType = "string" },
+        new() { Key = "HardnessRockwell", Width = "90",       Label = "硬度(洛氏)",     SortKey = "hardnessrockwell",      FilterType = "string" },
+        new() { Key = "HardnessBrinell", Width = "70",        Label = "硬度(布氏)",     SortKey = "hardnessbrinell",       FilterType = "string" },
+        new() { Key = "HardnessVickers", Width = "70",        Label = "硬度(维氏)",     SortKey = "hardnessvickers",       FilterType = "string" },
+        new() { Key = "TensileRoomTemp", Width = "70",        Label = "拉伸(室温)",     SortKey = "tensileroomtemp",       FilterType = "string" },
+        new() { Key = "TensileHighTemp", Width = "70",        Label = "拉伸(高温)",     SortKey = "tensilehightemp",       FilterType = "string" },
+        new() { Key = "WeldJointTensile", Width = "80",       Label = "焊接接头拉伸",   SortKey = "weldjointtensile",      FilterType = "string" },
+        new() { Key = "ImpactTest", Width = "60",             Label = "冲击试验",       SortKey = "impacttest",            FilterType = "string" },
+        new() { Key = "WeldJointImpact", Width = "80",        Label = "焊接接头冲击",   SortKey = "weldjointimpact",       FilterType = "string" },
+        new() { Key = "FlatteningTest", Width = "60",         Label = "压扁试验",       SortKey = "flatteningtest",        FilterType = "string" },
+        new() { Key = "FlaringTest", Width = "60",            Label = "卷边试验",       SortKey = "flaringtest",           FilterType = "string" },
+        new() { Key = "ExpandingTest", Width = "60",          Label = "扩口试验",       SortKey = "expandingtest",         FilterType = "string" },
+        new() { Key = "BendTest", Width = "60",               Label = "弯曲试验",       SortKey = "bendtest",              FilterType = "string" },
+        new() { Key = "WeldJointBend", Width = "80",          Label = "焊接接头弯曲",   SortKey = "weldjointbend",         FilterType = "string" },
+        new() { Key = "GrainSize", Width = "60",              Label = "晶粒度",         SortKey = "grainsize",             FilterType = "string" },
+        new() { Key = "IntergranularCorrosion", Width = "60", Label = "晶间腐蚀",       SortKey = "intergranularcorrosion",FilterType = "string" },
+        new() { Key = "PittingCorrosion", Width = "60",       Label = "点腐蚀",         SortKey = "pittingcorrosion",      FilterType = "string" },
+        new() { Key = "FerriteContent", Width = "90",         Label = "金相检验",       SortKey = "ferritecontent",        FilterType = "string" },
+        new() { Key = "Macrostructure", Width = "60",         Label = "低倍组织",       SortKey = "macrostructure",        FilterType = "string" },
     };
 
     // ========== 服务端数据加载 ==========
@@ -246,7 +246,9 @@ public partial class SubStandardQuickViews
 
     private async Task ResetColumnDisplay()
     {
-        _allColumns = GetAllColumnDefs();
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         await SaveColumnPrefs();
         if (table != null) await table.ReloadServerData();
     }
@@ -273,7 +275,11 @@ public partial class SubStandardQuickViews
             {
                 var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
                 if (match != null)
-                    match.Visible = s.Visible;
+                    {
+                        match.Visible = s.Visible;
+
+                        match.UserWidth = s.UserWidth;
+                    }
             }
             var reordered = new List<ColumnDef>();
             foreach (var s in saved)

@@ -96,43 +96,43 @@ public partial class SubcontractReturnItems : IAsyncDisposable
         // G1: 委外信息
         var g1 = new List<ColumnDef>
         {
-            new() { Key = "OrderNo",             Label = "委外单号",       SortKey = "orderno",           FilterType = "string", Width = "130", GroupKey = 1, GroupName = "委外信息" },
+            new() { Key = "OrderNo",             Label = "委外单号",       SortKey = "orderno",           FilterType = "string", Width = "90", GroupKey = 1, GroupName = "委外信息" },
             new() { Key = "Sequence",            Label = "序号",           SortKey = "sequence",                                 Width = "60",  GroupKey = 1, GroupName = "委外信息" },
-            new() { Key = "SupplierName",        Label = "供应商",         SortKey = "suppliername",       FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
-            new() { Key = "OrderDate",           Label = "下单日期",       SortKey = "orderdate",           FilterType = "date",  Width = "110", GroupKey = 1, GroupName = "委外信息" },
-            new() { Key = "SourceWorkOrderNo",   Label = "来源工单号",     SortKey = "sourceworkorderno",  FilterType = "string", Width = "130", GroupKey = 1, GroupName = "委外信息" },
-            new() { Key = "PlantGrade",          Label = "工厂牌号",       SortKey = "plantgrade",         FilterType = "string", Width = "100", GroupKey = 1, GroupName = "委外信息" },
-            new() { Key = "ProcessSpecification", Label = "规格",          SortKey = "processspecification", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
-            new() { Key = "UnitWeight",          Label = "单重(kg)",       SortKey = "unitweight",                             Width = "80",  GroupKey = 1, GroupName = "委外信息" },
-            new() { Key = "RequiredQuantity",    Label = "需求支数",       SortKey = "requiredquantity",                       Width = "80",  GroupKey = 1, GroupName = "委外信息" },
-            new() { Key = "RequiredWeight",      Label = "需求重量(kg)",   SortKey = "requiredweight",                         Width = "100", GroupKey = 1, GroupName = "委外信息" },
-            new() { Key = "PricingUnit",         Label = "计价单位",       SortKey = "pricingunit",                            Width = "80",  GroupKey = 1, GroupName = "委外信息", Visible = false },
-            new() { Key = "ProcessUnitPrice",    Label = "加工单价",       SortKey = "processunitprice",                       Width = "90",  GroupKey = 1, GroupName = "委外信息", Visible = false },
-            new() { Key = "ProcessTotalAmount",  Label = "估算金额",       SortKey = "processtotalamount",                     Width = "100", GroupKey = 1, GroupName = "委外信息", Visible = false },
-            new() { Key = "RequiredArrivalDate", Label = "要求到货日",     SortKey = "requiredarrivaldate", FilterType = "date", Width = "110", GroupKey = 1, GroupName = "委外信息" },
-            new() { Key = "Remark",              Label = "委外备注",       SortKey = "remark",           FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息", Visible = false },
+            new() { Key = "SupplierName",        Label = "供应商",         SortKey = "suppliername",       FilterType = "string", Width = "80", GroupKey = 1, GroupName = "委外信息" },
+            new() { Key = "OrderDate",           Label = "下单日期",       SortKey = "orderdate",           FilterType = "date",  Width = "80", GroupKey = 1, GroupName = "委外信息" },
+            new() { Key = "SourceWorkOrderNo",   Label = "来源工单号",     SortKey = "sourceworkorderno",  FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
+            new() { Key = "PlantGrade",          Label = "工厂牌号",       SortKey = "plantgrade",         FilterType = "string", Width = "60", GroupKey = 1, GroupName = "委外信息" },
+            new() { Key = "ProcessSpecification", Label = "规格",          SortKey = "processspecification", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "委外信息" },
+            new() { Key = "UnitWeight",          Label = "单重(kg)",       SortKey = "unitweight",                             Width = "60",  GroupKey = 1, GroupName = "委外信息" },
+            new() { Key = "RequiredQuantity",    Label = "需求支数",       SortKey = "requiredquantity",                       Width = "60",  GroupKey = 1, GroupName = "委外信息" },
+            new() { Key = "RequiredWeight",      Label = "需求重量(kg)",   SortKey = "requiredweight",                         Width = "60", GroupKey = 1, GroupName = "委外信息" },
+            new() { Key = "PricingUnit",         Label = "计价单位",       SortKey = "pricingunit",                            Width = "60",  GroupKey = 1, GroupName = "委外信息", Visible = false },
+            new() { Key = "ProcessUnitPrice",    Label = "加工单价",       SortKey = "processunitprice",                       Width = "60",  GroupKey = 1, GroupName = "委外信息", Visible = false },
+            new() { Key = "ProcessTotalAmount",  Label = "估算金额",       SortKey = "processtotalamount",                     Width = "60", GroupKey = 1, GroupName = "委外信息", Visible = false },
+            new() { Key = "RequiredArrivalDate", Label = "要求到货日",     SortKey = "requiredarrivaldate", FilterType = "date", Width = "80", GroupKey = 1, GroupName = "委外信息" },
+            new() { Key = "Remark",              Label = "委外备注",       SortKey = "remark",           FilterType = "string", Width = "160", GroupKey = 1, GroupName = "委外信息", Visible = false },
         };
 
         // G2: 工单实时关注（从工单执行状况读模型按来源工单号关联，无记录默认 "-"）
         var g2Exec = new List<ColumnDef>
         {
-            new() { Key = "ExecutionScheduleStage",         Label = "工单执行阶段",     SortKey = "executionschedulestage",         FilterType = "enum",   Width = "110", GroupKey = 2, GroupName = "工单实时关注",
+            new() { Key = "ExecutionScheduleStage",         Label = "工单执行阶段",     SortKey = "executionschedulestage",         FilterType = "enum",   Width = "80", GroupKey = 2, GroupName = "工单实时关注",
                 EnumOptions = new List<EnumOption> { new(FilterNull, "空值") }.Concat(DisplayHelper.GetScheduleStageOptions()).ToList() },
-            new() { Key = "ExecutionRawMaterialLockRemark", Label = "原锁执行备注", SortKey = "executionrawmateriallockremark", FilterType = "string", Width = "130", GroupKey = 2, GroupName = "工单实时关注" },
-            new() { Key = "ExecutionUrgencyLevel",          Label = "工单紧急性",       SortKey = "executionurgencylevel",          FilterType = "string", Width = "100", GroupKey = 2, GroupName = "工单实时关注" },
-            new() { Key = "ExecutionTheoreticalCutoffDate", Label = "理论截止投料日", SortKey = "executiontheoreticalcutoffdate", FilterType = "date",   Width = "120", GroupKey = 2, GroupName = "工单实时关注", Visible = false },
+            new() { Key = "ExecutionRawMaterialLockRemark", Label = "原锁执行备注", SortKey = "executionrawmateriallockremark", FilterType = "string", Width = "80", GroupKey = 2, GroupName = "工单实时关注" },
+            new() { Key = "ExecutionUrgencyLevel",          Label = "工单紧急性",       SortKey = "executionurgencylevel",          FilterType = "string", Width = "80", GroupKey = 2, GroupName = "工单实时关注" },
+            new() { Key = "ExecutionTheoreticalCutoffDate", Label = "理论截止投料日", SortKey = "executiontheoreticalcutoffdate", FilterType = "date",   Width = "90", GroupKey = 2, GroupName = "工单实时关注", Visible = false },
         };
 
         // G3: 执行状态
         var g2 = new List<ColumnDef>
         {
-            new() { Key = "ProcessStatus",       Label = "执行状态",       SortKey = "processstatus",      FilterType = "enum",  Width = "100", GroupKey = 3, GroupName = "执行状态",
+            new() { Key = "ProcessStatus",       Label = "执行状态",       SortKey = "processstatus",      FilterType = "enum",  Width = "60", GroupKey = 3, GroupName = "执行状态",
                 EnumOptions = DisplayHelper.GetEnumFilterOptions<SubcontractOrderStatus>() },
-            new() { Key = "ReturnDeadline",      Label = "截止回收日",     SortKey = "returndeadline",     FilterType = "date",  Width = "110", GroupKey = 3, GroupName = "执行状态" },
-            new() { Key = "ReturnedQuantity",    Label = "回收支数",       SortKey = "returnedquantity",                       Width = "80",  GroupKey = 3, GroupName = "执行状态" },
-            new() { Key = "ReturnedWeight",      Label = "回收重量(kg)",   SortKey = "returnedweight",                         Width = "100", GroupKey = 3, GroupName = "执行状态" },
-            new() { Key = "ReturnQuantity",      Label = "退货量",                                                   Width = "100", GroupKey = 3, GroupName = "执行状态" },
-            new() { Key = "IsForceCompleted",    Label = "强制完成",       SortKey = "isforcecompleted",   FilterType = "enum",  Width = "100", GroupKey = 3, GroupName = "执行状态",
+            new() { Key = "ReturnDeadline",      Label = "截止回收日",     SortKey = "returndeadline",     FilterType = "date",  Width = "80", GroupKey = 3, GroupName = "执行状态" },
+            new() { Key = "ReturnedQuantity",    Label = "回收支数",       SortKey = "returnedquantity",                       Width = "60",  GroupKey = 3, GroupName = "执行状态" },
+            new() { Key = "ReturnedWeight",      Label = "回收重量(kg)",   SortKey = "returnedweight",                         Width = "60", GroupKey = 3, GroupName = "执行状态" },
+            new() { Key = "ReturnQuantity",      Label = "退货量",                                                   Width = "60", GroupKey = 3, GroupName = "执行状态" },
+            new() { Key = "IsForceCompleted",    Label = "强制完成",       SortKey = "isforcecompleted",   FilterType = "enum",  Width = "60", GroupKey = 3, GroupName = "执行状态",
                 EnumOptions = DisplayHelper.GetBoolOptions() },
         };
 
@@ -154,7 +154,11 @@ public partial class SubcontractReturnItems : IAsyncDisposable
             {
                 var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
                 if (match != null)
-                    match.Visible = s.Visible;
+                    {
+                        match.Visible = s.Visible;
+
+                        match.UserWidth = s.UserWidth;
+                    }
             }
             var reordered = new List<ColumnDef>();
             foreach (var s in saved)
@@ -671,7 +675,9 @@ public partial class SubcontractReturnItems : IAsyncDisposable
 
     private async Task ResetColumnDisplay()
     {
-        _allColumns = GetAllColumnDefs();
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         await SaveColumnPrefs();
         if (table != null) await table.ReloadServerData();
     }
@@ -824,15 +830,6 @@ public partial class SubcontractReturnItems : IAsyncDisposable
         }
     };
 
-    // ========== 数值列居中（数据单元格） ==========
-    private static readonly HashSet<string> _centerColumnKeys = new(StringComparer.Ordinal)
-    {
-        "Sequence",
-        "UnitWeight", "RequiredQuantity", "RequiredWeight",
-        "ProcessUnitPrice", "ProcessTotalAmount",
-        "ReturnedQuantity", "ReturnedWeight", "ReturnQuantity",
-    };
-    private static bool IsNumericColumn(ColumnDef col) => _centerColumnKeys.Contains(col.Key);
 
     // ========== 分组渲染 ==========
 
@@ -886,7 +883,7 @@ public partial class SubcontractReturnItems : IAsyncDisposable
             }
             groupKey = gk;
             groupName = col.GroupName ?? "";
-            totalWidth += int.TryParse(col.Width, out var w) ? w : 100;
+            totalWidth += col.GetEffectiveWidthPx(100);
             count++;
             lastKey = gk;
         }

@@ -10,9 +10,6 @@
 @attribute [Authorize(Roles = Roles.Policies.WorkOrderEdit)]
 
 <style>
-    .finish-create-table table {
-        table-layout: fixed;
-    }
     .finish-create-table table th,
     .finish-create-table table td {
         white-space: nowrap;
@@ -64,22 +61,22 @@
                 @if (rows.Any())
                 {
                     <div Style="border:1px solid var(--mud-palette-lines-default); border-radius:8px;" Class="mb-3">
-                        <MudTable Breakpoint="Breakpoint.None" Items="@rows" Class="finish-create-table auto-table" Dense="true" Hover="true" Striped="true" Elevation="0" RowsPerPage="10" RowsPerPageLabel="每页行数:">
+                        <MudTable Items="@rows" Class="finish-create-table auto-table" Dense="true" Hover="true" Elevation="0" RowsPerPage="10" RowsPerPageLabel="每页行数:">
                             <HeaderContent>
-                                <MudTh Style="width:120px;">成品归属</MudTh>
-                                <MudTh Style="width:120px;">工厂牌号<span class="required-star">*</span></MudTh>
-                                <MudTh Style="width:120px;">规格<span class="required-star">*</span></MudTh>
-                                <MudTh Style="width:120px;">外径公差</MudTh>
-                                <MudTh Style="width:120px;">壁厚公差</MudTh>
-                                <MudTh Style="width:120px;">长度状态<span class="required-star">*</span></MudTh>
-                                <MudTh Style="width:170px;">长度(mm)</MudTh>
-                                <MudTh Style="width:120px;">交货状态<span class="required-star">*</span></MudTh>
-                                <MudTh Style="width:120px;">交态附录</MudTh>
-                                <MudTh Style="width:80px;">需用支数</MudTh>
-                                <MudTh Style="width:80px;">需用重量<span class="required-star">*</span></MudTh>
-                                <MudTh Style="width:80px;">投料制成倍</MudTh>
-                                <MudTh Style="width:120px;">要求到货日<span class="required-star">*</span></MudTh>
-                                <MudTh Style="width:120px;">备注</MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">成品归属</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">工厂牌号<span class="required-star">*</span></div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">规格<span class="required-star">*</span></div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:170px;">外径公差</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:170px;">壁厚公差</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">长度状态<span class="required-star">*</span></div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">长度(mm)</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">交货状态<span class="required-star">*</span></div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:90px;">交态附录</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">需用支数</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">需用重量<span class="required-star">*</span></div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">投料制成倍</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">要求到货日<span class="required-star">*</span></div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:240px;">备注</div></MudTh>
                                 <MudTh Style="width:60px;">操作</MudTh>
                             </HeaderContent>
                             <RowTemplate Context="item">

@@ -56,39 +56,39 @@ public partial class NdtInspectionReports
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
         // ===== 组1：基础信息 =====
-        new() { Key = "InspectionDate",        Label = "检验日期",         SortKey = "inspectiondate", FilterType = "date", Width = "110", GroupKey = 1, GroupName = "基础信息" },
-        new() { Key = "InspectionType",        Label = "检验项目",         SortKey = "inspectiontype", FilterType = "enum", Width = "100", GroupKey = 1, GroupName = "基础信息" },
-        new() { Key = "Inspector",             Label = "检验员",           SortKey = "inspector", FilterType = "string", Width = "80", GroupKey = 1, GroupName = "基础信息" },
-        new() { Key = "QualificationLevel",    Label = "资格等级",         SortKey = "qualificationlevel", FilterType = "string", Width = "100", GroupKey = 1, GroupName = "基础信息" },
-        new() { Key = "ProductStandard",       Label = "产品标准",         SortKey = "productstandard", FilterType = "string", Width = "110", GroupKey = 1, GroupName = "基础信息" },
-        new() { Key = "InspectionStandard",    Label = "检验标准",         SortKey = "inspectionstandard", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础信息" },
-        new() { Key = "InspectionGrade",       Label = "检验等级",         SortKey = "inspectiongrade", FilterType = "string", Width = "90", GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "InspectionDate",        Label = "检验日期",         SortKey = "inspectiondate", FilterType = "date", Width = "120", GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "InspectionType",        Label = "检验项目",         SortKey = "inspectiontype", FilterType = "enum", Width = "60", GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "Inspector",             Label = "检验员",           SortKey = "inspector", FilterType = "string", Width = "100", GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "QualificationLevel",    Label = "资格等级",         SortKey = "qualificationlevel", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "ProductStandard",       Label = "产品标准",         SortKey = "productstandard", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "InspectionStandard",    Label = "检验标准",         SortKey = "inspectionstandard", FilterType = "string", Width = "80", GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "InspectionGrade",       Label = "检验等级",         SortKey = "inspectiongrade", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "基础信息" },
         // ===== 组2：批次及检验结果 =====
-        new() { Key = "ProductionBatchNo",     Label = "生产批号",         SortKey = "productionbatchno", FilterType = "string", Width = "110", GroupKey = 2, GroupName = "批次及检验结果" },
+        new() { Key = "ProductionBatchNo",     Label = "生产批号",         SortKey = "productionbatchno", FilterType = "string", Width = "70", GroupKey = 2, GroupName = "批次及检验结果" },
         new() { Key = "WorkOrderNo",           Label = "关联工单号",       SortKey = "workorderno", FilterType = "string", Width = "120", GroupKey = 2, GroupName = "批次及检验结果" },
-        new() { Key = "FurnaceNo",             Label = "炉号",             SortKey = "furnaceno", FilterType = "string", Width = "100", GroupKey = 2, GroupName = "批次及检验结果" },
-        new() { Key = "StandardGrade",         Label = "标准牌号",         SortKey = "standardgrade", FilterType = "string", Width = "100", GroupKey = 2, GroupName = "批次及检验结果" },
-        new() { Key = "PlantGrade",            Label = "工厂牌号",         SortKey = "plantgrade", FilterType = "string", Width = "100", GroupKey = 2, GroupName = "批次及检验结果" },
-        new() { Key = "ProductStatus",         Label = "产类",             SortKey = "productstatus", FilterType = "enum", Width = "80", GroupKey = 2, GroupName = "批次及检验结果" },
-        new() { Key = "ManufacturingSpec",     Label = "制造规格",         SortKey = "manufacturingspec", FilterType = "string", Width = "100", GroupKey = 2, GroupName = "批次及检验结果" },
-        new() { Key = "IsFixedLength",         Label = "定尺",             SortKey = "isfixedlength", FilterType = "boolean", Width = "70", BoolTrueLabel = "是", BoolFalseLabel = "否", GroupKey = 2, GroupName = "批次及检验结果" },
-        new() { Key = "FixedLength",           Label = "定尺长度",         SortKey = "fixedlength", FilterType = "string", Width = "90", GroupKey = 2, GroupName = "批次及检验结果" },
-        new() { Key = "Quantity",              Label = "检验支数",         SortKey = "quantity", FilterType = "number", Width = "90", GroupKey = 2, GroupName = "批次及检验结果" },
-        new() { Key = "QualifiedQuantity",     Label = "合格支数",         SortKey = "qualifiedquantity", FilterType = "number", Width = "90", GroupKey = 2, GroupName = "批次及检验结果" },
-        new() { Key = "DefectTotalQuantity",   Label = "次品支数",         SortKey = "defecttotalquantity", FilterType = "number", Width = "90", GroupKey = 2, GroupName = "批次及检验结果" },
-        new() { Key = "DefectDescription",     Label = "次品情况描述",     SortKey = "defectdescription", FilterType = "string", Width = "150", GroupKey = 2, GroupName = "批次及检验结果" },
+        new() { Key = "FurnaceNo",             Label = "炉号",             SortKey = "furnaceno", FilterType = "string", Width = "90", GroupKey = 2, GroupName = "批次及检验结果" },
+        new() { Key = "StandardGrade",         Label = "标准牌号",         SortKey = "standardgrade", FilterType = "string", Width = "80", GroupKey = 2, GroupName = "批次及检验结果" },
+        new() { Key = "PlantGrade",            Label = "工厂牌号",         SortKey = "plantgrade", FilterType = "string", Width = "60", GroupKey = 2, GroupName = "批次及检验结果" },
+        new() { Key = "ProductStatus",         Label = "产类",             SortKey = "productstatus", FilterType = "enum", Width = "60", GroupKey = 2, GroupName = "批次及检验结果" },
+        new() { Key = "ManufacturingSpec",     Label = "制造规格",         SortKey = "manufacturingspec", FilterType = "string", Width = "80", GroupKey = 2, GroupName = "批次及检验结果" },
+        new() { Key = "IsFixedLength",         Label = "定尺",             SortKey = "isfixedlength", FilterType = "boolean", Width = "60", BoolTrueLabel = "是", BoolFalseLabel = "否", GroupKey = 2, GroupName = "批次及检验结果" },
+        new() { Key = "FixedLength",           Label = "定尺长度",         SortKey = "fixedlength", FilterType = "string", Width = "60", GroupKey = 2, GroupName = "批次及检验结果" },
+        new() { Key = "Quantity",              Label = "检验支数",         SortKey = "quantity", FilterType = "number", Width = "60", GroupKey = 2, GroupName = "批次及检验结果" },
+        new() { Key = "QualifiedQuantity",     Label = "合格支数",         SortKey = "qualifiedquantity", FilterType = "number", Width = "60", GroupKey = 2, GroupName = "批次及检验结果" },
+        new() { Key = "DefectTotalQuantity",   Label = "次品支数",         SortKey = "defecttotalquantity", FilterType = "number", Width = "80", GroupKey = 2, GroupName = "批次及检验结果" },
+        new() { Key = "DefectDescription",     Label = "次品情况描述",     SortKey = "defectdescription", FilterType = "string", Width = "100", GroupKey = 2, GroupName = "批次及检验结果" },
         // ===== 组3：参数信息 =====
-        new() { Key = "InstrumentModel",       Label = "检验仪器型号",     SortKey = "instrumentmodel", FilterType = "string", Width = "120", Visible = false, GroupKey = 3, GroupName = "参数信息" },
-        new() { Key = "NdtMethod",             Label = "检验方式",         SortKey = "ndtmethod", FilterType = "string", Width = "100", Visible = false, GroupKey = 3, GroupName = "参数信息" },
-        new() { Key = "StandardSampleSize",    Label = "标样尺寸",         SortKey = "standardsamplesize", FilterType = "string", Width = "110", Visible = false, GroupKey = 3, GroupName = "参数信息" },
-        new() { Key = "StandardSampleDefect",  Label = "标样人工缺陷",     SortKey = "standardsampledefect", FilterType = "string", Width = "110", Visible = false, GroupKey = 3, GroupName = "参数信息" },
+        new() { Key = "InstrumentModel",       Label = "检验仪器型号",     SortKey = "instrumentmodel", FilterType = "string", Width = "80", Visible = false, GroupKey = 3, GroupName = "参数信息" },
+        new() { Key = "NdtMethod",             Label = "检验方式",         SortKey = "ndtmethod", FilterType = "string", Width = "160", Visible = false, GroupKey = 3, GroupName = "参数信息" },
+        new() { Key = "StandardSampleSize",    Label = "标样尺寸",         SortKey = "standardsamplesize", FilterType = "string", Width = "120", Visible = false, GroupKey = 3, GroupName = "参数信息" },
+        new() { Key = "StandardSampleDefect",  Label = "标样人工缺陷",     SortKey = "standardsampledefect", FilterType = "string", Width = "160", Visible = false, GroupKey = 3, GroupName = "参数信息" },
         new() { Key = "ProbeType",             Label = "探头类型",         SortKey = "probetype", FilterType = "string", Width = "100", Visible = false, GroupKey = 3, GroupName = "参数信息" },
-        new() { Key = "Couplant",              Label = "耦合剂",           SortKey = "couplant", FilterType = "string", Width = "90", Visible = false, GroupKey = 3, GroupName = "参数信息" },
-        new() { Key = "CalibrationFrequency",  Label = "检测设备校准频率", SortKey = "calibrationfrequency", FilterType = "string", Width = "130", Visible = false, GroupKey = 3, GroupName = "参数信息" },
-        new() { Key = "DetectionFrequency",    Label = "检测频率",         SortKey = "detectionfrequency", FilterType = "string", Width = "100", Visible = false, GroupKey = 3, GroupName = "参数信息" },
-        new() { Key = "DetectionSensitivity",  Label = "检测灵敏度",       SortKey = "detectionsensitivity", FilterType = "string", Width = "100", Visible = false, GroupKey = 3, GroupName = "参数信息" },
-        new() { Key = "DetectionPhase",        Label = "检测相位",         SortKey = "detectionphase", FilterType = "string", Width = "100", Visible = false, GroupKey = 3, GroupName = "参数信息" },
-        new() { Key = "DetectionSpeed",        Label = "检测速度",         SortKey = "detectionspeed", FilterType = "string", Width = "100", Visible = false, GroupKey = 3, GroupName = "参数信息" },
+        new() { Key = "Couplant",              Label = "耦合剂",           SortKey = "couplant", FilterType = "string", Width = "60", Visible = false, GroupKey = 3, GroupName = "参数信息" },
+        new() { Key = "CalibrationFrequency",  Label = "检测设备校准频率", SortKey = "calibrationfrequency", FilterType = "string", Width = "90", Visible = false, GroupKey = 3, GroupName = "参数信息" },
+        new() { Key = "DetectionFrequency",    Label = "检测频率",         SortKey = "detectionfrequency", FilterType = "string", Width = "60", Visible = false, GroupKey = 3, GroupName = "参数信息" },
+        new() { Key = "DetectionSensitivity",  Label = "检测灵敏度",       SortKey = "detectionsensitivity", FilterType = "string", Width = "80", Visible = false, GroupKey = 3, GroupName = "参数信息" },
+        new() { Key = "DetectionPhase",        Label = "检测相位",         SortKey = "detectionphase", FilterType = "string", Width = "60", Visible = false, GroupKey = 3, GroupName = "参数信息" },
+        new() { Key = "DetectionSpeed",        Label = "检测速度",         SortKey = "detectionspeed", FilterType = "string", Width = "60", Visible = false, GroupKey = 3, GroupName = "参数信息" },
         new() { Key = "UpdatedTime",           Label = "更新日期",         SortKey = "updatedtime", Width = "120", Visible = false },
     };
 
@@ -135,7 +135,7 @@ public partial class NdtInspectionReports
             }
             groupKey = gk;
             groupName = col.GroupName ?? "";
-            totalWidth += int.TryParse(col.Width, out var w) ? w : 90;
+            totalWidth += col.GetEffectiveWidthPx(90);
             count++;
             lastKey = gk;
         }
@@ -285,7 +285,7 @@ public partial class NdtInspectionReports
     private async Task OnColumnToggle(ColumnDef col) => await SaveColumnPrefs();
     private async Task SaveColumnPrefs() => await ColumnPrefs.SaveAsync("ndt-inspection-report", ColumnPrefsVersion, _allColumns);
     private async Task ResetColumnDisplay()
-    { _allColumns = GetAllColumnDefs(); await SaveColumnPrefs(); }
+    { var defaults = GetAllColumnDefs(); ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns); _allColumns = defaults; await SaveColumnPrefs(); }
     private async Task MoveColumnUp(ColumnDef col) => await SaveColumnPrefs();
     private async Task MoveColumnDown(ColumnDef col) => await SaveColumnPrefs();
 
@@ -296,7 +296,7 @@ public partial class NdtInspectionReports
         if (saved.Count > 0)
         {
             foreach (var s in saved)
-            { var m = _allColumns.FirstOrDefault(c => c.Key == s.Key); if (m != null) m.Visible = s.Visible; }
+            { var m = _allColumns.FirstOrDefault(c => c.Key == s.Key); if (m != null) { m.Visible = s.Visible; m.UserWidth = s.UserWidth; } }
             var re = new List<ColumnDef>();
             foreach (var s in saved)
             { var m = _allColumns.FirstOrDefault(c => c.Key == s.Key); if (m != null && !re.Contains(m)) re.Add(m); }

@@ -179,9 +179,9 @@
                     <div class="col-group-header-item" style="width:150px;flex:none;"></div>
                 </div>
             </div>
-            <MudTable Breakpoint="Breakpoint.None" @ref="_table" T="InventoryBatchDto" ServerData="@LoadDataFromServer"
+            <MudTable @ref="_table" T="InventoryBatchDto" ServerData="@LoadDataFromServer"
                       Dense="true" Hover="true"
-                      Elevation="0" Striped="true" RowsPerPage="@_pageSize" RowsPerPageLabel="每页行数:"
+                      Elevation="0" RowsPerPage="@_pageSize" RowsPerPageLabel="每页行数:"
                       Class="mt-0 auto-table inbound-history-edit-table compact-table">
                 <HeaderContent>
                     <MudTh Style="width: 40px;">
@@ -195,8 +195,8 @@
                         var _isGroupStart = col.GroupKey.HasValue && col.GroupKey != _prevGk;
                         _prevGk = col.GroupKey;
                         var _headerClass = GetHeaderGroupCss(col.GroupKey, _isGroupStart);
-                        <MudTh Class="@_headerClass" Style="@($"width:{GetColWidth(col.Key)}px")">
-                            <div style="display:inline-flex; align-items:center; gap:4px;">
+                        <MudTh Class="@_headerClass">
+                            <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle(GetColWidth(col.Key)))">
                                 <span @onclick='() => ToggleSort(col.Key)' style="cursor:pointer" class="th-label">
                                     @col.Label
                                     @if (col.IsRequired)
@@ -233,8 +233,8 @@
                             var _isGroupStart2 = col.GroupKey.HasValue && col.GroupKey != _prevGkEdit;
                             _prevGkEdit = col.GroupKey;
                             var _cellClass = GetCellGroupCss(col.GroupKey, _isGroupStart2);
-                            var _cellAlignClass = IsNumericColumn(col) ? " text-center" : "";
-                            <MudTd Class="@(_cellClass + _cellAlignClass)" Style="@($"width:{GetColWidth(col.Key)}px")">@RenderInlineEditor(item, col)</MudTd>
+                            var _cellAlignClass = col.IsNumericColumn() ? " text-center" : "";
+                            <MudTd Class="@(_cellClass + _cellAlignClass)">@RenderInlineEditor(item, col)</MudTd>
                         }
                         <MudTd>
                             <MudIconButton Icon="@Icons.Material.Filled.Check" Color="Color.Success"
@@ -259,8 +259,8 @@
                             var _isGroupStart3 = col.GroupKey.HasValue && col.GroupKey != _prevGkView;
                             _prevGkView = col.GroupKey;
                             var _cellClass = GetCellGroupCss(col.GroupKey, _isGroupStart3);
-                            var _cellAlignClass = IsNumericColumn(col) ? " text-center" : "";
-                            <MudTd Class="@(_cellClass + _cellAlignClass)" Style="@($"width:{GetColWidth(col.Key)}px")">@RenderCell(item, col)</MudTd>
+                            var _cellAlignClass = col.IsNumericColumn() ? " text-center" : "";
+                            <MudTd Class="@(_cellClass + _cellAlignClass)">@RenderCell(item, col)</MudTd>
                         }
                         <MudTd>
                             <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary"
@@ -292,7 +292,7 @@
                         var _isGroupStart4 = col.GroupKey.HasValue && col.GroupKey != _prevGkFooter;
                         _prevGkFooter = col.GroupKey;
                         var _footerClass = GetCellGroupCss(col.GroupKey, _isGroupStart4);
-                        <MudTd Class="@(_footerClass + " col-footer-cell")" Style="@($"width:{GetColWidth(col.Key)}px")"><span class="col-footer-sum">@RenderFooterCell(col)</span></MudTd>
+                        <MudTd Class="@($"{_footerClass} col-footer-cell {col.GetAlignClass()}")"><span class="col-footer-sum">@RenderFooterCell(col)</span></MudTd>
                     }
                     <MudTd Class="col-footer-cell"></MudTd>
                 </FooterContent>

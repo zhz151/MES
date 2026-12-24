@@ -417,11 +417,34 @@ input[type="number"]::-webkit-outer-spin-button {
 }
 
 /* ============================================================
+   列表显示密度（2026-12-23 用户拍板：取消三档切换，全站固定「紧凑」）
+   钩子 = index.html <html data-table-density="compact"> 静态属性（无 JS、无 localStorage、无开关组件）。
+   只覆盖「单元格内边距 / 行高 / 表格内输入框左内边距」，不动对齐、列宽与功能性样式：
+   .pg-sec-th 竖排表头(508) / .pg-sec-td(521) / .th-two-line(666) / .pg-detail-process-table(685)
+   均在下方且特异性 ≥ 本段（同特异性后写胜出）；输入框规则用 body 提权到 (0,3,3)
+   以压过下方 `.compact-table.mud-table .mud-input input` (0,3,1)。
+   本段选 (0,3,1) 而非更高特异性，正是为了不压过上述功能性规则。
+   ============================================================ */
+html[data-table-density="compact"] .mud-table .mud-table-cell {
+    padding: 1px 1px !important;
+    height: 32px !important;
+    min-height: 32px;
+    line-height: normal;
+}
+html[data-table-density="compact"] body .mud-table .mud-input input,
+html[data-table-density="compact"] body .mud-table .mud-select input {
+    padding-top: 0 !important;
+    padding-right: 0 !important;
+    padding-bottom: 0 !important;
+    padding-left: 1px !important;
+}
+
+/* ============================================================
    紧凑表格样式 - 极小内边距，适配20+列密集表格
    ============================================================ */
 
 .compact-table.mud-table {
-    width: auto;
+    width: 100%;
 }
 
 .compact-table.mud-table .mud-table-cell {
@@ -431,7 +454,8 @@ input[type="number"]::-webkit-outer-spin-button {
 /* 默认表格布局：列宽由 <th Style="width:xx"> 决定（偏好宽度，非强制）
    未设宽度的列由内容撑开（如操作按钮），不会消失。
    总宽超容器时 mud-table-container(overflow-x:auto) 自动滚动。 */
-.compact-table .mud-table-root {
+.compact-table .mud-table-root,
+.auto-table .mud-table-root {
     width: 100%;
 }
 
@@ -443,11 +467,6 @@ input[type="number"]::-webkit-outer-spin-button {
 /* 数值类单元格居中（覆盖 compact-table 的 left !important，特异性更高） */
 .compact-table.mud-table tbody .mud-table-cell.text-center {
     text-align: center !important;
-}
-
-/* 数值类单元格右对齐（覆盖 compact-table 的 left !important，特异性更高） */
-.compact-table.mud-table tbody .mud-table-cell.text-right {
-    text-align: right !important;
 }
 
 /* 数值/金额类数据格居中通用兜底（2026-09-08 全系统「文本居左、数值居中」）：
@@ -679,6 +698,48 @@ th.mud-table-cell.text-center > div {
 }
 
 /* ============================================================
+   全局表头自动换行（2026-12-23 列宽配置 A+B）
+   表头文字允许换行（th 及内层 .th-label / .sortable-header 一并放宽）：
+   列宽收窄时表头自动折行，可自然进入竖排 / 两行等形态；
+   数据格 td 保持 nowrap 不截断（列由内容撑开）。
+   不排除 .pg-sec-th / .th-two-line / .pg-detail-process-table 等既有例外，
+   它们自身规则继续叠加生效。
+   特异性 (0,3,1) 与密度块（上方 html[data-table-density="compact"] 段）打平且写在其后
+   → 盖过 th 的 nowrap!important 与固定 32px 高度。
+   ============================================================ */
+.mud-table .mud-table-head th.mud-table-cell,
+.auto-table .mud-table-head th.mud-table-cell {
+    white-space: normal !important;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    height: auto !important;
+    min-height: 32px;
+    line-height: 1.15;
+    vertical-align: middle;
+    /* 均衡折行（2026-12-24）：4 字表头折成 2+2 而不是 3+1；text-wrap 可继承到内层 span/div */
+    text-wrap: balance;
+}
+.mud-table th.mud-table-cell .th-label,
+.auto-table th .th-label {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    text-wrap: balance;
+}
+.mud-table th .sortable-header,
+.auto-table th .sortable-header {
+    white-space: normal;
+    text-wrap: balance;
+}
+/* HeaderLines 显式 <br/> 折行：关闭均衡折行，保留用户指定行 */
+.mud-table th .th-two-line,
+.auto-table th .th-two-line {
+    text-wrap: wrap;
+}
+
+/* ============================================================
    批次详情页生产模式表（2026-12-16）：表头分 2~3 行、单元格允许折行，
    收窄列宽避免横向滚动条
    ============================================================ */
@@ -748,12 +809,33 @@ th.mud-table-cell.text-center > div {
     justify-content: center !important;
 }
 
-/* 分组列通用 - 居左排列，不换行 */
+/* 分组列通用 - 居左排列，允许折行（与全局表头折行口径一致，均衡折行） */
 .col-header-cell {
     display: inline-flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 3px;
-    white-space: nowrap;
+    max-width: 100%;
+    white-space: normal;
+    text-wrap: balance;
+}
+
+/* ============================================================
+   表头均衡折行（2026-12-24 全局）
+   浏览器 text-wrap: balance 是近似算法（窄列下会给出 3+1+2 这类不均衡折行），
+   改由 js/table-nav.js 的 balanceTableHeaders 按列宽 + 真实字宽算出均衡分行，
+   把换行符写进文本并挂 .th-balanced；本类以 pre-line 保留换行符。
+   关闭 text-wrap: balance/wrap 语义避免浏览器二次重排。
+   特异性 (0,3,1)+!important 与上方 th 规则打平且写在其后；.th-label /
+   .col-header-cell 的 white-space:normal 由 !important 压过。
+   ============================================================ */
+.mud-table .mud-table-head th.mud-table-cell.th-balanced,
+.auto-table .mud-table-head th.mud-table-cell.th-balanced,
+.mud-table .mud-table-head th.mud-table-cell .th-balanced,
+.auto-table .mud-table-head th.mud-table-cell .th-balanced,
+.th-balanced {
+    white-space: pre-line !important;
+    text-wrap: wrap !important;
 }
 
 /* 分组标签徽章 - 紧凑小字 */
@@ -811,10 +893,7 @@ th.th-accent-wip { background: #F3E5F5 !important; color: #6A1B9A !important; bo
 .col-g7 .col-group-badge { color: #E65100; background: #FFE0B2; }
 .col-g7-cell { background: #FFF3E0 !important; }
 
-/* G8: 过程不合格 - 红粉系 */
-.col-g8 { background: #FFEBEE !important; }
-.col-g8 .col-group-badge { color: #C62828; background: #FFCDD2; }
-.col-g8-cell { background: #FFEBEE !important; }
+/* G8（原红粉系）已禁用（2026-12-24）：所有列表分组底色禁止粉色，原 col-g8 规则删除、引用已全部改色 */
 
 /* G9: 成检不合格 - 深橙系 */
 .col-g9 { background: #FFF3E0 !important; }
@@ -856,10 +935,10 @@ th.th-accent-wip { background: #F3E5F5 !important; color: #6A1B9A !important; bo
 .col-g16 .col-group-badge { color: #283593; background: #C5CAE9; }
 .col-g16-cell { background: #E8EAF6 !important; }
 
-/* G17: 成品采购 */
-.col-g17 { background: #FCE4EC !important; }
-.col-g17 .col-group-badge { color: #AD1457; background: #F48FB1; }
-.col-g17-cell { background: #FCE4EC !important; }
+/* G17: 成品采购（2026-12-24 去粉色：原 #FCE4EC 粉底改靛蓝系，与工单执行页覆盖色一致） */
+.col-g17 { background: #E8EAF6 !important; }
+.col-g17 .col-group-badge { color: #283593; background: #C5CAE9; }
+.col-g17-cell { background: #E8EAF6 !important; }
 
 /* G18: 库存使用 */
 .col-g18 { background: #E0F7FA !important; }
@@ -868,17 +947,17 @@ th.th-accent-wip { background: #F3E5F5 !important; color: #6A1B9A !important; bo
 
 /* ============================================================
    WorkOrderExecution 分组底色统一（仅本页生效）
-   - 实时关注（组 3，整体汇整）：粉色系（突出总览，置于明细之前）
+   - 实时关注（组 3，整体汇整）：青色系（突出总览，置于明细之前；2026-12-24 去粉色）
    - 用料计划及执行实况（组 4~12）：绿色系（4 为 5~12 的汇整，同色）
    - 实际生产总流转（组 13~15）：琥珀色系（13 为 14~15 的汇整；14 原始投料有效流转 / 15 返整执行）
-   - 次品总量（组 16）：红色系（次品/缺陷语义，与 13~15 区分）
+   - 次品总量（组 16）：深橙红系（次品/缺陷语义，与 13~15 区分；2026-12-24 去粉色）
    - 成品入库（组 17）：蓝色系
    - 委外制成品-生产侧（组 10）：棕灰系 / 委外制成品-检验侧（组 11）：深紫系
    作用域限定 #workorder-execution-list-table，不影响其他页面
    ============================================================ */
-#workorder-execution-list-table .col-g3 { background: #FCE4EC !important; }
-#workorder-execution-list-table .col-g3 .col-group-badge { color: #AD1457; background: #F48FB1; }
-#workorder-execution-list-table .col-g3-cell { background: #FCE4EC !important; }
+#workorder-execution-list-table .col-g3 { background: #E0F7FA !important; }
+#workorder-execution-list-table .col-g3 .col-group-badge { color: #00695C; background: #80DEEA; }
+#workorder-execution-list-table .col-g3-cell { background: #E0F7FA !important; }
 #workorder-execution-list-table .col-g4 { background: #E8F5E9 !important; }
 #workorder-execution-list-table .col-g4 .col-group-badge { color: #1B5E20; background: #A5D6A7; }
 #workorder-execution-list-table .col-g4-cell { background: #E8F5E9 !important; }
@@ -891,9 +970,7 @@ th.th-accent-wip { background: #F3E5F5 !important; color: #6A1B9A !important; bo
 #workorder-execution-list-table .col-g7 { background: #E8F5E9 !important; }
 #workorder-execution-list-table .col-g7 .col-group-badge { color: #1B5E20; background: #A5D6A7; }
 #workorder-execution-list-table .col-g7-cell { background: #E8F5E9 !important; }
-#workorder-execution-list-table .col-g8 { background: #E8F5E9 !important; }
-#workorder-execution-list-table .col-g8 .col-group-badge { color: #1B5E20; background: #A5D6A7; }
-#workorder-execution-list-table .col-g8-cell { background: #E8F5E9 !important; }
+/* 2026-12-24：原 .col-g8 覆盖规则随全站禁用 col-g8 一并删除（本页组 8 已改用 col-g4，仍走上方绿色系） */
 #workorder-execution-list-table .col-g9 { background: #E8F5E9 !important; }
 #workorder-execution-list-table .col-g9 .col-group-badge { color: #1B5E20; background: #A5D6A7; }
 #workorder-execution-list-table .col-g9-cell { background: #E8F5E9 !important; }
@@ -917,9 +994,9 @@ th.th-accent-wip { background: #F3E5F5 !important; color: #6A1B9A !important; bo
 #workorder-execution-list-table .col-g15 { background: #FFF8E1 !important; }
 #workorder-execution-list-table .col-g15 .col-group-badge { color: #F57F17; background: #FFECB3; }
 #workorder-execution-list-table .col-g15-cell { background: #FFF8E1 !important; }
-#workorder-execution-list-table .col-g16 { background: #FFEBEE !important; }
-#workorder-execution-list-table .col-g16 .col-group-badge { color: #C62828; background: #EF9A9A; }
-#workorder-execution-list-table .col-g16-cell { background: #FFEBEE !important; }
+#workorder-execution-list-table .col-g16 { background: #FBE9E7 !important; }
+#workorder-execution-list-table .col-g16 .col-group-badge { color: #D84315; background: #FFCCBC; }
+#workorder-execution-list-table .col-g16-cell { background: #FBE9E7 !important; }
 #workorder-execution-list-table .col-g17 { background: #E8EAF6 !important; }
 #workorder-execution-list-table .col-g17 .col-group-badge { color: #283593; background: #C5CAE9; }
 #workorder-execution-list-table .col-g17-cell { background: #E8EAF6 !important; }
@@ -1049,6 +1126,15 @@ th.th-accent-wip { background: #F3E5F5 !important; color: #6A1B9A !important; bo
     border-width: 1px !important;
 }
 
+/* 表格内编辑输入框字号统一（2026-12-23）：
+   上面「输入框 14px」规则只命中 .mud-input-text（Text 变体），Outlined / Filled 变体不含该类
+   → 回落 MudBlazor 默认 .mud-input{font-size:1rem}=16px，编辑态比显示态单元格(14px)大 2px。
+   统一压到 0.875rem，与显示列表字号一致。 */
+.mud-table .mud-input.mud-input-outlined,
+.mud-table .mud-input.mud-input-filled {
+    font-size: 0.875rem !important;
+}
+
 /* 必填字段红色星号标记（用于表头） */
 .required-star {
     color: var(--mud-palette-error);
@@ -1115,8 +1201,10 @@ th.th-accent-wip { background: #F3E5F5 !important; color: #6A1B9A !important; bo
    竖屏表现为「页头按钮挤成一团 / 筛选工具栏控件平铺溢出 / 宽表只能左右拖 / 内容贴边」。
    2026-09-14 用户拍板「竖屏也要可用」（放宽 2026-09-06「除首页+扫码流外一律横屏查看」），
    故用一层全局 CSS 统一收敛，**不动 160+ 个页面结构**。
-   （例外：同日为关掉 MudTable 的手机端竖排「列名—值」布局，各列表页 `<MudTable>` 逐个加了
-     `Breakpoint="Breakpoint.None"` 参数 —— 见下面第 4 组注释；那只是加参数、不改页面结构。）
+   （历史：2026-09-14 曾为关掉 MudTable 的手机端竖排「列名—值」布局，给各列表页逐个加了
+     `Breakpoint="Breakpoint.None"` 参数；2026-12-24 因手机端路由白名单只放行首页 / 扫码 /
+     看板 / 报表中心，其余列表页在手机上不可达、该参数成死代码，已全仓删除，
+     仅报表中心 3 张表保留 —— 见下面第 4 组注释。）
 
    ⚠️ 钩子是 MobileLayout 里真实渲染出的 `<div class="mh-shell">`，不是「祖先容器 + 后代
       选择器」的推断链 —— 2026-09-14 真机样式失效的根因正是钩子挂 `.mh-container` 未命中
@@ -1202,10 +1290,11 @@ th.th-accent-wip { background: #F3E5F5 !important; color: #6A1B9A !important; bo
         .mud-xs-table .mud-table-cell:before { content:attr(data-label); … }  ← 每格前面补列名
       → 手机竖屏下每**一条记录**会被拆成「列名 — 值」的 N 行竖排（仓库 20 列 = 20 行），
         表头消失，本组 sticky 规则全部落空（无 thead 可粘）。
-      **修法 = 各列表页 `<MudTable>` 显式加 `Breakpoint="Breakpoint.None"`**（>600px 本就不堆叠，
-      故对桌面/横屏零影响）；全仓已按此批改列表型页面（2026-09-14，共 127 处，
-      含 ServerData/分页的主列表页与只读展示表；**编辑型表（`edit-table`）与出库操作表有意保留堆叠**，
-      手机端「列名—值」竖排反而利于录入）。
+      **历史修法 = 各列表页 `<MudTable>` 显式加 `Breakpoint="Breakpoint.None"`**（>600px 本就不堆叠，
+      故对桌面/横屏零影响）；2026-09-14 曾批改列表型页面 127 处。**2026-12-24 已全仓删除该参数**
+      （手机壳路由白名单只放行首页 / 扫码 / 看板 / 报表中心，其余列表页手机上不可达 →
+      该参数在桌面 ≥960px 永不触发、在手机不可达 = 死代码）；**仅报表中心 3 张表保留**
+      （白名单内唯一带 MudTable 的页面，需本组粘性表头规则生效）。
    ⚠️ 横向滚动本身是既定机制、无需新增：`.mud-table-container{overflow-x:auto!important}`（§6.29）
       + `table-layout:auto`（MudBlazor 6.19 全文未声明 table-layout；app.css 第 137 行那条
       `.mud-table{table-layout:fixed}` 作用在 MudBlazor 的**外层 div**（该 div 有 background-color/
@@ -1248,14 +1337,6 @@ th.th-accent-wip { background: #F3E5F5 !important; color: #6A1B9A !important; bo
        故手机端横向拖动时**列随内容一起走**，只有表头（纵向）保持 sticky。
        ⚠️ 若将来要恢复列冻结，记得同步恢复 `border-collapse: separate`（上方已保留，
           它是为表头 sticky 而设，与列冻结无关）。 */
-}
-
-/* ---- 5. 列表页工具栏（.list-toolbar，56 页共用）：窄屏允许换行 ---- */
-/* 结构为「左：列显隐 + 重置 / 右：打印 + 计数」，右侧靠 margin-left:auto 顶到行尾；
-   窄屏若不许换行会把控件挤扁或溢出，故允许换行（换行后右组仍靠右）。 */
-.mh-shell .list-toolbar {
-    flex-wrap: wrap;
-    row-gap: 6px;
 }
 
 /* ============================================================
@@ -1938,10 +2019,6 @@ th.col-header-consistency,
     font-weight: 600;
     color: #37474F;
 }
-/* 右对齐数值列的表头同步右对齐（内层为 inline-flex，靠 text-align 推靠） */
-.mp-overview th.mp-th-right {
-    text-align: right !important;
-}
 
 /* 数值基类：等宽数字，避免长短数字左右跳动 */
 .mp-overview .mp-num {
@@ -2075,4 +2152,15 @@ th.col-header-consistency,
     white-space: nowrap;
     font-size: 13px;
     color: rgba(255, 255, 255, 0.85);
+}
+
+/* 工单生成页「合项次」可编辑列底色标识（2026-12-24）：整列表头+数据格浅琥珀底，hover 保持 */
+#workorder-generate-table .editable-col-th {
+    background-color: #FFF8E1 !important;
+    color: #B26A00 !important;
+}
+
+#workorder-generate-table .editable-col-cell,
+#workorder-generate-table tr:hover .editable-col-cell {
+    background-color: #FFF8E1 !important;
 }

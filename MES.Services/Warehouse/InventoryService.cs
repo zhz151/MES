@@ -1229,6 +1229,9 @@ public class InventoryService : IInventoryService
                 ["TargetCompany"] = await records.Where(r => r.TargetCompany != null).Select(r => r.TargetCompany!).Distinct().OrderBy(x => x).ToListAsync(),
                 ["Remark"] = await records.Where(r => r.Remark != null).Select(r => r.Remark!).Distinct().OrderBy(x => x).ToListAsync(),
                 ["CreatedBy"] = await records.Select(r => r.CreatedBy).Distinct().OrderBy(x => x).ToListAsync(),
+                ["UpdatedBy"] = await records.Where(r => r.UpdatedBy != null).Select(r => r.UpdatedBy!).Distinct().OrderBy(x => x).ToListAsync(),
+                ["CreatedTime"] = (await records.Select(r => r.CreatedTime).Distinct().ToListAsync()).Select(t => t.LocalDateTime.ToString("yyyy-MM-dd HH:mm")).Distinct().OrderBy(x => x).ToList(),
+                ["UpdatedTime"] = (await records.Select(r => r.UpdatedTime).Distinct().ToListAsync()).Select(t => t.LocalDateTime.ToString("yyyy-MM-dd HH:mm")).Distinct().OrderBy(x => x).ToList(),
             };
         }) ?? new Dictionary<string, List<string>>();
     }

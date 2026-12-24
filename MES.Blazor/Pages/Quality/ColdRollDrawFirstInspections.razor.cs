@@ -56,39 +56,35 @@ public partial class ColdRollDrawFirstInspections
     private List<ColumnDef> _allColumns = new();
     private List<ColumnDef> _visibleColumns => _allColumns.Where(c => c.IsApplicable && c.Visible).ToList();
 
-    /// <summary>数值列（首检支数、照片张数，数据格居中）</summary>
-    private static readonly HashSet<string> _centerColumnKeys = new(StringComparer.Ordinal)
-    { "InspectionQuantity", "AttachmentCount" };
-    private static bool IsNumericColumn(ColumnDef col) => _centerColumnKeys.Contains(col.Key);
 
     private const string ColumnPrefsVersion = "v1";
     private const string PageKey = "quality_cold_roll_draw_first_inspection";
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "InspectionTime",           Label = "首检时间",     SortKey = "inspectiontime", FilterType = "date", Width = "140" },
-        new() { Key = "Operator",                 Label = "操作人",       SortKey = "operator", FilterType = "string", Width = "90" },
-        new() { Key = "EquipmentNo",              Label = "设备号",       SortKey = "equipmentno", FilterType = "string", Width = "110" },
-        new() { Key = "ProductionBatchNo",        Label = "生产批号",     SortKey = "productionbatchno", FilterType = "string", Width = "110" },
-        new() { Key = "WorkOrderNo",              Label = "工单号",       SortKey = "workorderno", FilterType = "string", Width = "110" },
-        new() { Key = "ProcessName",              Label = "生产模式",     SortKey = "processname", FilterType = "string", Width = "110" },
-        new() { Key = "SectionName",              Label = "工段名称",     SortKey = "sectionname", FilterType = "string", Width = "90" },
-        new() { Key = "PlantGrade",               Label = "工厂牌号",     SortKey = "plantgrade", FilterType = "string", Width = "110" },
-        new() { Key = "ManufacturingSpec",        Label = "制造规格",     SortKey = "manufacturingspec", FilterType = "string", Width = "110" },
-        new() { Key = "InspectionQuantity",       Label = "首检支数",     SortKey = "inspectionquantity", Width = "90" },
+        new() { Key = "InspectionTime",           Label = "首检时间",     SortKey = "inspectiontime", FilterType = "date", Width = "120" },
+        new() { Key = "Operator",                 Label = "操作人",       SortKey = "operator", FilterType = "string", Width = "160" },
+        new() { Key = "EquipmentNo",              Label = "设备号",       SortKey = "equipmentno", FilterType = "string", Width = "70" },
+        new() { Key = "ProductionBatchNo",        Label = "生产批号",     SortKey = "productionbatchno", FilterType = "string", Width = "70" },
+        new() { Key = "WorkOrderNo",              Label = "工单号",       SortKey = "workorderno", FilterType = "string", Width = "120" },
+        new() { Key = "ProcessName",              Label = "生产模式",     SortKey = "processname", FilterType = "string", Width = "80" },
+        new() { Key = "SectionName",              Label = "工段名称",     SortKey = "sectionname", FilterType = "string", Width = "80" },
+        new() { Key = "PlantGrade",               Label = "工厂牌号",     SortKey = "plantgrade", FilterType = "string", Width = "60" },
+        new() { Key = "ManufacturingSpec",        Label = "制造规格",     SortKey = "manufacturingspec", FilterType = "string", Width = "80" },
+        new() { Key = "InspectionQuantity",       Label = "首检支数",     SortKey = "inspectionquantity", Width = "60" },
         new() { Key = "AppearanceResult",         Label = "检项-外表",    SortKey = "appearanceresult", FilterType = "enum",
-                EnumOptions = DisplayHelper.GetEnumFilterOptions<FirstInspectionItemResult>(), Width = "100" },
+                EnumOptions = DisplayHelper.GetEnumFilterOptions<FirstInspectionItemResult>(), Width = "70" },
         new() { Key = "InnerHoleResult",          Label = "检项-内孔",    SortKey = "innerholeresult", FilterType = "enum",
-                EnumOptions = DisplayHelper.GetEnumFilterOptions<FirstInspectionItemResult>(), Width = "100" },
-        new() { Key = "OuterDiameterRange",       Label = "检项-外径",    SortKey = "outerdiameterrange", FilterType = "string", Width = "120" },
-        new() { Key = "WallThicknessRange",       Label = "检项-壁厚",    SortKey = "wallthicknessrange", FilterType = "string", Width = "120" },
-        new() { Key = "LengthRange",              Label = "检项-长度",    SortKey = "lengthrange", FilterType = "string", Width = "120" },
-        new() { Key = "AdditionalProblemDescription", Label = "附加问题描述", SortKey = "additionalproblemdescription", FilterType = "string", Width = "200" },
-        new() { Key = "MeetsRequirement",         Label = "符合要求",     SortKey = "meetsrequirement", FilterType = "boolean", BoolTrueLabel = "是", BoolFalseLabel = "否", Width = "90" },
-        new() { Key = "OnSiteAction",             Label = "现场处理",     SortKey = "onsiteaction", Width = "180" },
-        new() { Key = "AttachmentCount",          Label = "照片",         SortKey = "attachmentcount", Width = "70" },
-        new() { Key = "DataSource",               Label = "数据来源",     SortKey = "datasource", FilterType = "string", Width = "90", Visible = false },
-        new() { Key = "UpdatedTime",              Label = "更新时间",     SortKey = "updatedtime", Width = "140", Visible = false },
+                EnumOptions = DisplayHelper.GetEnumFilterOptions<FirstInspectionItemResult>(), Width = "70" },
+        new() { Key = "OuterDiameterRange",       Label = "检项-外径",    SortKey = "outerdiameterrange", FilterType = "string", Width = "90" },
+        new() { Key = "WallThicknessRange",       Label = "检项-壁厚",    SortKey = "wallthicknessrange", FilterType = "string", Width = "80" },
+        new() { Key = "LengthRange",              Label = "检项-长度",    SortKey = "lengthrange", FilterType = "string", Width = "70" },
+        new() { Key = "AdditionalProblemDescription", Label = "附加问题描述", SortKey = "additionalproblemdescription", FilterType = "string", Width = "80" },
+        new() { Key = "MeetsRequirement",         Label = "符合要求",     SortKey = "meetsrequirement", FilterType = "boolean", BoolTrueLabel = "是", BoolFalseLabel = "否", Width = "60" },
+        new() { Key = "OnSiteAction",             Label = "现场处理",     SortKey = "onsiteaction", Width = "60" },
+        new() { Key = "AttachmentCount",          Label = "照片",         SortKey = "attachmentcount", Width = "60" },
+        new() { Key = "DataSource",               Label = "数据来源",     SortKey = "datasource", FilterType = "string", Width = "60", Visible = false },
+        new() { Key = "UpdatedTime",              Label = "更新时间",     SortKey = "updatedtime", Width = "120", Visible = false },
     };
 
     private async Task<TableData<ColdRollDrawFirstInspectionDto>> LoadDataFromServer(TableState state)
@@ -213,7 +209,7 @@ public partial class ColdRollDrawFirstInspections
     private async Task OnColumnToggle(ColumnDef col) => await SaveColumnPrefs();
     private async Task SaveColumnPrefs() => await ColumnPrefs.SaveAsync(PageKey, ColumnPrefsVersion, _allColumns);
     private async Task ResetColumnDisplay()
-    { _allColumns = GetAllColumnDefs(); await SaveColumnPrefs(); }
+    { var defaults = GetAllColumnDefs(); ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns); _allColumns = defaults; await SaveColumnPrefs(); }
     private async Task MoveColumnUp(ColumnDef col) => await SaveColumnPrefs();
     private async Task MoveColumnDown(ColumnDef col) => await SaveColumnPrefs();
 
@@ -224,7 +220,7 @@ public partial class ColdRollDrawFirstInspections
         if (saved.Count > 0)
         {
             foreach (var s in saved)
-            { var m = _allColumns.FirstOrDefault(c => c.Key == s.Key); if (m != null) m.Visible = s.Visible; }
+            { var m = _allColumns.FirstOrDefault(c => c.Key == s.Key); if (m != null) { m.Visible = s.Visible; m.UserWidth = s.UserWidth; } }
             var re = new List<ColumnDef>();
             foreach (var s in saved)
             { var m = _allColumns.FirstOrDefault(c => c.Key == s.Key); if (m != null && !re.Contains(m)) re.Add(m); }

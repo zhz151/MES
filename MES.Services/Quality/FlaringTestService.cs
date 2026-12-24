@@ -130,7 +130,7 @@ public class FlaringTestService : IFlaringTestService
 
             var all = await _context.FlaringTests
                 .AsNoTracking()
-                .Select(r => new { r.Inspector, r.ProductionBatchNo, r.Grade, r.Specification, r.InspectionStandard, r.MandrelTaper, r.Judgment, r.InspectionDate })
+                .Select(r => new { r.Inspector, r.ProductionBatchNo, r.Grade, r.Specification, r.InspectionStandard, r.MandrelTaper, r.Observation, r.Judgment, r.SampleSize, r.InspectionDate })
                 .ToListAsync();
 
             return new Dictionary<string, List<string>>
@@ -141,7 +141,9 @@ public class FlaringTestService : IFlaringTestService
                 ["Specification"] = all.Select(x => x.Specification ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
                 ["InspectionStandard"] = all.Select(x => x.InspectionStandard ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
                 ["MandrelTaper"] = all.Select(x => x.MandrelTaper ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
+                ["Observation"] = all.Select(x => x.Observation ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
                 ["Judgment"] = all.Select(x => x.Judgment ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
+                ["SampleSize"] = all.Select(x => x.SampleSize ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
                 ["InspectionDate"] = all.Select(x => x.InspectionDate.ToString("yyyy-MM-dd")).Distinct().OrderBy(v => v).ToList()
             };
         }) ?? new Dictionary<string, List<string>>();

@@ -49,12 +49,6 @@ public partial class FurnaceRegistrations
     private List<ColumnDef> _visibleColumns =>
         _allColumns.Where(c => c.Visible).ToList();
 
-    // ========== 数值列（支数/重量 + 各元素含量，数据格居中） ==========
-    private static readonly HashSet<string> _centerColumnKeys = new(StringComparer.Ordinal)
-    { "Quantity", "Weight", "Carbon", "Silicon", "Manganese", "Phosphorus", "Sulfur",
-      "Nickel", "Chromium", "Molybdenum", "Copper", "Nitrogen", "Niobium", "Titanium",
-      "Iron", "Aluminum", "Tungsten", "Vanadium", "PREN" };
-    private static bool IsNumericColumn(ColumnDef col) => _centerColumnKeys.Contains(col.Key);
 
     private static List<EnumOption> GetRawMaterialTypeOptions() => DisplayHelper.GetEnumFilterOptions<MaterialForm>();
 
@@ -64,33 +58,33 @@ public partial class FurnaceRegistrations
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "IncomingDate",     Label = "来料日期",     SortKey = "incomingdate", FilterType = "date", Width = "120" },
-        new() { Key = "RawMaterialUnit",  Label = "原料单位",     SortKey = "rawmaterialunit", FilterType = "string", Width = "120", IsRequired = true },
-        new() { Key = "RawMaterialType",  Label = "原料类型",     SortKey = "rawmaterialtype", FilterType = "enum", Width = "120", IsRequired = true, EnumOptions = GetRawMaterialTypeOptions() },
-        new() { Key = "RegisteredGrade",  Label = "登记牌号",     SortKey = "registeredgrade", FilterType = "string", Width = "120", IsRequired = true },
-        new() { Key = "RelatedPlantGrade",Label = "关联工厂牌号", SortKey = "relatedplantgrade", FilterType = "string", Width = "120" },
-        new() { Key = "FurnaceNumber",    Label = "炉号",         SortKey = "furnacenumber", FilterType = "string", Width = "120", IsRequired = true },
-        new() { Key = "Specification",    Label = "规格",         SortKey = "specification", FilterType = "string", Width = "120" },
-        new() { Key = "Quantity",         Label = "支数",         SortKey = "quantity",        FilterType = "number", Width = "80" },
+        new() { Key = "IncomingDate",     Label = "来料日期",     SortKey = "incomingdate", FilterType = "date", Width = "80" },
+        new() { Key = "RawMaterialUnit",  Label = "原料单位",     SortKey = "rawmaterialunit", FilterType = "string", Width = "60", IsRequired = true },
+        new() { Key = "RawMaterialType",  Label = "原料类型",     SortKey = "rawmaterialtype", FilterType = "enum", Width = "60", IsRequired = true, EnumOptions = GetRawMaterialTypeOptions() },
+        new() { Key = "RegisteredGrade",  Label = "登记牌号",     SortKey = "registeredgrade", FilterType = "string", Width = "60", IsRequired = true },
+        new() { Key = "RelatedPlantGrade",Label = "关联工厂牌号", SortKey = "relatedplantgrade", FilterType = "string", Width = "80" },
+        new() { Key = "FurnaceNumber",    Label = "炉号",         SortKey = "furnacenumber", FilterType = "string", Width = "90", IsRequired = true },
+        new() { Key = "Specification",    Label = "规格",         SortKey = "specification", FilterType = "string", Width = "80" },
+        new() { Key = "Quantity",         Label = "支数",         SortKey = "quantity",        FilterType = "number", Width = "60" },
         new() { Key = "Weight",           Label = "重量",         SortKey = "weight",          FilterType = "number", Width = "80" },
-        new() { Key = "Carbon",           Label = "C",            SortKey = "carbon",          FilterType = "number", Width = "80" },
-        new() { Key = "Silicon",          Label = "Si",           SortKey = "silicon",         FilterType = "number", Width = "80" },
-        new() { Key = "Manganese",        Label = "Mn",           SortKey = "manganese",       FilterType = "number", Width = "80" },
-        new() { Key = "Phosphorus",       Label = "P",            SortKey = "phosphorus",      FilterType = "number", Width = "80" },
-        new() { Key = "Sulfur",           Label = "S",            SortKey = "sulfur",          FilterType = "number", Width = "80" },
-        new() { Key = "Nickel",           Label = "Ni",           SortKey = "nickel",          FilterType = "number", Width = "80" },
-        new() { Key = "Chromium",         Label = "Cr",           SortKey = "chromium",        FilterType = "number", Width = "80" },
-        new() { Key = "Molybdenum",       Label = "Mo",           SortKey = "molybdenum",      FilterType = "number", Width = "80" },
-        new() { Key = "Copper",           Label = "Cu",           SortKey = "copper",          FilterType = "number", Width = "80" },
-        new() { Key = "Nitrogen",         Label = "N",            SortKey = "nitrogen",        FilterType = "number", Width = "80" },
-        new() { Key = "Niobium",          Label = "Nb",           SortKey = "niobium",         FilterType = "number", Width = "80" },
-        new() { Key = "Titanium",         Label = "Ti",           SortKey = "titanium",        FilterType = "number", Width = "80" },
-        new() { Key = "Iron",             Label = "Fe",           SortKey = "iron",            FilterType = "number", Width = "80" },
-        new() { Key = "Aluminum",         Label = "Al",           SortKey = "aluminum",        FilterType = "number", Width = "80" },
-        new() { Key = "Tungsten",         Label = "W",            SortKey = "tungsten",         FilterType = "number", Width = "80" },
-        new() { Key = "Vanadium",         Label = "V",            SortKey = "vanadium",         FilterType = "number", Width = "80" },
+        new() { Key = "Carbon",           Label = "C",            SortKey = "carbon",          FilterType = "number", Width = "60" },
+        new() { Key = "Silicon",          Label = "Si",           SortKey = "silicon",         FilterType = "number", Width = "60" },
+        new() { Key = "Manganese",        Label = "Mn",           SortKey = "manganese",       FilterType = "number", Width = "60" },
+        new() { Key = "Phosphorus",       Label = "P",            SortKey = "phosphorus",      FilterType = "number", Width = "60" },
+        new() { Key = "Sulfur",           Label = "S",            SortKey = "sulfur",          FilterType = "number", Width = "60" },
+        new() { Key = "Nickel",           Label = "Ni",           SortKey = "nickel",          FilterType = "number", Width = "60" },
+        new() { Key = "Chromium",         Label = "Cr",           SortKey = "chromium",        FilterType = "number", Width = "60" },
+        new() { Key = "Molybdenum",       Label = "Mo",           SortKey = "molybdenum",      FilterType = "number", Width = "60" },
+        new() { Key = "Copper",           Label = "Cu",           SortKey = "copper",          FilterType = "number", Width = "60" },
+        new() { Key = "Nitrogen",         Label = "N",            SortKey = "nitrogen",        FilterType = "number", Width = "60" },
+        new() { Key = "Niobium",          Label = "Nb",           SortKey = "niobium",         FilterType = "number", Width = "60" },
+        new() { Key = "Titanium",         Label = "Ti",           SortKey = "titanium",        FilterType = "number", Width = "60" },
+        new() { Key = "Iron",             Label = "Fe",           SortKey = "iron",            FilterType = "number", Width = "60" },
+        new() { Key = "Aluminum",         Label = "Al",           SortKey = "aluminum",        FilterType = "number", Width = "60" },
+        new() { Key = "Tungsten",         Label = "W",            SortKey = "tungsten",         FilterType = "number", Width = "60" },
+        new() { Key = "Vanadium",         Label = "V",            SortKey = "vanadium",         FilterType = "number", Width = "60" },
         new() { Key = "PREN",             Label = "PREN腐蚀当量",  SortKey = "pren",             FilterType = "number", Width = "80" },
-        new() { Key = "Remark",           Label = "备注",         SortKey = "remark", FilterType = "string", Width = "120" },
+        new() { Key = "Remark",           Label = "备注",         SortKey = "remark", FilterType = "string", Width = "160" },
         new() { Key = "UpdatedTime",      Label = "更新日期",   SortKey = "updatedtime", Width = "120", Visible = false },
     };
 
@@ -499,7 +493,9 @@ public partial class FurnaceRegistrations
 
     private async Task ResetColumnDisplay()
     {
-        _allColumns = GetAllColumnDefs();
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         await SaveColumnPrefs();
         if (table != null) await table.ReloadServerData();
     }
@@ -526,7 +522,10 @@ public partial class FurnaceRegistrations
             {
                 var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
                 if (match != null)
-                    match.Visible = s.Visible;
+                    {
+                        match.Visible = s.Visible;
+                        match.UserWidth = s.UserWidth;
+                    }
             }
             var reordered = new List<ColumnDef>();
             foreach (var s in saved)

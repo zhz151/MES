@@ -32,14 +32,14 @@ public partial class Users
     // 默认列顺序 = 用户定稿：用户名 邮箱 姓名 备注 角色 状态 最后登录（序号固定最前）
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "Seq",          Label = "序号",   IsRequired = true },
-        new() { Key = "UserName",     Label = "用户名",  SortKey = "username",     IsRequired = true },
-        new() { Key = "Email",        Label = "邮箱",    SortKey = "email" },
-        new() { Key = "FullName",     Label = "姓名",    SortKey = "fullname" },
-        new() { Key = "Remark",       Label = "用户备注", SortKey = "remark" },
-        new() { Key = "Roles",        Label = "角色" },
-        new() { Key = "IsActive",     Label = "状态",    SortKey = "isactive" },
-        new() { Key = "LastLoginAt",  Label = "最后登录", SortKey = "lastloginat" },
+        new() { Key = "Seq", Width = "60",          Label = "序号",   IsRequired = true },
+        new() { Key = "UserName", Width = "60",     Label = "用户名",  SortKey = "username",     IsRequired = true },
+        new() { Key = "Email", Width = "100",        Label = "邮箱",    SortKey = "email" },
+        new() { Key = "FullName", Width = "60",     Label = "姓名",    SortKey = "fullname" },
+        new() { Key = "Remark", Width = "160",       Label = "用户备注", SortKey = "remark" },
+        new() { Key = "Roles", Width = "60",        Label = "角色" },
+        new() { Key = "IsActive", Width = "60",     Label = "状态",    SortKey = "isactive" },
+        new() { Key = "LastLoginAt", Width = "120",  Label = "最后登录", SortKey = "lastloginat" },
     };
 
     // 版本化列偏好 key：列顺序/默认显隐调整后，已保存过 localStorage 的用户也能看到新默认
@@ -147,7 +147,9 @@ public partial class Users
 
     private async Task ResetColumnDisplay()
     {
-        _allColumns = GetAllColumnDefs();
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         await SaveColumnPrefs();
         if (table != null) await table.ReloadServerData();
     }
@@ -178,7 +180,11 @@ public partial class Users
             {
                 var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
                 if (match != null)
-                    match.Visible = s.Visible;
+                    {
+                        match.Visible = s.Visible;
+
+                        match.UserWidth = s.UserWidth;
+                    }
             }
             var reordered = new List<ColumnDef>();
             foreach (var s in saved)

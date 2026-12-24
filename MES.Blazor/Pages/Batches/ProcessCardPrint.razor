@@ -185,7 +185,7 @@
             <div id="process-card-print-list-table">
             @{
                 var _groupHeaders = GetGroupHeaders();
-                var _totalTableWidth = _visibleColumns.Sum(c => int.TryParse(c.Width, out var w) ? w : 100) + 40 + 90;
+                var _totalTableWidth = _visibleColumns.Sum(c => c.GetEffectiveWidthPx(100)) + 40 + 90;
             }
             @* 工具栏 *@
             <div class="list-toolbar">
@@ -224,7 +224,7 @@
                     }
                 </div>
             </div>
-            <MudTable Breakpoint="Breakpoint.None" @ref="table"
+            <MudTable @ref="table"
                       T="ProductionBatchListDto"
                       ServerData="LoadDataFromServer"
                       Dense="true"
@@ -246,8 +246,8 @@
                         var _isGroupStart = col.GroupKey.HasValue && col.GroupKey != _prevGk;
                         _prevGk = col.GroupKey;
                         var _headerClass = GetHeaderGroupCss(col.GroupKey, _isGroupStart);
-                        <MudTh Class="@_headerClass" Style="@($"width:{col.Width}px")">
-                            <div style="display:inline-flex; align-items:center; gap:4px;">
+                        <MudTh Class="@_headerClass">
+                            <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">
                                 <span @onclick='() => ToggleSort(col.Key)' style="cursor:pointer">
                                     @col.Label
                                     @if (sortColumn == col.Key)
@@ -284,7 +284,7 @@
                         var _isGroupStart2 = col.GroupKey.HasValue && col.GroupKey != _prevGk2;
                         _prevGk2 = col.GroupKey;
                         var _cellClass = GetCellGroupCss(col.GroupKey, _isGroupStart2);
-                        <MudTd Class="@_cellClass">@RenderCell(item, col)</MudTd>
+                        <MudTd Class="@($"{_cellClass} {col.GetAlignClass()}")">@RenderCell(item, col)</MudTd>
                     }
                     <MudTd>
                         <MudIconButton Icon="@Icons.Material.Filled.Visibility"
@@ -353,30 +353,30 @@
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
         // ===== Group 1: 批次基本信息 =====
-        new() { Key = "ProductionBatchNo",            Label = "生产批号", SortKey = "productionbatchno", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息" },
-        new() { Key = "TagNo",              Label = "挂牌号",   SortKey = "tagno", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息" },
-        new() { Key = "Status",             Label = "状态",     SortKey = "status", FilterType = "enum", Width = "120", GroupKey = 1, GroupName = "批次基本信息",
+        new() { Key = "ProductionBatchNo",            Label = "生产批号", SortKey = "productionbatchno", FilterType = "string", Width = "70", GroupKey = 1, GroupName = "批次基本信息" },
+        new() { Key = "TagNo",              Label = "挂牌号",   SortKey = "tagno", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "批次基本信息" },
+        new() { Key = "Status",             Label = "状态",     SortKey = "status", FilterType = "enum", Width = "60", GroupKey = 1, GroupName = "批次基本信息",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<BatchStatus>() },
-        new() { Key = "ProductionType",     Label = "生产类型", SortKey = "productiontype", FilterType = "enum", Width = "120", GroupKey = 1, GroupName = "批次基本信息",
+        new() { Key = "ProductionType",     Label = "生产类型", SortKey = "productiontype", FilterType = "enum", Width = "60", GroupKey = 1, GroupName = "批次基本信息",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<ProductionType>() },
-        new() { Key = "ManufacturingItem",  Label = "制造物品", SortKey = "manufacturingitem", FilterType = "enum", Width = "120", GroupKey = 1, GroupName = "批次基本信息",
+        new() { Key = "ManufacturingItem",  Label = "制造物品", SortKey = "manufacturingitem", FilterType = "enum", Width = "60", GroupKey = 1, GroupName = "批次基本信息",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<OrderMatch>() },
         new() { Key = "CreatedTime",        Label = "创建时间", SortKey = "createdtime", FilterType = "date", Width = "120", GroupKey = 1, GroupName = "批次基本信息" },
 
         // ===== Group 2: 工单信息（仅显示 订单号，其余默认隐藏，2026-09-08 用户决策）=====
         new() { Key = "WorkOrderNo",        Label = "工单号",   SortKey = "workorderno", FilterType = "string", Width = "120", GroupKey = 2, GroupName = "工单信息", Visible = false },
-        new() { Key = "SalesOrderNo",       Label = "订单号",   SortKey = "salesorderno", FilterType = "string", Width = "120", GroupKey = 2, GroupName = "工单信息" },
+        new() { Key = "SalesOrderNo",       Label = "订单号",   SortKey = "salesorderno", FilterType = "string", Width = "90", GroupKey = 2, GroupName = "工单信息" },
 
         // ===== Group 3: 生产执行 =====
         new() { Key = "CurrentExecDate",    Label = "截止执行日", SortKey = "currentexecdate", FilterType = "date", Width = "120", GroupKey = 3, GroupName = "生产执行" },
-        new() { Key = "CurrentGroupName",   Label = "当前生产模式", SortKey = "currentgroupname", FilterType = "string", Width = "120", GroupKey = 3, GroupName = "生产执行" },
-        new() { Key = "CurrentSpec",        Label = "当前规格", SortKey = "currentspec", FilterType = "string", Width = "120", GroupKey = 3, GroupName = "生产执行" },
-        new() { Key = "CurrentSectionName", Label = "当前工段", SortKey = "currentsectionname", FilterType = "string", Width = "120", GroupKey = 3, GroupName = "生产执行" },
-        new() { Key = "CurrentEquipmentName", Label = "当前设备", SortKey = "currentequipmentname", FilterType = "string", Width = "120", GroupKey = 3, GroupName = "生产执行" },
-        new() { Key = "CurrentOutsource",   Label = "当前委外", SortKey = "currentoutsource", FilterType = "string", Width = "120", GroupKey = 3, GroupName = "生产执行" },
-        new() { Key = "NextSectionName",    Label = "下一工段", SortKey = "nextsectionname", FilterType = "string", Width = "120", GroupKey = 3, GroupName = "生产执行" },
-        new() { Key = "CorrespondingSpec",  Label = "对应规格", SortKey = "correspondingspec", FilterType = "string", Width = "120", GroupKey = 3, GroupName = "生产执行" },
-        new() { Key = "NextProcess",        Label = "下一生产模式", SortKey = "nextprocess", FilterType = "string", Width = "120", GroupKey = 3, GroupName = "生产执行" },
+        new() { Key = "CurrentGroupName",   Label = "当前生产模式", SortKey = "currentgroupname", FilterType = "string", Width = "150", GroupKey = 3, GroupName = "生产执行" },
+        new() { Key = "CurrentSpec",        Label = "当前规格", SortKey = "currentspec", FilterType = "string", Width = "60", GroupKey = 3, GroupName = "生产执行" },
+        new() { Key = "CurrentSectionName", Label = "当前工段", SortKey = "currentsectionname", FilterType = "string", Width = "60", GroupKey = 3, GroupName = "生产执行" },
+        new() { Key = "CurrentEquipmentName", Label = "当前设备", SortKey = "currentequipmentname", FilterType = "string", Width = "70", GroupKey = 3, GroupName = "生产执行" },
+        new() { Key = "CurrentOutsource",   Label = "当前委外", SortKey = "currentoutsource", FilterType = "string", Width = "60", GroupKey = 3, GroupName = "生产执行" },
+        new() { Key = "NextSectionName",    Label = "下一工段", SortKey = "nextsectionname", FilterType = "string", Width = "60", GroupKey = 3, GroupName = "生产执行" },
+        new() { Key = "CorrespondingSpec",  Label = "对应规格", SortKey = "correspondingspec", FilterType = "string", Width = "60", GroupKey = 3, GroupName = "生产执行" },
+        new() { Key = "NextProcess",        Label = "下一生产模式", SortKey = "nextprocess", FilterType = "string", Width = "90", GroupKey = 3, GroupName = "生产执行" },
     };
 
     // ========== 列选择操作 ==========
@@ -393,7 +393,9 @@
 
     private async Task ResetColumnDisplay()
     {
-        _allColumns = GetAllColumnDefs();
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         await SaveColumnPrefs();
     }
 
@@ -641,7 +643,11 @@
             {
                 var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
                 if (match != null)
-                    match.Visible = s.Visible;
+                    {
+                        match.Visible = s.Visible;
+
+                        match.UserWidth = s.UserWidth;
+                    }
             }
             var reordered = new List<ColumnDef>();
             foreach (var s in savedList)
@@ -1227,7 +1233,7 @@
             }
             groupKey = gk;
             groupName = col.GroupName ?? "";
-            totalWidth += int.TryParse(col.Width, out var w) ? w : 100;
+            totalWidth += col.GetEffectiveWidthPx(100);
             count++;
             lastKey = gk;
         }

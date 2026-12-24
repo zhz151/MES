@@ -154,15 +154,30 @@ public partial class Ncrs
         }
     }
 
+    // 处置方式下拉（配置表 NcrDisposalKey 动态加载，失败兜底内置 8 值）；「处置方式」列筛选项复用同一份
+    private List<(string Value, string Text)> _disposalOptions = NcrDisposalKeys.All
+        .Select(k => (k, NcrDisposalKeys.ToChinese(k) ?? k))
+        .ToList();
+
+    private async Task LoadDisposalOptionsAsync()
+    {
+        var result = await DictValueDefinitionService.GetEnabledValuesAsync(DictValueDefaults.NcrDisposalKey);
+        if (result.Success && result.Data is { Count: > 0 })
+        {
+            _disposalOptions = result.Data
+                .Select(t => (t.Value, t.DisplayName))
+                .ToList();
+        }
+        // 字典异步覆盖后重建筛选选项（若上下文已加载）
+        if (_filterContextsRaw != null)
+            BuildFilterContextOptions(_filterContextsRaw);
+    }
+
     // 列定义
     private List<ColumnDef> _allColumns = new();
     private List<ColumnDef> _visibleColumns =>
         _allColumns.Where(c => c.IsApplicable && c.Visible).ToList();
 
-    // ========== 数值列（次品支数/次品重量，数据格居中） ==========
-    private static readonly HashSet<string> _centerColumnKeys = new(StringComparer.Ordinal)
-    { "DefectiveQuantity", "DefectiveWeight" };
-    private static bool IsNumericColumn(ColumnDef col) => _centerColumnKeys.Contains(col.Key);
 
     // B33: 分页汇总
     private Dictionary<string, string> _pageSums = new();
@@ -186,89 +201,89 @@ public partial class Ncrs
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
         // G1: 问题反馈
-        new() { Key = "SourceType",           Label = "来源类型",    SortKey = "sourcetype",        FilterType = "enum",   Width = "90",
+        new() { Key = "SourceType",           Label = "来源类型",    SortKey = "sourcetype",        FilterType = "enum",   Width = "60",
                GroupKey = 1, GroupName = "G1 问题反馈",
                EnumOptions = DisplayHelper.GetEnumFilterOptions<NcrPendingSourceType>() },
-        new() { Key = "ReportDate",           Label = "反馈日期",    SortKey = "reportdate",        FilterType = "date",   Width = "100",
+        new() { Key = "ReportDate",           Label = "反馈日期",    SortKey = "reportdate",        FilterType = "date",   Width = "120",
                GroupKey = 1, GroupName = "G1 问题反馈" },
-        new() { Key = "SectionName",          Label = "工段",        SortKey = "sectionname",       FilterType = "string", Width = "100",
+        new() { Key = "SectionName",          Label = "工段",        SortKey = "sectionname",       FilterType = "string", Width = "80",
                GroupKey = 1, GroupName = "G1 问题反馈" },
-        new() { Key = "Reporter",             Label = "反馈人",      SortKey = "reporter",          FilterType = "string", Width = "80",
+        new() { Key = "Reporter",             Label = "反馈人",      SortKey = "reporter",          FilterType = "string", Width = "60",
                GroupKey = 1, GroupName = "G1 问题反馈" },
-        new() { Key = "ProductionBatchNo",    Label = "生产批号",    SortKey = "productionbatchno", FilterType = "string", Width = "120",
+        new() { Key = "ProductionBatchNo",    Label = "生产批号",    SortKey = "productionbatchno", FilterType = "string", Width = "70",
                GroupKey = 1, GroupName = "G1 问题反馈" },
         new() { Key = "WorkOrderNo",          Label = "工单号",      SortKey = "workorderno",       FilterType = "string", Width = "120",
                GroupKey = 1, GroupName = "G1 问题反馈" },
         new() { Key = "StandardGrade",        Label = "标准牌号",    SortKey = "standardgrade",     FilterType = "string", Width = "80",
                GroupKey = 1, GroupName = "G1 问题反馈" },
-        new() { Key = "PlantGrade",           Label = "工厂牌号",    SortKey = "plantgrade",        FilterType = "string", Width = "80",
+        new() { Key = "PlantGrade",           Label = "工厂牌号",    SortKey = "plantgrade",        FilterType = "string", Width = "60",
                GroupKey = 1, GroupName = "G1 问题反馈" },
-        new() { Key = "Specification",        Label = "规格",        SortKey = "specification",     FilterType = "string", Width = "100",
+        new() { Key = "Specification",        Label = "规格",        SortKey = "specification",     FilterType = "string", Width = "80",
                GroupKey = 1, GroupName = "G1 问题反馈" },
-        new() { Key = "DefectiveQuantity",    Label = "次品支数",    SortKey = "defectivequantity", Width = "80",
+        new() { Key = "DefectiveQuantity",    Label = "次品支数",    SortKey = "defectivequantity", Width = "60",
                GroupKey = 1, GroupName = "G1 问题反馈" },
-        new() { Key = "DefectiveWeight",      Label = "次品重量",    SortKey = "defectiveweight",   Width = "80",
+        new() { Key = "DefectiveWeight",      Label = "次品重量",    SortKey = "defectiveweight",   Width = "60",
                GroupKey = 1, GroupName = "G1 问题反馈" },
-        new() { Key = "ProblemDescription",   Label = "问题描述",    SortKey = "problemdescription",FilterType = "string", Width = "150",
+        new() { Key = "ProblemDescription",   Label = "问题描述",    SortKey = "problemdescription",FilterType = "string", Width = "100",
                GroupKey = 1, GroupName = "G1 问题反馈" },
         // 来源照片（只读查看）：无排序、无筛选；张数 > 0 时渲染查看入口
-        new() { Key = "Photos",               Label = "照片",        Width = "70",
+        new() { Key = "Photos",               Label = "照片",        Width = "60",
                GroupKey = 1, GroupName = "G1 问题反馈" },
-        new() { Key = "OnSiteAction",         Label = "现场处理",    SortKey = "onsiteaction",      FilterType = "string", Width = "150",
+        new() { Key = "OnSiteAction",         Label = "现场处理",    SortKey = "onsiteaction",      FilterType = "string", Width = "60",
                GroupKey = 1, GroupName = "G1 问题反馈" },
 
         // G2: 不合格品处置
-        new() { Key = "DisposalMethod",       Label = "处置方式",    SortKey = "disposalmethod",     FilterType = "string", Width = "120",
+        new() { Key = "DisposalMethod",       Label = "处置方式",    SortKey = "disposalmethod",     FilterType = "string", Width = "160",
                GroupKey = 2, GroupName = "G2 不合格品处置" },
-        new() { Key = "DisposalRemark",       Label = "处置备注",    SortKey = "disposalremark",       FilterType = "string", Width = "120",
+        new() { Key = "DisposalRemark",       Label = "处置备注",    SortKey = "disposalremark",       FilterType = "string", Width = "160",
                GroupKey = 2, GroupName = "G2 不合格品处置" },
-        new() { Key = "DisposalConfirmer",    Label = "确认人",      SortKey = "disposalconfirmer",    FilterType = "string", Width = "80",
+        new() { Key = "DisposalConfirmer",    Label = "确认人",      SortKey = "disposalconfirmer",    FilterType = "string", Width = "60",
                GroupKey = 2, GroupName = "G2 不合格品处置" },
-        new() { Key = "DisposalCompleteDate", Label = "完结日期",    SortKey = "disposalcompletedate", FilterType = "date",  Width = "100",
+        new() { Key = "DisposalCompleteDate", Label = "完结日期",    SortKey = "disposalcompletedate", FilterType = "date",  Width = "120",
                GroupKey = 2, GroupName = "G2 不合格品处置" },
 
         // G3: 原因分析
-        new() { Key = "Severity",             Label = "严重程度",    SortKey = "severity",           FilterType = "enum",   Width = "80",
+        new() { Key = "Severity",             Label = "严重程度",    SortKey = "severity",           FilterType = "enum",   Width = "60",
                GroupKey = 3, GroupName = "G3 原因分析",
                EnumOptions = DisplayHelper.GetEnumFilterOptions<SeverityLevel>() },
-        new() { Key = "RootCauseAnalysis",    Label = "原因分析",    SortKey = "rootcauseanalysis",   FilterType = "string", Width = "150",
+        new() { Key = "RootCauseAnalysis",    Label = "原因分析",    SortKey = "rootcauseanalysis",   FilterType = "string", Width = "80",
                GroupKey = 3, GroupName = "G3 原因分析" },
-        new() { Key = "AnalysisConfirmer",    Label = "分析人",      SortKey = "analysisconfirmer",   FilterType = "string", Width = "100",
+        new() { Key = "AnalysisConfirmer",    Label = "分析人",      SortKey = "analysisconfirmer",   FilterType = "string", Width = "60",
                GroupKey = 3, GroupName = "G3 原因分析" },
-        new() { Key = "AnalysisConfirmDate",  Label = "分析日期",    SortKey = "analysisconfirmdate", FilterType = "date",   Width = "100",
+        new() { Key = "AnalysisConfirmDate",  Label = "分析日期",    SortKey = "analysisconfirmdate", FilterType = "date",   Width = "120",
                GroupKey = 3, GroupName = "G3 原因分析" },
 
         // G4: 责任人及处理
-        new() { Key = "ResponsibilityCategory", Label = "责任类别",  SortKey = "responsibilitycategory", FilterType = "string", Width = "110",
+        new() { Key = "ResponsibilityCategory", Label = "责任类别",  SortKey = "responsibilitycategory", FilterType = "string", Width = "70",
                GroupKey = 4, GroupName = "G4 责任人及处理" },
-        new() { Key = "ResponsibleDept",      Label = "责任单位/工段",SortKey = "responsibledept",    FilterType = "string", Width = "120",
+        new() { Key = "ResponsibleDept",      Label = "责任单位/工段",SortKey = "responsibledept",    FilterType = "string", Width = "80",
                GroupKey = 4, GroupName = "G4 责任人及处理" },
-        new() { Key = "ResponsiblePerson",    Label = "责任人",      SortKey = "responsibleperson",   FilterType = "string", Width = "80",
+        new() { Key = "ResponsiblePerson",    Label = "责任人",      SortKey = "responsibleperson",   FilterType = "string", Width = "60",
                GroupKey = 4, GroupName = "G4 责任人及处理" },
-        new() { Key = "PersonDisposition",    Label = "处理措施",    SortKey = "persondisposition",   FilterType = "string", Width = "120",
+        new() { Key = "PersonDisposition",    Label = "处理措施",    SortKey = "persondisposition",   FilterType = "string", Width = "60",
                GroupKey = 4, GroupName = "G4 责任人及处理" },
-        new() { Key = "PersonConfirmer",      Label = "确认人",      SortKey = "personconfirmer",     FilterType = "string", Width = "80",
+        new() { Key = "PersonConfirmer",      Label = "确认人",      SortKey = "personconfirmer",     FilterType = "string", Width = "60",
                GroupKey = 4, GroupName = "G4 责任人及处理" },
-        new() { Key = "PersonCompleteDate",   Label = "完结日期",    SortKey = "personcompletedate",  FilterType = "date",   Width = "100",
+        new() { Key = "PersonCompleteDate",   Label = "完结日期",    SortKey = "personcompletedate",  FilterType = "date",   Width = "120",
                GroupKey = 4, GroupName = "G4 责任人及处理" },
 
         // G5: 纠正预防措施及结果验证
-        new() { Key = "CorrectiveAction",     Label = "纠正预防措施",SortKey = "correctiveaction",    FilterType = "string", Width = "150",
+        new() { Key = "CorrectiveAction",     Label = "纠正预防措施",SortKey = "correctiveaction",    FilterType = "string", Width = "80",
                GroupKey = 5, GroupName = "G5 纠正预防措施" },
-        new() { Key = "ActionPlanner",        Label = "制定人",      SortKey = "actionplanner",       FilterType = "string", Width = "80",
+        new() { Key = "ActionPlanner",        Label = "制定人",      SortKey = "actionplanner",       FilterType = "string", Width = "60",
                GroupKey = 5, GroupName = "G5 纠正预防措施" },
-        new() { Key = "ActionPlanDate",       Label = "制定日期",    SortKey = "actionplandate",      FilterType = "date",   Width = "100",
+        new() { Key = "ActionPlanDate",       Label = "制定日期",    SortKey = "actionplandate",      FilterType = "date",   Width = "60",
                GroupKey = 5, GroupName = "G5 纠正预防措施" },
-        new() { Key = "ActionVerifier",       Label = "验证人",      SortKey = "actionverifier",      FilterType = "string", Width = "80",
+        new() { Key = "ActionVerifier",       Label = "验证人",      SortKey = "actionverifier",      FilterType = "string", Width = "60",
                GroupKey = 5, GroupName = "G5 纠正预防措施" },
-        new() { Key = "ActionVerifyDate",     Label = "验证日期",    SortKey = "actionverifydate",    FilterType = "date",   Width = "100",
+        new() { Key = "ActionVerifyDate",     Label = "验证日期",    SortKey = "actionverifydate",    FilterType = "date",   Width = "60",
                GroupKey = 5, GroupName = "G5 纠正预防措施" },
-        new() { Key = "VerifyResult",         Label = "验证结论",    SortKey = "verifyresult",        FilterType = "enum",   Width = "100",
+        new() { Key = "VerifyResult",         Label = "验证结论",    SortKey = "verifyresult",        FilterType = "enum",   Width = "60",
                GroupKey = 5, GroupName = "G5 纠正预防措施",
                EnumOptions = DisplayHelper.GetEnumFilterOptions<VerifyResult>() },
 
         // 状态
-        new() { Key = "Status",               Label = "状态",        SortKey = "status",              FilterType = "enum",   Width = "80",
+        new() { Key = "Status",               Label = "状态",        SortKey = "status",              FilterType = "enum",   Width = "60",
                GroupKey = 6, GroupName = "状态",
                EnumOptions = DisplayHelper.GetEnumFilterOptions<NcrStatus>() },
 
@@ -292,7 +307,11 @@ public partial class Ncrs
             {
                 var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
                 if (match != null)
-                    match.Visible = s.Visible;
+                    {
+                        match.Visible = s.Visible;
+
+                        match.UserWidth = s.UserWidth;
+                    }
             }
             var reordered = new List<ColumnDef>();
             foreach (var s in savedCols)
@@ -333,7 +352,8 @@ public partial class Ncrs
         await Task.WhenAll(
             LoadFilterContextsAsync(),
             LoadPendingChecksAsync(),
-            LoadResponsibilityOptionsAsync()
+            LoadResponsibilityOptionsAsync(),
+            LoadDisposalOptionsAsync()
         );
     }
 
@@ -492,6 +512,8 @@ public partial class Ncrs
         return descriptors.Count > 0 ? JsonSerializer.Serialize(descriptors) : null;
     }
 
+    private Dictionary<string, List<string>>? _filterContextsRaw;
+
     private async Task LoadFilterContextsAsync()
     {
         try
@@ -499,7 +521,8 @@ public partial class Ncrs
             var result = await NcrService.GetFilterContextsAsync();
             if (result.Success && result.Data != null)
             {
-                BuildFilterContextOptions(result.Data);
+                _filterContextsRaw = result.Data;
+                BuildFilterContextOptions(_filterContextsRaw);
             }
         }
         catch (Exception ex)
@@ -534,6 +557,18 @@ public partial class Ncrs
                 }
             }
         }
+
+        // 工段（英文 Key 存库）：筛选项显示中文，Value 保持 Key（SQL 过滤按库内 Key 精确匹配）
+        if (_filterContextOptions.TryGetValue("SectionName", out var sectionOptions))
+        {
+            foreach (var opt in sectionOptions)
+                opt.Display = SectionDisplayHelper.GetSectionNameText(opt.Value);
+        }
+
+        // 处置方式（字典列，英文 Key 多值存储）：后端不返回 DISTINCT 值 → 用字典选项（多选筛选由后端按项包含翻译）
+        _filterContextOptions["DisposalMethod"] = _disposalOptions
+            .Select(o => new ExcelFilterOption { Value = o.Value, Display = o.Text, Count = 0 })
+            .ToList();
 
         // 责任类别（字典列）：后端返回英文 Key 值，映射中文显示；无后端选项时用字典下拉补齐
         var rcMap = _responsibilityOptions.ToDictionary(o => o.Value, o => o.Text);
@@ -926,7 +961,9 @@ public partial class Ncrs
 
     private async Task ResetColumnDisplay()
     {
-        _allColumns = GetAllColumnDefs();
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         await ColumnPrefs.SaveAsync(PageType, ColumnPrefsVersion, _allColumns);
         await SavePageStateAsync();
         if (table != null) await table.ReloadServerData();
@@ -962,7 +999,7 @@ public partial class Ncrs
             }
             groupKey = gk;
             groupName = col.GroupName ?? "";
-            totalWidth += int.TryParse(col.Width, out var w) ? w : 100;
+            totalWidth += col.GetEffectiveWidthPx(100);
             count++;
             lastKey = gk;
         }

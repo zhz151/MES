@@ -37,7 +37,7 @@
             }
             else
             {
-                <MudTable Breakpoint="Breakpoint.None"
+                <MudTable
                           T="NumberingRuleConfigDto"
                           Items="_displayRows"
                           Dense="true"
@@ -63,7 +63,7 @@
                             var rowEditing = _editingKeys.Contains(item.RuleKey);
                             var rowCache = rowEditing && _editCache.TryGetValue(item.RuleKey, out var rc) ? rc : null;
                         }
-                        <MudTd>@item.DisplayOrder</MudTd>
+                        <MudTd Class="text-center">@item.DisplayOrder</MudTd>
                         <MudTd>@item.DisplayName</MudTd>
                         <MudTd>@item.RuleKey</MudTd>
                         <MudTd>

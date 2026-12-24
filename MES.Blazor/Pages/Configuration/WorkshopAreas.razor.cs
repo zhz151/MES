@@ -64,9 +64,9 @@ public partial class WorkshopAreas
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "Name",      Label = "区域车间", SortKey = "name",      FilterType = "string", IsRequired = true },
-        new() { Key = "Remark",    Label = "备注", SortKey = "remark",    FilterType = "string" },
-        new() { Key = "IsEnabled", Label = "启用", SortKey = "isenabled", FilterType = "boolean" },
+        new() { Key = "Name", Width = "100",      Label = "区域车间", SortKey = "name",      FilterType = "string", IsRequired = true },
+        new() { Key = "Remark", Width = "160",    Label = "备注", SortKey = "remark",    FilterType = "string" },
+        new() { Key = "IsEnabled", Width = "60", Label = "启用", SortKey = "isenabled", FilterType = "boolean" },
     };
 
     // ========== 服务端数据加载 ==========
@@ -234,7 +234,9 @@ public partial class WorkshopAreas
 
     private async Task ResetColumnDisplay()
     {
-        _allColumns = GetAllColumnDefs();
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         await SaveColumnPrefs();
         if (table != null) await table.ReloadServerData();
     }
@@ -251,7 +253,10 @@ public partial class WorkshopAreas
             {
                 var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
                 if (match != null)
-                    match.Visible = s.Visible;
+                    {
+                        match.Visible = s.Visible;
+                        match.UserWidth = s.UserWidth;
+                    }
             }
             var reordered = new List<ColumnDef>();
             foreach (var s in saved)

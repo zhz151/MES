@@ -54,7 +54,7 @@
             @{
                 var _groupHeaders = GetGroupHeaders();
                 var _totalTableWidth = CheckboxColumnWidth + ActionColumnWidth
-                    + _visibleColumns.Sum(c => int.TryParse(c.Width, out var w) ? w : 90);
+                    + _visibleColumns.Sum(c => c.GetEffectiveWidthPx(90));
             }
             <div class="list-toolbar">
                 <div class="d-flex align-center">
@@ -97,7 +97,7 @@
                     }
                 </div>
             </div>
-            <MudTable Breakpoint="Breakpoint.None" @ref="table"
+            <MudTable @ref="table"
                       T="RepairOrderListDto"
                       ServerData="@LoadDataFromServer"
                       Dense="true"
@@ -117,8 +117,8 @@
                     {
                         var _isGroupStart = col.GroupKey.HasValue && col.GroupKey != _prevGk;
                         _prevGk = col.GroupKey;
-                        <MudTh Class="@GetHeaderGroupCss(col.GroupKey, _isGroupStart)" Style="@($"width:{col.Width}px")">
-                            <div style="display:inline-flex; align-items:center; gap:4px;">
+                        <MudTh Class="@GetHeaderGroupCss(col.GroupKey, _isGroupStart)">
+                            <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">
                                 <span @onclick='() => ToggleSort(col.Key)' style="cursor:pointer" class="th-label">@col.Label@if (col.IsRequired) {<span class="required-star">*</span>} @if (sortColumn == col.Key) {@(sortDescending ? " ▼" : " ▲")}</span>
                                 @if (col.FilterType != null)
                                 {
@@ -153,7 +153,7 @@
                         var _isGroupStart2 = col.GroupKey.HasValue && col.GroupKey != _prevGk2;
                         _prevGk2 = col.GroupKey;
                         var _cellClass = GetCellGroupCss(col.GroupKey, _isGroupStart2);
-                        <MudTd Class="@_cellClass">@RenderCell(item, col)</MudTd>
+                        <MudTd Class="@($"{_cellClass} {col.GetAlignClass()}")">@RenderCell(item, col)</MudTd>
                     }
                     <MudTd>
                         @if (_editingIds.Contains(item.Id))

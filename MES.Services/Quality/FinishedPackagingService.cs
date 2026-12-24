@@ -178,7 +178,19 @@ public class FinishedPackagingService : IFinishedPackagingService
         if (query.PackagingDateTo.HasValue)
             queryable = queryable.Where(r => r.PackagingDate < query.PackagingDateTo.Value.AddDays(1));
 
-        return queryable.ApplyFilters(query.Filters ?? new List<FilterDescriptor>());
+        var filters = query.Filters ?? new List<FilterDescriptor>();
+
+        // 「附加批次」多选存储（「；」拼接，见 MergeBatchNos），筛选项按「；」拆成单批号；
+        // 通用 ApplyFilters 的 in 是整串精确相等匹配不到组合值 → 手工翻译为按分量包含后摘除
+        var additionalFilter = filters.FirstOrDefault(f =>
+            string.Equals(f.Field, nameof(FinishedPackagingRecord.AdditionalBatchNos), StringComparison.OrdinalIgnoreCase));
+        if (additionalFilter != null)
+        {
+            queryable = queryable.ApplyMultiValueInFilter(nameof(FinishedPackagingRecord.AdditionalBatchNos), additionalFilter.Values, "；");
+            filters.Remove(additionalFilter);
+        }
+
+        return queryable.ApplyFilters(filters);
     }
 
     /// <summary>列表排序：全部为实体列，沿用通用 <see cref="QueryableExtensions.ApplySort{T}"/>。</summary>
@@ -377,7 +389,8 @@ public class FinishedPackagingService : IFinishedPackagingService
                     r.ManufacturingStatus,
                     r.ManufacturingStatusAppendix,
                     r.Shift,
-                    r.PackagingDate
+                    r.PackagingDate,
+                    r.PackageRemark
                 })
                 .ToListAsync();
 
@@ -405,7 +418,8 @@ public class FinishedPackagingService : IFinishedPackagingService
                 ["ManufacturingStatusAppendix"] = Squash(all.Select(x => x.ManufacturingStatusAppendix)),
                 ["LengthStatus"] = Squash(all.Select(x => x.LengthStatus)),
                 ["Shift"] = all.Select(x => x.Shift?.ToString() ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
-                ["PackagingDate"] = all.Select(x => x.PackagingDate.ToString("yyyy-MM-dd")).Distinct().OrderBy(v => v).ToList()
+                ["PackagingDate"] = all.Select(x => x.PackagingDate.ToString("yyyy-MM-dd")).Distinct().OrderBy(v => v).ToList(),
+                ["PackageRemark"] = Squash(all.Select(x => x.PackageRemark))
             };
         }) ?? new Dictionary<string, List<string>>();
     }

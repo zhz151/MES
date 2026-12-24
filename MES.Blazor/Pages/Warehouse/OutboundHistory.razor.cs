@@ -93,40 +93,34 @@ public partial class OutboundHistory
     private List<ColumnDef> _visibleColumns =>
         _allColumns.Where(c => c.IsApplicable && c.Visible).ToList();
 
-    // ========== 数值列（数据格居中） ==========
-    private static readonly HashSet<string> _centerColumnKeys = new(StringComparer.Ordinal)
-    {
-        "OutboundQuantity", "OutboundWeight", "OutboundMeters"
-    };
-    private static bool IsNumericColumn(ColumnDef col) => _centerColumnKeys.Contains(col.Key);
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "InventoryBatchNo",          Label = "入库号", SortKey = "InventoryBatchNo", FilterType = "string", Width = "120" },
+        new() { Key = "InventoryBatchNo",          Label = "入库号", SortKey = "InventoryBatchNo", FilterType = "string", Width = "90" },
         // 以下 4 列为纯 DTO 展示列（JOIN 库存批，不落库）：不提供列筛选，走模糊搜索
-        new() { Key = "MaterialForm",     Label = "物料形态", Width = "100" },
-        new() { Key = "PlantGrade",       Label = "工厂牌号", Width = "120" },
-        new() { Key = "Specification",    Label = "规格",     Width = "120" },
-        new() { Key = "HeatNo",           Label = "炉号",     Width = "100" },
+        new() { Key = "MaterialForm",     Label = "物料形态", Width = "60" },
+        new() { Key = "PlantGrade",       Label = "工厂牌号", Width = "60" },
+        new() { Key = "Specification",    Label = "规格",     Width = "80" },
+        new() { Key = "HeatNo",           Label = "炉号",     Width = "90" },
         new() { Key = "OutboundDate",     Label = "出库日期", SortKey = "outbounddate",     IsRequired = true, Width = "120" },
-        new() { Key = "OutboundQuantity", Label = "出库支数", SortKey = "outboundquantity", IsRequired = true, Width = "80" },
-        new() { Key = "OutboundWeight",   Label = "出库重量(kg)", SortKey = "outboundweight",   IsRequired = true, Width = "80" },
-        new() { Key = "OutboundMeters",   Label = "出库米数", SortKey = "outboundmeters",   Width = "80" },
-        new() { Key = "TargetCompany",    Label = "目标单位", SortKey = "targetcompany", FilterType = "string", Width = "120" },
-        new() { Key = "OutboundType",     Label = "出库类型", SortKey = "outboundtype",     IsRequired = true, FilterType = "enum", Width = "120",
+        new() { Key = "OutboundQuantity", Label = "出库支数", SortKey = "outboundquantity", IsRequired = true, Width = "60" },
+        new() { Key = "OutboundWeight",   Label = "出库重量(kg)", SortKey = "outboundweight",   IsRequired = true, Width = "60" },
+        new() { Key = "OutboundMeters",   Label = "出库米数", SortKey = "outboundmeters",   Width = "60" },
+        new() { Key = "TargetCompany",    Label = "目标单位", SortKey = "targetcompany", FilterType = "string", Width = "60" },
+        new() { Key = "OutboundType",     Label = "出库类型", SortKey = "outboundtype",     IsRequired = true, FilterType = "enum", Width = "60",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<OutboundType>() },
-        new() { Key = "UsageDestination", Label = "生产-领料类别", SortKey = "usagedestination", FilterType = "enum", Width = "120",
+        new() { Key = "UsageDestination", Label = "生产-领料类别", SortKey = "usagedestination", FilterType = "enum", Width = "80",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<OutboundUsageDestination>() },
         new() { Key = "WorkOrderNo",      Label = "工单号(产/销)", SortKey = "workorderno", FilterType = "string", Width = "120" },
-        new() { Key = "SourceOrderNo",    Label = "委外-委外单号", SortKey = "sourceorderno", FilterType = "string", Width = "120" },
-        new() { Key = "ReturnSourceInventoryBatchNo", Label = "退货-原采购/委外号", SortKey = "ReturnSourceInventoryBatchNo", FilterType = "string", Width = "160" },
+        new() { Key = "SourceOrderNo",    Label = "委外-委外单号", SortKey = "sourceorderno", FilterType = "string", Width = "90" },
+        new() { Key = "ReturnSourceInventoryBatchNo", Label = "退货-原采购/委外号", SortKey = "ReturnSourceInventoryBatchNo", FilterType = "string", Width = "100" },
         // 免检转出专用列（2026-12-05）：仅 ExemptTransferOut 行有值
-        new() { Key = "TargetWarehouseName",   Label = "转出-目标仓库",   Width = "100" },
-        new() { Key = "Remark",           Label = "备注", SortKey = "remark", FilterType = "string", Width = "120" },
+        new() { Key = "TargetWarehouseName",   Label = "转出-目标仓库",   Width = "60" },
+        new() { Key = "Remark",           Label = "备注", SortKey = "remark", FilterType = "string", Width = "160" },
         new() { Key = "CreatedBy",        Label = "创建人",   SortKey = "createdby", FilterType = "string", Width = "100", Visible = false },
-        new() { Key = "CreatedTime",      Label = "创建时间", SortKey = "createdtime", FilterType = "string", Width = "130", Visible = false },
+        new() { Key = "CreatedTime",      Label = "创建时间", SortKey = "createdtime", FilterType = "string", Width = "120", Visible = false },
         new() { Key = "UpdatedBy",        Label = "更新人",   SortKey = "updatedby", FilterType = "string", Width = "100", Visible = false },
-        new() { Key = "UpdatedTime",      Label = "更新时间", SortKey = "updatedtime", FilterType = "string", Width = "130", Visible = false },
+        new() { Key = "UpdatedTime",      Label = "更新时间", SortKey = "updatedtime", FilterType = "string", Width = "120", Visible = false },
     };
 
     private static void ApplyWarehouseDefaults(List<ColumnDef> cols)
@@ -162,7 +156,9 @@ public partial class OutboundHistory
 
     private async Task ResetColumnDisplay()
     {
-        _allColumns = GetAllColumnDefs();
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         ApplyWarehouseDefaults(_allColumns);
         await SaveColumnPrefs();
         if (_table != null) await _table.ReloadServerData();
@@ -748,7 +744,11 @@ public partial class OutboundHistory
             {
                 var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
                 if (match != null)
-                    match.Visible = s.Visible;
+                    {
+                        match.Visible = s.Visible;
+
+                        match.UserWidth = s.UserWidth;
+                    }
             }
             var reordered = new List<ColumnDef>();
             foreach (var s in saved)

@@ -67,7 +67,8 @@ public partial class Suppliers
     // v5：列名逆袭 —— 全称列显式标注「供应商全称」、简称列回归「供应商」
     // v6：属性名对齐 —— DTO 全称列 Key=>SupplierFullName、简称列 Key=>SupplierName（与单据快照同名同义）
     // v7：列序重排（编码/简称/全称/外购物料/圆棒穿孔/委外制成品/…）+ 「物料分类」更名「外购物料」+ 新增两个委外标记列
-    private const string ColumnPrefsVersion = "v7";
+    // v8（2026-12-24）：① 基本信息全字段默认显示 +「状态」移到「联系人」之前；② 往来信息整组默认隐藏
+    private const string ColumnPrefsVersion = "v8";
 
     private List<ColumnDef> _allColumns = new();
     private List<ColumnDef> _visibleColumns =>
@@ -76,7 +77,7 @@ public partial class Suppliers
     // ========== ② 往来信息 分组列标题栏（仿客户管理/订单列表 B23） ==========
     // 选择列 40px + 可见列宽和 + 操作列 100px（供应商操作列含编辑/删除，宽于客户 90px）
     private int _totalTableWidth =>
-        40 + _visibleColumns.Sum(c => int.TryParse(c.Width, out var w) ? w : 100) + 100;
+        40 + _visibleColumns.Sum(c => c.GetEffectiveWidthPx(100)) + 100;
 
     private List<GroupHeaderInfo> _groupHeaders => GetGroupHeaders();
 
@@ -112,7 +113,7 @@ public partial class Suppliers
                 totalWidth = 0; count = 0;
             }
             groupKey = gk; groupName = col.GroupName ?? "";
-            totalWidth += int.TryParse(col.Width, out var w) ? w : 100;
+            totalWidth += col.GetEffectiveWidthPx(100);
             count++; lastKey = gk;
         }
         if (count > 0)
@@ -169,24 +170,24 @@ public partial class Suppliers
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
         // ========== ① 基本信息（实体列，可排序/筛选/内联编辑） ==========
-        // v3：编码/联系人/联系电话/地址 默认隐藏（可在列显隐中打开）
-        new() { Key = "SupplierCode",     Label = "供应商编码", SortKey = "suppliercode",     FilterType = "string",  Width = "130", GroupKey = 1, GroupName = "① 基本信息", Visible = false },
-        new() { Key = "SupplierName",     Label = "供应商简称", SortKey = "suppliername",     FilterType = "string",  Width = "110", GroupKey = 1, GroupName = "① 基本信息" },
+        // v8：全字段默认显示 +「状态」移到「联系人」之前
+        new() { Key = "SupplierCode",     Label = "供应商编码", SortKey = "suppliercode",     FilterType = "string",  Width = "80", GroupKey = 1, GroupName = "① 基本信息" },
+        new() { Key = "SupplierName",     Label = "供应商简称", SortKey = "suppliername",     FilterType = "string",  Width = "80", GroupKey = 1, GroupName = "① 基本信息" },
         new() { Key = "SupplierFullName", Label = "供应商全称", SortKey = "supplierfullname", FilterType = "string",  Width = "160", GroupKey = 1, GroupName = "① 基本信息" },
-        new() { Key = "MaterialCategory", Label = "外购物料",   SortKey = "materialcategory", FilterType = "enum",    Width = "100", GroupKey = 1, GroupName = "① 基本信息", EnumOptions = DisplayHelper.GetEnumFilterOptions<MaterialForm>() },
-        new() { Key = "IsOutsourcePiercing", Label = "圆棒穿孔",   SortKey = "isoutsourcepiercing", FilterType = "boolean", Width = "100", GroupKey = 1, GroupName = "① 基本信息", BoolTrueLabel = "是", BoolFalseLabel = "否" },
-        new() { Key = "IsOutsourceFinished", Label = "委外制成品", SortKey = "isoutsourcefinished", FilterType = "boolean", Width = "100", GroupKey = 1, GroupName = "① 基本信息", BoolTrueLabel = "是", BoolFalseLabel = "否" },
-        new() { Key = "ContactPerson",    Label = "联系人",     SortKey = "contactperson",    FilterType = "string",  Width = "100", GroupKey = 1, GroupName = "① 基本信息", Visible = false },
-        new() { Key = "ContactPhone",     Label = "联系电话",   SortKey = "contactphone",     FilterType = "string",  Width = "130", GroupKey = 1, GroupName = "① 基本信息", Visible = false },
-        new() { Key = "Address",          Label = "地址",       SortKey = "address",          FilterType = "string",  Width = "200", GroupKey = 1, GroupName = "① 基本信息", Visible = false },
-        new() { Key = "Remark",           Label = "备注",       SortKey = "remark",           FilterType = "string",  Width = "200", GroupKey = 1, GroupName = "① 基本信息" },
-        new() { Key = "IsActive",         Label = "状态",       SortKey = "isactive",         FilterType = "boolean", Width = "80",  GroupKey = 1, GroupName = "① 基本信息", BoolTrueLabel = "启用", BoolFalseLabel = "停用" },
-        // ========== ② 往来信息（只读聚合数值列：采购+委外合并；出单列 单数+吨+万、到货/待收 吨+万、退货 仅吨；不可排序/筛选——SortKey=null 即只读标记） ==========
-        new() { Key = "TotalOrdering", Label = "累计出单",          SortKey = null, FilterType = null, Width = "200", GroupKey = 2, GroupName = "② 往来信息" },
-        new() { Key = "YearOrdering",  Label = "本年出单",          SortKey = null, FilterType = null, Width = "200", GroupKey = 2, GroupName = "② 往来信息" },
-        new() { Key = "Arrived",       Label = "本年到货[扣除退货]", SortKey = null, FilterType = null, Width = "220", GroupKey = 2, GroupName = "② 往来信息" },
-        new() { Key = "Pending",       Label = "待收货",            SortKey = null, FilterType = null, Width = "200", GroupKey = 2, GroupName = "② 往来信息" },
-        new() { Key = "YearReturn",    Label = "本年退货",          SortKey = null, FilterType = null, Width = "170", GroupKey = 2, GroupName = "② 往来信息" },
+        new() { Key = "MaterialCategory", Label = "外购物料",   SortKey = "materialcategory", FilterType = "enum",    Width = "60", GroupKey = 1, GroupName = "① 基本信息", EnumOptions = DisplayHelper.GetEnumFilterOptions<MaterialForm>() },
+        new() { Key = "IsOutsourcePiercing", Label = "圆棒穿孔",   SortKey = "isoutsourcepiercing", FilterType = "boolean", Width = "60", GroupKey = 1, GroupName = "① 基本信息", BoolTrueLabel = "是", BoolFalseLabel = "否" },
+        new() { Key = "IsOutsourceFinished", Label = "委外制成品", SortKey = "isoutsourcefinished", FilterType = "boolean", Width = "80", GroupKey = 1, GroupName = "① 基本信息", BoolTrueLabel = "是", BoolFalseLabel = "否" },
+        new() { Key = "IsActive",         Label = "状态",       SortKey = "isactive",         FilterType = "boolean", Width = "60",  GroupKey = 1, GroupName = "① 基本信息", BoolTrueLabel = "启用", BoolFalseLabel = "停用" },
+        new() { Key = "ContactPerson",    Label = "联系人",     SortKey = "contactperson",    FilterType = "string",  Width = "60", GroupKey = 1, GroupName = "① 基本信息" },
+        new() { Key = "ContactPhone",     Label = "联系电话",   SortKey = "contactphone",     FilterType = "string",  Width = "60", GroupKey = 1, GroupName = "① 基本信息" },
+        new() { Key = "Address",          Label = "地址",       SortKey = "address",          FilterType = "string",  Width = "60", GroupKey = 1, GroupName = "① 基本信息" },
+        new() { Key = "Remark",           Label = "备注",       SortKey = "remark",           FilterType = "string",  Width = "160", GroupKey = 1, GroupName = "① 基本信息" },
+        // ========== ② 往来信息（只读聚合数值列：采购+委外合并；出单列 单数+吨+万、到货/待收 吨+万、退货 仅吨；不可排序/筛选——SortKey=null 即只读标记；2026-12-24 整组默认隐藏） ==========
+        new() { Key = "TotalOrdering", Label = "累计出单",          SortKey = null, FilterType = null, Width = "60", GroupKey = 2, GroupName = "② 往来信息", Visible = false },
+        new() { Key = "YearOrdering",  Label = "本年出单",          SortKey = null, FilterType = null, Width = "60", GroupKey = 2, GroupName = "② 往来信息", Visible = false },
+        new() { Key = "Arrived",       Label = "本年到货[扣除退货]", SortKey = null, FilterType = null, Width = "70", GroupKey = 2, GroupName = "② 往来信息", Visible = false },
+        new() { Key = "Pending",       Label = "待收货",            SortKey = null, FilterType = null, Width = "60", GroupKey = 2, GroupName = "② 往来信息", Visible = false },
+        new() { Key = "YearReturn",    Label = "本年退货",          SortKey = null, FilterType = null, Width = "60", GroupKey = 2, GroupName = "② 往来信息", Visible = false },
     };
 
     // ========== 服务端数据加载 ==========
@@ -463,7 +464,9 @@ public partial class Suppliers
 
     private async Task ResetColumnDisplay()
     {
-        _allColumns = GetAllColumnDefs();
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         await SaveColumnPrefs();
         if (table != null) await table.ReloadServerData();
     }
@@ -494,7 +497,11 @@ public partial class Suppliers
             {
                 var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
                 if (match != null)
-                    match.Visible = s.Visible;
+                    {
+                        match.Visible = s.Visible;
+
+                        match.UserWidth = s.UserWidth;
+                    }
             }
             var reordered = new List<ColumnDef>();
             foreach (var s in saved)

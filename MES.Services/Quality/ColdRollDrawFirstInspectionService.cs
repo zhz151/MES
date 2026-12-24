@@ -303,7 +303,11 @@ public class ColdRollDrawFirstInspectionService : IColdRollDrawFirstInspectionSe
                     r.ManufacturingSpec,
                     r.PlantGrade,
                     r.DataSource,
-                    r.InspectionTime
+                    r.InspectionTime,
+                    r.OuterDiameterRange,
+                    r.WallThicknessRange,
+                    r.LengthRange,
+                    r.AdditionalProblemDescription
                 })
                 .ToListAsync();
 
@@ -318,6 +322,10 @@ public class ColdRollDrawFirstInspectionService : IColdRollDrawFirstInspectionSe
                 ["ManufacturingSpec"] = Distinct(all.Select(x => x.ManufacturingSpec)),
                 ["PlantGrade"] = Distinct(all.Select(x => x.PlantGrade)),
                 ["DataSource"] = Distinct(all.Select(x => x.DataSource)),
+                ["OuterDiameterRange"] = Distinct(all.Select(x => x.OuterDiameterRange)),
+                ["WallThicknessRange"] = Distinct(all.Select(x => x.WallThicknessRange)),
+                ["LengthRange"] = Distinct(all.Select(x => x.LengthRange)),
+                ["AdditionalProblemDescription"] = Distinct(all.Select(x => x.AdditionalProblemDescription)),
                 ["InspectionTime"] = all.Select(x => x.InspectionTime.ToString("yyyy-MM-dd")).Distinct().OrderBy(v => v).ToList()
             };
         }) ?? new Dictionary<string, List<string>>();

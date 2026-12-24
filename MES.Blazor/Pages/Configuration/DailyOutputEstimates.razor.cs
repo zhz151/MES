@@ -33,9 +33,9 @@ public partial class DailyOutputEstimates
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "MinOuterDiameter", Label = "最小外径",   SortKey = "minouterdiameter", FilterType = null, IsRequired = true },
-        new() { Key = "DailyOutputTons",  Label = "日产(吨/天)",SortKey = "dailyoutputtons",  FilterType = null, IsRequired = true },
-        new() { Key = "Remark",           Label = "备注",       SortKey = "remark",           FilterType = null },
+        new() { Key = "MinOuterDiameter", Width = "60", Label = "最小外径",   SortKey = "minouterdiameter", FilterType = null, IsRequired = true },
+        new() { Key = "DailyOutputTons", Width = "60",  Label = "日产(吨/天)",SortKey = "dailyoutputtons",  FilterType = null, IsRequired = true },
+        new() { Key = "Remark", Width = "160",           Label = "备注",       SortKey = "remark",           FilterType = null },
     };
 
     // ========== 服务端数据加载 ==========
@@ -140,7 +140,9 @@ public partial class DailyOutputEstimates
 
     private async Task ResetColumnDisplay()
     {
-        _allColumns = GetAllColumnDefs();
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         await SaveColumnPrefs();
         if (table != null) await table.ReloadServerData();
     }
@@ -167,7 +169,11 @@ public partial class DailyOutputEstimates
             {
                 var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
                 if (match != null)
-                    match.Visible = s.Visible;
+                    {
+                        match.Visible = s.Visible;
+
+                        match.UserWidth = s.UserWidth;
+                    }
             }
             var reordered = new List<ColumnDef>();
             foreach (var s in saved)

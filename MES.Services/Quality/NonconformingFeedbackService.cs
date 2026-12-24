@@ -268,7 +268,8 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
                     r.ManufacturingSpec,
                     r.PlantGrade,
                     r.DataSource,
-                    r.ReportDate
+                    r.ReportDate,
+                    r.ProblemDescription
                 })
                 .ToListAsync();
 
@@ -282,6 +283,7 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
                 ["ManufacturingSpec"] = Distinct(all.Select(x => x.ManufacturingSpec)),
                 ["PlantGrade"] = Distinct(all.Select(x => x.PlantGrade)),
                 ["DataSource"] = Distinct(all.Select(x => x.DataSource)),
+                ["ProblemDescription"] = Distinct(all.Select(x => x.ProblemDescription)),
                 ["ReportDate"] = all.Select(x => x.ReportDate.ToString("yyyy-MM-dd")).Distinct().OrderBy(v => v).ToList()
             };
         }) ?? new Dictionary<string, List<string>>();

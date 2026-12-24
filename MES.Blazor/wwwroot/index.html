@@ -1,5 +1,7 @@
 <!DOCTYPE html>
-<html lang="en">
+<!-- data-table-density="compact"：全站列表统一紧凑密度（2026-12-23 用户拍板取消三档切换），
+     app.css「列表显示密度」段以此为钩子，特异性 (0,3,1) 低于/等于各功能性表格规则由其后写胜出 -->
+<html lang="en" data-table-density="compact">
 
 <head>
     <meta charset="utf-8" />
@@ -17,7 +19,7 @@
     <!-- ⚠️ 版本串纪律（2026-09-14）：/css/ 由 nginx 下发 max-age=31536000 immutable，
          内容一改必须同步抬串，否则浏览器一年内不重取（app.css 上次升串在 2026-09-04，之后改过 3 次未抬 → 新样式不下发）。
          MES.Blazor.styles.css（scoped CSS 打包产物，与组件同名不指纹化）同理，改动 .razor.css 后一并抬串。 -->
-    <link href="css/app.css?v=35" rel="stylesheet" />
+    <link href="css/app.css?v=45" rel="stylesheet" />
     <link href="MES.Blazor.styles.css?v=13" rel="stylesheet" />
 </head>
 
@@ -39,7 +41,7 @@
     <!-- 关键：先加载 MudBlazor JS，再加载 Blazor -->
     <script src="_content/MudBlazor/MudBlazor.min.js"></script>
     <script src="js/print.js?v=21"></script>
-    <script src="js/table-nav.js?v=17"></script>
+    <script src="js/table-nav.js?v=20"></script>
     <script src="js/dialog-drag.js?v=3"></script>
     <script src="js/scanner.js?v=5"></script>
     <script src="js/filter-popup.js"></script>

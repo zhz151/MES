@@ -37,31 +37,35 @@
             </MudGrid>
 
             <div id="section-standard-days-list-table">
-                <MudTable Breakpoint="Breakpoint.None" @ref="table"
+            <!-- 工具栏 -->
+            <div class="list-toolbar">
+                <div class="d-flex align-center">
+                    <ColumnDisplaySelect Columns="_allColumns"
+                                         OnColumnToggle="OnColumnToggle"
+                                         OnMoveUp="MoveColumnUp"
+                                         OnMoveDown="MoveColumnDown" />
+                    <MudButton Variant="Variant.Text" Size="Size.Small"
+                               Color="Color.Default"
+                               StartIcon="@Icons.Material.Filled.RestartAlt"
+                               OnClick="ResetColumnDisplay" Class="ml-2">
+                        重置
+                    </MudButton>
+                </div>
+                <div class="d-flex align-center" style="margin-left:auto;">
+                    <MudText Typo="Typo.body2" Class="ml-auto">
+                        共 @_totalCount 条记录
+                    </MudText>
+                </div>
+            </div>
+                <MudTable @ref="table"
                           T="SectionStandardDayDto"
                           ServerData="@LoadDataFromServer"
                           Dense="true"
                           Hover="true"
-                          Class="mt-4 auto-table"
+                          Class="mt-0 auto-table"
                           Elevation="0"
                           RowsPerPage="@_pageSize"
                           RowsPerPageLabel="每页行数:">
-                    <ToolBarContent>
-                        <ColumnDisplaySelect Columns="_allColumns"
-                                             OnColumnToggle="OnColumnToggle"
-                                             OnMoveUp="MoveColumnUp"
-                                             OnMoveDown="MoveColumnDown" />
-                        <MudButton Variant="Variant.Text" Size="Size.Small"
-                                   Color="Color.Default"
-                                   StartIcon="@Icons.Material.Filled.RestartAlt"
-                                   OnClick="ResetColumnDisplay" Class="ml-2">
-                            重置
-                        </MudButton>
-                        <MudSpacer />
-                        <MudText Typo="Typo.body2" Class="ml-auto">
-                            共 @_totalCount 条记录
-                        </MudText>
-                    </ToolBarContent>
                     <HeaderContent>
                         @foreach (var col in _visibleColumns)
                         {
@@ -80,7 +84,7 @@
                         }
                         @foreach (var col in _visibleColumns)
                         {
-                            <MudTd Class="@(col.Key == "StandardDays" ? "text-center" : null)">
+                            <MudTd Class="@col.GetAlignClass()">
                                 @if (col.Key == "SectionName")
                                 {
                                     @item.SectionName

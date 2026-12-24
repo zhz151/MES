@@ -63,36 +63,41 @@
                         </MudButton>
                     </div>
                     <div class="table-scroll">
-                        <MudTable Items="@_rows" Dense="true" Hover="true" Elevation="0" Striped="true"
-                                  Class="edit-table auto-table" SortMode="SortMode.None" FixedHeader="true">
+                        <MudTable Items="@_rows" Dense="true" Hover="true" Elevation="0"
+                                  Class="edit-table auto-table" SortMode="SortMode.None">
                             <HeaderContent>
-                                <MudTh Style="min-width:100px;">
-                                    检验日期 <span class="required-star">*</span>
+                                <MudTh>
+                                    <div style="display:inline-flex; align-items:center; gap:4px; width:120px;">检验日期 <span class="required-star">*</span>
+                                    </div>
                                 </MudTh>
-                                <MudTh Style="min-width:70px;">
-                                    检验员 <span class="required-star">*</span>
+                                <MudTh>
+                                    <div style="display:inline-flex; align-items:center; gap:4px; width:240px;">检验员 <span class="required-star">*</span>
+                                    </div>
                                 </MudTh>
-                                <MudTh Style="min-width:90px;">
-                                    生产批号 <span class="required-star">*</span>
+                                <MudTh>
+                                    <div style="display:inline-flex; align-items:center; gap:4px; width:110px;">生产批号 <span class="required-star">*</span>
+                                    </div>
                                 </MudTh>
-                                <MudTh Style="min-width:80px;">
-                                    牌号 <span class="required-star">*</span>
+                                <MudTh>
+                                    <div style="display:inline-flex; align-items:center; gap:4px; width:90px;">牌号 <span class="required-star">*</span>
+                                    </div>
                                 </MudTh>
-                                <MudTh Style="min-width:80px;">
-                                    规格 <span class="required-star">*</span>
+                                <MudTh>
+                                    <div style="display:inline-flex; align-items:center; gap:4px; width:120px;">规格 <span class="required-star">*</span>
+                                    </div>
                                 </MudTh>
-                                <MudTh Style="min-width:200px;">检验标准</MudTh>
-                                <MudTh Style="min-width:70px;">试样编号</MudTh>
-                                <MudTh Style="min-width:80px;">试样尺寸</MudTh>
-                                <MudTh Style="min-width:80px;">试样敏化温度</MudTh>
-                                <MudTh Style="min-width:80px;">敏化持续时间</MudTh>
-                                <MudTh Style="min-width:80px;">浸蚀溶液</MudTh>
-                                <MudTh Style="min-width:80px;">浸蚀时间</MudTh>
-                                <MudTh Style="min-width:80px;">试样弯曲度数</MudTh>
-                                <MudTh Style="min-width:80px;">观察放大倍数</MudTh>
-                                <MudTh Style="min-width:100px;">观察结果</MudTh>
-                                <MudTh Style="min-width:60px;">判定</MudTh>
-                                <MudTh Style="min-width:100px;">操作</MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:190px;">检验标准</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">试样编号</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:220px;">试样尺寸</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:90px;">试样敏化温度</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:170px;">敏化持续时间</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:240px;">浸蚀溶液</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:170px;">浸蚀时间</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:90px;">试样弯曲度数</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">观察放大倍数</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">观察结果</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:70px;">判定</div></MudTh>
+                                <MudTh Style="width:100px;">操作</MudTh>
                             </HeaderContent>
                             <RowTemplate Context="r">
                                 <MudTd>@RenderDateField(r)</MudTd>
@@ -101,7 +106,7 @@
                                 <MudTd>@RenderInputField(r.Grade, v => r.Grade = v!)</MudTd>
                                 <MudTd>@RenderInputField(r.Specification, v => r.Specification = v!)</MudTd>
                                 <MudTd>@RenderStandardField(r)</MudTd>
-                                <MudTd>@RenderNumericField(r.SampleNo, v => r.SampleNo = v!)</MudTd>
+                                <MudTd Class="text-center">@RenderNumericField(r.SampleNo, v => r.SampleNo = v!)</MudTd>
                                 <MudTd>@RenderInputField(r.SampleSize, v => r.SampleSize = v!)</MudTd>
                                 <MudTd>@RenderInputField(r.SensitizationTemperature, v => r.SensitizationTemperature = v!)</MudTd>
                                 <MudTd>@RenderInputField(r.SensitizationDuration, v => r.SensitizationDuration = v!)</MudTd>

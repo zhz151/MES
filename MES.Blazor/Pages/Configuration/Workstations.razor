@@ -81,7 +81,7 @@
                     </MudText>
                 </div>
             </div>
-            <MudTable Breakpoint="Breakpoint.None" @ref="table"
+            <MudTable @ref="table"
                       T="WorkstationDto"
                       ServerData="@LoadDataFromServer"
                       Dense="true"
@@ -125,7 +125,7 @@
                     </MudTd>
                     @foreach (var col in _visibleColumns)
                     {
-                        <MudTd>
+                        <MudTd Class="@col.GetAlignClass()">
                         @if (col.Key == "Code")
                         {
                             if (rowEditing && rowCache != null)

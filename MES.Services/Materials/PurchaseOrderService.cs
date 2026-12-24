@@ -1653,7 +1653,12 @@ public class PurchaseOrderService : IPurchaseOrderService
                             WoDeliveryStateAppendix = w.DeliveryStateAppendix,
                             ExecutionUrgencyLevel = e != null ? e.UrgencyLevel : null,
                             ExecutionRawMaterialLockRemark = e != null ? e.RawMaterialLockRemark : null,
-                            ExecutionTheoreticalCutoffDate = e != null ? (DateTime?)e.TheoreticalCutoffDate : null
+                            ExecutionTheoreticalCutoffDate = e != null ? (DateTime?)e.TheoreticalCutoffDate : null,
+                            p.Remark,
+                            p.CreatedBy,
+                            p.CreatedTime,
+                            p.UpdatedBy,
+                            p.UpdatedTime
                         };
 
             var all = await query.ToListAsync();
@@ -1713,6 +1718,11 @@ public class PurchaseOrderService : IPurchaseOrderService
                     .Distinct()
                     .OrderBy(x => x == FilterNull ? 0 : 1).ThenBy(x => x)
                     .ToList(),
+                ["Remark"] = all.Where(x => x.Remark != null).Select(x => x.Remark!).Distinct().OrderBy(x => x).ToList(),
+                ["CreatedBy"] = all.Where(x => x.CreatedBy != null).Select(x => x.CreatedBy!).Distinct().OrderBy(x => x).ToList(),
+                ["CreatedTime"] = all.Select(x => x.CreatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")).Distinct().OrderBy(x => x).ToList(),
+                ["UpdatedBy"] = all.Where(x => x.UpdatedBy != null).Select(x => x.UpdatedBy!).Distinct().OrderBy(x => x).ToList(),
+                ["UpdatedTime"] = all.Select(x => x.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")).Distinct().OrderBy(x => x).ToList(),
             };
 
         }) ?? new Dictionary<string, List<string>>();

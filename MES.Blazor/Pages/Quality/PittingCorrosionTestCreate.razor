@@ -63,37 +63,42 @@
                         </MudButton>
                     </div>
                     <div class="table-scroll">
-                        <MudTable Items="@_rows" Dense="true" Hover="true" Elevation="0" Striped="true"
-                                  Class="edit-table auto-table" SortMode="SortMode.None" FixedHeader="true">
+                        <MudTable Items="@_rows" Dense="true" Hover="true" Elevation="0"
+                                  Class="edit-table auto-table" SortMode="SortMode.None">
                             <HeaderContent>
-                                <MudTh Style="min-width:100px;">
-                                    检验日期 <span class="required-star">*</span>
+                                <MudTh>
+                                    <div style="display:inline-flex; align-items:center; gap:4px; width:120px;">检验日期 <span class="required-star">*</span>
+                                    </div>
                                 </MudTh>
-                                <MudTh Style="min-width:70px;">
-                                    检验员 <span class="required-star">*</span>
+                                <MudTh>
+                                    <div style="display:inline-flex; align-items:center; gap:4px; width:240px;">检验员 <span class="required-star">*</span>
+                                    </div>
                                 </MudTh>
-                                <MudTh Style="min-width:90px;">
-                                    生产批号 <span class="required-star">*</span>
+                                <MudTh>
+                                    <div style="display:inline-flex; align-items:center; gap:4px; width:110px;">生产批号 <span class="required-star">*</span>
+                                    </div>
                                 </MudTh>
-                                <MudTh Style="min-width:80px;">
-                                    牌号 <span class="required-star">*</span>
+                                <MudTh>
+                                    <div style="display:inline-flex; align-items:center; gap:4px; width:90px;">牌号 <span class="required-star">*</span>
+                                    </div>
                                 </MudTh>
-                                <MudTh Style="min-width:80px;">
-                                    规格 <span class="required-star">*</span>
+                                <MudTh>
+                                    <div style="display:inline-flex; align-items:center; gap:4px; width:120px;">规格 <span class="required-star">*</span>
+                                    </div>
                                 </MudTh>
-                                <MudTh Style="min-width:200px;">检验标准</MudTh>
-                                <MudTh Style="min-width:70px;">试样编号</MudTh>
-                                <MudTh Style="min-width:80px;">试样尺寸(mm)</MudTh>
-                                <MudTh Style="min-width:80px;">试样研磨粒度</MudTh>
-                                <MudTh Style="min-width:80px;">原始重量mg</MudTh>
-                                <MudTh Style="min-width:80px;">浸蚀溶液</MudTh>
-                                <MudTh Style="min-width:80px;">浸蚀温度</MudTh>
-                                <MudTh Style="min-width:80px;">浸蚀时间</MudTh>
-                                <MudTh Style="min-width:80px;">浸蚀后重量mg</MudTh>
-                                <MudTh Style="min-width:80px;">腐蚀率</MudTh>
-                                <MudTh Style="min-width:80px;">腐蚀最大孔深</MudTh>
-                                <MudTh Style="min-width:60px;">判定</MudTh>
-                                <MudTh Style="min-width:100px;">操作</MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:190px;">检验标准</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">试样编号</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:220px;">试样尺寸(mm)</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">试样研磨粒度</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">原始重量mg</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:240px;">浸蚀溶液</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">浸蚀温度</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:170px;">浸蚀时间</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">浸蚀后重量mg</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">腐蚀率</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">腐蚀最大孔深</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:70px;">判定</div></MudTh>
+                                <MudTh Style="width:100px;">操作</MudTh>
                             </HeaderContent>
                             <RowTemplate Context="r">
                                 <MudTd>@RenderDateField(r)</MudTd>
@@ -102,16 +107,16 @@
                                 <MudTd>@RenderInputField(r.Grade, v => r.Grade = v!)</MudTd>
                                 <MudTd>@RenderInputField(r.Specification, v => r.Specification = v!)</MudTd>
                                 <MudTd>@RenderStandardField(r)</MudTd>
-                                <MudTd>@RenderNumericField(r.SampleNo, v => r.SampleNo = v!)</MudTd>
+                                <MudTd Class="text-center">@RenderNumericField(r.SampleNo, v => r.SampleNo = v!)</MudTd>
                                 <MudTd>@RenderInputField(r.SampleSize, v => r.SampleSize = v!)</MudTd>
                                 <MudTd>@RenderInputField(r.PolishingGrade, v => r.PolishingGrade = v!)</MudTd>
-                                <MudTd>@RenderDecimalField(r.RawWeight, v => r.RawWeight = v!)</MudTd>
+                                <MudTd Class="text-center">@RenderDecimalField(r.RawWeight, v => r.RawWeight = v!)</MudTd>
                                 <MudTd>@RenderInputField(r.CorrosionSolution, v => r.CorrosionSolution = v!)</MudTd>
                                 <MudTd>@RenderInputField(r.CorrosionTemperature, v => r.CorrosionTemperature = v!)</MudTd>
                                 <MudTd>@RenderInputField(r.CorrosionTime, v => r.CorrosionTime = v!)</MudTd>
-                                <MudTd>@RenderDecimalField(r.FinalWeight, v => r.FinalWeight = v!)</MudTd>
-                                <MudTd>@RenderDecimalField(r.CorrosionRate, v => r.CorrosionRate = v!)</MudTd>
-                                <MudTd>@RenderDecimalField(r.MaxPitDepth, v => r.MaxPitDepth = v!)</MudTd>
+                                <MudTd Class="text-center">@RenderDecimalField(r.FinalWeight, v => r.FinalWeight = v!)</MudTd>
+                                <MudTd Class="text-center">@RenderDecimalField(r.CorrosionRate, v => r.CorrosionRate = v!)</MudTd>
+                                <MudTd Class="text-center">@RenderDecimalField(r.MaxPitDepth, v => r.MaxPitDepth = v!)</MudTd>
                                 <MudTd>@RenderInputField(r.Judgment, v => r.Judgment = v!)</MudTd>
                                 <MudTd>
                                     <MudIconButton Icon="@Icons.Material.Filled.PhotoCamera"

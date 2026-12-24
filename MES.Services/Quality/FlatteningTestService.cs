@@ -127,7 +127,7 @@ public class FlatteningTestService : IFlatteningTestService
 
             var all = await _context.FlatteningTests
                 .AsNoTracking()
-                .Select(r => new { r.Inspector, r.ProductionBatchNo, r.Grade, r.Specification, r.InspectionStandard, r.Judgment, r.InspectionDate })
+                .Select(r => new { r.Inspector, r.ProductionBatchNo, r.Grade, r.Specification, r.InspectionStandard, r.Judgment, r.SampleSize, r.Observation, r.InspectionDate })
                 .ToListAsync();
 
             return new Dictionary<string, List<string>>
@@ -138,6 +138,8 @@ public class FlatteningTestService : IFlatteningTestService
                 ["Specification"] = all.Select(x => x.Specification ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
                 ["InspectionStandard"] = all.Select(x => x.InspectionStandard ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
                 ["Judgment"] = all.Select(x => x.Judgment ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
+                ["SampleSize"] = all.Select(x => x.SampleSize ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
+                ["Observation"] = all.Select(x => x.Observation ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
                 ["InspectionDate"] = all.Select(x => x.InspectionDate.ToString("yyyy-MM-dd")).Distinct().OrderBy(v => v).ToList()
             };
         }) ?? new Dictionary<string, List<string>>();

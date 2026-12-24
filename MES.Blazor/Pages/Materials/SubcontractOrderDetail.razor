@@ -52,7 +52,7 @@
                 </div>
 
                 <div style="overflow-x: auto;">
-                    <MudTable Breakpoint="Breakpoint.None" Items="@_singleItemList" Dense="true" Hover="true" Elevation="0" Class="auto-table" ReadOnly="true">
+                    <MudTable Items="@_singleItemList" Dense="true" Hover="true" Elevation="0" Class="auto-table" ReadOnly="true">
                         <HeaderContent>
                             @foreach (var col in _visibleHeaderColumns)
                             {
@@ -62,7 +62,7 @@
                         <RowTemplate Context="item">
                             @foreach (var col in _visibleHeaderColumns)
                             {
-                                var _cellAlignClass = IsNumericColumn(col) ? " text-center" : "";
+                                var _cellAlignClass = col.IsNumericColumn() ? " text-center" : "";
                                 <MudTd Class="@_cellAlignClass">@RenderHeaderCell(item, col)</MudTd>
                             }
                         </RowTemplate>
@@ -102,7 +102,7 @@
                 </div>
 
                 <div id="subcontract-detail-table"><div style="overflow-x: auto;">
-                    <MudTable Breakpoint="Breakpoint.None" Items="@_editReturnItems" Dense="true" Hover="true" Elevation="0" ReadOnly="@(!_isEditMode)" Class="auto-table">
+                    <MudTable Items="@_editReturnItems" Dense="true" Hover="true" Elevation="0" ReadOnly="@(!_isEditMode)" Class="auto-table">
                         <HeaderContent>
                             @{
                                 int? _prevGk = null;
@@ -128,7 +128,7 @@
                                 var _isGroupStart2 = col.GroupKey.HasValue && col.GroupKey != _prevGk2;
                                 _prevGk2 = col.GroupKey;
                                 var _cellClass = GetDetailGroupCss(col.GroupKey, _isGroupStart2);
-                                var _cellAlignClass = IsNumericColumn(col) ? " text-center" : "";
+                                var _cellAlignClass = col.IsNumericColumn() ? " text-center" : "";
                                 <MudTd Class="@(_cellClass + _cellAlignClass)">@RenderDetailCell(item, col)</MudTd>
                             }
                             @if (_isEditMode)
@@ -177,18 +177,6 @@
     private List<ColumnDef> _detailColumns = new();
     private List<ColumnDef> _visibleDetailColumns => _detailColumns.Where(c => c.Visible).ToList();
 
-    // ========== 数值列（数据格居中） ==========
-    private static readonly HashSet<string> _centerColumnKeys = new(StringComparer.Ordinal)
-    {
-        // 基本信息表格：发出/收回数值
-        "outquantity", "outweight", "inquantity", "inweight", "returnquantity",
-        // 加工要求明细表格：需求/回收/单重/倍/金额数值 + Wo* 数值 + 序号
-        "sequence", "unitweight", "requiredquantity", "requiredweight", "inputmultiple",
-        "returnedquantity", "returnedweight",
-        "womaxlength", "wototalquantity", "wototalweight", "wototalitemcount",
-        "processunitprice", "processtotalamount"
-    };
-    private static bool IsNumericColumn(ColumnDef col) => _centerColumnKeys.Contains(col.Key);
 
     // ========== 内部模型 ==========
     private class EditOrderModel
@@ -297,22 +285,22 @@
     {
         _headerColumns = new List<ColumnDef>
         {
-            new() { Key = "orderno", Label = "委外单号", Visible = true, IsRequired = true },
-            new() { Key = "suppliername", Label = "供应商", Visible = true, IsRequired = true },
-            new() { Key = "orderdate", Label = "下单日期", Visible = true, IsRequired = true },
-            new() { Key = "processtype", Label = "加工类型", Visible = true },
-            new() { Key = "status", Label = "状态", Visible = true },
-            new() { Key = "outmaterialcategory", Label = "物料分类", Visible = true },
-            new() { Key = "outplantgrade", Label = "工厂牌号", Visible = true },
-            new() { Key = "outspecification", Label = "圆钢规格", Visible = true },
-            new() { Key = "outquantity", Label = "计划发出支数", Visible = true },
-            new() { Key = "outweight", Label = "计划发出重量", Visible = true },
-            new() { Key = "returndeadline", Label = "收回期限", Visible = true },
-            new() { Key = "requiredrecoveryrate", Label = "要求回收率(%)", Visible = true },
-            new() { Key = "inquantity", Label = "已收回支数", Visible = true },
-            new() { Key = "inweight", Label = "已收回重量", Visible = true },
-            new() { Key = "returnquantity", Label = "退货总量", Visible = true },
-            new() { Key = "remark", Label = "备注", Visible = false },
+            new() { Key = "orderno", Width = "90", Label = "委外单号", Visible = true, IsRequired = true },
+            new() { Key = "suppliername", Width = "80", Label = "供应商", Visible = true, IsRequired = true },
+            new() { Key = "orderdate", Width = "80", Label = "下单日期", Visible = true, IsRequired = true },
+            new() { Key = "processtype", Width = "60", Label = "加工类型", Visible = true },
+            new() { Key = "status", Width = "60", Label = "状态", Visible = true },
+            new() { Key = "outmaterialcategory", Width = "60", Label = "物料分类", Visible = true },
+            new() { Key = "outplantgrade", Width = "60", Label = "工厂牌号", Visible = true },
+            new() { Key = "outspecification", Width = "60", Label = "圆钢规格", Visible = true },
+            new() { Key = "outquantity", Width = "60", Label = "计划发出支数", Visible = true },
+            new() { Key = "outweight", Width = "70", Label = "计划发出重量", Visible = true },
+            new() { Key = "returndeadline", Width = "80", Label = "收回期限", Visible = true },
+            new() { Key = "requiredrecoveryrate", Width = "60", Label = "要求回收率(%)", Visible = true },
+            new() { Key = "inquantity", Width = "60", Label = "已收回支数", Visible = true },
+            new() { Key = "inweight", Width = "60", Label = "已收回重量", Visible = true },
+            new() { Key = "returnquantity", Width = "60", Label = "退货总量", Visible = true },
+            new() { Key = "remark", Width = "160", Label = "备注", Visible = false },
         };
     }
 
@@ -321,47 +309,47 @@
         // G1: 加工要求
         var g1 = new List<ColumnDef>
         {
-            new() { Key = "sequence", Label = "序号", Visible = true, IsRequired = true, GroupKey = 1, GroupName = "加工要求" },
-            new() { Key = "materialcategory", Label = "物料分类", Visible = true, IsRequired = true, GroupKey = 1, GroupName = "加工要求" },
-            new() { Key = "plantgrade", Label = "工厂牌号", Visible = true, GroupKey = 1, GroupName = "加工要求" },
-            new() { Key = "processspecification", Label = "加工规格", Visible = true, IsRequired = true, GroupKey = 1, GroupName = "加工要求" },
-            new() { Key = "unitweight", Label = "单重", Visible = true, GroupKey = 1, GroupName = "加工要求" },
-            new() { Key = "requiredquantity", Label = "需求支数", Visible = true, GroupKey = 1, GroupName = "加工要求" },
-            new() { Key = "requiredweight", Label = "需求重量", Visible = true, GroupKey = 1, GroupName = "加工要求" },
-            new() { Key = "inputmultiple", Label = "投料制成倍", Visible = true, GroupKey = 1, GroupName = "加工要求" },
-            new() { Key = "processstatusremark", Label = "状态说明", Visible = true, GroupKey = 1, GroupName = "加工要求" },
+            new() { Key = "sequence", Width = "60", Label = "序号", Visible = true, IsRequired = true, GroupKey = 1, GroupName = "加工要求" },
+            new() { Key = "materialcategory", Width = "60", Label = "物料分类", Visible = true, IsRequired = true, GroupKey = 1, GroupName = "加工要求" },
+            new() { Key = "plantgrade", Width = "60", Label = "工厂牌号", Visible = true, GroupKey = 1, GroupName = "加工要求" },
+            new() { Key = "processspecification", Width = "60", Label = "加工规格", Visible = true, IsRequired = true, GroupKey = 1, GroupName = "加工要求" },
+            new() { Key = "unitweight", Width = "60", Label = "单重", Visible = true, GroupKey = 1, GroupName = "加工要求" },
+            new() { Key = "requiredquantity", Width = "60", Label = "需求支数", Visible = true, GroupKey = 1, GroupName = "加工要求" },
+            new() { Key = "requiredweight", Width = "60", Label = "需求重量", Visible = true, GroupKey = 1, GroupName = "加工要求" },
+            new() { Key = "inputmultiple", Width = "60", Label = "投料制成倍", Visible = true, GroupKey = 1, GroupName = "加工要求" },
+            new() { Key = "processstatusremark", Width = "60", Label = "状态说明", Visible = true, GroupKey = 1, GroupName = "加工要求" },
             // 回收执行数据（只读）
-            new() { Key = "returnedquantity", Label = "回收支数", Visible = true, GroupKey = 1, GroupName = "加工要求" },
-            new() { Key = "returnedweight", Label = "回收重量", Visible = true, GroupKey = 1, GroupName = "加工要求" },
-            new() { Key = "returnquantity", Label = "退货量", Visible = true, GroupKey = 1, GroupName = "加工要求" },
-            new() { Key = "processstatus", Label = "加工状态", Visible = true, GroupKey = 1, GroupName = "加工要求" },
-            new() { Key = "isforcecompleted", Label = "强制完成", Visible = true, GroupKey = 1, GroupName = "加工要求" },
-            new() { Key = "remark", Label = "备注", Visible = false, GroupKey = 1, GroupName = "加工要求" },
-            new() { Key = "sourceworkorderno", Label = "来源工单号", Visible = true, GroupKey = 1, GroupName = "加工要求" },
-            new() { Key = "pricingunit", Label = "计价单位", Visible = true, GroupKey = 1, GroupName = "加工要求" },
-            new() { Key = "processunitprice", Label = "单价", Visible = true, GroupKey = 1, GroupName = "加工要求" },
-            new() { Key = "processtotalamount", Label = "估算金额(元)", Visible = true, GroupKey = 1, GroupName = "加工要求" },
+            new() { Key = "returnedquantity", Width = "60", Label = "回收支数", Visible = true, GroupKey = 1, GroupName = "加工要求" },
+            new() { Key = "returnedweight", Width = "60", Label = "回收重量", Visible = true, GroupKey = 1, GroupName = "加工要求" },
+            new() { Key = "returnquantity", Width = "60", Label = "退货量", Visible = true, GroupKey = 1, GroupName = "加工要求" },
+            new() { Key = "processstatus", Width = "60", Label = "加工状态", Visible = true, GroupKey = 1, GroupName = "加工要求" },
+            new() { Key = "isforcecompleted", Width = "60", Label = "强制完成", Visible = true, GroupKey = 1, GroupName = "加工要求" },
+            new() { Key = "remark", Width = "160", Label = "备注", Visible = false, GroupKey = 1, GroupName = "加工要求" },
+            new() { Key = "sourceworkorderno", Width = "120", Label = "来源工单号", Visible = true, GroupKey = 1, GroupName = "加工要求" },
+            new() { Key = "pricingunit", Width = "60", Label = "计价单位", Visible = true, GroupKey = 1, GroupName = "加工要求" },
+            new() { Key = "processunitprice", Width = "60", Label = "单价", Visible = true, GroupKey = 1, GroupName = "加工要求" },
+            new() { Key = "processtotalamount", Width = "60", Label = "估算金额(元)", Visible = true, GroupKey = 1, GroupName = "加工要求" },
         };
 
         // G2: 工单信息
         var g2 = new List<ColumnDef>
         {
-            new() { Key = "wosalesorderno", Label = "订单号", Visible = false, GroupKey = 2, GroupName = "工单信息" },
-            new() { Key = "wosigndate", Label = "签订日期", Visible = false, GroupKey = 2, GroupName = "工单信息" },
-            new() { Key = "wosalesman", Label = "业务员", Visible = false, GroupKey = 2, GroupName = "工单信息" },
-            new() { Key = "customershortname", Label = "客户简称", Visible = false, GroupKey = 2, GroupName = "工单信息" },
-            new() { Key = "wodeliverydate", Label = "交货日期", Visible = false, GroupKey = 2, GroupName = "工单信息" },
-            new() { Key = "wodelaypenalty", Label = "延期罚款", Visible = false, GroupKey = 2, GroupName = "工单信息" },
-            new() { Key = "wosettlementmethod", Label = "结算方式", Visible = false, GroupKey = 2, GroupName = "工单信息" },
-            new() { Key = "woplantgrade", Label = "工厂牌号", Visible = false, GroupKey = 2, GroupName = "工单信息" },
-            new() { Key = "wospecification", Label = "规格", Visible = false, GroupKey = 2, GroupName = "工单信息" },
-            new() { Key = "wolengthstatus", Label = "长度状态", Visible = false, GroupKey = 2, GroupName = "工单信息" },
-            new() { Key = "womaxlength", Label = "最长长度", Visible = false, GroupKey = 2, GroupName = "工单信息" },
-            new() { Key = "wototalquantity", Label = "总支数", Visible = false, GroupKey = 2, GroupName = "工单信息" },
-            new() { Key = "wototalweight", Label = "总重量", Visible = false, GroupKey = 2, GroupName = "工单信息" },
-            new() { Key = "wodeliverystate", Label = "交货状态", Visible = false, GroupKey = 2, GroupName = "工单信息" },
-            new() { Key = "wodeliverystateappendix", Label = "交态附录", Visible = false, GroupKey = 2, GroupName = "工单信息" },
-            new() { Key = "wototalitemcount", Label = "总项次数", Visible = false, GroupKey = 2, GroupName = "工单信息" },
+            new() { Key = "wosalesorderno", Width = "60", Label = "订单号", Visible = false, GroupKey = 2, GroupName = "工单信息" },
+            new() { Key = "wosigndate", Width = "60", Label = "签订日期", Visible = false, GroupKey = 2, GroupName = "工单信息" },
+            new() { Key = "wosalesman", Width = "60", Label = "业务员", Visible = false, GroupKey = 2, GroupName = "工单信息" },
+            new() { Key = "customershortname", Width = "60", Label = "客户简称", Visible = false, GroupKey = 2, GroupName = "工单信息" },
+            new() { Key = "wodeliverydate", Width = "60", Label = "交货日期", Visible = false, GroupKey = 2, GroupName = "工单信息" },
+            new() { Key = "wodelaypenalty", Width = "60", Label = "延期罚款", Visible = false, GroupKey = 2, GroupName = "工单信息" },
+            new() { Key = "wosettlementmethod", Width = "60", Label = "结算方式", Visible = false, GroupKey = 2, GroupName = "工单信息" },
+            new() { Key = "woplantgrade", Width = "60", Label = "工厂牌号", Visible = false, GroupKey = 2, GroupName = "工单信息" },
+            new() { Key = "wospecification", Width = "60", Label = "规格", Visible = false, GroupKey = 2, GroupName = "工单信息" },
+            new() { Key = "wolengthstatus", Width = "60", Label = "长度状态", Visible = false, GroupKey = 2, GroupName = "工单信息" },
+            new() { Key = "womaxlength", Width = "60", Label = "最长长度", Visible = false, GroupKey = 2, GroupName = "工单信息" },
+            new() { Key = "wototalquantity", Width = "60", Label = "总支数", Visible = false, GroupKey = 2, GroupName = "工单信息" },
+            new() { Key = "wototalweight", Width = "60", Label = "总重量", Visible = false, GroupKey = 2, GroupName = "工单信息" },
+            new() { Key = "wodeliverystate", Width = "60", Label = "交货状态", Visible = false, GroupKey = 2, GroupName = "工单信息" },
+            new() { Key = "wodeliverystateappendix", Width = "60", Label = "交态附录", Visible = false, GroupKey = 2, GroupName = "工单信息" },
+            new() { Key = "wototalitemcount", Width = "60", Label = "总项次数", Visible = false, GroupKey = 2, GroupName = "工单信息" },
         };
 
         _detailColumns = new List<ColumnDef>();
@@ -389,7 +377,7 @@
         foreach (var t in target)
         {
             if (savedByKey.TryGetValue(t.Key, out var pref))
-                t.Visible = pref.Visible;
+                { t.Visible = pref.Visible; t.UserWidth = pref.UserWidth; }
         }
         // 再按 saved 顺序排序，追加不在 saved 中的
         var savedKeys = saved.Select(s => s.Key).ToHashSet();

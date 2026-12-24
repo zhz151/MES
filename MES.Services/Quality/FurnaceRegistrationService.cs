@@ -376,9 +376,35 @@ public class FurnaceRegistrationService : IFurnaceRegistrationService
                     r.FurnaceNumber,
                     r.Specification,
                     r.IncomingDate,
-                    r.Remark
+                    r.Remark,
+                    r.Quantity,
+                    r.Weight,
+                    r.Carbon,
+                    r.Silicon,
+                    r.Manganese,
+                    r.Phosphorus,
+                    r.Sulfur,
+                    r.Nickel,
+                    r.Chromium,
+                    r.Molybdenum,
+                    r.Copper,
+                    r.Nitrogen,
+                    r.Niobium,
+                    r.Titanium,
+                    r.Iron,
+                    r.Aluminum,
+                    r.Tungsten,
+                    r.Vanadium,
+                    r.PREN
                 })
                 .ToListAsync();
+
+            static List<string> Num(IEnumerable<decimal?> values) => values
+                .Where(v => v.HasValue)
+                .Select(v => v!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                .Distinct()
+                .OrderBy(v => decimal.Parse(v, System.Globalization.CultureInfo.InvariantCulture))
+                .ToList();
 
             return new Dictionary<string, List<string>>
             {
@@ -389,7 +415,26 @@ public class FurnaceRegistrationService : IFurnaceRegistrationService
                 ["FurnaceNumber"] = all.Select(x => x.FurnaceNumber).Where(v => !string.IsNullOrEmpty(v)).Distinct().OrderBy(v => v).ToList(),
                 ["Specification"] = all.Select(x => x.Specification ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
                 ["IncomingDate"] = all.Select(x => x.IncomingDate.ToString("yyyy-MM-dd")).Distinct().OrderBy(v => v).ToList(),
-                ["Remark"] = all.Select(x => x.Remark ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList()
+                ["Remark"] = all.Select(x => x.Remark ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
+                ["Quantity"] = all.Where(x => x.Quantity.HasValue).Select(x => x.Quantity!.Value).Distinct().OrderBy(v => v).Select(v => v.ToString()).ToList(),
+                ["Weight"] = Num(all.Select(x => x.Weight)),
+                ["Carbon"] = Num(all.Select(x => x.Carbon)),
+                ["Silicon"] = Num(all.Select(x => x.Silicon)),
+                ["Manganese"] = Num(all.Select(x => x.Manganese)),
+                ["Phosphorus"] = Num(all.Select(x => x.Phosphorus)),
+                ["Sulfur"] = Num(all.Select(x => x.Sulfur)),
+                ["Nickel"] = Num(all.Select(x => x.Nickel)),
+                ["Chromium"] = Num(all.Select(x => x.Chromium)),
+                ["Molybdenum"] = Num(all.Select(x => x.Molybdenum)),
+                ["Copper"] = Num(all.Select(x => x.Copper)),
+                ["Nitrogen"] = Num(all.Select(x => x.Nitrogen)),
+                ["Niobium"] = Num(all.Select(x => x.Niobium)),
+                ["Titanium"] = Num(all.Select(x => x.Titanium)),
+                ["Iron"] = Num(all.Select(x => x.Iron)),
+                ["Aluminum"] = Num(all.Select(x => x.Aluminum)),
+                ["Tungsten"] = Num(all.Select(x => x.Tungsten)),
+                ["Vanadium"] = Num(all.Select(x => x.Vanadium)),
+                ["PREN"] = Num(all.Select(x => x.PREN))
             };
 
         }) ?? new Dictionary<string, List<string>>();

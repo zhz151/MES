@@ -14,9 +14,6 @@ public class ProcessCycleDefaultDto
     /// <summary>库料改制 / 无标准工时时兜底的默认工艺周期（天）</summary>
     public int DefaultProcessCycle { get; set; } = 22;
 
-    /// <summary>原料锁定节点的缓冲天数（原全局参数 WorkOrderDays.BufferDays）</summary>
-    public int BufferDays { get; set; } = 1;
-
     /// <summary>备注</summary>
     public string? Remark { get; set; }
 

@@ -91,7 +91,7 @@ public static class WarehouseBatchColumnTemplate
         {
             c.GroupKey = groupKey;
             c.GroupName = GroupName(groupKey);
-            c.Width = Width(c.Key, isCreatePage).ToString();
+            c.Width = Width(c.Key).ToString();
             cols.Add(c);
         }
 
@@ -432,46 +432,9 @@ public static class WarehouseBatchColumnTemplate
     }
 
     /// <summary>
-    /// 统一列宽（px）。
-    /// <paramref name="isCreatePage"/> 仅用于个别列在「批量入库新建页」需更宽的场景（当前仅「包装编号」130→200）。
+    /// 统一列宽（px）：统一走 <see cref="ColumnWidthDefaults"/> 单一来源（与显示类列表一致）。
+    /// InboundDateStr 沿用旧兜底 140，其余未收录键沿用 120。
     /// </summary>
-    public static int Width(string key, bool isCreatePage = false) => key switch
-    {
-        "InventoryBatchNo" => 120,
-        "InboundDateStr" => 140,
-        "InboundDate" => 120,
-        "SourceOrderNo" => 180,
-        "SourceWorkOrderNo" => 130,
-        "SourceOrderSequence" => 65,
-        "ProductionBatchNo" => 120,
-        "AdditionalBatchEntries" => 200,
-        "PackagingNo" => isCreatePage ? 200 : 130,
-        "MaterialForm" => 120,
-        "QualityStatus" => 110,
-        "OrderMatch" => 100,
-        "PlantGrade" => 130,
-        "Specification" => 160,
-        "ActualSpecification" => 120,
-        "HeatNo" => 220,
-        "SourceName" => 120,
-        "SourceRemark" => 140,
-        "ProductionType" => 110,
-        "ManufacturingStatus" => 110,
-        "ManufacturingStatusAppendix" => 130,
-        "LengthStatus" => 100,
-        "MinLength" => 80,
-        "MaxLength" => 80,
-        "InitialQuantity" => 90,
-        "InitialWeight" => 120,
-        "UnitWeight" => 100,
-        "Meters" => 80,
-        "RemainingQuantity" => 100,
-        "RemainingWeight" => 120,
-        "RemainingMeters" => 90,
-        "CreatedBy" => 100,
-        "CreatedTime" => 130,
-        "UpdatedBy" => 100,
-        "UpdatedTime" => 130,
-        _ => 120
-    };
+    public static int Width(string key)
+        => ColumnWidthDefaults.Resolve(key, key == CreateDateKey ? 140 : 120);
 }

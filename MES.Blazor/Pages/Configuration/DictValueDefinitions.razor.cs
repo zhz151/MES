@@ -45,12 +45,12 @@ public partial class DictValueDefinitions
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "DictKey",     Label = "字典标识", SortKey = "dictkey",     FilterType = "string", IsRequired = true },
-        new() { Key = "Value",       Label = "英文 Key", SortKey = "value",       FilterType = "string", IsRequired = true },
-        new() { Key = "DisplayName", Label = "中文显示", SortKey = "displayname", FilterType = "string", IsRequired = true },
-        new() { Key = "DisplayOrder",Label = "显示顺序", SortKey = "displayorder",FilterType = null, IsRequired = true },
-        new() { Key = "IsEnabled",   Label = "启用",     SortKey = "isenabled",   FilterType = "boolean" },
-        new() { Key = "Remark",      Label = "说明",     SortKey = "remark",      FilterType = "string" },
+        new() { Key = "DictKey", Width = "150",     Label = "字典标识", SortKey = "dictkey",     FilterType = "string", IsRequired = true },
+        new() { Key = "Value", Width = "120",       Label = "英文 Key", SortKey = "value",       FilterType = "string", IsRequired = true },
+        new() { Key = "DisplayName", Width = "80", Label = "中文显示", SortKey = "displayname", FilterType = "string", IsRequired = true },
+        new() { Key = "DisplayOrder", Width = "60",Label = "显示顺序", SortKey = "displayorder",FilterType = null, IsRequired = true },
+        new() { Key = "IsEnabled", Width = "60",   Label = "启用",     SortKey = "isenabled",   FilterType = "boolean" },
+        new() { Key = "Remark", Width = "160",      Label = "说明",     SortKey = "remark",      FilterType = "string" },
     };
 
     /// <summary>字典标识 → 中文说明（下拉/表格展示用）；工段/生产模式由专门配置表管理不在此列</summary>
@@ -60,7 +60,6 @@ public partial class DictValueDefinitions
         [DictValueDefaults.ProductStatus] = "产类",
         [DictValueDefaults.ProductionFlowKey] = "流转",
         [DictValueDefaults.FlowTargetKey] = "关注目标",
-        [DictValueDefaults.ProductionOverviewRowKey] = "汇总行",
         [DictValueDefaults.NcrResponsibilityKey] = "NCR 责任类别",
         [DictValueDefaults.RawMaterialLockRemarkKey] = "原锁类型",
         [DictValueDefaults.NcrDisposalKey] = "NCR 处置方式",
@@ -256,7 +255,9 @@ public partial class DictValueDefinitions
 
     private async Task ResetColumnDisplay()
     {
-        _allColumns = GetAllColumnDefs();
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         await SaveColumnPrefs();
         if (table != null) await table.ReloadServerData();
     }
@@ -361,7 +362,11 @@ public partial class DictValueDefinitions
             {
                 var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
                 if (match != null)
-                    match.Visible = s.Visible;
+                    {
+                        match.Visible = s.Visible;
+
+                        match.UserWidth = s.UserWidth;
+                    }
             }
             var reordered = new List<ColumnDef>();
             foreach (var s in saved)

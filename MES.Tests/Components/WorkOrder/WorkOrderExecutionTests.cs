@@ -20,8 +20,8 @@ public class WorkOrderExecutionTests : TestBase
     public void Render_HasTitle()
     {
         var cut = RenderPage<WorkOrderExecution>();
-        // 2026-12 页面标题按菜单改名：查询工单执行 → 工单执行现况
-        cut.Markup.Should().Contain("工单执行现况");
+        // 2026-12 页面标题按菜单改名：查询工单执行 → 工单执行现况；2026-12-24 加「※」只读标记
+        cut.Markup.Should().Contain("工单执行现况※");
     }
 
     [Fact]

@@ -155,24 +155,24 @@
                         来源库存批次
                     </MudText>
                     <div style="overflow-x:auto;">
-                        <MudTable Breakpoint="Breakpoint.None" T="SelectedSourceItem" Items="@_selectedSources" Dense="true" Hover="true" Elevation="0" Class="auto-table compact-table">
+                        <MudTable T="SelectedSourceItem" Items="@_selectedSources" Dense="true" Hover="true" Elevation="0" Class="auto-table compact-table">
                             <HeaderContent>
-                                <MudTh Style="min-width:100px;">来源类型</MudTh>
-                                <MudTh Style="min-width:140px;">来源入库号/批号</MudTh>
-                                <MudTh Style="min-width:100px;">原料类型</MudTh>
-                                <MudTh Style="min-width:100px;">入库来源</MudTh>
-                                <MudTh Style="min-width:100px;">来料单位</MudTh>
-                                <MudTh Style="min-width:90px;">入库日期</MudTh>
-                                <MudTh Style="min-width:90px;">炉号</MudTh>
-                                <MudTh Style="min-width:100px;">工厂牌号</MudTh>
-                                <MudTh Style="min-width:120px;">名义规格</MudTh>
-                                <MudTh Style="min-width:80px;">长度状态</MudTh>
-                                <MudTh Style="min-width:80px;">单支重(kg)</MudTh>
-                                <MudTh Style="min-width:80px;">领料支数</MudTh>
-                                <MudTh Style="min-width:90px;">领料重量(kg)</MudTh>
-                                <MudTh Style="min-width:100px;">仓库名称</MudTh>
-                                <MudTh Style="min-width:100px;">来源工单号</MudTh>
-                                <MudTh Style="min-width:100px;">操作</MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:240px;">来源类型</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">来源入库号/批号</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:190px;">原料类型</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">入库来源</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:140px;">来料单位</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">入库日期</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:130px;">炉号</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">工厂牌号</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">名义规格</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">长度状态</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">单支重(kg)</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:70px;">领料支数</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">领料重量(kg)</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">仓库名称</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:200px;">来源工单号</div></MudTh>
+                                <MudTh Style="width:100px;">操作</MudTh>
                             </HeaderContent>
                             <RowTemplate Context="item">
                                 <MudTd>@DisplayHelper.GetInputTypeText(item.SourceType)</MudTd>
@@ -234,12 +234,12 @@
                         来源（来自原批次）
                     </MudText>
                     <div style="overflow-x:auto;">
-                        <MudTable Breakpoint="Breakpoint.None" T="string" Items="@(new[] { originalBatch.ProductionBatchNo })" Dense="true" Hover="true" Elevation="0" Class="auto-table compact-table">
+                        <MudTable T="string" Items="@(new[] { originalBatch.ProductionBatchNo })" Dense="true" Hover="true" Elevation="0" Class="auto-table compact-table">
                             <HeaderContent>
-                                <MudTh Style="min-width:100px;">来源类型</MudTh>
-                                <MudTh Style="min-width:140px;">来源入库号/批号</MudTh>
-                                <MudTh Style="min-width:100px;">领料支数</MudTh>
-                                <MudTh Style="min-width:110px;">领料重量(kg)</MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:240px;">来源类型</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">来源入库号/批号</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:70px;">领料支数</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">领料重量(kg)</div></MudTh>
                             </HeaderContent>
                             <RowTemplate Context="srcNo">
                                 <MudTd>@DisplayHelper.GetInputTypeText(BatchInputType.SplitFromNumber)</MudTd>
@@ -730,28 +730,28 @@
                     <div style="overflow-x: auto;">
                         <MudTable T="EditProcessGroupItem" Items="@editProcessGroups" Dense="true" Hover="true" Elevation="0" Class="auto-table compact-table">
                             <HeaderContent>
-                                <MudTh Style="min-width:40px;">#</MudTh>
-                                @if (GetPgCol("ProcessName").Visible) { <MudTh Style="min-width:120px;">生产模式</MudTh> }
-                                @if (GetPgCol("ManufacturingSpec").Visible) { <MudTh Style="min-width:120px;">制造规格</MudTh> }
-                                @if (GetPgCol("OuterDiameterTolerance").Visible) { <MudTh Style="min-width:80px;">外径公差</MudTh> }
-                                @if (GetPgCol("WallThicknessTolerance").Visible) { <MudTh Style="min-width:80px;">壁厚公差</MudTh> }
-                                @if (GetPgCol("ManufacturingLength").Visible) { <MudTh Style="min-width:80px;">制造长度</MudTh> }
-                                @if (GetPgCol("CuttingTreatment").Visible) { <MudTh Style="min-width:80px;">断切倍率</MudTh> }
-                                @if (GetPgCol("InnerDieSpec").Visible) { <MudTh Style="min-width:80px;">内模规</MudTh> }
-                                @if (GetPgCol("HeatTreatmentTemp").Visible) { <MudTh Style="min-width:90px;">热处理温度</MudTh> }
-                                @if (GetPgCol("HeatTreatmentSoak").Visible) { <MudTh Style="min-width:90px;">保温时长</MudTh> }
-                                @if (GetPgCol("Remark").Visible) { <MudTh Style="min-width:120px;">备注</MudTh> }
+                                <MudTh Style="width:40px;">#</MudTh>
+                                @if (GetPgCol("ProcessName").Visible) { <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:240px;">生产模式</div></MudTh> }
+                                @if (GetPgCol("ManufacturingSpec").Visible) { <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">制造规格</div></MudTh> }
+                                @if (GetPgCol("OuterDiameterTolerance").Visible) { <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:170px;">外径公差</div></MudTh> }
+                                @if (GetPgCol("WallThicknessTolerance").Visible) { <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:170px;">壁厚公差</div></MudTh> }
+                                @if (GetPgCol("ManufacturingLength").Visible) { <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:180px;">制造长度</div></MudTh> }
+                                @if (GetPgCol("CuttingTreatment").Visible) { <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">断切倍率</div></MudTh> }
+                                @if (GetPgCol("InnerDieSpec").Visible) { <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">内模规</div></MudTh> }
+                                @if (GetPgCol("HeatTreatmentTemp").Visible) { <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:160px;">热处理温度</div></MudTh> }
+                                @if (GetPgCol("HeatTreatmentSoak").Visible) { <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">保温时长</div></MudTh> }
+                                @if (GetPgCol("Remark").Visible) { <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:240px;">备注</div></MudTh> }
                                 @foreach (var sc in _sectionCols)
                                 {
                                     if (GetPgCol(sc.SectionKey).Visible)
                                     {
-                                        <MudTh Class="pg-sec-th" Style="min-width:32px;">@SectionDisplayHelper.GetSectionNameText(sc.SectionKey)</MudTh>
+                                        <MudTh Class="pg-sec-th"><div style="display:inline-flex; align-items:center; gap:4px; width:32px;">@SectionDisplayHelper.GetSectionNameText(sc.SectionKey)</div></MudTh>
                                     }
                                 }
-                                <MudTh Style="min-width:45px;">操作</MudTh>
+                                <MudTh Style="width:45px;">操作</MudTh>
                             </HeaderContent>
                             <RowTemplate Context="pg">
-                                <MudTd>@(editProcessGroups.IndexOf(pg) + 1)</MudTd>
+                                <MudTd Class="text-center">@(editProcessGroups.IndexOf(pg) + 1)</MudTd>
                                 @if (GetPgCol("ProcessName").Visible)
                                 {
                                     <MudTd>
@@ -1631,36 +1631,39 @@
 
     // ========== 工单字段列显示 ==========
 
+    // 工单字段列默认定义（2026-12-24 抽出，供初始化与重置共用，确保「重置」恢复默认显隐与顺序）
+    private static List<ColumnDef> BuildWorkOrderColumns() => new()
+    {
+        new() { Key = "SalesOrderNo", Width = "90", Label = "源订单号", Visible = true },
+        new() { Key = "MaterialName", Width = "60", Label = "物料名称", Visible = true },
+        new() { Key = "DeliveryState", Width = "60", Label = "交货状态", Visible = true },
+        new() { Key = "DeliveryStateAppendix", Width = "60", Label = "交态附录", Visible = true },
+        new() { Key = "PlantGrade", Width = "60", Label = "工厂牌号", Visible = true },
+        new() { Key = "Specification", Width = "80", Label = "规格", Visible = true },
+        new() { Key = "LengthStatus", Width = "60", Label = "长度状态", Visible = true },
+        new() { Key = "SettlementMethod", Width = "60", Label = "结算方式", Visible = true },
+        new() { Key = "StandardCode", Width = "110", Label = "产品标准编码", Visible = true },
+        new() { Key = "TotalQuantity", Width = "60", Label = "总支数", Visible = true },
+        new() { Key = "TotalWeight", Width = "80", Label = "总重量(kg)", Visible = true },
+        new() { Key = "OuterDiameterNegative", Width = "60", Label = "外径负公差", Visible = true },
+        new() { Key = "OuterDiameterPositive", Width = "60", Label = "外径正公差", Visible = true },
+        new() { Key = "WallThicknessNegative", Width = "60", Label = "壁厚负公差", Visible = true },
+        new() { Key = "WallThicknessPositive", Width = "60", Label = "壁厚正公差", Visible = true },
+        new() { Key = "MinLength", Width = "60", Label = "最小长度(mm)", Visible = true },
+        new() { Key = "MaxLength", Width = "60", Label = "最大长度(mm)", Visible = true },
+        new() { Key = "SignDate", Width = "120", Label = "签订日期", Visible = false },
+        new() { Key = "DeliveryDate", Width = "120", Label = "交货日期", Visible = false },
+        new() { Key = "Salesman", Width = "60", Label = "业务员", Visible = false },
+        new() { Key = "CustomerShortName", Width = "60", Label = "客户简称", Visible = true },
+        new() { Key = "DelayPenalty", Width = "60", Label = "延期罚款", Visible = false },
+        new() { Key = "TotalMeters", Width = "70", Label = "总米数", Visible = false },
+        new() { Key = "TotalItemCount", Width = "60", Label = "总项次数", Visible = false },
+        new() { Key = "ItemDetails", Width = "160", Label = "明细", Visible = false },
+    };
+
     private async Task InitWorkOrderColumnsAsync()
     {
-        workOrderCols = new List<ColumnDef>
-        {
-            new() { Key = "SalesOrderNo", Label = "源订单号", Visible = true },
-            new() { Key = "MaterialName", Label = "物料名称", Visible = true },
-            new() { Key = "DeliveryState", Label = "交货状态", Visible = true },
-            new() { Key = "DeliveryStateAppendix", Label = "交态附录", Visible = true },
-            new() { Key = "PlantGrade", Label = "工厂牌号", Visible = true },
-            new() { Key = "Specification", Label = "规格", Visible = true },
-            new() { Key = "LengthStatus", Label = "长度状态", Visible = true },
-            new() { Key = "SettlementMethod", Label = "结算方式", Visible = true },
-            new() { Key = "StandardCode", Label = "产品标准编码", Visible = true },
-            new() { Key = "TotalQuantity", Label = "总支数", Visible = true },
-            new() { Key = "TotalWeight", Label = "总重量(kg)", Visible = true },
-            new() { Key = "OuterDiameterNegative", Label = "外径负公差", Visible = true },
-            new() { Key = "OuterDiameterPositive", Label = "外径正公差", Visible = true },
-            new() { Key = "WallThicknessNegative", Label = "壁厚负公差", Visible = true },
-            new() { Key = "WallThicknessPositive", Label = "壁厚正公差", Visible = true },
-            new() { Key = "MinLength", Label = "最小长度(mm)", Visible = true },
-            new() { Key = "MaxLength", Label = "最大长度(mm)", Visible = true },
-            new() { Key = "SignDate", Label = "签订日期", Visible = false },
-            new() { Key = "DeliveryDate", Label = "交货日期", Visible = false },
-            new() { Key = "Salesman", Label = "业务员", Visible = false },
-            new() { Key = "CustomerShortName", Label = "客户简称", Visible = true },
-            new() { Key = "DelayPenalty", Label = "延期罚款", Visible = false },
-            new() { Key = "TotalMeters", Label = "总米数", Visible = false },
-            new() { Key = "TotalItemCount", Label = "总项次数", Visible = false },
-            new() { Key = "ItemDetails", Label = "明细", Visible = false },
-        };
+        workOrderCols = BuildWorkOrderColumns();
 
         var saved = await ColumnPrefs.LoadAsync(WoColPrefsKey, null);
         if (saved.Count > 0)
@@ -1668,7 +1671,7 @@
             foreach (var savedCol in saved)
             {
                 var match = workOrderCols.FirstOrDefault(c => c.Key == savedCol.Key);
-                if (match != null) match.Visible = savedCol.Visible;
+                if (match != null) { match.Visible = savedCol.Visible; match.UserWidth = savedCol.UserWidth; }
             }
             var ordered = new List<ColumnDef>();
             foreach (var savedCol in saved)
@@ -1686,7 +1689,10 @@
 
     private async Task ResetWorkOrderColumns()
     {
-        foreach (var col in workOrderCols) col.Visible = true;
+        // 重置只恢复默认显隐与顺序，保留用户列宽（2026-12-24）
+        var defaults = BuildWorkOrderColumns();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, workOrderCols);
+        workOrderCols = defaults;
         await ColumnPrefs.SaveAsync(WoColPrefsKey, null, workOrderCols);
         Snackbar.Add("已重置列显示", Severity.Normal);
     }
@@ -1704,33 +1710,36 @@
 
     private int visibleTechFieldCount => techReqCols.Count(c => c.Visible);
 
+    // 工单技术要求列默认定义（2026-12-24 抽出，供初始化与重置共用，确保「重置」恢复默认显隐与顺序）
+    private static List<ColumnDef> BuildTechReqColumns() => new()
+    {
+        new() { Key = "RequirementType", Width = "60", Label = "要求类型", Visible = true },
+        new() { Key = "OuterDiameterNegative", Width = "60", Label = "外径下差", Visible = true },
+        new() { Key = "OuterDiameterPositive", Width = "60", Label = "外径上差", Visible = true },
+        new() { Key = "WallThicknessNegative", Width = "60", Label = "壁厚下差", Visible = true },
+        new() { Key = "WallThicknessPositive", Width = "60", Label = "壁厚上差", Visible = true },
+        new() { Key = "LengthDeviation", Width = "60", Label = "长度偏差", Visible = true },
+        new() { Key = "Straightness", Width = "70", Label = "直线度", Visible = true },
+        new() { Key = "Ovality", Width = "60", Label = "椭圆度", Visible = true },
+        new() { Key = "SurfaceQuality", Width = "60", Label = "表面质量", Visible = true },
+        new() { Key = "Roughness", Width = "60", Label = "粗糙度", Visible = true },
+        new() { Key = "PmiInspection", Width = "60", Label = "PMI检验", Visible = true },
+        new() { Key = "SurfaceInspection", Width = "60", Label = "表检", Visible = true },
+        new() { Key = "Endoscopy", Width = "60", Label = "内窥", Visible = true },
+        new() { Key = "HydrostaticTest", Width = "60", Label = "液压检验", Visible = true },
+        new() { Key = "UnderwaterPressure", Width = "60", Label = "水下气压", Visible = true },
+        new() { Key = "EddyCurrent", Width = "60", Label = "涡流探伤", Visible = true },
+        new() { Key = "UltrasonicTest", Width = "80", Label = "超声波检验", Visible = true },
+        new() { Key = "PortColoring", Width = "60", Label = "渗透", Visible = true },
+        new() { Key = "PipeCap", Width = "60", Label = "管帽", Visible = true },
+        new() { Key = "ColorMarkRequirement", Width = "60", Label = "色标要求", Visible = true },
+        new() { Key = "PrintingContent", Width = "160", Label = "喷印内容", Visible = true },
+        new() { Key = "OtherRequirement", Width = "60", Label = "其他要求", Visible = true },
+    };
+
     private async Task InitTechReqColumnsAsync()
     {
-        techReqCols = new List<ColumnDef>
-        {
-            new() { Key = "RequirementType", Label = "要求类型", Visible = true },
-            new() { Key = "OuterDiameterNegative", Label = "外径下差", Visible = true },
-            new() { Key = "OuterDiameterPositive", Label = "外径上差", Visible = true },
-            new() { Key = "WallThicknessNegative", Label = "壁厚下差", Visible = true },
-            new() { Key = "WallThicknessPositive", Label = "壁厚上差", Visible = true },
-            new() { Key = "LengthDeviation", Label = "长度偏差", Visible = true },
-            new() { Key = "Straightness", Label = "直线度", Visible = true },
-            new() { Key = "Ovality", Label = "椭圆度", Visible = true },
-            new() { Key = "SurfaceQuality", Label = "表面质量", Visible = true },
-            new() { Key = "Roughness", Label = "粗糙度", Visible = true },
-            new() { Key = "PmiInspection", Label = "PMI检验", Visible = true },
-            new() { Key = "SurfaceInspection", Label = "表检", Visible = true },
-            new() { Key = "Endoscopy", Label = "内窥", Visible = true },
-            new() { Key = "HydrostaticTest", Label = "液压检验", Visible = true },
-            new() { Key = "UnderwaterPressure", Label = "水下气压", Visible = true },
-            new() { Key = "EddyCurrent", Label = "涡流探伤", Visible = true },
-            new() { Key = "UltrasonicTest", Label = "超声波检验", Visible = true },
-            new() { Key = "PortColoring", Label = "渗透", Visible = true },
-            new() { Key = "PipeCap", Label = "管帽", Visible = true },
-            new() { Key = "ColorMarkRequirement", Label = "色标要求", Visible = true },
-            new() { Key = "PrintingContent", Label = "喷印内容", Visible = true },
-            new() { Key = "OtherRequirement", Label = "其他要求", Visible = true },
-        };
+        techReqCols = BuildTechReqColumns();
 
         var saved = await ColumnPrefs.LoadAsync(TechReqColPrefsKey, null);
         if (saved.Count > 0)
@@ -1738,7 +1747,7 @@
             foreach (var savedCol in saved)
             {
                 var match = techReqCols.FirstOrDefault(c => c.Key == savedCol.Key);
-                if (match != null) match.Visible = savedCol.Visible;
+                if (match != null) { match.Visible = savedCol.Visible; match.UserWidth = savedCol.UserWidth; }
             }
             var ordered = new List<ColumnDef>();
             foreach (var savedCol in saved)
@@ -1756,7 +1765,10 @@
 
     private async Task ResetTechReqColumns()
     {
-        foreach (var col in techReqCols) col.Visible = true;
+        // 重置只恢复默认显隐与顺序，保留用户列宽（2026-12-24）
+        var defaults = BuildTechReqColumns();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, techReqCols);
+        techReqCols = defaults;
         await ColumnPrefs.SaveAsync(TechReqColPrefsKey, null, techReqCols);
         Snackbar.Add("已重置列显示", Severity.Normal);
     }
@@ -1972,23 +1984,21 @@
         return value;
     }
 
-    private async Task InitProcessGroupColumnsAsync()
+    // 生产模式列默认定义（2026-12-24 抽出，供初始化与重置共用，确保「重置」恢复默认显隐与顺序）
+    private List<ColumnDef> BuildPgColumns()
     {
-        await LoadSectionColsAsync();
-        _processOptions = await ProcessOptionsHelper.LoadAsync(ProcessDefinitionService);
-
-        pgCols = new List<ColumnDef>
+        var cols = new List<ColumnDef>
         {
-            new() { Key = "ProcessName", Label = "生产模式", Visible = true },
-            new() { Key = "ManufacturingSpec", Label = "制造规格", Visible = true },
-            new() { Key = "OuterDiameterTolerance", Label = "外径公差", Visible = true },
-            new() { Key = "WallThicknessTolerance", Label = "壁厚公差", Visible = true },
-            new() { Key = "ManufacturingLength", Label = "制造长度", Visible = true },
-            new() { Key = "CuttingTreatment", Label = "断切倍率", Visible = true },
-            new() { Key = "InnerDieSpec", Label = "内模规", Visible = true },
-            new() { Key = "HeatTreatmentTemp", Label = "热处理温度", Visible = true },
-            new() { Key = "HeatTreatmentSoak", Label = "保温时长", Visible = true },
-            new() { Key = "Remark", Label = "备注", Visible = true },
+            new() { Key = "ProcessName", Width = "80", Label = "生产模式", Visible = true },
+            new() { Key = "ManufacturingSpec", Width = "80", Label = "制造规格", Visible = true },
+            new() { Key = "OuterDiameterTolerance", Width = "100", Label = "外径公差", Visible = true },
+            new() { Key = "WallThicknessTolerance", Width = "100", Label = "壁厚公差", Visible = true },
+            new() { Key = "ManufacturingLength", Width = "100", Label = "制造长度", Visible = true },
+            new() { Key = "CuttingTreatment", Width = "60", Label = "断切倍率", Visible = true },
+            new() { Key = "InnerDieSpec", Width = "60", Label = "内模规", Visible = true },
+            new() { Key = "HeatTreatmentTemp", Width = "80", Label = "热处理温度", Visible = true },
+            new() { Key = "HeatTreatmentSoak", Width = "60", Label = "保温时长", Visible = true },
+            new() { Key = "Remark", Width = "160", Label = "备注", Visible = true },
         };
 
         // 生产工段列（从参数表加载启用工段，按 DisplayOrder 排序；失败降级为预置 39 键超集）。
@@ -1996,7 +2006,7 @@
         foreach (var sc in _sectionCols)
         {
             if (InspectionItemDefs.IsInspectionItemField(sc.SectionKey)) continue;
-            pgCols.Add(new ColumnDef
+            cols.Add(new ColumnDef
             {
                 Key = sc.SectionKey,
                 Label = SectionDisplayHelper.GetSectionNameText(sc.SectionKey),
@@ -2007,13 +2017,22 @@
         // 检验项列（9 项，与生产工段共用同一序号空间），恒排在全部生产工段之后
         foreach (var (ik, _) in InspectionItemDefs.Ordered)
         {
-            pgCols.Add(new ColumnDef
+            cols.Add(new ColumnDef
             {
                 Key = ik,
                 Label = InspectionItemDefs.GetFieldLabel(ik),
                 Visible = true
             });
         }
+        return cols;
+    }
+
+    private async Task InitProcessGroupColumnsAsync()
+    {
+        await LoadSectionColsAsync();
+        _processOptions = await ProcessOptionsHelper.LoadAsync(ProcessDefinitionService);
+
+        pgCols = BuildPgColumns();
 
         var saved = await ColumnPrefs.LoadAsync(PgColPrefsKey, null);
         if (saved.Count > 0)
@@ -2021,7 +2040,7 @@
             foreach (var savedCol in saved)
             {
                 var match = pgCols.FirstOrDefault(c => c.Key == savedCol.Key);
-                if (match != null) match.Visible = savedCol.Visible;
+                if (match != null) { match.Visible = savedCol.Visible; match.UserWidth = savedCol.UserWidth; }
             }
             var ordered = new List<ColumnDef>();
             foreach (var savedCol in saved)
@@ -2042,7 +2061,10 @@
 
     private async Task ResetPgColumns()
     {
-        foreach (var col in pgCols) col.Visible = true;
+        // 重置只恢复默认显隐与顺序，保留用户列宽（2026-12-24）
+        var defaults = BuildPgColumns();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, pgCols);
+        pgCols = defaults;
         await ColumnPrefs.SaveAsync(PgColPrefsKey, null, pgCols);
         Snackbar.Add("已重置生产模式列显示", Severity.Normal);
     }

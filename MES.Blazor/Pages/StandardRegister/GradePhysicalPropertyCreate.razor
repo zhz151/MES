@@ -34,23 +34,23 @@
                 <div style="overflow-x: auto;">
                     <MudTable T="PhysicalPropertyRow" Items="@rows" Dense="true" Hover="true" Elevation="0" Class="auto-table">
                         <HeaderContent>
-                            <MudTh Style="min-width: 40px;">行号</MudTh>
-                            <MudTh Style="min-width: 110px;">标准牌号<span class="required-star">*</span></MudTh>
-                            <MudTh Style="min-width: 110px;">标准牌号类别</MudTh>
-                            <MudTh Style="min-width: 110px;">密度(g/cm³)<span class="required-star">*</span></MudTh>
-                            <MudTh Style="min-width: 100px;">热处理温度</MudTh>
-                            <MudTh Style="min-width: 100px;">硬度(HRC/HRB)</MudTh>
-                            <MudTh Style="min-width: 100px;">硬度(HV)</MudTh>
-                            <MudTh Style="min-width: 100px;">硬度(HB)</MudTh>
-                            <MudTh Style="min-width: 100px;">抗拉强度(Rm)</MudTh>
-                            <MudTh Style="min-width: 100px;">屈服强度(Rp0.2)</MudTh>
-                            <MudTh Style="min-width: 100px;">屈服强度(Rp1.0)</MudTh>
-                            <MudTh Style="min-width: 100px;">延伸率(A%)</MudTh>
-                            <MudTh Style="min-width: 100px;">晶粒度</MudTh>
-                            <MudTh Style="min-width: 50px;">操作</MudTh>
+                            <MudTh Style="width:40px;">行号</MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:170px;">标准牌号<span class="required-star">*</span></div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:70px;">标准牌号类别</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:90px;">密度(g/cm³)<span class="required-star">*</span></div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:160px;">热处理温度</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:180px;">硬度(HRC/HRB)</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:190px;">硬度(HV)</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:180px;">硬度(HB)</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:130px;">抗拉强度(Rm)</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:90px;">屈服强度(Rp0.2)</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:90px;">屈服强度(Rp1.0)</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">延伸率(A%)</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:160px;">晶粒度</div></MudTh>
+                            <MudTh Style="width:50px;">操作</MudTh>
                         </HeaderContent>
                         <RowTemplate Context="row">
-                            <MudTd><MudText Typo="Typo.body2">@row.Sequence</MudText></MudTd>
+                            <MudTd Class="text-center"><MudText Typo="Typo.body2">@row.Sequence</MudText></MudTd>
                             <MudTd><MudTextField T="string" @bind-Value="row.StandardGrade" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
                             <MudTd><MudTextField T="string" @bind-Value="row.StandardGradeCategory" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
                             <MudTd>

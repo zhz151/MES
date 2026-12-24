@@ -113,39 +113,39 @@ public partial class Equipments
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
         // 组1 基础信息
-        new() { Key = "EquipmentCode",     Label = "设备编码",   SortKey = "equipmentcode", FilterType = "string", Width = "110", IsRequired = true, GroupKey = 1, GroupName = "基础信息" },
-        new() { Key = "Location",          Label = "区域车间",   SortKey = "location", FilterType = "string", Width = "140", GroupKey = 1, GroupName = "基础信息" },
-        new() { Key = "EquipmentShortName",Label = "设备名称",   SortKey = "equipmentshortname", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础信息" },
-        new() { Key = "RelatedSection",    Label = "关联工段",   SortKey = "relatedsection", FilterType = "string", Width = "180", GroupKey = 1, GroupName = "基础信息" },
-        new() { Key = "RelatedProcessKey", Label = "关联生产模式", SortKey = "relatedprocesskey", FilterType = "string", Width = "180", GroupKey = 1, GroupName = "基础信息" },
-        new() { Key = "UsageType",         Label = "作用类型",   SortKey = "usagetype", FilterType = "enum", Width = "110", GroupKey = 1, GroupName = "基础信息",
+        new() { Key = "EquipmentCode",     Label = "设备编码",   SortKey = "equipmentcode", FilterType = "string", Width = "60", IsRequired = true, GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "Location",          Label = "区域车间",   SortKey = "location", FilterType = "string", Width = "70", GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "EquipmentShortName",Label = "设备名称",   SortKey = "equipmentshortname", FilterType = "string", Width = "70", GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "RelatedSection",    Label = "关联工段",   SortKey = "relatedsection", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "RelatedProcessKey", Label = "关联生产模式", SortKey = "relatedprocesskey", FilterType = "string", Width = "160", GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "UsageType",         Label = "作用类型",   SortKey = "usagetype", FilterType = "enum", Width = "80", GroupKey = 1, GroupName = "基础信息",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<UsageType>() },
         new() { Key = "Remark",            Label = "备注",       SortKey = "remark", FilterType = "string", Width = "160", GroupKey = 1, GroupName = "基础信息" },
         // 组2 设备详情
-        new() { Key = "EquipmentName",     Label = "设备全称",   SortKey = "equipmentname", FilterType = "string", Width = "150", IsRequired = true, GroupKey = 2, GroupName = "设备详情" },
-        new() { Key = "ModelNumber",       Label = "型号规格",   SortKey = "modelnumber", FilterType = "string", Width = "130", GroupKey = 2, GroupName = "设备详情" },
-        new() { Key = "TechnicalParams",   Label = "技术参数",   SortKey = "technicalparams", FilterType = "string", Width = "170", GroupKey = 2, GroupName = "设备详情" },
-        new() { Key = "Manufacturer",      Label = "制造商",     SortKey = "manufacturer", FilterType = "string", Width = "130", GroupKey = 2, GroupName = "设备详情" },
-        new() { Key = "InstallationDate",  Label = "安装日期",   SortKey = "installationdate", FilterType = "date", Width = "120", GroupKey = 2, GroupName = "设备详情" },
-        new() { Key = "LifecycleStatus",   Label = "生命周期",   SortKey = "lifecyclestatus", FilterType = "enum", Width = "110", GroupKey = 2, GroupName = "设备详情",
+        new() { Key = "EquipmentName",     Label = "设备全称",   SortKey = "equipmentname", FilterType = "string", Width = "70", IsRequired = true, GroupKey = 2, GroupName = "设备详情" },
+        new() { Key = "ModelNumber",       Label = "型号规格",   SortKey = "modelnumber", FilterType = "string", Width = "60", GroupKey = 2, GroupName = "设备详情" },
+        new() { Key = "TechnicalParams",   Label = "技术参数",   SortKey = "technicalparams", FilterType = "string", Width = "60", GroupKey = 2, GroupName = "设备详情" },
+        new() { Key = "Manufacturer",      Label = "制造商",     SortKey = "manufacturer", FilterType = "string", Width = "60", GroupKey = 2, GroupName = "设备详情" },
+        new() { Key = "InstallationDate",  Label = "安装日期",   SortKey = "installationdate", FilterType = "date", Width = "80", GroupKey = 2, GroupName = "设备详情" },
+        new() { Key = "LifecycleStatus",   Label = "生命周期",   SortKey = "lifecyclestatus", FilterType = "enum", Width = "60", GroupKey = 2, GroupName = "设备详情",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<LifecycleStatus>() },
         // 组3 点检保养要求
-        new() { Key = "NeedInspection",    Label = "需点检",     SortKey = "needinspection", FilterType = "boolean", Width = "70", GroupKey = 3, GroupName = "点检保养要求" },
-        new() { Key = "InspectionPerson",  Label = "点检负责人", SortKey = "inspectionperson", FilterType = "string", Width = "190", GroupKey = 3, GroupName = "点检保养要求" },
-        new() { Key = "InspectionCycleDays",Label = "点检周期",  SortKey = "inspectioncycledays", Width = "90", GroupKey = 3, GroupName = "点检保养要求" },
-        new() { Key = "NeedMaintenance",   Label = "需保养",     SortKey = "needmaintenance", FilterType = "boolean", Width = "70", GroupKey = 3, GroupName = "点检保养要求" },
-        new() { Key = "MaintPerson",       Label = "保养负责人", SortKey = "maintperson", FilterType = "string", Width = "190", GroupKey = 3, GroupName = "点检保养要求" },
-        new() { Key = "MaintCycleDays",    Label = "保养周期",   SortKey = "maintcycledays", Width = "90", GroupKey = 3, GroupName = "点检保养要求" },
+        new() { Key = "NeedInspection",    Label = "需点检",     SortKey = "needinspection", FilterType = "boolean", Width = "60", GroupKey = 3, GroupName = "点检保养要求" },
+        new() { Key = "InspectionPerson",  Label = "点检负责人", SortKey = "inspectionperson", FilterType = "string", Width = "100", GroupKey = 3, GroupName = "点检保养要求" },
+        new() { Key = "InspectionCycleDays",Label = "点检周期",  SortKey = "inspectioncycledays", Width = "60", GroupKey = 3, GroupName = "点检保养要求" },
+        new() { Key = "NeedMaintenance",   Label = "需保养",     SortKey = "needmaintenance", FilterType = "boolean", Width = "60", GroupKey = 3, GroupName = "点检保养要求" },
+        new() { Key = "MaintPerson",       Label = "保养负责人", SortKey = "maintperson", FilterType = "string", Width = "100", GroupKey = 3, GroupName = "点检保养要求" },
+        new() { Key = "MaintCycleDays",    Label = "保养周期",   SortKey = "maintcycledays", Width = "60", GroupKey = 3, GroupName = "点检保养要求" },
         // 组4 运行情况（实时计算，只读）
-        new() { Key = "InspectionStatus",  Label = "点检状况", SortKey = "inspectionstatus", FilterType = "enum", Width = "100", GroupKey = 4, GroupName = "运行情况",
+        new() { Key = "InspectionStatus",  Label = "点检状况", SortKey = "inspectionstatus", FilterType = "enum", Width = "60", GroupKey = 4, GroupName = "运行情况",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<EquipmentTaskStatus>() },
-        new() { Key = "LastInspectionDate",Label = "最近点检日", SortKey = "lastinspectiondate", Width = "120", GroupKey = 4, GroupName = "运行情况" },
-        new() { Key = "MaintStatus",       Label = "保养状况", SortKey = "maintstatus", FilterType = "enum", Width = "100", GroupKey = 4, GroupName = "运行情况",
+        new() { Key = "LastInspectionDate",Label = "最近点检日", SortKey = "lastinspectiondate", Width = "80", GroupKey = 4, GroupName = "运行情况" },
+        new() { Key = "MaintStatus",       Label = "保养状况", SortKey = "maintstatus", FilterType = "enum", Width = "60", GroupKey = 4, GroupName = "运行情况",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<EquipmentTaskStatus>() },
-        new() { Key = "LastMaintDate",     Label = "最近保养日", SortKey = "lastmaintdate", Width = "120", GroupKey = 4, GroupName = "运行情况" },
-        new() { Key = "RunningStatus",     Label = "运行状态", SortKey = "runningstatus", FilterType = "enum", Width = "100", GroupKey = 4, GroupName = "运行情况",
+        new() { Key = "LastMaintDate",     Label = "最近保养日", SortKey = "lastmaintdate", Width = "80", GroupKey = 4, GroupName = "运行情况" },
+        new() { Key = "RunningStatus",     Label = "运行状态", SortKey = "runningstatus", FilterType = "enum", Width = "60", GroupKey = 4, GroupName = "运行情况",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<RunningStatus>() },
-        new() { Key = "LastRepairDate",    Label = "最近维修日期", SortKey = "lastrepairdate", FilterType = "date", Width = "120", GroupKey = 4, GroupName = "运行情况" },
+        new() { Key = "LastRepairDate",    Label = "最近维修日期", SortKey = "lastrepairdate", FilterType = "date", Width = "80", GroupKey = 4, GroupName = "运行情况" },
     };
 
     // ========== 分组表头 ==========
@@ -191,7 +191,7 @@ public partial class Equipments
             }
             groupKey = gk;
             groupName = col.GroupName ?? "";
-            totalWidth += int.TryParse(col.Width, out var w) ? w : 90;
+            totalWidth += col.GetEffectiveWidthPx(90);
             count++;
             lastKey = gk;
         }
@@ -249,7 +249,9 @@ public partial class Equipments
 
     private async Task ResetColumnDisplay()
     {
-        _allColumns = GetAllColumnDefs();
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         await SaveColumnPrefs();
     }
 
@@ -634,7 +636,11 @@ public partial class Equipments
             {
                 var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
                 if (match != null)
-                    match.Visible = s.Visible;
+                    {
+                        match.Visible = s.Visible;
+
+                        match.UserWidth = s.UserWidth;
+                    }
             }
             var reordered = new List<ColumnDef>();
             foreach (var s in saved)

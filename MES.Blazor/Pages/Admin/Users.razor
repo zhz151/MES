@@ -65,7 +65,7 @@
                         </MudText>
                     </div>
                 </div>
-                <MudTable Breakpoint="Breakpoint.None" @ref="table"
+                <MudTable @ref="table"
                           T="UserDto"
                           ServerData="@LoadDataFromServer"
                           Dense="true"
@@ -95,7 +95,7 @@
                     <RowTemplate Context="item">
                         @foreach (var col in _visibleColumns)
                         {
-                            <MudTd>
+                            <MudTd Class="@col.GetAlignClass()">
                                 @switch (col.Key)
                                 {
                                     case "Seq":
@@ -154,7 +154,7 @@
                         <MudText Typo="Typo.body2" Class="text-center pa-4">加载中...</MudText>
                     </LoadingContent>
                     <PagerContent>
-                        <MudTablePager PageSizeOptions="new int[]{10,20,50,100}" />
+                        <MudTablePager PageSizeOptions="new int[]{10,15,25,50,100}" />
                     </PagerContent>
                 </MudTable>
             </div>

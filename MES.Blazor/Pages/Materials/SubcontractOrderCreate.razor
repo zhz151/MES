@@ -60,19 +60,19 @@
                         else
                         {
                             <div style="overflow-x: auto; overflow-y: auto; margin-top: 8px; max-height: 25vh;">
-                                <MudTable Breakpoint="Breakpoint.None" T="ProcurementStatusDto" Items="@procurementItems" Dense="true" Hover="true" Elevation="0" Class="auto-table">
+                                <MudTable T="ProcurementStatusDto" Items="@procurementItems" Dense="true" Hover="true" Elevation="0" Class="auto-table">
                                     <HeaderContent>
-                                        <MudTh Style="min-width: 120px;">工单号</MudTh>
-                                        <MudTh Style="min-width: 90px;">物料分类</MudTh>
-                                        <MudTh Style="min-width: 110px;">工厂牌号</MudTh>
-                                        <MudTh Style="min-width: 100px;" Class="text-right">计划总量(kg)</MudTh>
-                                        <MudTh Style="min-width: 100px;" Class="text-right">已委外(kg)</MudTh>
-                                        <MudTh Style="min-width: 100px;" Class="text-right">缺少量(kg)</MudTh>
-                                        <MudTh Style="min-width: 110px;">工单执行阶段</MudTh>
-                                        <MudTh Style="min-width: 90px;">原锁执行</MudTh>
-                                        <MudTh Style="min-width: 90px;">工单紧急性</MudTh>
-                                        <MudTh Style="min-width: 90px;">状态</MudTh>
-                                        <MudTh Style="min-width: 50px;">操作</MudTh>
+                                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:210px;">工单号</div></MudTh>
+                                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">物料分类</div></MudTh>
+                                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">工厂牌号</div></MudTh>
+                                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">计划总量(kg)</div></MudTh>
+                                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">已委外(kg)</div></MudTh>
+                                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">缺少量(kg)</div></MudTh>
+                                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">工单执行阶段</div></MudTh>
+                                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">原锁执行</div></MudTh>
+                                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">工单紧急性</div></MudTh>
+                                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">状态</div></MudTh>
+                                        <MudTh Style="width:50px;">操作</MudTh>
                                     </HeaderContent>
                                     <RowTemplate>
                                         <MudTd>
@@ -159,24 +159,24 @@
             <div id="subcontract-create-table"><div style="overflow-x: auto;">
                     <MudTable T="ReturnItemRow" Items="@returnItems" Dense="true" Hover="true" Elevation="0" Class="auto-table">
                         <HeaderContent>
-                            <MudTh Style="min-width: 40px;">行号</MudTh>
-                            <MudTh Style="min-width: 100px;">来源工单号</MudTh>
-                            <MudTh Style="min-width: 100px;">物料分类<span class="required-star">*</span></MudTh>
-                            <MudTh Style="min-width: 90px;">工厂牌号</MudTh>
-                            <MudTh Style="min-width: 100px;">加工规格<span class="required-star">*</span></MudTh>
-                            <MudTh Style="min-width: 70px;">单重</MudTh>
-                            <MudTh Style="min-width: 70px;">需求支数</MudTh>
-                            <MudTh Style="min-width: 80px;">需求重量</MudTh>
-                            <MudTh Style="min-width: 70px;">投料制成倍</MudTh>
-                            <MudTh Style="min-width: 100px;">状态说明</MudTh>
-                            <MudTh Style="min-width: 100px;">备注</MudTh>
-                            <MudTh Style="min-width: 80px;">计价单位</MudTh>
-                            <MudTh Style="min-width: 70px;">单价</MudTh>
-                            <MudTh Style="min-width: 80px;">估算金额(元)</MudTh>
-                            <MudTh Style="min-width: 50px;">操作</MudTh>
+                            <MudTh Style="width:40px;">行号</MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:200px;">来源工单号</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">物料分类<span class="required-star">*</span></div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">工厂牌号</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:70px;">加工规格<span class="required-star">*</span></div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:70px;">单重</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">需求支数</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">需求重量</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">投料制成倍</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:180px;">状态说明</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:240px;">备注</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">计价单位</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:70px;">单价</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">估算金额(元)</div></MudTh>
+                            <MudTh Style="width:50px;">操作</MudTh>
                         </HeaderContent>
                         <RowTemplate Context="item">
-                            <MudTd><MudText Typo="Typo.body2">@item.Sequence</MudText></MudTd>
+                            <MudTd Class="text-center"><MudText Typo="Typo.body2">@item.Sequence</MudText></MudTd>
                             <MudTd>
                                 <div style="display: flex; align-items: center; gap: 4px;">
                                     <MudTextField T="string" @bind-Value="item.SourceWorkOrderNo" Dense="true" Variant="Variant.Outlined" Size="Size.Small"/>

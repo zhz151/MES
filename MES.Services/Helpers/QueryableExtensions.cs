@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using System.Reflection;
+using Microsoft.EntityFrameworkCore;
 using MES.Core.Models;
 
 namespace MES.Services.Helpers;
@@ -96,6 +97,62 @@ public static class QueryableExtensions
 
         var lambda = Expression.Lambda<Func<T, bool>>(combined, param);
         return query.Where(lambda);
+    }
+
+    /// <summary>
+    /// 多值字段筛选（存储为分隔符拼接串，如英文逗号/「、」）：按分隔符分量匹配（多个选中值为 OR）。
+    /// 用于列头 ExcelFilter 的多值字段——通用 <see cref="ApplyFilters{T}"/> 的 in 是整串精确相等，匹配不到组合值。
+    /// </summary>
+    public static IQueryable<T> ApplyMultiValueInFilter<T>(
+        this IQueryable<T> query, string propertyName, IEnumerable<string>? values, string separator = ",")
+    {
+        var list = (values ?? Enumerable.Empty<string>())
+            .Where(v => !string.IsNullOrWhiteSpace(v))
+            .Select(v => v.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (list.Count == 0)
+            return query;
+
+        Expression<Func<T, bool>>? pred = null;
+        foreach (var raw in list)
+        {
+            var v = raw;
+            var field = propertyName;
+            var sep = separator;
+            Expression<Func<T, bool>> one = e =>
+                EF.Property<string>(e!, field) != null
+                && (sep + EF.Property<string>(e!, field) + sep).Contains(sep + v + sep);
+            pred = pred == null ? one : OrElse(pred, one);
+        }
+        return pred == null ? query : query.Where(pred);
+    }
+
+    /// <summary>合并两个同参数谓词为 OR（EF 无法翻译 Expression.Invoke，须做参数替换）。</summary>
+    private static Expression<Func<T, bool>> OrElse<T>(
+        Expression<Func<T, bool>> left,
+        Expression<Func<T, bool>> right)
+    {
+        var param = left.Parameters[0];
+        var body = Expression.OrElse(
+            left.Body,
+            new ParameterReplaceVisitor(right.Parameters[0], param).Visit(right.Body));
+        return Expression.Lambda<Func<T, bool>>(body, param);
+    }
+
+    private sealed class ParameterReplaceVisitor : ExpressionVisitor
+    {
+        private readonly ParameterExpression _from;
+        private readonly ParameterExpression _to;
+
+        public ParameterReplaceVisitor(ParameterExpression from, ParameterExpression to)
+        {
+            _from = from;
+            _to = to;
+        }
+
+        protected override Expression VisitParameter(ParameterExpression node)
+            => node == _from ? _to : base.VisitParameter(node);
     }
 
     // ==================== 私有帮助方法 ====================
@@ -369,6 +426,33 @@ public static class QueryableExtensions
                 return Expression.AndAlso(hasValue, decimalContainsCall);
             }
             return Expression.Call(decimalList, decimalContains, member);
+        }
+
+        // DateTimeOffset 类型（含 Nullable<DateTimeOffset>）— 审计时间列（CreatedTime/UpdatedTime）
+        // 选项值可为 "yyyy-MM-dd"（按日匹配）或 "yyyy-MM-dd HH:mm"（按分钟匹配），按本地时区解释
+        if (underlyingType == typeof(DateTimeOffset))
+        {
+            Expression? offsetCondition = null;
+            var valueMember = member.Type == underlyingType
+                ? member
+                : Expression.Property(member, "Value");
+            foreach (var v in values)
+            {
+                if (string.IsNullOrWhiteSpace(v) || !DateTime.TryParse(v.Trim(), out var dt)) continue;
+                var hasTime = v.Contains(':');
+                var offset = TimeZoneInfo.Local.GetUtcOffset(dt);
+                var start = new DateTimeOffset(DateTime.SpecifyKind(hasTime ? dt : dt.Date, DateTimeKind.Unspecified), offset);
+                var end = hasTime ? start.AddMinutes(1) : start.AddDays(1);
+                Expression one = Expression.AndAlso(
+                    Expression.GreaterThanOrEqual(valueMember, Expression.Constant(start, underlyingType)),
+                    Expression.LessThan(valueMember, Expression.Constant(end, underlyingType)));
+                if (member.Type != underlyingType)
+                    one = Expression.AndAlso(Expression.Property(member, "HasValue"), one);
+                offsetCondition = offsetCondition == null ? one : Expression.OrElse(offsetCondition, one);
+            }
+            if (offsetCondition != null)
+                return offsetCondition;
+            return null;
         }
 
         // 字符串列表

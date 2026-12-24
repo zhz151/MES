@@ -51,13 +51,13 @@ public partial class ColdRollMachineConfigs
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "ProcessType",        Label = "机型",         SortKey = "processtype",        IsRequired = true },
-        new() { Key = "OwnedCount",         Label = "本厂数量",     SortKey = "ownedcount" },
-        new() { Key = "MinMachines",        Label = "最小机台数",   SortKey = "minmachines" },
-        new() { Key = "MaxMachines",        Label = "最大机台数",   SortKey = "maxmachines" },
-        new() { Key = "EstimatedDailyOutput", Label = "估算单机日产(kg/天)", SortKey = "estimateddailyoutput" },
-        new() { Key = "Remark",             Label = "备注",         SortKey = "remark" },
-        new() { Key = "UpdatedTime",        Label = "更新时间",     SortKey = "updatedtime" },
+        new() { Key = "ProcessType", Width = "60",        Label = "机型",         SortKey = "processtype",        IsRequired = true },
+        new() { Key = "OwnedCount", Width = "60",         Label = "本厂数量",     SortKey = "ownedcount" },
+        new() { Key = "MinMachines", Width = "60",        Label = "最小机台数",   SortKey = "minmachines" },
+        new() { Key = "MaxMachines", Width = "60",        Label = "最大机台数",   SortKey = "maxmachines" },
+        new() { Key = "EstimatedDailyOutput", Width = "80", Label = "估算单机日产(kg/天)", SortKey = "estimateddailyoutput" },
+        new() { Key = "Remark", Width = "160",             Label = "备注",         SortKey = "remark" },
+        new() { Key = "UpdatedTime", Width = "120",        Label = "更新时间",     SortKey = "updatedtime" },
     };
 
     // ========== 服务端数据加载 ==========
@@ -162,7 +162,9 @@ public partial class ColdRollMachineConfigs
 
     private async Task ResetColumnDisplay()
     {
-        _allColumns = GetAllColumnDefs();
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         await SaveColumnPrefs();
         if (table != null) await table.ReloadServerData();
     }
@@ -190,7 +192,11 @@ public partial class ColdRollMachineConfigs
             {
                 var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
                 if (match != null)
-                    match.Visible = s.Visible;
+                    {
+                        match.Visible = s.Visible;
+
+                        match.UserWidth = s.UserWidth;
+                    }
             }
             var reordered = new List<ColumnDef>();
             foreach (var s in saved)

@@ -44,7 +44,7 @@ public partial class SubcontractFinishedOrderCreate
                             || _loaded.Status != SubcontractOrderStatus.Completed
                             || _loaded.IsForceCompleted;
 
-    // 分组表头宽度（与下方 MudTh 的 min-width 逐列同值，改列宽须同步；渲染后由 initGroupHeaders 实测覆盖）
+    // 分组表头宽度（与下方 MudTh 的 width 逐列同值，改列宽须同步；渲染后由 initGroupHeaders 实测覆盖）
     private const int RowNoWidth = 50;
     private const int Group1Width = 840;   // ① 基本信息 110+140+150+120+80+110+130
     private const int Group2Width = 950;   // ② 发出物料 90+100+120+90+100+80+100+80+90+100

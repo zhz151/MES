@@ -244,6 +244,8 @@ public partial class ColdRollPlans
                     RebuildColumnDefs();
             }
 
+            RestoreColumnWidths(savedState.Extras);
+
             if (savedState.Extras?.ContainsKey("selectedSection") == true)
             {
                 var savedSection = savedState.Extras["selectedSection"];
@@ -783,11 +785,23 @@ public partial class ColdRollPlans
 
     private async Task ResetColumnDisplay()
     {
+        // 重置只恢复显隐与顺序，保留用户列宽（2026-12-24）
+        var prevWidths = _allColumns
+            .Where(c => !string.IsNullOrWhiteSpace(c.UserWidth))
+            .ToDictionary(c => c.Key, c => c.UserWidth!, StringComparer.OrdinalIgnoreCase);
         RebuildColumnDefs(); // 全列可见（保持当前视图：明细/简化）
+        foreach (var col in _allColumns)
+        {
+            if (prevWidths.TryGetValue(col.Key, out var w))
+                col.UserWidth = w;
+        }
         var savedState = await PageState.LoadAsync("coldrollplans");
         if (savedState != null)
         {
             savedState.Extras?.Remove("columnVisibility");
+            savedState.Extras?.Remove("columnWidths");
+            if (savedState.Extras != null && prevWidths.Count > 0)
+                savedState.Extras["columnWidths"] = JsonSerializer.Serialize(prevWidths);
             await PageState.SaveAsync("coldrollplans", savedState);
         }
         if (table != null)
@@ -812,6 +826,23 @@ public partial class ColdRollPlans
             }
             catch { }
         }
+        RestoreColumnWidths(savedState?.Extras);
+    }
+
+    private void RestoreColumnWidths(Dictionary<string, string>? extras)
+    {
+        if (extras?.ContainsKey("columnWidths") != true) return;
+        try
+        {
+            var widths = JsonSerializer.Deserialize<Dictionary<string, string>>(extras["columnWidths"]);
+            if (widths == null) return;
+            foreach (var col in _allColumns)
+            {
+                if (widths.TryGetValue(col.Key, out var w) && !string.IsNullOrWhiteSpace(w))
+                    col.UserWidth = w;
+            }
+        }
+        catch { }
     }
 
     // ========== 排程模式 ==========
@@ -1365,53 +1396,53 @@ public partial class ColdRollPlans
     {
         var g1 = new List<ColumnDef>
         {
-            new() { Key = "ShortDisplay",  Label = "简化",       Width = "100", GroupKey = 1, GroupName = "规格信息" },
-            new() { Key = "ProcessType",   Label = "冷轧类型",   Width = "100", GroupKey = 1, GroupName = "规格信息" },
-            new() { Key = "BilletSpec",    Label = "轧坯规格",   Width = "120", GroupKey = 1, GroupName = "规格信息" },
-            new() { Key = "RollingSpec",   Label = "轧制规格",   Width = "120", GroupKey = 1, GroupName = "规格信息" },
-            new() { Key = "ProductStatus", Label = "产类",       Width = "100", GroupKey = 1, GroupName = "规格信息" },
-            new() { Key = "MergeDisplay",  Label = "合并",       Width = "180", GroupKey = 1, GroupName = "规格信息" },
+            new() { Key = "ShortDisplay",  Label = "简化",       Width = "60", GroupKey = 1, GroupName = "规格信息" },
+            new() { Key = "ProcessType",   Label = "冷轧类型",   Width = "60", GroupKey = 1, GroupName = "规格信息" },
+            new() { Key = "BilletSpec",    Label = "轧坯规格",   Width = "60", GroupKey = 1, GroupName = "规格信息" },
+            new() { Key = "RollingSpec",   Label = "轧制规格",   Width = "80", GroupKey = 1, GroupName = "规格信息" },
+            new() { Key = "ProductStatus", Label = "产类",       Width = "60", GroupKey = 1, GroupName = "规格信息" },
+            new() { Key = "MergeDisplay",  Label = "合并",       Width = "160", GroupKey = 1, GroupName = "规格信息" },
         };
 
         var g2 = new List<ColumnDef>
         {
-            new() { Key = "MachineNo",          Label = "在轧单位或设备",     Width = "140", GroupKey = 2, GroupName = "近日在轧" },
-            new() { Key = "WeightProd",         Label = "在轧",        Width = "100", GroupKey = 2, GroupName = "近日在轧" },
-            new() { Key = "WeightProdUrgent",   Label = "在轧(优先急)", Width = "120", GroupKey = 2, GroupName = "近日在轧" },
-            new() { Key = "WeightProdUrgentSub",  Label = "在轧(顺位急)", Width = "120", GroupKey = 2, GroupName = "近日在轧" },
-            new() { Key = "WeightProdUrgentOther", Label = "在轧(待料急)", Width = "110", GroupKey = 2, GroupName = "近日在轧" },
+            new() { Key = "MachineNo",          Label = "在轧单位或设备",     Width = "90", GroupKey = 2, GroupName = "近日在轧" },
+            new() { Key = "WeightProd",         Label = "在轧",        Width = "60", GroupKey = 2, GroupName = "近日在轧" },
+            new() { Key = "WeightProdUrgent",   Label = "在轧(优先急)", Width = "60", GroupKey = 2, GroupName = "近日在轧" },
+            new() { Key = "WeightProdUrgentSub",  Label = "在轧(顺位急)", Width = "60", GroupKey = 2, GroupName = "近日在轧" },
+            new() { Key = "WeightProdUrgentOther", Label = "在轧(待料急)", Width = "60", GroupKey = 2, GroupName = "近日在轧" },
         };
 
         var g3 = new List<ColumnDef>
         {
-            new() { Key = "WeightWaitNear",          Label = "近日待轧",          Width = "100", GroupKey = 3, GroupName = "近日待轧" },
-            new() { Key = "WeightWaitNearUrgent",    Label = "近日待轧(优先急)", Width = "120", GroupKey = 3, GroupName = "近日待轧" },
-            new() { Key = "WeightWaitNearBackUrgent", Label = "近日待轧(顺位急)", Width = "120", GroupKey = 3, GroupName = "近日待轧" },
-            new() { Key = "WeightWaitNearOtherUrgent", Label = "近日待轧(待料急)", Width = "130", GroupKey = 3, GroupName = "近日待轧" },
+            new() { Key = "WeightWaitNear",          Label = "近日待轧",          Width = "60", GroupKey = 3, GroupName = "近日待轧" },
+            new() { Key = "WeightWaitNearUrgent",    Label = "近日待轧(优先急)", Width = "70", GroupKey = 3, GroupName = "近日待轧" },
+            new() { Key = "WeightWaitNearBackUrgent", Label = "近日待轧(顺位急)", Width = "70", GroupKey = 3, GroupName = "近日待轧" },
+            new() { Key = "WeightWaitNearOtherUrgent", Label = "近日待轧(待料急)", Width = "70", GroupKey = 3, GroupName = "近日待轧" },
         };
 
         var g4 = new List<ColumnDef>
         {
-            new() { Key = "WeightToday",    Label = "待轧今日", Width = "90",  GroupKey = 4, GroupName = "待轧分布" },
-            new() { Key = "WeightTomorrow", Label = "待轧明日", Width = "90",  GroupKey = 4, GroupName = "待轧分布" },
-            new() { Key = "WeightDayAfter", Label = "待轧后日", Width = "90",  GroupKey = 4, GroupName = "待轧分布" },
-            new() { Key = "WeightExt3",     Label = "待轧延3",  Width = "80",  GroupKey = 4, GroupName = "待轧分布" },
-            new() { Key = "WeightExt4",     Label = "待轧延4",  Width = "80",  GroupKey = 4, GroupName = "待轧分布" },
-            new() { Key = "WeightExt5",     Label = "待轧延5",  Width = "80",  GroupKey = 4, GroupName = "待轧分布" },
-            new() { Key = "WeightDistant",  Label = "远日量",    Width = "90",  GroupKey = 4, GroupName = "待轧分布" },
+            new() { Key = "WeightToday",    Label = "待轧今日", Width = "60",  GroupKey = 4, GroupName = "待轧分布" },
+            new() { Key = "WeightTomorrow", Label = "待轧明日", Width = "60",  GroupKey = 4, GroupName = "待轧分布" },
+            new() { Key = "WeightDayAfter", Label = "待轧后日", Width = "60",  GroupKey = 4, GroupName = "待轧分布" },
+            new() { Key = "WeightExt3",     Label = "待轧延3",  Width = "60",  GroupKey = 4, GroupName = "待轧分布" },
+            new() { Key = "WeightExt4",     Label = "待轧延4",  Width = "60",  GroupKey = 4, GroupName = "待轧分布" },
+            new() { Key = "WeightExt5",     Label = "待轧延5",  Width = "60",  GroupKey = 4, GroupName = "待轧分布" },
+            new() { Key = "WeightDistant",  Label = "远日量",    Width = "60",  GroupKey = 4, GroupName = "待轧分布" },
         };
 
         var g5 = new List<ColumnDef>
         {
-            new() { Key = "WeightTotal",    Label = "工艺总量",  Width = "100", GroupKey = 5, GroupName = "合计" },
+            new() { Key = "WeightTotal",    Label = "工艺总量",  Width = "60", GroupKey = 5, GroupName = "合计" },
         };
 
         var g6 = new List<ColumnDef>
         {
-            new() { Key = "CompletionType", Label = "在轧要求", Width = "90",  GroupKey = 6, GroupName = "排程设置", FilterType = "enum", EnumOptions = DisplayHelper.GetCompletionTypeOptions() },
-            new() { Key = "RollType",       Label = "待轧要求", Width = "90",  GroupKey = 6, GroupName = "排程设置", FilterType = "enum", EnumOptions = DisplayHelper.GetRollTypeOptions() },
-            new() { Key = "SchedMachineNo", Label = "待轧单位或设备", Width = "110", GroupKey = 6, GroupName = "排程设置", FilterType = "string" },
-            new() { Key = "DailyOutput",    Label = "单机单日量(kg/天)", Width = "130", GroupKey = 6, GroupName = "排程设置" },
+            new() { Key = "CompletionType", Label = "在轧要求", Width = "70",  GroupKey = 6, GroupName = "排程设置", FilterType = "enum", EnumOptions = DisplayHelper.GetCompletionTypeOptions() },
+            new() { Key = "RollType",       Label = "待轧要求", Width = "70",  GroupKey = 6, GroupName = "排程设置", FilterType = "enum", EnumOptions = DisplayHelper.GetRollTypeOptions() },
+            new() { Key = "SchedMachineNo", Label = "待轧单位或设备", Width = "90", GroupKey = 6, GroupName = "排程设置", FilterType = "string" },
+            new() { Key = "DailyOutput",    Label = "单机单日量(kg/天)", Width = "70", GroupKey = 6, GroupName = "排程设置" },
         };
 
         return g1.Concat(g2).Concat(g3).Concat(g4).Concat(g5).Concat(g6).ToList();
@@ -1421,50 +1452,50 @@ public partial class ColdRollPlans
     {
         var g1 = new List<ColumnDef>
         {
-            new() { Key = "ShortDisplay",  Label = "外径跨度",  Width = "100", GroupKey = 1, GroupName = "规格信息" },
-            new() { Key = "ProcessType",   Label = "冷轧类型",  Width = "100", GroupKey = 1, GroupName = "规格信息" },
-            new() { Key = "ProductStatus", Label = "产类",      Width = "100", GroupKey = 1, GroupName = "规格信息" },
+            new() { Key = "ShortDisplay",  Label = "外径跨度",  Width = "60", GroupKey = 1, GroupName = "规格信息" },
+            new() { Key = "ProcessType",   Label = "冷轧类型",  Width = "60", GroupKey = 1, GroupName = "规格信息" },
+            new() { Key = "ProductStatus", Label = "产类",      Width = "60", GroupKey = 1, GroupName = "规格信息" },
         };
 
         var g2 = new List<ColumnDef>
         {
-            new() { Key = "MachineNo",          Label = "在轧单位或设备",     Width = "140", GroupKey = 2, GroupName = "近日在轧" },
-            new() { Key = "WeightProd",         Label = "在轧",        Width = "100", GroupKey = 2, GroupName = "近日在轧" },
-            new() { Key = "WeightProdUrgent",   Label = "在轧(优先急)", Width = "120", GroupKey = 2, GroupName = "近日在轧" },
-            new() { Key = "WeightProdUrgentSub",  Label = "在轧(顺位急)", Width = "120", GroupKey = 2, GroupName = "近日在轧" },
-            new() { Key = "WeightProdUrgentOther", Label = "在轧(待料急)", Width = "110", GroupKey = 2, GroupName = "近日在轧" },
+            new() { Key = "MachineNo",          Label = "在轧单位或设备",     Width = "90", GroupKey = 2, GroupName = "近日在轧" },
+            new() { Key = "WeightProd",         Label = "在轧",        Width = "60", GroupKey = 2, GroupName = "近日在轧" },
+            new() { Key = "WeightProdUrgent",   Label = "在轧(优先急)", Width = "60", GroupKey = 2, GroupName = "近日在轧" },
+            new() { Key = "WeightProdUrgentSub",  Label = "在轧(顺位急)", Width = "60", GroupKey = 2, GroupName = "近日在轧" },
+            new() { Key = "WeightProdUrgentOther", Label = "在轧(待料急)", Width = "60", GroupKey = 2, GroupName = "近日在轧" },
         };
 
         var g3 = new List<ColumnDef>
         {
-            new() { Key = "WeightWaitNear",          Label = "近日待轧",          Width = "100", GroupKey = 3, GroupName = "近日待轧" },
-            new() { Key = "WeightWaitNearUrgent",    Label = "近日待轧(优先急)", Width = "120", GroupKey = 3, GroupName = "近日待轧" },
-            new() { Key = "WeightWaitNearBackUrgent", Label = "近日待轧(顺位急)", Width = "120", GroupKey = 3, GroupName = "近日待轧" },
-            new() { Key = "WeightWaitNearOtherUrgent", Label = "近日待轧(待料急)", Width = "130", GroupKey = 3, GroupName = "近日待轧" },
+            new() { Key = "WeightWaitNear",          Label = "近日待轧",          Width = "60", GroupKey = 3, GroupName = "近日待轧" },
+            new() { Key = "WeightWaitNearUrgent",    Label = "近日待轧(优先急)", Width = "70", GroupKey = 3, GroupName = "近日待轧" },
+            new() { Key = "WeightWaitNearBackUrgent", Label = "近日待轧(顺位急)", Width = "70", GroupKey = 3, GroupName = "近日待轧" },
+            new() { Key = "WeightWaitNearOtherUrgent", Label = "近日待轧(待料急)", Width = "70", GroupKey = 3, GroupName = "近日待轧" },
         };
 
         var g4 = new List<ColumnDef>
         {
-            new() { Key = "WeightToday",    Label = "待轧今日", Width = "90",  GroupKey = 4, GroupName = "待轧分布" },
-            new() { Key = "WeightTomorrow", Label = "待轧明日", Width = "90",  GroupKey = 4, GroupName = "待轧分布" },
-            new() { Key = "WeightDayAfter", Label = "待轧后日", Width = "90",  GroupKey = 4, GroupName = "待轧分布" },
-            new() { Key = "WeightExt3",     Label = "待轧延3",  Width = "80",  GroupKey = 4, GroupName = "待轧分布" },
-            new() { Key = "WeightExt4",     Label = "待轧延4",  Width = "80",  GroupKey = 4, GroupName = "待轧分布" },
-            new() { Key = "WeightExt5",     Label = "待轧延5",  Width = "80",  GroupKey = 4, GroupName = "待轧分布" },
-            new() { Key = "WeightDistant",  Label = "远日量",    Width = "90",  GroupKey = 4, GroupName = "待轧分布" },
+            new() { Key = "WeightToday",    Label = "待轧今日", Width = "60",  GroupKey = 4, GroupName = "待轧分布" },
+            new() { Key = "WeightTomorrow", Label = "待轧明日", Width = "60",  GroupKey = 4, GroupName = "待轧分布" },
+            new() { Key = "WeightDayAfter", Label = "待轧后日", Width = "60",  GroupKey = 4, GroupName = "待轧分布" },
+            new() { Key = "WeightExt3",     Label = "待轧延3",  Width = "60",  GroupKey = 4, GroupName = "待轧分布" },
+            new() { Key = "WeightExt4",     Label = "待轧延4",  Width = "60",  GroupKey = 4, GroupName = "待轧分布" },
+            new() { Key = "WeightExt5",     Label = "待轧延5",  Width = "60",  GroupKey = 4, GroupName = "待轧分布" },
+            new() { Key = "WeightDistant",  Label = "远日量",    Width = "60",  GroupKey = 4, GroupName = "待轧分布" },
         };
 
         var g5 = new List<ColumnDef>
         {
-            new() { Key = "WeightTotal",    Label = "工艺总量",  Width = "100", GroupKey = 5, GroupName = "合计" },
+            new() { Key = "WeightTotal",    Label = "工艺总量",  Width = "60", GroupKey = 5, GroupName = "合计" },
         };
 
         var g6 = new List<ColumnDef>
         {
-            new() { Key = "CompletionType", Label = "在轧要求", Width = "90",  GroupKey = 6, GroupName = "排程设置", FilterType = "enum", EnumOptions = DisplayHelper.GetCompletionTypeOptions() },
-            new() { Key = "RollType",       Label = "待轧要求", Width = "90",  GroupKey = 6, GroupName = "排程设置", FilterType = "enum", EnumOptions = DisplayHelper.GetRollTypeOptions() },
-            new() { Key = "SchedMachineNo", Label = "待轧单位或设备", Width = "110", GroupKey = 6, GroupName = "排程设置", FilterType = "string" },
-            new() { Key = "DailyOutput",    Label = "单机单日量(kg/天)", Width = "130", GroupKey = 6, GroupName = "排程设置" },
+            new() { Key = "CompletionType", Label = "在轧要求", Width = "70",  GroupKey = 6, GroupName = "排程设置", FilterType = "enum", EnumOptions = DisplayHelper.GetCompletionTypeOptions() },
+            new() { Key = "RollType",       Label = "待轧要求", Width = "70",  GroupKey = 6, GroupName = "排程设置", FilterType = "enum", EnumOptions = DisplayHelper.GetRollTypeOptions() },
+            new() { Key = "SchedMachineNo", Label = "待轧单位或设备", Width = "90", GroupKey = 6, GroupName = "排程设置", FilterType = "string" },
+            new() { Key = "DailyOutput",    Label = "单机单日量(kg/天)", Width = "70", GroupKey = 6, GroupName = "排程设置" },
         };
 
         return g1.Concat(g2).Concat(g3).Concat(g4).Concat(g5).Concat(g6).ToList();
@@ -1558,7 +1589,7 @@ public partial class ColdRollPlans
         foreach (var col in _visibleColumns)
         {
             if (col.GroupKey == null) continue;
-            var colWidth = int.TryParse(col.Width, out var w) ? w : 100;
+            var colWidth = col.GetEffectiveWidthPx(100);
             var groupName = col.GroupName ?? "";
 
             if (groupName != currentGroup.Name)
@@ -1615,16 +1646,6 @@ public partial class ColdRollPlans
         return cls;
     }
 
-    /// <summary>单元格对齐：数值类字段居中，其它字段靠左</summary>
-    private static string GetAlignClass(ColumnDef col) => col.Key switch
-    {
-        "WeightProd" or "WeightProdUrgent" or "WeightProdUrgentSub" or "WeightProdUrgentOther" or
-        "WeightWaitNear" or "WeightWaitNearUrgent" or "WeightWaitNearBackUrgent" or "WeightWaitNearOtherUrgent" or
-        "WeightToday" or "WeightTomorrow" or "WeightDayAfter" or
-        "WeightExt3" or "WeightExt4" or "WeightExt5" or "WeightDistant" or "WeightTotal" or
-        "DailyOutput" => "text-center",
-        _ => ""
-    };
 
     // ========== 页脚汇总 ==========
     private void ComputePageSums()
@@ -1675,6 +1696,7 @@ public partial class ColdRollPlans
     {
         var extras = new Dictionary<string, string>();
         extras["columnVisibility"] = JsonSerializer.Serialize(_allColumns.Where(c => c.Visible).Select(c => c.Key).ToList());
+        extras["columnWidths"] = JsonSerializer.Serialize(_allColumns.Where(c => !string.IsNullOrWhiteSpace(c.UserWidth)).ToDictionary(c => c.Key, c => c.UserWidth!));
         extras["isSimplifiedView"] = _isSimplifiedView ? "true" : "false";
         extras["selectedSection"] = _selectedSection ?? "全部";
 

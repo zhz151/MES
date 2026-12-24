@@ -74,14 +74,6 @@ public partial class WarehouseInventory
     private List<ColumnDef> _visibleColumns =>
         _allColumns.Where(c => c.IsApplicable && c.Visible).ToList();
 
-    // ========== 数值列（数据格居中） ==========
-    private static readonly HashSet<string> _centerColumnKeys = new(StringComparer.Ordinal)
-    {
-        "MinLength", "MaxLength",
-        "InitialQuantity", "InitialWeight", "UnitWeight", "Meters",
-        "RemainingMeters", "RemainingQuantity", "RemainingWeight"
-    };
-    private static bool IsNumericColumn(ColumnDef col) => _centerColumnKeys.Contains(col.Key);
 
     // 多选
     private HashSet<InventoryBatchDto> _selectedItems = new();
@@ -503,7 +495,7 @@ public partial class WarehouseInventory
     // ========== B23 分组列标题栏 ==========
 
     private int _totalTableWidth =>
-        40 + _visibleColumns.Sum(c => GetColWidth(c.Key));
+        40 + _visibleColumns.Sum(c => c.GetEffectiveWidthPx(GetColWidth(c.Key)));
 
     private List<GroupHeaderInfo> _groupHeaders => GetGroupHeaders();
 
@@ -537,7 +529,7 @@ public partial class WarehouseInventory
                 totalWidth = 0; count = 0;
             }
             groupKey = gk; groupName = col.GroupName ?? "";
-            totalWidth += GetColWidth(col.Key);
+            totalWidth += col.GetEffectiveWidthPx(GetColWidth(col.Key));
             count++; lastKey = gk;
         }
         if (count > 0)
@@ -757,7 +749,9 @@ public partial class WarehouseInventory
     /// <summary>重置列显示：恢复当前仓库的默认显隐与模板列序</summary>
     private async Task ResetColumnDisplay()
     {
-        _allColumns = GetAllColumnDefs();
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         ApplyWarehouseDefaults(_allColumns, warehouseCode);
         await SaveColumnPrefs();
         if (table != null) await table.ReloadServerData();
@@ -901,7 +895,11 @@ public partial class WarehouseInventory
             {
                 var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
                 if (match != null)
-                    match.Visible = s.Visible;
+                    {
+                        match.Visible = s.Visible;
+
+                        match.UserWidth = s.UserWidth;
+                    }
             }
             var reordered = new List<ColumnDef>();
             foreach (var s in saved)

@@ -440,3 +440,323 @@ window.syncTableHeaderAlign = function () {
     }
 })();
 
+// ============================================================
+// 表头均衡折行（2026-12-24 全局）
+// ------------------------------------------------------------
+// 背景：app.css 的 text-wrap: balance 是浏览器的近似算法（窄列下 Chrome 的
+//       二分最小行宽 + overflow-wrap 组合会给出 3+1+2 这类不均衡折行），
+//       无法稳定保证「6 字折 3 行 = 2+2+2」「4 字 = 2+2」。
+// 做法：按「列实际可用宽度 + 真实字宽」（canvas 测量）算出最少行数，
+//       再用 DP 把文字均分到各行（最小化最大行宽），把换行符写进文本并加
+//       .th-balanced（white-space: pre-line）。纯 CSS 的 balance 仍作兜底。
+// 范围：thead 内只含文本的容器（无 <br>、无元素子节点）；含图标/筛选按钮的 th
+//       由内层文本 span 承担，不受影响；.th-two-line（HeaderLines 显式换行）跳过；
+//       纯英文/数字标签不处理（避免拆单词）。
+// 幂等：结果与当前文本相同则不重写；Blazor 重渲染破坏 class/文本后重新计算。
+// ============================================================
+(function () {
+    if (window.__headerBalanceInstalled) return;
+    window.__headerBalanceInstalled = true;
+
+    var CJK_RE = /[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/;
+    var ARROW_RE = /^[▼▲↑↓▷◁]+$/;
+
+    // 拆分不可断行单元：中文逐字、连续 ASCII 成一个词、空白单独；
+    // 排序箭头（▼/▲ 等）与前一个单元合并，避免箭头单独占一行
+    function splitUnits(text) {
+        var units = [], buf = '';
+        for (var i = 0; i < text.length; i++) {
+            var ch = text[i];
+            if (ch === ' ' || ch === '\t' || ch === '\u3000') {
+                if (buf) { units.push(buf); buf = ''; }
+                units.push(' ');
+            } else if (CJK_RE.test(ch)) {
+                if (buf) { units.push(buf); buf = ''; }
+                units.push(ch);
+            } else {
+                buf += ch;
+            }
+        }
+        if (buf) units.push(buf);
+        var merged = [];
+        for (var j = 0; j < units.length; j++) {
+            if (ARROW_RE.test(units[j])
+                && merged.length > 0 && merged[merged.length - 1] === ' ') {
+                merged.pop();
+                merged[merged.length - 1] += ' ' + units[j];
+            } else {
+                merged.push(units[j]);
+            }
+        }
+        return merged;
+    }
+
+    // 贪心折行得到的行数（即「自然换行」最少需要几行）
+    function greedyLineCount(widths, avail) {
+        var n = 1, cur = 0;
+        for (var i = 0; i < widths.length; i++) {
+            if (cur > 0 && cur + widths[i] > avail + 0.5) { n++; cur = 0; }
+            cur += widths[i];
+        }
+        return n;
+    }
+
+    // 把 units 分成 n 行：每行宽 ≤ avail，最小化最大行宽（DP）。无解返回 null
+    function splitBalanced(units, widths, n, avail) {
+        var m = units.length;
+        if (n <= 0 || m < n) return null;
+        var prefix = [0];
+        for (var i = 0; i < m; i++) prefix.push(prefix[i] + widths[i]);
+        var INF = Infinity, dp = [], cut = [];
+        for (var j = 0; j <= n; j++) {
+            dp.push(new Array(m + 1).fill(INF));
+            cut.push(new Array(m + 1).fill(-1));
+        }
+        dp[0][0] = 0;
+        for (var jj = 1; jj <= n; jj++) {
+            for (var i2 = 1; i2 <= m; i2++) {
+                for (var k = jj - 1; k < i2; k++) {
+                    var w = prefix[i2] - prefix[k];
+                    if (w > avail + 0.5) continue;
+                    var cost = Math.max(dp[jj - 1][k], w);
+                    // <=：同代价时取更靠后的切点（后面的行短、前面的行先填满），
+                    //     5 字 3 行 → 2+2+1 而不是 1+2+2
+                    if (cost <= dp[jj][i2]) { dp[jj][i2] = cost; cut[jj][i2] = k; }
+                }
+            }
+        }
+        if (!isFinite(dp[n][m])) return null;
+        var lines = [], cur = m;
+        for (var j3 = n; j3 >= 1; j3--) {
+            var prev = cut[j3][cur];
+            if (prev < 0) return null;
+            var line = units.slice(prev, cur).join('').trim();
+            if (!line) return null;
+            lines.unshift(line);
+            cur = prev;
+        }
+        return lines;
+    }
+
+    // 收集 th 内「仅含文本/注释节点」的文本容器（无元素子节点、无 <br>）
+    function textContainers(th) {
+        var result = [];
+        var walker = document.createTreeWalker(th, NodeFilter.SHOW_TEXT);
+        var node;
+        while ((node = walker.nextNode())) {
+            if (!node.nodeValue || !node.nodeValue.trim()) continue;
+            var el = node.parentElement;
+            if (!el || result.indexOf(el) !== -1) continue;
+            var hasEl = false;
+            for (var c = el.firstChild; c; c = c.nextSibling) {
+                if (c.nodeType !== 1) continue;
+                hasEl = true; // 含 <br> / 图标 / 子元素一律跳过
+                break;
+            }
+            if (hasEl) continue;
+            result.push(el);
+        }
+        return result;
+    }
+
+    // 仅改文本节点（保留元素/注释节点，避免破坏 Blazor 的 DOM 标记）
+    function setTextNodes(el, value) {
+        var first = null, others = [];
+        for (var c = el.firstChild; c; c = c.nextSibling) {
+            if (c.nodeType !== 3) continue;
+            if (!first && c.nodeValue.trim().length > 0) first = c; else others.push(c);
+        }
+        if (!first) return false;
+        if (first.nodeValue !== value) first.nodeValue = value;
+        for (var i = 0; i < others.length; i++) {
+            if (others[i].nodeValue !== '') others[i].nodeValue = '';
+        }
+        return true;
+    }
+
+    // 内层元素显式 px 宽度（表头内层 div 常带 style="width:60px"，表格会把外层 th 拉伸得更宽）
+    function explicitPxWidth(elm) {
+        if (!elm || !elm.style) return 0;
+        var w = (elm.style.width || '').trim();
+        if (!/px$/i.test(w)) return 0;
+        var v = parseFloat(w);
+        return isFinite(v) && v > 0 ? v : 0;
+    }
+
+    // 计算 el 可用的内容宽度：th 内容宽逐层扣掉 padding/border/gap/兄弟元素
+    function availWidthFor(el, th) {
+        var cs = getComputedStyle(th);
+        var avail = th.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+        // 内层显式宽度约束（2026-12-24）：表格布局会把 th 拉伸得比内层 div 宽，
+        // 单看 th.clientWidth 会高估可用宽度 → 误判「一行放得下」而不写换行，
+        // 回退浏览器 text-wrap: balance 近似算法（出现 3+1+2 之类不均衡折行）。
+        // 此时以内层元素自身内容宽度收紧。el 为 shrink-to-fit（无显式宽度）时 clientWidth
+        // 随折行结果变化，不收紧，避免测量结果来回摆动。
+        if (el !== th) {
+            var elW = explicitPxWidth(el);
+            if (elW > 0) {
+                var ecs = getComputedStyle(el);
+                var eown = el.clientWidth - (parseFloat(ecs.paddingLeft) || 0) - (parseFloat(ecs.paddingRight) || 0);
+                if (eown > 0 && eown < avail) avail = eown;
+            }
+        }
+        var cur = el;
+        while (cur && cur !== th) {
+            var p = cur.parentElement;
+            if (!p) break;
+            var ps = getComputedStyle(p);
+            var gap = parseFloat(ps.columnGap) || parseFloat(ps.gap) || 0;
+            var pPadL = parseFloat(ps.paddingLeft) || 0;
+            var pPadR = parseFloat(ps.paddingRight) || 0;
+            if (p !== th) {
+                avail -= pPadL + pPadR
+                       + (parseFloat(ps.borderLeftWidth) || 0) + (parseFloat(ps.borderRightWidth) || 0);
+                if (explicitPxWidth(p) > 0) {
+                    var pown = p.clientWidth - pPadL - pPadR;
+                    if (pown > 0 && pown < avail) avail = pown;
+                }
+            }
+            for (var c = p.firstElementChild; c; c = c.nextElementSibling) {
+                if (c === cur) continue;
+                avail -= c.getBoundingClientRect().width + gap;
+            }
+            cur = p;
+        }
+        return avail;
+    }
+
+    // 用 Range 逐字测量真实渲染字宽（canvas 字体回退与页面不一致，会偏小）。
+    // 调用前 el 的文本已被置为单行 text，且仅含一个文本节点（textContainers 已保证无元素子节点）
+    function measureUnitWidths(el, units) {
+        var node = null;
+        for (var c = el.firstChild; c; c = c.nextSibling) {
+            if (c.nodeType === 3 && c.nodeValue.length) { node = c; break; }
+        }
+        if (!node) return null;
+        if (node.nodeValue.replace(/\s+/g, '') !== units.join('').replace(/\s+/g, '')) return null;
+        var range = document.createRange();
+        var widths = [], pos = 0;
+        for (var i = 0; i < units.length; i++) {
+            var u = units[i], w = 0;
+            for (var k = 0; k < u.length; k++) {
+                var start = pos + k;
+                // 与单行 text 的长度对齐（规范化空白可能与原文有差，越界则放弃）
+                if (start + 1 > node.nodeValue.length) return null;
+                range.setStart(node, start);
+                range.setEnd(node, start + 1);
+                w += range.getBoundingClientRect().width;
+            }
+            widths.push(w);
+            pos += u.length;
+        }
+        return widths;
+    }
+
+    function applyResult(el, result) {
+        if (el.textContent !== result) setTextNodes(el, result);
+        if (result.indexOf('\n') >= 0) el.classList.add('th-balanced');
+        else el.classList.remove('th-balanced');
+    }
+
+    function balanceElement(el, th) {
+        var raw = el.dataset.bhText !== undefined ? el.dataset.bhText : el.textContent;
+        // 文本被外部改写（Blazor 复用 th 节点换了列名）→ 以当前文本为准，丢弃旧缓存
+        if (el.dataset.bhText !== undefined
+            && el.textContent.replace(/\s+/g, '') !== raw.replace(/\s+/g, '')) {
+            raw = el.textContent;
+            delete el.dataset.bhText;
+            delete el.dataset.bhAvail;
+            delete el.dataset.bhResult;
+        }
+        if (!CJK_RE.test(raw)) return;
+        // 去掉之前写入的换行符（dataset 丢失时 textContent 可能带 \n），再规范空白
+        var text = raw.replace(/[\r\n]+/g, '').replace(/[ \t\u3000]+/g, ' ').trim();
+        if (!text) return;
+        var units = splitUnits(text);
+        if (units.length <= 1) return;
+
+        var avail = availWidthFor(el, th);
+        if (avail <= 0) return;
+        var availKey = String(Math.round(avail * 2) / 2);
+
+        // 缓存命中（同一文本 + 同一可用宽度）→ 直接复用上次分行，不重复测量
+        if (el.dataset.bhText === text && el.dataset.bhAvail === availKey
+            && el.dataset.bhResult !== undefined) {
+            applyResult(el, el.dataset.bhResult);
+            return;
+        }
+
+        // 先恢复成单行原文，保证逐字 Range 测量的文本内容与 units 一一对应
+        if (el.textContent !== text) setTextNodes(el, text);
+        el.classList.remove('th-balanced');
+
+        var widths = measureUnitWidths(el, units);
+        if (!widths) return;
+        var natural = 0;
+        for (var i = 0; i < widths.length; i++) natural += widths[i];
+
+        var result;
+        // Range 逐字测量与整行排版存在 ~0.15px/字的亚像素误差，留 1.5px 安全余量，
+        // 宁可多折一行也不出现「算出来放得下、实际又被浏览器折一次」的错乱行序
+        var eff = avail - 1.5;
+        if (natural <= eff) {
+            result = text; // 一行放得下 → 不加人为换行
+        } else {
+            var n = greedyLineCount(widths, eff);
+            var lines = splitBalanced(units, widths, n, eff)
+                || splitBalanced(units, widths, greedyLineCount(widths, avail), avail);
+            if (!lines) return; // 有单元超列宽 / 无解 → 保持原样（退回 CSS balance）
+            result = lines.join('\n');
+        }
+
+        el.dataset.bhText = text;
+        el.dataset.bhAvail = availKey;
+        el.dataset.bhResult = result;
+        applyResult(el, result);
+    }
+
+    var pending = null;
+    function run() {
+        pending = null;
+        try {
+            var theads = document.querySelectorAll('thead.mud-table-head');
+            for (var t = 0; t < theads.length; t++) {
+                var thead = theads[t];
+                if (thead.dataset.bhObserved !== 'true') {
+                    thead.dataset.bhObserved = 'true';
+                    // 表头 class/style 被 Blazor 重渲染覆盖时重新计算（仅限表头范围，频率低）
+                    (function (thd) {
+                        var mo = new MutationObserver(function () { schedule(); });
+                        mo.observe(thd, { attributes: true, attributeFilter: ['class', 'style'], subtree: true });
+                        thd._bhMo = mo;
+                    })(thead);
+                }
+                var ths = thead.querySelectorAll('th.mud-table-cell');
+                for (var i = 0; i < ths.length; i++) {
+                    var th = ths[i];
+                    // 竖排表头（writing-mode: vertical-rl）不参与折行：
+                    // 写入的换行符会被 pre-line 当成列内换行，竖排文字被拆成并排多列
+                    if (th.classList.contains('pg-sec-th')) continue;
+                    var containers = textContainers(th);
+                    for (var k = 0; k < containers.length; k++) balanceElement(containers[k], th);
+                }
+            }
+        } catch (e) { }
+    }
+    function schedule() {
+        if (pending) return;
+        pending = setTimeout(run, 60);
+    }
+
+    window.balanceTableHeaders = run;
+
+    function install() {
+        new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true, characterData: true });
+        window.addEventListener('resize', schedule);
+        schedule();
+        if (document.fonts && document.fonts.ready) document.fonts.ready.then(schedule);
+    }
+    if (document.body) install();
+    else document.addEventListener('DOMContentLoaded', install);
+})();
+

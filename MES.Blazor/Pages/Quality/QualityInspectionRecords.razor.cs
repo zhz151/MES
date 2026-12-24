@@ -123,15 +123,9 @@ public partial class QualityInspectionRecords
     private List<ColumnDef> _visibleColumns =>
         _allColumns.Where(c => c.IsApplicable && c.Visible).ToList();
 
-    // ========== 数值列（检验/合格/次品支数与重量、压力保压时间，数据格居中） ==========
-    private static readonly HashSet<string> _centerColumnKeys = new(StringComparer.Ordinal)
-    { "Quantity", "Weight", "QualifiedQuantity",
-      "ConcessionQuantity", "DefectTotalQuantity",
-      "Pressure", "HoldTime" };
-    private static bool IsNumericColumn(ColumnDef col) => _centerColumnKeys.Contains(col.Key);
 
     private int _totalTableWidth =>
-        _visibleColumns.Sum(c => int.TryParse(c.Width, out var w) ? w : 100) + 40 + 90;
+        _visibleColumns.Sum(c => c.GetEffectiveWidthPx(100)) + 40 + 90;
 
     // 列偏好版本号：2026-11-02 检验结果/不合格状况列重组（删定尺匹配+合格重量+6 个次品分档，新增让步/严重次品支/备注）后 +1
     // （v6：2026-11-01 G2 收敛为 7 列、删除涡流/超声波探伤组）
@@ -187,26 +181,26 @@ public partial class QualityInspectionRecords
         // G1: 检验执行（2026-11-03 三轮：按「生产记录」列表 G1 骨架重排 —— 时间打头 → 批号定位 → 生产模式 → 检验项目）
         new() { Key = "InspectionDate",        Label = "检验日期",   SortKey = "inspectiondate", FilterType = "date", Width = "120",
             GroupKey = 1, GroupName = "检验执行" },
-        new() { Key = "ProductionBatchNo",                Label = "生产批号",   SortKey = "productionbatchno", FilterType = "string", Width = "120",
+        new() { Key = "ProductionBatchNo",                Label = "生产批号",   SortKey = "productionbatchno", FilterType = "string", Width = "70",
             GroupKey = 1, GroupName = "检验执行" },
-        new() { Key = "ProcessName",            Label = "生产模式",   SortKey = "processname", FilterType = "string", Width = "120",
+        new() { Key = "ProcessName",            Label = "生产模式",   SortKey = "processname", FilterType = "string", Width = "80",
             GroupKey = 1, GroupName = "检验执行" },
         // 检验项目与生产记录的「工段名称」同源（同为 SectionName）→ 紧随生产模式之后
-        new() { Key = "SectionName",        Label = "检验项目",   SortKey = "sectionname", FilterType = "enum", Width = "120",
+        new() { Key = "SectionName",        Label = "检验项目",   SortKey = "sectionname", FilterType = "enum", Width = "80",
                GroupKey = 1, GroupName = "检验执行",
                EnumOptions = GetInspectionItemFilterOptions() },
         // 2026-11-03：新增「设备名称」（实体新增列，手工录入；可筛选/排序/关键字搜索）
-        new() { Key = "EquipmentName",          Label = "设备名称",   SortKey = "equipmentname", FilterType = "string", Width = "120",
+        new() { Key = "EquipmentName",          Label = "设备名称",   SortKey = "equipmentname", FilterType = "string", Width = "70",
             GroupKey = 1, GroupName = "检验执行" },
-        new() { Key = "Shift",                  Label = "班次",       SortKey = "shift", FilterType = "enum", Width = "120", Visible = false,
+        new() { Key = "Shift",                  Label = "班次",       SortKey = "shift", FilterType = "enum", Width = "60", Visible = false,
             GroupKey = 1, GroupName = "检验执行",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<ShiftType>() },
-        new() { Key = "Inspector",               Label = "检验员",     SortKey = "inspector", FilterType = "string", Width = "160",
+        new() { Key = "Inspector",               Label = "检验员",     SortKey = "inspector", FilterType = "string", Width = "100",
             GroupKey = 1, GroupName = "检验执行" },
-        new() { Key = "AttachmentCount",        Label = "照片",       SortKey = "attachmentcount", Width = "90",
+        new() { Key = "AttachmentCount",        Label = "照片",       SortKey = "attachmentcount", Width = "60",
             GroupKey = 1, GroupName = "检验执行" },
         // 2026-11-03：原「G8 辅助信息」组并入 G1（组内尾部），组号 8 不再使用
-        new() { Key = "DataSource",             Label = "数据来源",   SortKey = "datasource", FilterType = "enum", Width = "80", Visible = false,
+        new() { Key = "DataSource",             Label = "数据来源",   SortKey = "datasource", FilterType = "enum", Width = "60", Visible = false,
             GroupKey = 1, GroupName = "检验执行",
             EnumOptions = DisplayHelper.GetDataSourceOptions() },
         new() { Key = "UpdatedTime",            Label = "更新时间",   SortKey = "updatedtime", Width = "120",
@@ -214,66 +208,66 @@ public partial class QualityInspectionRecords
 
         // G2: 生产批次（2026-11-02 新增「制造规格」「产类」，共 8 列，全部取检验记录快照）
         // 2026-11-03 三轮：挂牌号/来料单位/炉号 默认隐藏；可见段按「工单号 → 订单号 → 工厂牌号 → 制造规格 → 产类」承接生产记录身份链
-        new() { Key = "TagNo",                  Label = "挂牌号",     SortKey = "tagno", FilterType = "string", Width = "120", Visible = false,
+        new() { Key = "TagNo",                  Label = "挂牌号",     SortKey = "tagno", FilterType = "string", Width = "60", Visible = false,
             GroupKey = 2, GroupName = "生产批次" },
-        new() { Key = "SourceUnit",             Label = "来料单位",   SortKey = "sourceunit", FilterType = "string", Width = "120", Visible = false,
+        new() { Key = "SourceUnit",             Label = "来料单位",   SortKey = "sourceunit", FilterType = "string", Width = "60", Visible = false,
             GroupKey = 2, GroupName = "生产批次" },
-        new() { Key = "FurnaceNo",              Label = "炉号",       SortKey = "furnaceno", FilterType = "string", Width = "120", Visible = false,
+        new() { Key = "FurnaceNo",              Label = "炉号",       SortKey = "furnaceno", FilterType = "string", Width = "90", Visible = false,
             GroupKey = 2, GroupName = "生产批次" },
         new() { Key = "WorkOrderNo",            Label = "工单号",     SortKey = "workorderno", FilterType = "string", Width = "120",
             GroupKey = 2, GroupName = "生产批次" },
         // 订单号默认隐藏（可在列选择器中手动打开）
-        new() { Key = "SalesOrderNo",           Label = "订单号",     SortKey = "salesorderno", FilterType = "string", Width = "120",
+        new() { Key = "SalesOrderNo",           Label = "订单号",     SortKey = "salesorderno", FilterType = "string", Width = "90",
             GroupKey = 2, GroupName = "生产批次", Visible = false },
-        new() { Key = "PlantGrade",             Label = "工厂牌号",   SortKey = "plantgrade", FilterType = "string", Width = "120",
+        new() { Key = "PlantGrade",             Label = "工厂牌号",   SortKey = "plantgrade", FilterType = "string", Width = "60",
             GroupKey = 2, GroupName = "生产批次" },
         // 2026-11-03：删除「成品规格」列 —— 该列非实体快照，而是 DTO 实时 JOIN 批次 Specification，
         // 在成品检验行与「制造规格」100% 重复，在过程检验行含义易误解（检验当时的规格 ≠ 批次现行规格）
         // 制造规格＝该生产模式加工后的中间规格（实体快照）
-        new() { Key = "ManufacturingSpec",      Label = "制造规格",   SortKey = "manufacturingspec", FilterType = "string", Width = "120",
+        new() { Key = "ManufacturingSpec",      Label = "制造规格",   SortKey = "manufacturingspec", FilterType = "string", Width = "80",
             GroupKey = 2, GroupName = "生产批次" },
         // 产类仅过程检验记录有值（成品检验记录存 null）→ 空值显示空白
-        new() { Key = "ProductStatus",          Label = "产类",       SortKey = "productstatus", FilterType = "enum", Width = "80",
+        new() { Key = "ProductStatus",          Label = "产类",       SortKey = "productstatus", FilterType = "enum", Width = "60",
             GroupKey = 2, GroupName = "生产批次",
             EnumOptions = GetProductStatusFilterOptions() },
         // 制造物品（2026-12-06）：取生产批次实时值，仅「成检」生产模式行显示，其余显示「-」；默认隐藏
-        new() { Key = "ManufacturingItem",      Label = "制造物品",   SortKey = "manufacturingitem", FilterType = "enum", Width = "100", Visible = false,
+        new() { Key = "ManufacturingItem",      Label = "制造物品",   SortKey = "manufacturingitem", FilterType = "enum", Width = "60", Visible = false,
             GroupKey = 2, GroupName = "生产批次",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<OrderMatch>() },
 
         // G3: 检验结果（2026-11-02 删「符合工单长度」「理论合格重量」，合格支数更名「流转支数」）
         // 2026-11-13：新增「定尺」列（bool，定尺=是时定尺长度必填）
-        new() { Key = "IsFixedLength",          Label = "定尺",       SortKey = "isfixedlength", FilterType = "boolean", Width = "70",
+        new() { Key = "IsFixedLength",          Label = "定尺",       SortKey = "isfixedlength", FilterType = "boolean", Width = "60",
             GroupKey = 3, GroupName = "检验结果" },
-        new() { Key = "FixedLength",            Label = "定尺长度",   SortKey = "fixedlength", FilterType = "string", Width = "120",
+        new() { Key = "FixedLength",            Label = "定尺长度",   SortKey = "fixedlength", FilterType = "string", Width = "60",
             GroupKey = 3, GroupName = "检验结果" },
-        new() { Key = "Quantity",               Label = "检验支数",   SortKey = "quantity", Width = "80",
+        new() { Key = "Quantity",               Label = "检验支数",   SortKey = "quantity", Width = "60",
             GroupKey = 3, GroupName = "检验结果" },
         new() { Key = "Weight",                 Label = "理论检验重量",   SortKey = "weight", Width = "80",
             GroupKey = 3, GroupName = "检验结果" },
-        new() { Key = "QualifiedQuantity",      Label = "流转支数",     SortKey = "qualifiedquantity", Width = "80",
+        new() { Key = "QualifiedQuantity",      Label = "流转支数",     SortKey = "qualifiedquantity", Width = "60",
             GroupKey = 3, GroupName = "检验结果" },
         new() { Key = "Remark",                 Label = "备注",       SortKey = "remark", FilterType = "string", Width = "160",
             GroupKey = 3, GroupName = "检验结果" },
 
         // G4: 不合格状况（2026-11-02 收敛为 让步 / 严重次品 两档 + 两条说明）
-        new() { Key = "ConcessionQuantity",     Label = "让步支数",   SortKey = "concessionquantity", Width = "80",
+        new() { Key = "ConcessionQuantity",     Label = "让步支数",   SortKey = "concessionquantity", Width = "60",
             GroupKey = 4, GroupName = "不合格状况" },
-        new() { Key = "ConcessionDescription",  Label = "让步说明",   SortKey = "concessiondescription", FilterType = "string", Width = "140",
+        new() { Key = "ConcessionDescription",  Label = "让步说明",   SortKey = "concessiondescription", FilterType = "string", Width = "60",
             GroupKey = 4, GroupName = "不合格状况" },
-        new() { Key = "DefectTotalQuantity",    Label = "严重次品支", SortKey = "defecttotalquantity", Width = "90",
+        new() { Key = "DefectTotalQuantity",    Label = "严重次品支", SortKey = "defecttotalquantity", Width = "80",
             GroupKey = 4, GroupName = "不合格状况" },
-        new() { Key = "DefectDescription",      Label = "次品情况描述", SortKey = "defectdescription", FilterType = "string", Width = "140",
+        new() { Key = "DefectDescription",      Label = "次品情况描述", SortKey = "defectdescription", FilterType = "string", Width = "100",
             GroupKey = 4, GroupName = "不合格状况" },
 
         // G5: 检验参数（2026-11-03：原「G5 尺寸值」与「G6 压力值」合并为一个组）
-        new() { Key = "OuterDiameterRange",     Label = "外径范围",   SortKey = "outerdiameterrange", FilterType = "string", Width = "120",
+        new() { Key = "OuterDiameterRange",     Label = "外径范围",   SortKey = "outerdiameterrange", FilterType = "string", Width = "90",
             GroupKey = 5, GroupName = "检验参数", Visible = false },
-        new() { Key = "WallThicknessRange",     Label = "壁厚范围",   SortKey = "wallthicknessrange", FilterType = "string", Width = "120",
+        new() { Key = "WallThicknessRange",     Label = "壁厚范围",   SortKey = "wallthicknessrange", FilterType = "string", Width = "80",
             GroupKey = 5, GroupName = "检验参数", Visible = false },
-        new() { Key = "Pressure",               Label = "压力Mpa",    SortKey = "pressure", Width = "80",
+        new() { Key = "Pressure",               Label = "压力Mpa",    SortKey = "pressure", Width = "60",
             GroupKey = 5, GroupName = "检验参数", Visible = false },
-        new() { Key = "HoldTime",               Label = "保压时间s",  SortKey = "holdtime", Width = "80",
+        new() { Key = "HoldTime",               Label = "保压时间s",  SortKey = "holdtime", Width = "60",
             GroupKey = 5, GroupName = "检验参数", Visible = false },
     };
 
@@ -577,7 +571,9 @@ public partial class QualityInspectionRecords
 
     private async Task ResetColumnDisplay()
     {
-        _allColumns = GetAllColumnDefs();
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         await SaveColumnPrefs();
     }
 
@@ -800,7 +796,10 @@ public partial class QualityInspectionRecords
             {
                 var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
                 if (match != null)
-                    match.Visible = s.Visible;
+                    {
+                        match.Visible = s.Visible;
+                        match.UserWidth = s.UserWidth;
+                    }
             }
             var reordered = new List<ColumnDef>();
             foreach (var s in saved)
@@ -1239,7 +1238,7 @@ public partial class QualityInspectionRecords
             }
             groupKey = gk;
             groupName = col.GroupName ?? "";
-            totalWidth += int.TryParse(col.Width, out var w) ? w : 100;
+            totalWidth += col.GetEffectiveWidthPx(100);
             count++;
             lastKey = gk;
         }
@@ -1277,7 +1276,7 @@ public partial class QualityInspectionRecords
             5 => "col-g5",
             6 => "col-g6",
             7 => "col-g7",
-            8 => "col-g8",
+            8 => "col-g11", // 2026-12-24：全站禁用粉色 col-g8
             _ => ""
         };
         if (isGroupStart && groupKey > 1) cls += " col-group-start";
@@ -1295,7 +1294,7 @@ public partial class QualityInspectionRecords
             5 => "col-g5-cell",
             6 => "col-g6-cell",
             7 => "col-g7-cell",
-            8 => "col-g8-cell",
+            8 => "col-g11-cell", // 2026-12-24：全站禁用粉色 col-g8
             _ => ""
         };
         if (isGroupStart && groupKey > 1) cls += " col-group-start-cell";

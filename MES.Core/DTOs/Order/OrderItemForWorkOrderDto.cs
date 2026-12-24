@@ -73,6 +73,16 @@ public class OrderItemForWorkOrderDto
     public string Specification { get; set; } = null!;
 
     /// <summary>
+    /// 外径（2026-12-24：与后端合并规则 GetMergeKey 口径对齐）
+    /// </summary>
+    public decimal OuterDiameter { get; set; }
+
+    /// <summary>
+    /// 壁厚（2026-12-24：与后端合并规则 GetMergeKey 口径对齐）
+    /// </summary>
+    public decimal WallThickness { get; set; }
+
+    /// <summary>
     /// 外径-外径负公差
     /// </summary>
     public decimal OuterDiameterNegative { get; set; }

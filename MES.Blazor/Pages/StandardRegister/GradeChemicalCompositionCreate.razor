@@ -34,29 +34,29 @@
                 <div style="overflow-x: auto;">
                     <MudTable T="ChemicalCompositionRow" Items="@rows" Dense="true" Hover="true" Elevation="0" Class="auto-table">
                         <HeaderContent>
-                            <MudTh Style="min-width: 40px;">行号</MudTh>
-                            <MudTh Style="min-width: 110px;">标准牌号<span class="required-star">*</span></MudTh>
-                            <MudTh Style="min-width: 110px;">标准牌号类别</MudTh>
-                            <MudTh Style="min-width: 80px;">C</MudTh>
-                            <MudTh Style="min-width: 80px;">Si</MudTh>
-                            <MudTh Style="min-width: 80px;">Mn</MudTh>
-                            <MudTh Style="min-width: 80px;">P</MudTh>
-                            <MudTh Style="min-width: 80px;">S</MudTh>
-                            <MudTh Style="min-width: 80px;">Ni</MudTh>
-                            <MudTh Style="min-width: 80px;">Cr</MudTh>
-                            <MudTh Style="min-width: 80px;">Mo</MudTh>
-                            <MudTh Style="min-width: 80px;">Cu</MudTh>
-                            <MudTh Style="min-width: 80px;">N</MudTh>
-                            <MudTh Style="min-width: 80px;">Nb</MudTh>
-                            <MudTh Style="min-width: 80px;">Ti</MudTh>
-                            <MudTh Style="min-width: 80px;">Fe</MudTh>
-                            <MudTh Style="min-width: 80px;">Al</MudTh>
-                            <MudTh Style="min-width: 80px;">W</MudTh>
-                            <MudTh Style="min-width: 80px;">V</MudTh>
-                            <MudTh Style="min-width: 50px;">操作</MudTh>
+                            <MudTh Style="width:40px;">行号</MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:170px;">标准牌号<span class="required-star">*</span></div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:70px;">标准牌号类别</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">C</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">Si</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">Mn</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:90px;">P</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:90px;">S</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:130px;">Ni</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:130px;">Cr</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">Mo</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">Cu</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">N</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">Nb</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:140px;">Ti</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">Fe</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">Al</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:90px;">W</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">V</div></MudTh>
+                            <MudTh Style="width:50px;">操作</MudTh>
                         </HeaderContent>
                         <RowTemplate Context="row">
-                            <MudTd><MudText Typo="Typo.body2">@row.Sequence</MudText></MudTd>
+                            <MudTd Class="text-center"><MudText Typo="Typo.body2">@row.Sequence</MudText></MudTd>
                             <MudTd><MudTextField T="string" @bind-Value="row.StandardGrade" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
                             <MudTd><MudTextField T="string" @bind-Value="row.StandardGradeCategory" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
                             <MudTd><MudTextField T="string" @bind-Value="row.Carbon" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>

@@ -96,7 +96,6 @@ public partial class SectionParagraphConfigSettings
             LowerLimitDays = item.LowerLimitDays,
             UpperLimitDays = item.UpperLimitDays,
             SubstituteByMode = item.SubstituteByMode,
-            KeySectionOrder = item.KeySectionOrder,
             Remark = item.Remark,
         };
     }
@@ -121,7 +120,6 @@ public partial class SectionParagraphConfigSettings
                 item.LowerLimitDays = cache.LowerLimitDays;
                 item.UpperLimitDays = cache.UpperLimitDays;
                 item.SubstituteByMode = cache.SubstituteByMode;
-                item.KeySectionOrder = cache.KeySectionOrder;
                 item.Remark = cache.Remark;
 
                 _editingIds.Remove(item.Id);

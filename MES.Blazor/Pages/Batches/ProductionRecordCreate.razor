@@ -60,7 +60,8 @@
                         <ColumnDisplaySelect Columns="_allColumns"
                                              OnColumnToggle="OnColumnToggle"
                                              OnMoveUp="MoveColumnUp"
-                                             OnMoveDown="MoveColumnDown" />
+                                             OnMoveDown="MoveColumnDown"
+                                             DefaultWidthResolver="@(c => GetColWidth(c.Key))" />
                         <MudButton Variant="Variant.Text" Size="Size.Small"
                                    Color="Color.Default"
                                    StartIcon="@Icons.Material.Filled.RestartAlt"
@@ -89,8 +90,8 @@
                                 <div class="col-group-header-item" style="width:80px;flex:none;"></div>
                             </div>
                         </div>
-                        <MudTable Items="@_rows" Dense="true" Hover="true" Elevation="0" Striped="true"
-                                  Class="edit-table auto-table" SortMode="SortMode.None" FixedHeader="true">
+                        <MudTable Items="@_rows" Dense="true" Hover="true" Elevation="0"
+                                  Class="edit-table auto-table" SortMode="SortMode.None">
                             <HeaderContent>
                                 @{
                                     int? _prevGk = null;
@@ -100,15 +101,16 @@
                                     var _isGroupStart = col.GroupKey.HasValue && col.GroupKey != _prevGk;
                                     _prevGk = col.GroupKey;
                                     var _headerClass = col.GroupKey.HasValue ? GetHeaderGroupCss(col.GroupKey.Value, _isGroupStart) : "";
-                                    <MudTh Class="@_headerClass" Style="@($"min-width:{GetColWidth(col.Key)}px")">
-                                        @col.Label
+                                    <MudTh Class="@_headerClass">
+                                        <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle(GetColWidth(col.Key)))">@col.Label
                                         @if (col.IsRequired)
                                         {
                                             <span class="required-star">*</span>
                                         }
+                                        </div>
                                     </MudTh>
                                 }
-                                <MudTh Style="min-width:80px;">操作</MudTh>
+                                <MudTh Style="width:80px;">操作</MudTh>
                             </HeaderContent>
                             <RowTemplate Context="r">
                                 @{
@@ -119,7 +121,7 @@
                                     var _isGroupStart2 = col.GroupKey.HasValue && col.GroupKey != _prevGk2;
                                     _prevGk2 = col.GroupKey;
                                     var _cellClass = col.GroupKey.HasValue ? GetCellGroupCss(col.GroupKey.Value, _isGroupStart2) : "";
-                                    <MudTd Class="@_cellClass" Style="@($"min-width:{GetColWidth(col.Key)}px")">
+                                    <MudTd Class="@($"{_cellClass} {col.GetAlignClass()}")">
                                         @RenderCell(r, col)
                                     </MudTd>
                                 }
@@ -151,7 +153,7 @@
                                     var _isGroupStart3 = col.GroupKey.HasValue && col.GroupKey != _prevGk3;
                                     _prevGk3 = col.GroupKey;
                                     var _footerClass = col.GroupKey.HasValue ? GetCellGroupCss(col.GroupKey.Value, _isGroupStart3) : "";
-                                    <MudTd Class="@_footerClass" Style="@($"min-width:{GetColWidth(col.Key)}px")"></MudTd>
+                                    <MudTd Class="@($"{_footerClass} {col.GetAlignClass()}")"></MudTd>
                                 }
                                 <MudTd>
                                     <MudIconButton Icon="@Icons.Material.Filled.AddCircleOutline"
@@ -264,31 +266,31 @@
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
         // ========== 组1：执行信息 ==========
-        new() { Key = "ExecDate",          Label = "执行日期", IsRequired = true, GroupKey = 1, GroupName = "执行信息" },
-        new() { Key = "ProductionBatchNo",           Label = "生产批号", IsRequired = true, GroupKey = 1, GroupName = "执行信息" },
-        new() { Key = "ProcessName",       Label = "生产模式", IsRequired = true, GroupKey = 1, GroupName = "执行信息" },
-        new() { Key = "SectionName",       Label = "工段名称", IsRequired = true, GroupKey = 1, GroupName = "执行信息" },
+        new() { Key = "ExecDate", Width = "120",          Label = "执行日期", IsRequired = true, GroupKey = 1, GroupName = "执行信息" },
+        new() { Key = "ProductionBatchNo", Width = "70",           Label = "生产批号", IsRequired = true, GroupKey = 1, GroupName = "执行信息" },
+        new() { Key = "ProcessName", Width = "80",       Label = "生产模式", IsRequired = true, GroupKey = 1, GroupName = "执行信息" },
+        new() { Key = "SectionName", Width = "80",       Label = "工段名称", IsRequired = true, GroupKey = 1, GroupName = "执行信息" },
 
         // ========== 组2：可填充（由生产批号/生产模式自动回填） ==========
-        new() { Key = "TagNo",             Label = "挂牌号",                   GroupKey = 2, GroupName = "可填充" },
-        new() { Key = "PlantGrade",        Label = "工厂牌号", IsRequired = true, GroupKey = 2, GroupName = "可填充" },
-        new() { Key = "ManufacturingSpec", Label = "制造规格", IsRequired = true, GroupKey = 2, GroupName = "可填充" },
-        new() { Key = "ProductStatus",     Label = "产类",                     GroupKey = 2, GroupName = "可填充" },
+        new() { Key = "TagNo", Width = "60",             Label = "挂牌号",                   GroupKey = 2, GroupName = "可填充" },
+        new() { Key = "PlantGrade", Width = "60",        Label = "工厂牌号", IsRequired = true, GroupKey = 2, GroupName = "可填充" },
+        new() { Key = "ManufacturingSpec", Width = "80", Label = "制造规格", IsRequired = true, GroupKey = 2, GroupName = "可填充" },
+        new() { Key = "ProductStatus", Width = "60",     Label = "产类",                     GroupKey = 2, GroupName = "可填充" },
 
         // ========== 组3：人员设备 ==========
-        new() { Key = "EquipmentName",     Label = "设备名称",                 GroupKey = 3, GroupName = "人员设备" },
-        new() { Key = "Shift",             Label = "班次",                     GroupKey = 3, GroupName = "人员设备" },
-        new() { Key = "Operator",          Label = "操作工",                   GroupKey = 3, GroupName = "人员设备" },
+        new() { Key = "EquipmentName", Width = "70",     Label = "设备名称",                 GroupKey = 3, GroupName = "人员设备" },
+        new() { Key = "Shift", Width = "60",             Label = "班次",                     GroupKey = 3, GroupName = "人员设备" },
+        new() { Key = "Operator", Width = "160",          Label = "操作工",                   GroupKey = 3, GroupName = "人员设备" },
 
         // ========== 组4：加工计量 ==========
-        new() { Key = "Quantity",          Label = "加工支数",                 GroupKey = 4, GroupName = "加工计量" },
-        new() { Key = "Weight",            Label = "加工重量",                 GroupKey = 4, GroupName = "加工计量" },
-        new() { Key = "Remark",            Label = "备注",                     GroupKey = 4, GroupName = "加工计量" },
+        new() { Key = "Quantity", Width = "60",          Label = "加工支数",                 GroupKey = 4, GroupName = "加工计量" },
+        new() { Key = "Weight", Width = "80",            Label = "加工重量",                 GroupKey = 4, GroupName = "加工计量" },
+        new() { Key = "Remark", Width = "160",            Label = "备注",                     GroupKey = 4, GroupName = "加工计量" },
 
         // ========== 组5：定尺明细（仅「定尺」工段；点「+」打开小表逐行录入） ==========
-        new() { Key = "CutLines",          Label = "定尺明细",                 GroupKey = 5, GroupName = "定尺明细" },
+        new() { Key = "CutLines", Width = "60",          Label = "定尺明细",                 GroupKey = 5, GroupName = "定尺明细" },
         // 余料未切量：成品定尺数量已满足、多余坯料不再定尺时的近似文字说明（纯标识，不参与判定）
-        new() { Key = "UncutRemainderRemark", Label = "余料未切量",            GroupKey = 5, GroupName = "定尺明细" },
+        new() { Key = "UncutRemainderRemark", Width = "80", Label = "余料未切量",            GroupKey = 5, GroupName = "定尺明细" },
     };
 
     private async Task OnColumnToggle(ColumnDef col)
@@ -303,7 +305,9 @@
 
     private async Task ResetColumnDisplay()
     {
-        _allColumns = GetAllColumnDefs();
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         await SaveColumnPrefs();
     }
 
@@ -350,7 +354,7 @@
     // ========== 分组标题栏 ==========
 
     private int _totalTableWidth =>
-        _visibleColumns.Sum(c => GetColWidth(c.Key)) + 80; // +80px 操作列
+        _visibleColumns.Sum(c => c.GetEffectiveWidthPx(GetColWidth(c.Key))) + 80; // +80px 操作列
 
     private List<GroupHeaderInfo> _groupHeaders => GetGroupHeaders();
 
@@ -377,7 +381,7 @@
                 totalWidth = 0; count = 0;
             }
             groupKey = gk; groupName = col.GroupName ?? "";
-            totalWidth += GetColWidth(col.Key);
+            totalWidth += col.GetEffectiveWidthPx(GetColWidth(col.Key));
             count++; lastKey = gk;
         }
         if (count > 0)
@@ -391,26 +395,7 @@
     private static string GetCellGroupCss(int? groupKey, bool isGroupStart) =>
         groupKey switch { 1 => "col-g1-cell", 2 => "col-g2-cell", 3 => "col-g3-cell", 4 => "col-g4-cell", 5 => "col-g5-cell", 6 => "col-g6-cell", _ => "" };
 
-    private static int GetColWidth(string key) => key switch
-    {
-        "ExecDate" => 140,
-        "ProductionBatchNo" => 150,
-        "ProcessName" => 170,
-        "SectionName" => 140,
-        "TagNo" => 130,
-        "PlantGrade" => 130,
-        "ManufacturingSpec" => 170,
-        "ProductStatus" => 90,
-        "Shift" => 80,
-        "Operator" => 160,
-        "EquipmentName" => 120,
-        "Quantity" => 100,
-        "Weight" => 120,
-        "Remark" => 150,
-        "CutLines" => 110,
-        "UncutRemainderRemark" => 150,
-        _ => 130
-    };
+    private static int GetColWidth(string key) => ColumnWidthDefaults.Resolve(key, 130);
 
     // ========== 下拉选项 ==========
 
@@ -635,7 +620,11 @@
             {
                 var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
                 if (match != null)
-                    match.Visible = s.Visible;
+                    {
+                        match.Visible = s.Visible;
+
+                        match.UserWidth = s.UserWidth;
+                    }
             }
             var reordered = new List<ColumnDef>();
             foreach (var s in saved)

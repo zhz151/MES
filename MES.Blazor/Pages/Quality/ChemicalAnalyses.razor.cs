@@ -62,13 +62,6 @@ public partial class ChemicalAnalyses
     private List<ColumnDef> _visibleColumns =>
         _allColumns.Where(c => c.IsApplicable && c.Visible).ToList();
 
-    // ========== 数值列（试样编号 + 各元素含量%，数据格居中） ==========
-    private static readonly HashSet<string> _centerColumnKeys = new(StringComparer.Ordinal)
-    {
-        "AnalysisCount", "C", "Si", "Mn", "P", "S", "Ni", "Cr",
-        "Mo", "Cu", "N", "Nb", "Ti", "Fe", "Al", "W", "V"
-    };
-    private static bool IsNumericColumn(ColumnDef col) => _centerColumnKeys.Contains(col.Key);
     // 列偏好版本号：默认列显隐收敛后 +1，强制旧持久化失效（key=col_prefs_chemical-analysis_v3）
     // v2：新增钒(V)列，需按默认顺序（W 之后）生效，旧持久化无该列会被追加到末尾
     // v3：检验标准移到试样编号之前，并放宽检验员/检验标准列宽
@@ -77,28 +70,28 @@ public partial class ChemicalAnalyses
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "AnalysisDate",    Label = "检验日期",   SortKey = "analysisdate", FilterType = "date", Width = "110" },
-        new() { Key = "Analyst",         Label = "检验员",     SortKey = "analyst", FilterType = "string", Width = "110" },
-        new() { Key = "FurnaceNo",       Label = "炉号",       SortKey = "furnaceno", FilterType = "string", Width = "100" },
-        new() { Key = "Grade",           Label = "牌号",       SortKey = "grade", FilterType = "string", Width = "100" },
-        new() { Key = "AnalysisStandard",Label = "检验标准",   SortKey = "analysisstandard", FilterType = "string", Width = "200" },
-        new() { Key = "AnalysisCount",   Label = "试样编号",   SortKey = "analysiscount", Width = "80" },
-        new() { Key = "C",  Label = "C%",  SortKey = "c",  Width = "80" },
-        new() { Key = "Si", Label = "Si%", SortKey = "si", Width = "80" },
-        new() { Key = "Mn", Label = "Mn%", SortKey = "mn", Width = "80" },
-        new() { Key = "P",  Label = "P%",  SortKey = "p",  Width = "80" },
-        new() { Key = "S",  Label = "S%",  SortKey = "s",  Width = "80" },
-        new() { Key = "Ni", Label = "Ni%", SortKey = "ni", Width = "80" },
-        new() { Key = "Cr", Label = "Cr%", SortKey = "cr", Width = "80" },
-        new() { Key = "Mo", Label = "Mo%", SortKey = "mo", Width = "80" },
-        new() { Key = "Cu", Label = "Cu%", SortKey = "cu", Width = "80" },
-        new() { Key = "N",  Label = "N%",  SortKey = "n",  Width = "80" },
-        new() { Key = "Nb", Label = "Nb%", SortKey = "nb", Width = "80" },
-        new() { Key = "Ti", Label = "Ti%", SortKey = "ti", Width = "80" },
-        new() { Key = "Fe", Label = "Fe%", SortKey = "fe", Width = "80" },
-        new() { Key = "Al", Label = "Al%", SortKey = "al", Width = "80" },
-        new() { Key = "W",  Label = "W%",  SortKey = "w",  Width = "80" },
-        new() { Key = "V",  Label = "V%",  SortKey = "v",  Width = "80" },
+        new() { Key = "AnalysisDate",    Label = "检验日期",   SortKey = "analysisdate", FilterType = "date", Width = "120" },
+        new() { Key = "Analyst",         Label = "检验员",     SortKey = "analyst", FilterType = "string", Width = "60" },
+        new() { Key = "FurnaceNo",       Label = "炉号",       SortKey = "furnaceno", FilterType = "string", Width = "90" },
+        new() { Key = "Grade",           Label = "牌号",       SortKey = "grade", FilterType = "string", Width = "60" },
+        new() { Key = "AnalysisStandard",Label = "检验标准",   SortKey = "analysisstandard", FilterType = "string", Width = "80" },
+        new() { Key = "AnalysisCount",   Label = "试样编号",   SortKey = "analysiscount", Width = "60" },
+        new() { Key = "C",  Label = "C%",  SortKey = "c",  Width = "60" },
+        new() { Key = "Si", Label = "Si%", SortKey = "si", Width = "60" },
+        new() { Key = "Mn", Label = "Mn%", SortKey = "mn", Width = "60" },
+        new() { Key = "P",  Label = "P%",  SortKey = "p",  Width = "60" },
+        new() { Key = "S",  Label = "S%",  SortKey = "s",  Width = "60" },
+        new() { Key = "Ni", Label = "Ni%", SortKey = "ni", Width = "60" },
+        new() { Key = "Cr", Label = "Cr%", SortKey = "cr", Width = "60" },
+        new() { Key = "Mo", Label = "Mo%", SortKey = "mo", Width = "60" },
+        new() { Key = "Cu", Label = "Cu%", SortKey = "cu", Width = "60" },
+        new() { Key = "N",  Label = "N%",  SortKey = "n",  Width = "60" },
+        new() { Key = "Nb", Label = "Nb%", SortKey = "nb", Width = "60" },
+        new() { Key = "Ti", Label = "Ti%", SortKey = "ti", Width = "60" },
+        new() { Key = "Fe", Label = "Fe%", SortKey = "fe", Width = "60" },
+        new() { Key = "Al", Label = "Al%", SortKey = "al", Width = "60" },
+        new() { Key = "W",  Label = "W%",  SortKey = "w",  Width = "60" },
+        new() { Key = "V",  Label = "V%",  SortKey = "v",  Width = "60" },
         new() { Key = "UpdatedTime",      Label = "更新日期",   SortKey = "updatedtime", Width = "120", Visible = false },
     };
 
@@ -293,7 +286,9 @@ public partial class ChemicalAnalyses
 
     private async Task ResetColumnDisplay()
     {
-        _allColumns = GetAllColumnDefs();
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         await SaveColumnPrefs();
     }
 
@@ -319,7 +314,10 @@ public partial class ChemicalAnalyses
             {
                 var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
                 if (match != null)
-                    match.Visible = s.Visible;
+                    {
+                        match.Visible = s.Visible;
+                        match.UserWidth = s.UserWidth;
+                    }
             }
             var reordered = new List<ColumnDef>();
             foreach (var s in saved)

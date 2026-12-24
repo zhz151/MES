@@ -102,7 +102,8 @@ public partial class Batches
     // v17（2026-11-13）：「投料预损成支」改为默认隐藏（用户拍板）
     // v18（2026-11-13）：G6「实时成品支」与「实时成品重」之间新增「实时预损成支」列（默认隐藏）
     // v19（2026-11-29）：G2「工单信息」中「工单号」之后新增「加工单号」列（默认显示，对外加工批次投料自动带出）
-    private const string ColumnPrefsVersion = "v19";
+    // v20（2026-12-24）：G1「挂牌号」、G2「加工单号」改为默认隐藏
+    private const string ColumnPrefsVersion = "v20";
     private List<ColumnDef> _allColumns = new();
     private List<ColumnDef> _visibleColumns =>
         _allColumns.Where(c => c.IsApplicable && c.Visible).ToList();
@@ -110,119 +111,119 @@ public partial class Batches
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
         // ===== G1: 批次基本信息（含原始投料字段，自挂牌号起插入）=====
-        new() { Key = "ProductionBatchNo",            Label = "生产批号", SortKey = "productionbatchno", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息" },
-        new() { Key = "TagNo",              Label = "挂牌号",   SortKey = "tagno", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息" },
-        new() { Key = "InputType",         Label = "投料类型", SortKey = "inputtype", FilterType = "enum", Width = "100", GroupKey = 1, GroupName = "批次基本信息",
+        new() { Key = "ProductionBatchNo",            Label = "生产批号", SortKey = "productionbatchno", FilterType = "string", Width = "70", GroupKey = 1, GroupName = "批次基本信息" },
+        new() { Key = "TagNo",              Label = "挂牌号",   SortKey = "tagno", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
+        new() { Key = "InputType",         Label = "投料类型", SortKey = "inputtype", FilterType = "enum", Width = "60", GroupKey = 1, GroupName = "批次基本信息",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<BatchInputType>() },
-        new() { Key = "SourceInventoryBatchNo", Label = "来源入库号", SortKey = "sourceinventorybatchno", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
-        new() { Key = "SourceProductionNo", Label = "源生产批号", SortKey = "sourceproductionno", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
-        new() { Key = "SourceMaterialType",  Label = "原料类型", SortKey = "sourcematerialtype", FilterType = "enum", Width = "120", GroupKey = 1, GroupName = "批次基本信息",
+        new() { Key = "SourceInventoryBatchNo", Label = "来源入库号", SortKey = "sourceinventorybatchno", FilterType = "string", Width = "90", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
+        new() { Key = "SourceProductionNo", Label = "源生产批号", SortKey = "sourceproductionno", FilterType = "string", Width = "80", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
+        new() { Key = "SourceMaterialType",  Label = "原料类型", SortKey = "sourcematerialtype", FilterType = "enum", Width = "60", GroupKey = 1, GroupName = "批次基本信息",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<MaterialForm>() },
-        new() { Key = "SourcePlantGrade",  Label = "来源工厂牌号", SortKey = "sourceplantgrade", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息" },
-        new() { Key = "SourceName",        Label = "来料单位", SortKey = "sourcename", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
-        new() { Key = "SourceHeatNo",      Label = "炉号",     SortKey = "sourceheatno", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
-        new() { Key = "SourceSpecification", Label = "来源规格", SortKey = "sourcespecification", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息" },
-        new() { Key = "SourceLengthStatus", Label = "来源长度状态", SortKey = "sourcelengthstatus", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
-        new() { Key = "SourceUnitWeight",  Label = "单支重",   SortKey = "sourceunitweight", Width = "90", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
+        new() { Key = "SourcePlantGrade",  Label = "来源工厂牌号", SortKey = "sourceplantgrade", FilterType = "string", Width = "80", GroupKey = 1, GroupName = "批次基本信息" },
+        new() { Key = "SourceName",        Label = "来料单位", SortKey = "sourcename", FilterType = "string", Width = "100", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
+        new() { Key = "SourceHeatNo",      Label = "炉号",     SortKey = "sourceheatno", FilterType = "string", Width = "100", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
+        new() { Key = "SourceSpecification", Label = "来源规格", SortKey = "sourcespecification", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "批次基本信息" },
+        new() { Key = "SourceLengthStatus", Label = "来源长度状态", SortKey = "sourcelengthstatus", FilterType = "string", Width = "80", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
+        new() { Key = "SourceUnitWeight",  Label = "单支重",   SortKey = "sourceunitweight", Width = "60", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
         new() { Key = "InputQuantity",     Label = "领料支数", SortKey = "inputquantity", Width = "60", GroupKey = 1, GroupName = "批次基本信息", HeaderLines = new[] { "领料", "支数" } },
         new() { Key = "InputWeight",       Label = "领料重量", SortKey = "inputweight", Width = "60", GroupKey = 1, GroupName = "批次基本信息", HeaderLines = new[] { "领料", "重量" } },
-        new() { Key = "ProductionType",     Label = "生产类型", SortKey = "productiontype", FilterType = "enum", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false,
+        new() { Key = "ProductionType",     Label = "生产类型", SortKey = "productiontype", FilterType = "enum", Width = "60", GroupKey = 1, GroupName = "批次基本信息", Visible = false,
             EnumOptions = DisplayHelper.GetEnumFilterOptions<ProductionType>() },
-        new() { Key = "ManufacturingItem",  Label = "制造物品", SortKey = "manufacturingitem", FilterType = "enum", Width = "120", GroupKey = 1, GroupName = "批次基本信息",
+        new() { Key = "ManufacturingItem",  Label = "制造物品", SortKey = "manufacturingitem", FilterType = "enum", Width = "60", GroupKey = 1, GroupName = "批次基本信息",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<OrderMatch>() },
-        new() { Key = "ManufacturingStatus", Label = "制造状态", SortKey = "manufacturingstatus", FilterType = "enum", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false,
+        new() { Key = "ManufacturingStatus", Label = "制造状态", SortKey = "manufacturingstatus", FilterType = "enum", Width = "60", GroupKey = 1, GroupName = "批次基本信息", Visible = false,
             EnumOptions = DisplayHelper.GetEnumFilterOptions<DeliveryState>() },
-        new() { Key = "ManufacturingStatusAppendix", Label = "制态附录", SortKey = "manufacturingstatusappendix", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
-        new() { Key = "ProductionRatio",    Label = "制成倍数", SortKey = "productionratio", Width = "80", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
-        new() { Key = "Remark",            Label = "备注",     SortKey = "remark", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
-        new() { Key = "Remark2",           Label = "备注2",   SortKey = "remark2", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
-        new() { Key = "Remark3",           Label = "备注3",   SortKey = "remark3", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
-        new() { Key = "CreatedBy",          Label = "创建人",   SortKey = "createdby", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
+        new() { Key = "ManufacturingStatusAppendix", Label = "制态附录", SortKey = "manufacturingstatusappendix", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
+        new() { Key = "ProductionRatio",    Label = "制成倍数", SortKey = "productionratio", Width = "60", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
+        new() { Key = "Remark",            Label = "备注",     SortKey = "remark", FilterType = "string", Width = "160", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
+        new() { Key = "Remark2",           Label = "备注2",   SortKey = "remark2", FilterType = "string", Width = "80", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
+        new() { Key = "Remark3",           Label = "备注3",   SortKey = "remark3", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
+        new() { Key = "CreatedBy",          Label = "创建人",   SortKey = "createdby", FilterType = "string", Width = "100", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
         new() { Key = "CreatedTime",        Label = "创建时间", SortKey = "createdtime", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
         new() { Key = "UpdatedTime",        Label = "最后更新时间", SortKey = "updatedtime", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
-        new() { Key = "UpdatedBy",          Label = "更新人",   SortKey = "updatedby", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
+        new() { Key = "UpdatedBy",          Label = "更新人",   SortKey = "updatedby", FilterType = "string", Width = "100", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
 
         // ===== G2: 工单信息（含原产品要求与质量要求列）=====
-        new() { Key = "MaterialName",       Label = "物料名称", SortKey = "materialname", FilterType = "enum", Width = "120", GroupKey = 2, GroupName = "工单信息", Visible = false,
+        new() { Key = "MaterialName",       Label = "物料名称", SortKey = "materialname", FilterType = "enum", Width = "60", GroupKey = 2, GroupName = "工单信息", Visible = false,
             EnumOptions = DisplayHelper.GetEnumFilterOptions<PipeManufacturingType>() },
         new() { Key = "WorkOrderNo",        Label = "工单号",   SortKey = "workorderno", FilterType = "string", Width = "120", GroupKey = 2, GroupName = "工单信息" },
-        new() { Key = "ProcessingOrderNo", Label = "加工单号", SortKey = "processingorderno", FilterType = "string", Width = "120", GroupKey = 2, GroupName = "工单信息", Visible = true },
-        new() { Key = "SalesOrderNo",       Label = "订单号",   SortKey = "salesorderno", FilterType = "string", Width = "120", GroupKey = 2, GroupName = "工单信息" },
+        new() { Key = "ProcessingOrderNo", Label = "加工单号", SortKey = "processingorderno", FilterType = "string", Width = "100", GroupKey = 2, GroupName = "工单信息", Visible = false },
+        new() { Key = "SalesOrderNo",       Label = "订单号",   SortKey = "salesorderno", FilterType = "string", Width = "90", GroupKey = 2, GroupName = "工单信息" },
         new() { Key = "SignDate",           Label = "签订日期", SortKey = "signdate", FilterType = "date", Width = "120", GroupKey = 2, GroupName = "工单信息", Visible = false },
         new() { Key = "DeliveryDate",       Label = "交货日期", SortKey = "deliverydate", FilterType = "date", Width = "120", GroupKey = 2, GroupName = "工单信息", Visible = false },
-        new() { Key = "Salesman",           Label = "业务员",   SortKey = "salesman", FilterType = "string", Width = "120", GroupKey = 2, GroupName = "工单信息" },
-        new() { Key = "CustomerShortName",  Label = "客户简称", SortKey = "customershortname", FilterType = "string", Width = "120", GroupKey = 2, GroupName = "工单信息", Visible = true },
-        new() { Key = "DelayPenalty",       Label = "延期罚款", SortKey = "delaypenalty", FilterType = "enum", Width = "120", GroupKey = 2, GroupName = "工单信息", Visible = false,
+        new() { Key = "Salesman",           Label = "业务员",   SortKey = "salesman", FilterType = "string", Width = "60", GroupKey = 2, GroupName = "工单信息" },
+        new() { Key = "CustomerShortName",  Label = "客户简称", SortKey = "customershortname", FilterType = "string", Width = "60", GroupKey = 2, GroupName = "工单信息", Visible = true },
+        new() { Key = "DelayPenalty",       Label = "延期罚款", SortKey = "delaypenalty", FilterType = "enum", Width = "60", GroupKey = 2, GroupName = "工单信息", Visible = false,
             EnumOptions = DisplayHelper.GetBoolOptions() },
-        new() { Key = "SettlementMethod",   Label = "结算方式", SortKey = "settlementmethod", FilterType = "enum", Width = "120", GroupKey = 2, GroupName = "工单信息", Visible = false,
+        new() { Key = "SettlementMethod",   Label = "结算方式", SortKey = "settlementmethod", FilterType = "enum", Width = "60", GroupKey = 2, GroupName = "工单信息", Visible = false,
             EnumOptions = DisplayHelper.GetEnumFilterOptions<SettlementMethod>() },
-        new() { Key = "StandardCode",       Label = "产品标准", SortKey = "standardcode", FilterType = "string", Width = "120", GroupKey = 2, GroupName = "工单信息", Visible = false },
-        new() { Key = "DeliveryState",      Label = "交货状态", SortKey = "deliverystate", FilterType = "enum", Width = "120", GroupKey = 2, GroupName = "工单信息",
+        new() { Key = "StandardCode",       Label = "产品标准", SortKey = "standardcode", FilterType = "string", Width = "110", GroupKey = 2, GroupName = "工单信息", Visible = false },
+        new() { Key = "DeliveryState",      Label = "交货状态", SortKey = "deliverystate", FilterType = "enum", Width = "60", GroupKey = 2, GroupName = "工单信息",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<DeliveryState>() },
-        new() { Key = "DeliveryStateAppendix", Label = "交态附录", SortKey = "deliverystateappendix", FilterType = "string", Width = "120", GroupKey = 2, GroupName = "工单信息" },
-        new() { Key = "PlantGrade",         Label = "工厂牌号", SortKey = "plantgrade", FilterType = "string", Width = "120", GroupKey = 2, GroupName = "工单信息" },
-        new() { Key = "Specification",      Label = "规格",     SortKey = "specification", FilterType = "string", Width = "120", GroupKey = 2, GroupName = "工单信息" },
-        new() { Key = "LengthStatus",       Label = "长度状态", SortKey = "lengthstatus", FilterType = "enum", Width = "120", GroupKey = 2, GroupName = "工单信息", Visible = false,
+        new() { Key = "DeliveryStateAppendix", Label = "交态附录", SortKey = "deliverystateappendix", FilterType = "string", Width = "60", GroupKey = 2, GroupName = "工单信息" },
+        new() { Key = "PlantGrade",         Label = "工厂牌号", SortKey = "plantgrade", FilterType = "string", Width = "60", GroupKey = 2, GroupName = "工单信息" },
+        new() { Key = "Specification",      Label = "规格",     SortKey = "specification", FilterType = "string", Width = "80", GroupKey = 2, GroupName = "工单信息" },
+        new() { Key = "LengthStatus",       Label = "长度状态", SortKey = "lengthstatus", FilterType = "enum", Width = "60", GroupKey = 2, GroupName = "工单信息", Visible = false,
             EnumOptions = DisplayHelper.GetEnumFilterOptions<LengthStatus>() },
-        new() { Key = "MinLength",      Label = "最小长度", SortKey = "minlength", Width = "90", GroupKey = 2, GroupName = "工单信息", Visible = false },
-        new() { Key = "MaxLength",      Label = "最大长度", SortKey = "maxlength", Width = "90", GroupKey = 2, GroupName = "工单信息", Visible = false },
-        new() { Key = "OuterDiameterNegative", Label = "外径负公差", SortKey = "outerdiameternegative", Width = "90", GroupKey = 2, GroupName = "工单信息", Visible = false },
-        new() { Key = "OuterDiameterPositive", Label = "外径正公差", SortKey = "outerdiameterpositive", Width = "90", GroupKey = 2, GroupName = "工单信息", Visible = false },
-        new() { Key = "WallThicknessNegative", Label = "壁厚负公差", SortKey = "wallthicknessnegative", Width = "90", GroupKey = 2, GroupName = "工单信息", Visible = false },
-        new() { Key = "WallThicknessPositive", Label = "壁厚正公差", SortKey = "wallthicknesspositive", Width = "90", GroupKey = 2, GroupName = "工单信息", Visible = false },
-        new() { Key = "TotalQuantity",      Label = "总支数",   SortKey = "totalquantity", Width = "80", GroupKey = 2, GroupName = "工单信息", Visible = false },
-        new() { Key = "TotalMeters",        Label = "总米数",   SortKey = "totalmeters", Width = "80", GroupKey = 2, GroupName = "工单信息", Visible = false },
+        new() { Key = "MinLength",      Label = "最小长度", SortKey = "minlength", Width = "60", GroupKey = 2, GroupName = "工单信息", Visible = false },
+        new() { Key = "MaxLength",      Label = "最大长度", SortKey = "maxlength", Width = "60", GroupKey = 2, GroupName = "工单信息", Visible = false },
+        new() { Key = "OuterDiameterNegative", Label = "外径负公差", SortKey = "outerdiameternegative", Width = "60", GroupKey = 2, GroupName = "工单信息", Visible = false },
+        new() { Key = "OuterDiameterPositive", Label = "外径正公差", SortKey = "outerdiameterpositive", Width = "60", GroupKey = 2, GroupName = "工单信息", Visible = false },
+        new() { Key = "WallThicknessNegative", Label = "壁厚负公差", SortKey = "wallthicknessnegative", Width = "60", GroupKey = 2, GroupName = "工单信息", Visible = false },
+        new() { Key = "WallThicknessPositive", Label = "壁厚正公差", SortKey = "wallthicknesspositive", Width = "60", GroupKey = 2, GroupName = "工单信息", Visible = false },
+        new() { Key = "TotalQuantity",      Label = "总支数",   SortKey = "totalquantity", Width = "60", GroupKey = 2, GroupName = "工单信息", Visible = false },
+        new() { Key = "TotalMeters",        Label = "总米数",   SortKey = "totalmeters", Width = "70", GroupKey = 2, GroupName = "工单信息", Visible = false },
         new() { Key = "TotalWeight",        Label = "总重量",   SortKey = "totalweight", Width = "80", GroupKey = 2, GroupName = "工单信息", Visible = false },
-        new() { Key = "ProductUnitWeight",  Label = "产品单支量", SortKey = "productunitweight", Width = "90", GroupKey = 2, GroupName = "工单信息", Visible = false },
-        new() { Key = "TotalItemCount",     Label = "总项次数", SortKey = "totalitemcount", Width = "80", GroupKey = 2, GroupName = "工单信息", Visible = false },
-        new() { Key = "TechnicalRequirements", Label = "技术要求", SortKey = "technicalrequirements", FilterType = "enum", Width = "120", GroupKey = 2, GroupName = "工单信息", Visible = false,
+        new() { Key = "ProductUnitWeight",  Label = "产品单支量", SortKey = "productunitweight", Width = "60", GroupKey = 2, GroupName = "工单信息", Visible = false },
+        new() { Key = "TotalItemCount",     Label = "总项次数", SortKey = "totalitemcount", Width = "60", GroupKey = 2, GroupName = "工单信息", Visible = false },
+        new() { Key = "TechnicalRequirements", Label = "技术要求", SortKey = "technicalrequirements", FilterType = "enum", Width = "60", GroupKey = 2, GroupName = "工单信息", Visible = false,
             EnumOptions = DisplayHelper.GetEnumFilterOptions<RequirementType>() },
         // ===== G3: 现执行状态（含生产执行字段）=====
-        new() { Key = "Status",             Label = "状态",     SortKey = "status", FilterType = "enum", Width = "120", GroupKey = 3, GroupName = "现执行状态",
+        new() { Key = "Status",             Label = "状态",     SortKey = "status", FilterType = "enum", Width = "60", GroupKey = 3, GroupName = "现执行状态",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<BatchStatus>() },
-        new() { Key = "IsForceCompleted",   Label = "强制完成", SortKey = "isforcecompleted", FilterType = "enum", Width = "90", GroupKey = 3, GroupName = "现执行状态", Visible = false,
+        new() { Key = "IsForceCompleted",   Label = "强制完成", SortKey = "isforcecompleted", FilterType = "enum", Width = "60", GroupKey = 3, GroupName = "现执行状态", Visible = false,
             EnumOptions = DisplayHelper.GetBoolOptions() },
         new() { Key = "CurrentExecDate",    Label = "截止执行日", SortKey = "currentexecdate", FilterType = "date", Width = "120", GroupKey = 3, GroupName = "现执行状态" },
-        new() { Key = "CurrentGroupName",   Label = "当前生产模式", SortKey = "currentgroupname", FilterType = "string", Width = "120", GroupKey = 3, GroupName = "现执行状态" },
-        new() { Key = "CurrentSpec",        Label = "当前规格", SortKey = "currentspec", FilterType = "string", Width = "120", GroupKey = 3, GroupName = "现执行状态" },
-        new() { Key = "CurrentSectionName", Label = "当前工段", SortKey = "currentsectionname", FilterType = "string", Width = "120", GroupKey = 3, GroupName = "现执行状态" },
-        new() { Key = "CurrentSectionCompleted", Label = "工段完工", SortKey = null, FilterType = "enum", Width = "120", GroupKey = 3, GroupName = "现执行状态", Visible = false,
+        new() { Key = "CurrentGroupName",   Label = "当前生产模式", SortKey = "currentgroupname", FilterType = "string", Width = "150", GroupKey = 3, GroupName = "现执行状态" },
+        new() { Key = "CurrentSpec",        Label = "当前规格", SortKey = "currentspec", FilterType = "string", Width = "60", GroupKey = 3, GroupName = "现执行状态" },
+        new() { Key = "CurrentSectionName", Label = "当前工段", SortKey = "currentsectionname", FilterType = "string", Width = "60", GroupKey = 3, GroupName = "现执行状态" },
+        new() { Key = "CurrentSectionCompleted", Label = "工段完工", SortKey = null, FilterType = "enum", Width = "60", GroupKey = 3, GroupName = "现执行状态", Visible = false,
             EnumOptions = new() { new("True", "完工"), new("False", "生产中") } },
-        new() { Key = "CurrentOutsource",   Label = "当前委外", SortKey = "currentoutsource", FilterType = "string", Width = "120", GroupKey = 3, GroupName = "现执行状态" },
-        new() { Key = "CurrentEquipmentName", Label = "当前设备", SortKey = "currentequipmentname", FilterType = "string", Width = "120", GroupKey = 3, GroupName = "现执行状态", Visible = false },
-        new() { Key = "NextSectionName",    Label = "下一工段", SortKey = "nextsectionname", FilterType = "string", Width = "120", GroupKey = 3, GroupName = "现执行状态" },
-        new() { Key = "NextProcess",        Label = "下一生产模式", SortKey = "nextprocess", FilterType = "string", Width = "120", GroupKey = 3, GroupName = "现执行状态", Visible = false },
-        new() { Key = "CorrespondingSpec",  Label = "对应规格", SortKey = "correspondingspec", FilterType = "string", Width = "120", GroupKey = 3, GroupName = "现执行状态", Visible = false },
-        new() { Key = "TotalWorkDays",      Label = "全工量",   SortKey = "totalworkdays", Width = "80", GroupKey = 3, GroupName = "现执行状态", Visible = false },
-        new() { Key = "RemainingWorkDays",  Label = "剩余工量", SortKey = "remainingworkdays", Width = "80", GroupKey = 3, GroupName = "现执行状态", Visible = false },
+        new() { Key = "CurrentOutsource",   Label = "当前委外", SortKey = "currentoutsource", FilterType = "string", Width = "60", GroupKey = 3, GroupName = "现执行状态" },
+        new() { Key = "CurrentEquipmentName", Label = "当前设备", SortKey = "currentequipmentname", FilterType = "string", Width = "70", GroupKey = 3, GroupName = "现执行状态", Visible = false },
+        new() { Key = "NextSectionName",    Label = "下一工段", SortKey = "nextsectionname", FilterType = "string", Width = "60", GroupKey = 3, GroupName = "现执行状态" },
+        new() { Key = "NextProcess",        Label = "下一生产模式", SortKey = "nextprocess", FilterType = "string", Width = "90", GroupKey = 3, GroupName = "现执行状态", Visible = false },
+        new() { Key = "CorrespondingSpec",  Label = "对应规格", SortKey = "correspondingspec", FilterType = "string", Width = "60", GroupKey = 3, GroupName = "现执行状态", Visible = false },
+        new() { Key = "TotalWorkDays",      Label = "全工量",   SortKey = "totalworkdays", Width = "60", GroupKey = 3, GroupName = "现执行状态", Visible = false },
+        new() { Key = "RemainingWorkDays",  Label = "剩余工量", SortKey = "remainingworkdays", Width = "60", GroupKey = 3, GroupName = "现执行状态", Visible = false },
 
         // ===== G4: 工单执行态（默认显示）=====
-        new() { Key = "ScheduleStage",  Label = "工单执行阶段", SortKey = "ScheduleStage", FilterType = "enum", Width = "110", GroupKey = 4, GroupName = "工单执行态",
+        new() { Key = "ScheduleStage",  Label = "工单执行阶段", SortKey = "ScheduleStage", FilterType = "enum", Width = "80", GroupKey = 4, GroupName = "工单执行态",
             EnumOptions = new()
             {
                 new("0", "工单暂停"), new("1", "工单完成"), new("2", "原料锁定"), new("3", "生产执行"), new("4", "成品检验"),
                 new("略", "略"), new("-1", "无此工单")
             } },
-        new() { Key = "ExecutionMatch", Label = "执行匹配", SortKey = "ExecutionMatch", FilterType = "enum", Width = "70", GroupKey = 4, GroupName = "工单执行态", HeaderLines = new[] { "执行", "匹配" },
+        new() { Key = "ExecutionMatch", Label = "执行匹配", SortKey = "ExecutionMatch", FilterType = "enum", Width = "60", GroupKey = 4, GroupName = "工单执行态", HeaderLines = new[] { "执行", "匹配" },
             EnumOptions = new() { new("Error", "错误"), new(ProductionFlowKeys.Normal, "正常") } },
 
         // ===== G5: 批次执行序（默认显示）=====
-        new() { Key = "FlowJudgment", Label = "流转判定", SortKey = "FlowJudgment", FilterType = "enum", Width = "70", GroupKey = 5, GroupName = "批次执行序", HeaderLines = new[] { "流转", "判定" },
+        new() { Key = "FlowJudgment", Label = "流转判定", SortKey = "FlowJudgment", FilterType = "enum", Width = "60", GroupKey = 5, GroupName = "批次执行序", HeaderLines = new[] { "流转", "判定" },
             EnumOptions = new() { new(ProductionFlowKeys.Normal, "正常"), new(ProductionFlowKeys.Doubt, "疑问") } },
 
         // ===== G6: 批次流转量 =====
         new() { Key = "CurrentValidQty",    Label = "原料支数", SortKey = "currentvalidqty", Width = "60", GroupKey = 6, GroupName = "批次流转量", Visible = false, HeaderLines = new[] { "原料", "支数" } },
         new() { Key = "CurrentValidWeight",  Label = "原料重量", SortKey = "currentvalidweight", Width = "60", GroupKey = 6, GroupName = "批次流转量", Visible = false, HeaderLines = new[] { "原料", "重量" } },
-        new() { Key = "TheoreticalUnitWeight",   Label = "投料单支重", SortKey = "theoreticalunitweight", Width = "70", GroupKey = 6, GroupName = "批次流转量", Visible = false, HeaderLines = new[] { "投料", "单支重" } },
-        new() { Key = "TheoreticalOutputQty",    Label = "投料成品支", SortKey = "theoreticaloutputqty", Width = "70", GroupKey = 6, GroupName = "批次流转量", HeaderLines = new[] { "投料", "成品支" } },
-        new() { Key = "PreLossOutputQty",        Label = "投料预损成支", SortKey = "prelossoutputqty", Width = "80", GroupKey = 6, GroupName = "批次流转量", Visible = false, HeaderLines = new[] { "投料", "预损成支" } },
-        new() { Key = "TheoreticalOutputWeight", Label = "投料成品重", SortKey = "theoreticaloutputweight", Width = "70", GroupKey = 6, GroupName = "批次流转量", HeaderLines = new[] { "投料", "成品重" } },
-        new() { Key = "RealtimeTheoreticalOutputQty",    Label = "实时成品支", SortKey = "realtimetheoreticaloutputqty", Width = "70", GroupKey = 6, GroupName = "批次流转量", Visible = false, HeaderLines = new[] { "实时", "成品支" } },
-        new() { Key = "RealtimePreLossOutputQty",        Label = "实时预损成支", SortKey = "realtimeprelossoutputqty", Width = "80", GroupKey = 6, GroupName = "批次流转量", Visible = false, HeaderLines = new[] { "实时", "预损成支" } },
-        new() { Key = "RealtimeTheoreticalOutputWeight", Label = "实时成品重", SortKey = "realtimetheoreticaloutputweight", Width = "70", GroupKey = 6, GroupName = "批次流转量", Visible = false, HeaderLines = new[] { "实时", "成品重" } },
-        new() { Key = "RealtimeTheoreticalDefectQty",    Label = "实时次成支", SortKey = "realtimetheoreticaldefectqty", Width = "70", GroupKey = 6, GroupName = "批次流转量", Visible = false, HeaderLines = new[] { "实时", "次成支" } },
-        new() { Key = "RealtimeTheoreticalDefectWeight", Label = "实时次成重", SortKey = "realtimetheoreticaldefectweight", Width = "70", GroupKey = 6, GroupName = "批次流转量", Visible = false, HeaderLines = new[] { "实时", "次成重" } },
-        new() { Key = "QuantityBalance", Label = "支数均衡", SortKey = null, FilterType = "enum", Width = "70", GroupKey = 6, GroupName = "批次流转量", HeaderLines = new[] { "支数", "均衡" },
+        new() { Key = "TheoreticalUnitWeight",   Label = "投料单支重", SortKey = "theoreticalunitweight", Width = "60", GroupKey = 6, GroupName = "批次流转量", Visible = false, HeaderLines = new[] { "投料", "单支重" } },
+        new() { Key = "TheoreticalOutputQty",    Label = "投料成品支", SortKey = "theoreticaloutputqty", Width = "80", GroupKey = 6, GroupName = "批次流转量", HeaderLines = new[] { "投料", "成品支" } },
+        new() { Key = "PreLossOutputQty",        Label = "投料预损成支", SortKey = "prelossoutputqty", Width = "90", GroupKey = 6, GroupName = "批次流转量", Visible = false, HeaderLines = new[] { "投料", "预损成支" } },
+        new() { Key = "TheoreticalOutputWeight", Label = "投料成品重", SortKey = "theoreticaloutputweight", Width = "80", GroupKey = 6, GroupName = "批次流转量", HeaderLines = new[] { "投料", "成品重" } },
+        new() { Key = "RealtimeTheoreticalOutputQty",    Label = "实时成品支", SortKey = "realtimetheoreticaloutputqty", Width = "60", GroupKey = 6, GroupName = "批次流转量", Visible = false, HeaderLines = new[] { "实时", "成品支" } },
+        new() { Key = "RealtimePreLossOutputQty",        Label = "实时预损成支", SortKey = "realtimeprelossoutputqty", Width = "90", GroupKey = 6, GroupName = "批次流转量", Visible = false, HeaderLines = new[] { "实时", "预损成支" } },
+        new() { Key = "RealtimeTheoreticalOutputWeight", Label = "实时成品重", SortKey = "realtimetheoreticaloutputweight", Width = "60", GroupKey = 6, GroupName = "批次流转量", Visible = false, HeaderLines = new[] { "实时", "成品重" } },
+        new() { Key = "RealtimeTheoreticalDefectQty",    Label = "实时次成支", SortKey = "realtimetheoreticaldefectqty", Width = "60", GroupKey = 6, GroupName = "批次流转量", Visible = false, HeaderLines = new[] { "实时", "次成支" } },
+        new() { Key = "RealtimeTheoreticalDefectWeight", Label = "实时次成重", SortKey = "realtimetheoreticaldefectweight", Width = "60", GroupKey = 6, GroupName = "批次流转量", Visible = false, HeaderLines = new[] { "实时", "次成重" } },
+        new() { Key = "QuantityBalance", Label = "支数均衡", SortKey = null, FilterType = "enum", Width = "60", GroupKey = 6, GroupName = "批次流转量", HeaderLines = new[] { "支数", "均衡" },
             EnumOptions = DisplayHelper.GetEnumFilterOptions<BatchQuantityBalanceStatus>() },
 
         // ===== G7: 成品定尺 =====
@@ -233,8 +234,8 @@ public partial class Batches
         new() { Key = "ProcessInspectionDefectQty", Label = "过程检次成支", SortKey = null, Width = "90", GroupKey = 7, GroupName = "成品定尺", Visible = false, HeaderLines = new[] { "过程检", "次成支" } },
         new() { Key = "CutQuantity",    Label = "定尺支数", SortKey = null, Width = "60", GroupKey = 7, GroupName = "成品定尺", Visible = false, HeaderLines = new[] { "定尺", "支数" } },
         // 2026-11-12：余料未切量（纯展示文本，不参与任何判定），置于「是否存疑」之前、默认隐藏
-        new() { Key = "UncutRemainderRemark", Label = "余料未切量", SortKey = null, FilterType = "string", Width = "120", GroupKey = 7, GroupName = "成品定尺", Visible = false, HeaderLines = new[] { "余料", "未切量" } },
-        new() { Key = "CutDoubt",       Label = "是否存疑", SortKey = null, FilterType = "enum", Width = "70", GroupKey = 7, GroupName = "成品定尺", HeaderLines = new[] { "是否", "存疑" },
+        new() { Key = "UncutRemainderRemark", Label = "余料未切量", SortKey = null, FilterType = "string", Width = "80", GroupKey = 7, GroupName = "成品定尺", Visible = false, HeaderLines = new[] { "余料", "未切量" } },
+        new() { Key = "CutDoubt",       Label = "是否存疑", SortKey = null, FilterType = "enum", Width = "60", GroupKey = 7, GroupName = "成品定尺", HeaderLines = new[] { "是否", "存疑" },
             EnumOptions = DisplayHelper.GetEnumFilterOptions<CutDoubtType>() },
     };
 
@@ -550,7 +551,9 @@ public partial class Batches
 
     private async Task ResetColumnDisplay()
     {
-        _allColumns = GetAllColumnDefs();
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         await SaveColumnPrefs();
     }
 
@@ -579,7 +582,11 @@ public partial class Batches
             {
                 var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
                 if (match != null)
-                    match.Visible = s.Visible;
+                    {
+                        match.Visible = s.Visible;
+
+                        match.UserWidth = s.UserWidth;
+                    }
             }
             var reordered = new List<ColumnDef>();
             foreach (var s in saved)
@@ -1208,7 +1215,7 @@ public partial class Batches
             }
             groupKey = gk;
             groupName = col.GroupName ?? "";
-            totalWidth += int.TryParse(col.Width, out var w) ? w : 100;
+            totalWidth += col.GetEffectiveWidthPx(100);
             count++;
             lastKey = gk;
         }
@@ -1259,21 +1266,6 @@ public partial class Batches
         return cls;
     }
 
-    /// <summary>单元格对齐：数值类字段数据格居中，文本类字段靠左（表头保持原样）。</summary>
-    private static string GetAlignClass(ColumnDef col) => col.Key switch
-    {
-        "ProductionRatio" or
-        "CurrentValidQty" or "CurrentValidWeight" or
-        "TheoreticalUnitWeight" or "TheoreticalOutputQty" or "PreLossOutputQty" or "TheoreticalOutputWeight" or
-        "CutQuantity" or
-        "TotalWorkDays" or "RemainingWorkDays" or
-        "SourceUnitWeight" or "InputQuantity" or "InputWeight" or
-        "MinLength" or "MaxLength" or
-        "OuterDiameterNegative" or "OuterDiameterPositive" or
-        "WallThicknessNegative" or "WallThicknessPositive" or
-        "TotalQuantity" or "TotalMeters" or "TotalWeight" or "ProductUnitWeight" or "TotalItemCount" => "text-center",
-        _ => ""
-    };
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {

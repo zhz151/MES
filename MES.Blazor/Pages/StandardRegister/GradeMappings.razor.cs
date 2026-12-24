@@ -63,16 +63,16 @@ public partial class GradeMappings
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "StandardGrade",  Label = "标准牌号",   SortKey = "standardgrade",  FilterType = "string", IsRequired = true },
-        new() { Key = "StandardGradeCategory", Label = "标准牌号类别", SortKey = "standardgradecategory", FilterType = "string" },
-        new() { Key = "PlantGrade",     Label = "工厂牌号",   SortKey = "plantgrade",     FilterType = "string", IsRequired = true },
-        new() { Key = "Density",        Label = "密度(g/cm³)",SortKey = "density",        FilterType = null, IsRequired = true },
-        new() { Key = "HeatTreatment",  Label = "热处理温度", SortKey = "heattreatment",  FilterType = "string" },
-        new() { Key = "SuggestedSolutionTemp", Label = "建议固溶温度(℃)", SortKey = "suggestedsolutiontemp", FilterType = null },
-        new() { Key = "SpecialMaterial",Label = "特殊材料",   SortKey = "specialmaterial",FilterType = "boolean", BoolTrueLabel = "特殊材料", BoolFalseLabel = "常规" },
-        new() { Key = "SpecialNote",    Label = "特殊注意事项", SortKey = "specialnote",          FilterType = "string" },
-        new() { Key = "SteelProperty",  Label = "钢性",        SortKey = "steelproperty",        FilterType = "string" },
-        new() { Key = "Remark",         Label = "备注",         SortKey = "remark",              FilterType = "string" },
+        new() { Key = "StandardGrade", Width = "80",  Label = "标准牌号",   SortKey = "standardgrade",  FilterType = "string", IsRequired = true },
+        new() { Key = "StandardGradeCategory", Width = "80", Label = "标准牌号类别", SortKey = "standardgradecategory", FilterType = "string" },
+        new() { Key = "PlantGrade", Width = "60",     Label = "工厂牌号",   SortKey = "plantgrade",     FilterType = "string", IsRequired = true },
+        new() { Key = "Density", Width = "80",        Label = "密度(g/cm³)",SortKey = "density",        FilterType = null, IsRequired = true },
+        new() { Key = "HeatTreatment", Width = "80",  Label = "热处理温度", SortKey = "heattreatment",  FilterType = "string" },
+        new() { Key = "SuggestedSolutionTemp", Width = "70", Label = "建议固溶温度(℃)", SortKey = "suggestedsolutiontemp", FilterType = null },
+        new() { Key = "SpecialMaterial", Width = "60",Label = "特殊材料",   SortKey = "specialmaterial",FilterType = "boolean", BoolTrueLabel = "特殊材料", BoolFalseLabel = "常规" },
+        new() { Key = "SpecialNote", Width = "160",    Label = "特殊注意事项", SortKey = "specialnote",          FilterType = "string" },
+        new() { Key = "SteelProperty", Width = "60",  Label = "钢性",        SortKey = "steelproperty",        FilterType = "string" },
+        new() { Key = "Remark", Width = "160",         Label = "备注",         SortKey = "remark",              FilterType = "string" },
     };
 
     // ========== 服务端数据加载 ==========
@@ -253,7 +253,9 @@ public partial class GradeMappings
 
     private async Task ResetColumnDisplay()
     {
-        _allColumns = GetAllColumnDefs();
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         await SaveColumnPrefs();
         if (table != null) await table.ReloadServerData();
     }
@@ -280,7 +282,11 @@ public partial class GradeMappings
             {
                 var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
                 if (match != null)
-                    match.Visible = s.Visible;
+                    {
+                        match.Visible = s.Visible;
+
+                        match.UserWidth = s.UserWidth;
+                    }
             }
             var reordered = new List<ColumnDef>();
             foreach (var s in saved)

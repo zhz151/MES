@@ -42,19 +42,19 @@
                 </MudText>
 
                 <div Style="border:1px solid var(--mud-palette-lines-default); border-radius:8px;" Class="mb-3">
-                    <MudTable Breakpoint="Breakpoint.None" Items="@calcRows" Class="auto-table" Dense="true" Hover="true" Elevation="0" Style="table-layout:fixed;">
+                    <MudTable Items="@calcRows" Class="auto-table" Dense="true" Hover="true" Elevation="0">
                         <HeaderContent>
-                            <MudTh Style="min-width:110px;">调整成品壁厚(mm)</MudTh>
-                            <MudTh Style="min-width:70px;">成材率(%)</MudTh>
-                            <MudTh Style="min-width:70px;">正品率(%)</MudTh>
-                            <MudTh Style="min-width:70px;">每支产成</MudTh>
-                            <MudTh Style="min-width:60px;">操作</MudTh>
-                            <MudTh Style="min-width:80px;">密度(g/cm³)</MudTh>
-                            <MudTh Style="min-width:90px;">单米重量(kg/m)</MudTh>
-                            <MudTh Style="min-width:90px;">成品单重(kg/支)</MudTh>
-                            <MudTh Style="min-width:90px;">原料单重(kg/支)</MudTh>
-                            <MudTh Style="min-width:70px;">原料支数</MudTh>
-                            <MudTh Style="min-width:90px;">原料重量(kg)</MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:130px;">调整成品壁厚(mm)</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">成材率(%)</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">正品率(%)</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">每支产成</div></MudTh>
+                            <MudTh Style="width:60px;">操作</MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:90px;">密度(g/cm³)</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">单米重量(kg/m)</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">成品单重(kg/支)</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">原料单重(kg/支)</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">原料支数</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">原料重量(kg)</div></MudTh>
                         </HeaderContent>
                         <RowTemplate Context="item">
                             <MudTd>
@@ -127,17 +127,17 @@
                 </MudText>
 
                 <div Style="border:1px solid var(--mud-palette-lines-default); border-radius:8px;" Class="mb-3">
-                    <MudTable Breakpoint="Breakpoint.None" Items="@materialRows" Class="auto-table" Dense="true" Hover="true" Striped="true" Elevation="0" Style="table-layout:fixed;">
+                    <MudTable Items="@materialRows" Class="auto-table" Dense="true" Hover="true" Elevation="0">
                         <HeaderContent>
-                            <MudTh Style="min-width:110px;">原料类型</MudTh>
-                            <MudTh Style="min-width:90px;">工厂牌号<span class="required-star">*</span></MudTh>
-                            <MudTh Style="min-width:100px;">圆棒规格<span class="required-star">*</span></MudTh>
-                            <MudTh Style="min-width:100px;">穿孔规格<span class="required-star">*</span></MudTh>
-                            <MudTh Style="min-width:90px;">需求单重(kg/支)</MudTh>
-                            <MudTh Style="min-width:80px;">需求支数</MudTh>
-                            <MudTh Style="min-width:150px;">需求重量(kg)</MudTh>
-                            <MudTh Style="min-width:150px;">要求到货日期<span class="required-star">*</span></MudTh>
-                            <MudTh Style="min-width:600px;">备注</MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:190px;">原料类型</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">工厂牌号<span class="required-star">*</span></div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">圆棒规格<span class="required-star">*</span></div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">穿孔规格<span class="required-star">*</span></div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">需求单重(kg/支)</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">需求支数</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">需求重量(kg)</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">要求到货日期<span class="required-star">*</span></div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:240px;">备注</div></MudTh>
                         </HeaderContent>
                         <RowTemplate Context="item">
                             <MudTd>
@@ -244,34 +244,34 @@
                 </div>
 
                 <div class="table-container" style="overflow-x:auto; margin-bottom:12px;">
-                    <MudTable Breakpoint="Breakpoint.None" Items="@pgItems" Dense="true" Hover="true" Elevation="0" Striped="true"
-                              Class="auto-table compact-table pg-center-table" Style="border:1px solid var(--mud-palette-lines-default); border-radius:8px; width:max-content;">
+                    <MudTable Items="@pgItems" Dense="true" Hover="true" Elevation="0"
+                              Class="auto-table compact-table pg-center-table mp-pg-table">
                         <HeaderContent>
-                            <MudTh Style="min-width:45px;">#</MudTh>
-                            @if (GetPgCol("ProcessName").Visible) { <MudTh Style="min-width:120px;">生产模式<span class="required-star">*</span></MudTh> }
-                            @if (GetPgCol("ManufacturingSpec").Visible) { <MudTh Style="min-width:100px;">制造规格</MudTh> }
-                            @if (GetPgCol("OuterDiameterTolerance").Visible) { <MudTh Style="min-width:80px;">外径公差</MudTh> }
-                            @if (GetPgCol("WallThicknessTolerance").Visible) { <MudTh Style="min-width:80px;">壁厚公差</MudTh> }
-                            @if (GetPgCol("ManufacturingLength").Visible) { <MudTh Style="min-width:80px;">制造长度</MudTh> }
-                            @if (GetPgCol("CuttingTreatment").Visible) { <MudTh Style="min-width:80px;">断切倍率</MudTh> }
-                            @if (GetPgCol("InnerDieSpec").Visible) { <MudTh Style="min-width:80px;">内模规</MudTh> }
-                            @if (GetPgCol("HeatTreatmentTemp").Visible) { <MudTh Style="min-width:90px;">热处理温度</MudTh> }
-                            @if (GetPgCol("HeatTreatmentSoak").Visible) { <MudTh Style="min-width:90px;">保温时长</MudTh> }
-                            @if (GetPgCol("Remark").Visible) { <MudTh Style="min-width:120px;">备注</MudTh> }
+                            <MudTh Style="width:45px;">#</MudTh>
+                            @if (GetPgCol("ProcessName").Visible) { <MudTh><div style="display:inline-flex; align-items:center; gap:4px; @(GetPgCol("ProcessName").GetWidthStyle())">生产模式<span class="required-star">*</span></div></MudTh> }
+                            @if (GetPgCol("ManufacturingSpec").Visible) { <MudTh><div style="display:inline-flex; align-items:center; gap:4px; @(GetPgCol("ManufacturingSpec").GetWidthStyle())">制造规格</div></MudTh> }
+                            @if (GetPgCol("OuterDiameterTolerance").Visible) { <MudTh><div style="display:inline-flex; align-items:center; gap:4px; @(GetPgCol("OuterDiameterTolerance").GetWidthStyle())">外径公差</div></MudTh> }
+                            @if (GetPgCol("WallThicknessTolerance").Visible) { <MudTh><div style="display:inline-flex; align-items:center; gap:4px; @(GetPgCol("WallThicknessTolerance").GetWidthStyle())">壁厚公差</div></MudTh> }
+                            @if (GetPgCol("ManufacturingLength").Visible) { <MudTh><div style="display:inline-flex; align-items:center; gap:4px; @(GetPgCol("ManufacturingLength").GetWidthStyle())">制造长度</div></MudTh> }
+                            @if (GetPgCol("CuttingTreatment").Visible) { <MudTh><div style="display:inline-flex; align-items:center; gap:4px; @(GetPgCol("CuttingTreatment").GetWidthStyle())">断切倍率</div></MudTh> }
+                            @if (GetPgCol("InnerDieSpec").Visible) { <MudTh><div style="display:inline-flex; align-items:center; gap:4px; @(GetPgCol("InnerDieSpec").GetWidthStyle())">内模规</div></MudTh> }
+                            @if (GetPgCol("HeatTreatmentTemp").Visible) { <MudTh><div style="display:inline-flex; align-items:center; gap:4px; @(GetPgCol("HeatTreatmentTemp").GetWidthStyle())">热处理温度</div></MudTh> }
+                            @if (GetPgCol("HeatTreatmentSoak").Visible) { <MudTh><div style="display:inline-flex; align-items:center; gap:4px; @(GetPgCol("HeatTreatmentSoak").GetWidthStyle())">保温时长</div></MudTh> }
+                            @if (GetPgCol("Remark").Visible) { <MudTh><div style="display:inline-flex; align-items:center; gap:4px; @(GetPgCol("Remark").GetWidthStyle())">备注</div></MudTh> }
                             @foreach (var sc in _sectionCols)
                             {
                                 if (GetPgCol(sc.SectionKey).Visible)
                                 {
-                                    <MudTh Style="min-width:60px;">@SectionDisplayHelper.GetSectionNameText(sc.SectionKey)</MudTh>
+                                    <MudTh Class="pg-sec-th"><div style="display:inline-flex; align-items:center; gap:4px; @(GetPgCol(sc.SectionKey).GetWidthStyle())">@SectionDisplayHelper.GetSectionNameText(sc.SectionKey)</div></MudTh>
                                 }
                             }
-                            <MudTh Style="min-width:60px;">操作</MudTh>
+                            <MudTh Style="width:60px;">操作</MudTh>
                         </HeaderContent>
                         <RowTemplate Context="pg">
-                            <MudTd Style="min-width:45px;">@(pgItems.IndexOf(pg) + 1)</MudTd>
+                            <MudTd Class="text-center" Style="width:45px;">@(pgItems.IndexOf(pg) + 1)</MudTd>
                             @if (GetPgCol("ProcessName").Visible)
                             {
-                                <MudTd Style="min-width:120px;">
+                                <MudTd>
                                     <MudSelect T="string" Value="@pg.ProcessName"
                                                ValueChanged="@((string v) => { pg.ProcessName = v; ApplyProcessGroupDefaults(pg); })"
                                                Dense="true" Variant="Variant.Outlined" Size="Size.Small"
@@ -296,7 +296,7 @@
                             {
                                 if (GetPgCol(sc.SectionKey).Visible)
                                 {
-                                    <MudTd>
+                                    <MudTd Class="pg-sec-td">
                                         <MudNumericField T="int?" Value="@GetSectionValue(pg, sc.SectionKey)"
                                                          ValueChanged="@((int? v) => SetSectionValue(pg, sc.SectionKey, v))"
                                                          Dense="true" Variant="Variant.Outlined" Size="Size.Small" HideSpinButtons="true" />
@@ -330,6 +330,17 @@
     </MudCard>
 </MudContainer>
 
+@* 本页生产模式表列宽约束（2026-12-23）：取消 width:max-content 撑开，
+   输入框 min-width:0 使其按表头 width 收缩，不被固有宽度放大。
+   2026-12-24：表头 width 改取 col.GetWidthStyle()（列显示面板可调），
+   工段列（pg-sec-th/pg-sec-td）竖排、输入框走 app.css 最小宽度 30px。 *@
+<style>
+    .mp-pg-table.compact-table.mud-table .mud-table-cell .mud-input,
+    .mp-pg-table.compact-table.mud-table .mud-table-cell .mud-input input {
+        min-width: 0 !important;
+    }
+</style>
+
 @code {
     [Parameter] public int WorkOrderId { get; set; }
     [Parameter] public int Id { get; set; }
@@ -344,33 +355,42 @@
 
     // 生产模式
     private List<SavePlanProcessGroupItem> pgItems = new();
-    private const string PgColPrefsKey = "wo_piercing_plan_edit_pg";
+    // v2（2026-12-24）：字段默认显隐调整（仅生产模式显示）与列宽按列表规则生效，旧偏好作废
+    private const string PgColPrefsKey = "wo_piercing_plan_edit_pg_v2";
     private List<ColumnDef> pgCols = new();
+
+    // 生产模式列默认定义（2026-12-24 抽出，供初始化与重置共用，确保「重置」恢复默认显隐与顺序）
+    private List<ColumnDef> BuildDefaultPgCols()
+    {
+        var cols = new List<ColumnDef>
+        {
+            new() { Key = "ProcessName", Width = "240", Label = "生产模式", Visible = true },
+            new() { Key = "ManufacturingSpec", Width = "120", Label = "制造规格", Visible = false },
+            new() { Key = "OuterDiameterTolerance", Width = "170", Label = "外径公差", Visible = false },
+            new() { Key = "WallThicknessTolerance", Width = "170", Label = "壁厚公差", Visible = false },
+            new() { Key = "ManufacturingLength", Width = "180", Label = "制造长度", Visible = false },
+            new() { Key = "CuttingTreatment", Width = "60", Label = "断切倍率", Visible = false },
+            new() { Key = "InnerDieSpec", Width = "60", Label = "内模规", Visible = false },
+            new() { Key = "HeatTreatmentTemp", Width = "160", Label = "热处理温度", Visible = false },
+            new() { Key = "HeatTreatmentSoak", Width = "60", Label = "保温时长", Visible = false },
+            new() { Key = "Remark", Width = "240", Label = "备注", Visible = false },
+        };
+
+        // 工段列（从参数表加载启用工段，按 DisplayOrder 排序；失败降级为预置 39 键超集）
+        // 竖排工段列默认宽度取最小（32px，参照批次新建页）
+        foreach (var sc in _sectionCols)
+        {
+            cols.Add(new ColumnDef { Key = sc.SectionKey, Width = "32", Label = SectionDisplayHelper.GetSectionNameText(sc.SectionKey), Visible = true });
+        }
+        return cols;
+    }
 
     private async Task InitProcessGroupColumnsAsync()
     {
         await LoadSectionColsAsync();
         _processOptions = await ProcessOptionsHelper.LoadAsync(ProcessDefinitionService);
 
-        pgCols = new List<ColumnDef>
-        {
-            new() { Key = "ProcessName", Label = "生产模式", Visible = true },
-            new() { Key = "ManufacturingSpec", Label = "制造规格", Visible = true },
-            new() { Key = "OuterDiameterTolerance", Label = "外径公差", Visible = true },
-            new() { Key = "WallThicknessTolerance", Label = "壁厚公差", Visible = true },
-            new() { Key = "ManufacturingLength", Label = "制造长度", Visible = true },
-            new() { Key = "CuttingTreatment", Label = "断切倍率", Visible = true },
-            new() { Key = "InnerDieSpec", Label = "内模规", Visible = true },
-            new() { Key = "HeatTreatmentTemp", Label = "热处理温度", Visible = true },
-            new() { Key = "HeatTreatmentSoak", Label = "保温时长", Visible = true },
-            new() { Key = "Remark", Label = "备注", Visible = true },
-        };
-
-        // 工段列（从参数表加载启用工段，按 DisplayOrder 排序；失败降级为预置 39 键超集）
-        foreach (var sc in _sectionCols)
-        {
-            pgCols.Add(new ColumnDef { Key = sc.SectionKey, Label = SectionDisplayHelper.GetSectionNameText(sc.SectionKey), Visible = true });
-        }
+        pgCols = BuildDefaultPgCols();
 
         var saved = await ColumnPrefs.LoadAsync(PgColPrefsKey, null);
         if (saved.Count > 0)
@@ -378,7 +398,7 @@
             foreach (var savedCol in saved)
             {
                 var match = pgCols.FirstOrDefault(c => c.Key == savedCol.Key);
-                if (match != null) match.Visible = savedCol.Visible;
+                if (match != null) { match.Visible = savedCol.Visible; match.UserWidth = savedCol.UserWidth; }
             }
             var ordered = new List<ColumnDef>();
             foreach (var savedCol in saved)
@@ -911,7 +931,10 @@
 
     private async Task ResetPgColumns()
     {
-        foreach (var col in pgCols) col.Visible = true;
+        // 重置只恢复默认显隐与顺序，保留用户列宽（2026-12-24）
+        var defaults = BuildDefaultPgCols();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, pgCols);
+        pgCols = defaults;
         await ColumnPrefs.SaveAsync(PgColPrefsKey, null, pgCols);
         Snackbar.Add("已重置生产模式列显示", Severity.Normal);
     }

@@ -162,8 +162,8 @@
                         }
                     </div>
                 </div>
-                <MudTable Breakpoint="Breakpoint.None" @ref="table" T="EntrustedInventoryDto" ServerData="@LoadDataFromServer"
-                          Dense="true" Hover="true" Elevation="0" Striped="true" RowsPerPage="@_pageSize" RowsPerPageLabel="每页行数:"
+                <MudTable @ref="table" T="EntrustedInventoryDto" ServerData="@LoadDataFromServer"
+                          Dense="true" Hover="true" Elevation="0" RowsPerPage="@_pageSize" RowsPerPageLabel="每页行数:"
                           Class="@($"mt-0 auto-table compact-table {(HistoryMode ? "entrusted-history-edit-table" : "")}")">
                     <HeaderContent>
                         @if (ShowLeadingSelection)
@@ -183,9 +183,8 @@
                             var _isGroupStart = col.GroupKey.HasValue && col.GroupKey != _prevGk;
                             _prevGk = col.GroupKey;
                             <MudTh Class="@GetHeaderGroupCss(col.GroupKey, _isGroupStart)"
-                                   Style="@($"width:{col.Width}px")"
                                    data-group-key="@(col.GroupKey ?? 0)">
-                                <div style="display:inline-flex; align-items:center; gap:4px;">
+                                <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">
                                     <span @onclick='() => ToggleSort(col.Key)' style="cursor:pointer" class="th-label">
                                         @if (col.HeaderLines is { Length: > 0 })
                                         {
@@ -237,7 +236,7 @@
                                 var _isGroupStart2 = col.GroupKey.HasValue && col.GroupKey != _prevGkEdit;
                                 _prevGkEdit = col.GroupKey;
                                 var _cellClass = GetCellGroupCss(col.GroupKey, _isGroupStart2);
-                                var _cellAlignClass = IsNumericColumn(col) ? "text-center" : "";
+                                var _cellAlignClass = col.IsNumericColumn() ? "text-center" : "";
                                 <MudTd Class="@($"{_cellClass} {_cellAlignClass}")">@RenderInlineEditor(item, col)</MudTd>
                             }
                             @if (ShowOperationColumn)
@@ -266,7 +265,7 @@
                                 var _isGroupStart3 = col.GroupKey.HasValue && col.GroupKey != _prevGkView;
                                 _prevGkView = col.GroupKey;
                                 var _cellClass = GetCellGroupCss(col.GroupKey, _isGroupStart3);
-                                var _cellAlignClass = IsNumericColumn(col) ? "text-center" : "";
+                                var _cellAlignClass = col.IsNumericColumn() ? "text-center" : "";
                                 <MudTd Class="@($"{_cellClass} {_cellAlignClass}")">@RenderCell(item, col)</MudTd>
                             }
                             @if (ShowOperationColumn)
@@ -291,7 +290,7 @@
                         }
                         @foreach (var col in _visibleColumns)
                         {
-                            <MudTd Class="col-footer-cell"><span class="col-footer-sum">@RenderFooterCell(col)</span></MudTd>
+                            <MudTd Class="@($"col-footer-cell {col.GetAlignClass()}")"><span class="col-footer-sum">@RenderFooterCell(col)</span></MudTd>
                         }
                         @if (ShowOperationColumn)
                         {

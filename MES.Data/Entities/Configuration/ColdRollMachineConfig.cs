@@ -9,7 +9,7 @@ public class ColdRollMachineConfig : BaseEntity
     /// <summary>机型（ProcessKeys 英文 Key：ColdRoll60/50/30/20/ThreeRollColdRoll/ColdDraw，唯一）</summary>
     public string ProcessType { get; set; } = "";
 
-    /// <summary>本厂数量（该机型实有机台数）</summary>
+    /// <summary>本厂数量（该机型实有机台数）—— 仅档案参考，不参与排程计算（排程机台需求看 MinMachines/MaxMachines）</summary>
     public int OwnedCount { get; set; }
 
     /// <summary>最小机台数（排程机台需求下限）</summary>

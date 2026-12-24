@@ -46,10 +46,10 @@
             </div>
 
             <MudText Typo="Typo.caption" Class="text-hint mb-2">
-                冷轧日产须介于「最小机台数 × 单机日产 ~ 最大机台数 × 单机日产」之间（见「排程-冷轧机台数」）；替代关系 = 本模式活可由所填上位模式承担；重点序号非空 = 重点工段。
+                冷轧日产须介于「最小机台数 × 单机日产 ~ 最大机台数 × 单机日产」之间（见「排程-冷轧机台数」）；替代关系 = 本模式活可由所填上位模式承担。
             </MudText>
 
-            <MudTable Breakpoint="Breakpoint.None"
+            <MudTable
                       T="SectionParagraphConfigDto"
                       Items="@_visibleItems"
                       Dense="true" Hover="true" Elevation="0" Class="auto-table"
@@ -59,7 +59,6 @@
                     <MudTh><span class="th-label">类型</span></MudTh>
                     <MudTh Class="mud-table-cell--right"><span class="th-label">序号</span></MudTh>
                     <MudTh><span class="th-label">替代关系</span></MudTh>
-                    <MudTh Class="mud-table-cell--right"><span class="th-label">重点序号</span></MudTh>
                     <MudTh Class="mud-table-cell--right"><span class="th-label">日流转设定</span></MudTh>
                     <MudTh Class="mud-table-cell--right"><span class="th-label">偏少天数值</span></MudTh>
                     <MudTh Class="mud-table-cell--right"><span class="th-label">过多天数值</span></MudTh>
@@ -91,20 +90,6 @@
                         else
                         {
                             @GetModeDisplayName(item.SubstituteByMode)
-                        }
-                    </MudTd>
-                    <MudTd Class="text-center">
-                        @if (rowEditing && rowCache != null)
-                        {
-                            <MudNumericField T="int?" Dense="true" Variant="Variant.Outlined"
-                                             HideSpinButtons="true"
-                                             Value="@rowCache.KeySectionOrder"
-                                             ValueChanged="@(v => rowCache.KeySectionOrder = v)"
-                                             Class="compact-input" />
-                        }
-                        else
-                        {
-                            @(item.KeySectionOrder?.ToString() ?? "-")
                         }
                     </MudTd>
                     <MudTd Class="text-center">
@@ -179,7 +164,7 @@
                     </MudTd>
                 </RowTemplate>
                 <PagerContent>
-                    <MudTablePager PageSizeOptions="new int[]{10,25,50,100}" />
+                    <MudTablePager PageSizeOptions="new int[]{10,15,25,50,100}" />
                 </PagerContent>
             </MudTable>
         </MudCardContent>

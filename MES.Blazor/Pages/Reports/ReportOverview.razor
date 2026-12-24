@@ -699,16 +699,16 @@
                                     <div id="report-semi-pending" style="overflow-x: auto;">
                                         <MudTable Breakpoint="Breakpoint.None" T="PurchasePendingDto" Items="@_semiPendingItems" Dense="true" Hover="true" Class="auto-table" Elevation="0">
                                             <HeaderContent>
-                                                <MudTh Style="width: 120px;">工单号</MudTh>
-                                                <MudTh Style="width: 90px;">业务员</MudTh>
-                                                <MudTh Style="width: 130px;">客户简称</MudTh>
-                                                <MudTh Style="width: 110px;">工单执行阶段</MudTh>
-                                                <MudTh Style="width: 110px;">原锁执行</MudTh>
-                                                <MudTh Style="width: 90px;">工单紧急性</MudTh>
-                                                <MudTh Style="width: 90px;">物料分类</MudTh>
-                                                <MudTh Style="width: 130px;">工厂牌号</MudTh>
-                                                <MudTh Style="width: 130px;">规格</MudTh>
-                                                <MudTh Style="width: 100px;" Class="text-center">待购量(kg)</MudTh>
+                                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:210px;">工单号</div></MudTh>
+                                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">业务员</div></MudTh>
+                                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">客户简称</div></MudTh>
+                                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">工单执行阶段</div></MudTh>
+                                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">原锁执行</div></MudTh>
+                                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">工单紧急性</div></MudTh>
+                                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">物料分类</div></MudTh>
+                                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">工厂牌号</div></MudTh>
+                                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">规格</div></MudTh>
+                                                <MudTh Class="text-center"><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">待购量(kg)</div></MudTh>
                                             </HeaderContent>
                                             <RowTemplate>
                                                 <MudTd><ProgressLink Kind="ProgressLinkKind.WorkOrder" Text="@context.WorkOrderNo" SalesOrderNo="@context.SalesOrderNo" /></MudTd>
@@ -890,16 +890,16 @@
                                 <div id="report-finished-pending" style="overflow-x: auto;">
                                     <MudTable Breakpoint="Breakpoint.None" T="PurchasePendingDto" Items="@_finishedPendingItems" Dense="true" Hover="true" Class="auto-table" Elevation="0">
                                         <HeaderContent>
-                                            <MudTh Style="width: 120px;">工单号</MudTh>
-                                            <MudTh Style="width: 90px;">业务员</MudTh>
-                                            <MudTh Style="width: 130px;">客户简称</MudTh>
-                                            <MudTh Style="width: 110px;">工单执行阶段</MudTh>
-                                            <MudTh Style="width: 110px;">原锁执行</MudTh>
-                                            <MudTh Style="width: 90px;">工单紧急性</MudTh>
-                                            <MudTh Style="width: 90px;">物料分类</MudTh>
-                                            <MudTh Style="width: 130px;">工厂牌号</MudTh>
-                                            <MudTh Style="width: 130px;">规格</MudTh>
-                                            <MudTh Style="width: 100px;" Class="text-center">待购量(kg)</MudTh>
+                                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:210px;">工单号</div></MudTh>
+                                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">业务员</div></MudTh>
+                                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">客户简称</div></MudTh>
+                                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">工单执行阶段</div></MudTh>
+                                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">原锁执行</div></MudTh>
+                                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">工单紧急性</div></MudTh>
+                                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">物料分类</div></MudTh>
+                                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">工厂牌号</div></MudTh>
+                                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">规格</div></MudTh>
+                                            <MudTh Class="text-center"><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">待购量(kg)</div></MudTh>
                                         </HeaderContent>
                                         <RowTemplate>
                                             <MudTd><ProgressLink Kind="ProgressLinkKind.WorkOrder" Text="@context.WorkOrderNo" SalesOrderNo="@context.SalesOrderNo" /></MudTd>
@@ -1081,15 +1081,15 @@
                                 <div id="report-piercing-pending" style="overflow-x: auto;">
                                     <MudTable Breakpoint="Breakpoint.None" T="SubcontractPiercingPendingDto" Items="@_piercingPendingItems" Dense="true" Hover="true" Class="auto-table" Elevation="0">
                                         <HeaderContent>
-                                            <MudTh Style="width: 130px;">工单号</MudTh>
-                                            <MudTh Style="width: 90px;">业务员</MudTh>
-                                            <MudTh Style="width: 130px;">客户简称</MudTh>
-                                            <MudTh Style="width: 110px;">工单执行阶段</MudTh>
-                                            <MudTh Style="width: 110px;">原锁执行</MudTh>
-                                            <MudTh Style="width: 90px;">工单紧急性</MudTh>
-                                            <MudTh Style="width: 90px;">工厂牌号</MudTh>
-                                            <MudTh Style="width: 110px;">穿孔规格</MudTh>
-                                            <MudTh Style="width: 100px;" Class="text-center">缺少量(kg)</MudTh>
+                                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:210px;">工单号</div></MudTh>
+                                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">业务员</div></MudTh>
+                                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">客户简称</div></MudTh>
+                                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">工单执行阶段</div></MudTh>
+                                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">原锁执行</div></MudTh>
+                                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">工单紧急性</div></MudTh>
+                                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">工厂牌号</div></MudTh>
+                                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">穿孔规格</div></MudTh>
+                                            <MudTh Class="text-center"><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">缺少量(kg)</div></MudTh>
                                         </HeaderContent>
                                         <RowTemplate>
                                             <MudTd><ProgressLink Kind="ProgressLinkKind.WorkOrder" Text="@context.WorkOrderNo" SalesOrderNo="@context.SalesOrderNo" /></MudTd>

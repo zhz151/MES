@@ -37,21 +37,21 @@
                 <div style="overflow-x: auto;">
                     <MudTable T="GradeMappingRow" Items="@rows" Dense="true" Hover="true" Elevation="0" Class="auto-table">
                         <HeaderContent>
-                            <MudTh Style="min-width: 50px;">行号</MudTh>
-                            <MudTh Style="min-width: 120px;">标准牌号<span class="required-star">*</span></MudTh>
-                            <MudTh Style="min-width: 120px;">标准牌号类别</MudTh>
-                            <MudTh Style="min-width: 120px;">工厂牌号<span class="required-star">*</span></MudTh>
-                            <MudTh Style="min-width: 130px;">密度 (g/cm³)<span class="required-star">*</span></MudTh>
-                            <MudTh Style="min-width: 80px;">特殊材料</MudTh>
-                            <MudTh Style="min-width: 80px;">钢性</MudTh>
-                            <MudTh Style="min-width:180px;">热处理温度</MudTh>
-                            <MudTh Style="min-width:140px;">建议固溶温度 (℃)</MudTh>
-                            <MudTh Style="min-width:180px;">特殊注意事项</MudTh>
-                            <MudTh Style="min-width:150px;">备注</MudTh>
-                            <MudTh Style="min-width: 60px;">操作</MudTh>
+                            <MudTh Style="width:50px;">行号</MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:170px;">标准牌号<span class="required-star">*</span></div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:70px;">标准牌号类别</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">工厂牌号<span class="required-star">*</span></div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:90px;">密度 (g/cm³)<span class="required-star">*</span></div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">特殊材料</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:90px;">钢性</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:160px;">热处理温度</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">建议固溶温度 (℃)</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:240px;">特殊注意事项</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:240px;">备注</div></MudTh>
+                            <MudTh Style="width:60px;">操作</MudTh>
                         </HeaderContent>
                         <RowTemplate Context="row">
-                            <MudTd>
+                            <MudTd Class="text-center">
                                 <MudText Typo="Typo.body2">@row.Sequence</MudText>
                             </MudTd>
                             <MudTd>
@@ -103,7 +103,7 @@
                                               Size="Size.Small"
                                               />
                             </MudTd>
-                            <MudTd>
+                            <MudTd Class="text-center">
                                 <MudText Typo="Typo.body2">@(row.SuggestedSolutionTemp?.ToString("G29") ?? "-")</MudText>
                             </MudTd>
                             <MudTd>

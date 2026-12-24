@@ -134,7 +134,7 @@ public class PittingCorrosionTestService : IPittingCorrosionTestService
 
             var all = await _context.PittingCorrosionTests
                 .AsNoTracking()
-                .Select(r => new { r.Inspector, r.ProductionBatchNo, r.Grade, r.Specification, r.InspectionStandard, r.Judgment, r.InspectionDate })
+                .Select(r => new { r.Inspector, r.ProductionBatchNo, r.Grade, r.Specification, r.InspectionStandard, r.Judgment, r.SampleSize, r.PolishingGrade, r.CorrosionSolution, r.CorrosionTemperature, r.CorrosionTime, r.InspectionDate })
                 .ToListAsync();
 
             return new Dictionary<string, List<string>>
@@ -145,6 +145,11 @@ public class PittingCorrosionTestService : IPittingCorrosionTestService
                 ["Specification"] = all.Select(x => x.Specification ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
                 ["InspectionStandard"] = all.Select(x => x.InspectionStandard ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
                 ["Judgment"] = all.Select(x => x.Judgment ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
+                ["SampleSize"] = all.Select(x => x.SampleSize ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
+                ["PolishingGrade"] = all.Select(x => x.PolishingGrade ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
+                ["CorrosionSolution"] = all.Select(x => x.CorrosionSolution ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
+                ["CorrosionTemperature"] = all.Select(x => x.CorrosionTemperature ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
+                ["CorrosionTime"] = all.Select(x => x.CorrosionTime ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
                 ["InspectionDate"] = all.Select(x => x.InspectionDate.ToString("yyyy-MM-dd")).Distinct().OrderBy(v => v).ToList()
             };
         }) ?? new Dictionary<string, List<string>>();

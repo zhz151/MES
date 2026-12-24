@@ -1,6 +1,7 @@
 @page "/workorders/generate"
 @using MES.Blazor.Helpers
 @inject WorkOrderService WorkOrderService
+@inject ColumnPrefsService ColumnPrefs
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
@@ -66,10 +67,7 @@
                         </div>
                     </MudPaper>
                 }
-                else if (orderItems == null || !orderItems.Any())
-                {
-                }
-                else
+                else if (orderItems != null && orderItems.Any())
                 {
                     <!-- 模式切换（仅已有工单时显示） -->
                     @if (hasExistingWorkOrders)
@@ -96,16 +94,29 @@
                         </MudPaper>
                     }
 
-
                     <!-- 项次统计信息 -->
                     <MudText Typo="Typo.body2" Color="Color.Info" Class="mb-3">
                         <strong>项次统计：</strong> 共 @orderItems.Count 个项次
                         （原有项次 @_existingItemCount 个，新增项次 @_newItemCount 个）
                     </MudText>
 
+                    <!-- 列显隐/排序（2026-12-24） -->
+                    <div class="d-flex align-center mb-2">
+                        <ColumnDisplaySelect Columns="_allColumns"
+                                             OnColumnToggle="OnColumnToggle"
+                                             OnMoveUp="MoveColumnUp"
+                                             OnMoveDown="MoveColumnDown" />
+                        <MudButton Variant="Variant.Text" Size="Size.Small"
+                                   Color="Color.Default"
+                                   StartIcon="@Icons.Material.Filled.RestartAlt"
+                                   OnClick="ResetColumnDisplay" Class="ml-2">
+                            重置
+                        </MudButton>
+                    </div>
+
                     <!-- 表格区域：固定高度400px，表头固定，关闭分页 -->
                     <div style="max-height: 400px; overflow-y: auto; border-radius: 4px;">
-                        <MudTable Breakpoint="Breakpoint.None"
+                        <MudTable
                                   T="OrderItemForWorkOrderDto"
                                   Items="@orderItems"
                                   Dense="true"
@@ -115,38 +126,26 @@
                                   RowsPerPage="0"
                                   SortLabel="点击表头排序">
                             <HeaderContent>
-                                <MudTh SortBy="item => item.Sequence">项次</MudTh>
-                                <MudTh SortBy="item => item.PipeManufacturingType">物料名称</MudTh>
-                                <MudTh SortBy="item => item.DeliveryDate">交货日期</MudTh>
-                                <MudTh SortBy="item => item.DeliveryState">交货状态</MudTh>
-                                <MudTh SortBy="item => item.PlantGrade">工厂牌号</MudTh>
-                                <MudTh SortBy="item => item.Specification">规格</MudTh>
-                                <MudTh SortBy="item => item.LengthStatus">长度状态</MudTh>
-                                <MudTh SortBy="item => item.MinLength">最小长度</MudTh>
-                                <MudTh SortBy="item => item.MaxLength">最大长度</MudTh>
-                                <MudTh SortBy="item => item.Quantity">支数</MudTh>
-                                <MudTh SortBy="item => item.Meters">米数</MudTh>
-                                <MudTh SortBy="item => item.ContractWeight">合同重量</MudTh>
-                                <MudTh>合项次</MudTh>
+                                @foreach (var col in _allColumns.Where(c => c.Visible))
+                                {
+                                    var sortBy = GetSortBy(col);
+                                    <MudTh SortBy="@sortBy" Style="@col.GetWidthStyle()">@col.Label</MudTh>
+                                }
+                                <MudTh Class="editable-col-th" Style="width:150px;">
+                                    <MudIcon Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Class="mr-1" />
+                                    <span title="合项次：同值行合并为一个工单，可人工修改">合项次</span>
+                                </MudTh>
                                 @if (generateMode == WorkOrderGenerateMode.Update)
                                 {
                                     <MudTh>状态</MudTh>
                                 }
                             </HeaderContent>
                             <RowTemplate Context="item">
-                                <MudTd Class="text-center">@item.Sequence</MudTd>
-                                <MudTd>@DisplayHelper.GetPipeManufacturingTypeText(item.PipeManufacturingType)</MudTd>
-                                <MudTd>@item.DeliveryDate.ToString("yyyy-MM-dd")</MudTd>
-                                <MudTd>@DisplayHelper.GetDeliveryStateText(item.DeliveryState)</MudTd>
-                                <MudTd>@item.PlantGrade</MudTd>
-                                <MudTd>@DisplayHelper.FormatSpecification(item.Specification)</MudTd>
-                                <MudTd>@DisplayHelper.GetLengthStatusText(item.LengthStatus)</MudTd>
-                                <MudTd Class="text-center">@DisplayHelper.FormatNullableDecimal(item.MinLength)</MudTd>
-                                <MudTd Class="text-center">@DisplayHelper.FormatNullableDecimal(item.MaxLength)</MudTd>
-                                <MudTd Class="text-center">@item.Quantity</MudTd>
-                                <MudTd Class="text-center">@DisplayHelper.FormatNullableDecimal(item.Meters)</MudTd>
-                                <MudTd Class="text-center">@DisplayHelper.FormatWeight1(item.ContractWeight)</MudTd>
-                                <MudTd>
+                                @foreach (var col in _allColumns.Where(c => c.Visible))
+                                {
+                                    <MudTd Class="@GetCellClass(col)" Style="@col.GetWidthStyle()">@FormatCell(col, item)</MudTd>
+                                }
+                                <MudTd Class="editable-col-cell">
                                     <MudTextField T="string"
                                                   Value="@GetCombinedItemNosDisplay(item)"
                                                   ValueChanged="@(v => SetCombinedItemNosOverride(item, v))"
@@ -206,6 +205,143 @@
     private int _existingItemCount;
     private int _newItemCount;
 
+    // 列显隐/排序（2026-12-24）：与全站列表一致的 ColumnDef + 列偏好持久化
+    private const string ColumnStorageKey = "workorder-generate";
+    private const string ColumnPrefsVersion = "v1";
+    private List<ColumnDef> _allColumns = new();
+
+    private static List<ColumnDef> GetAllColumnDefs() => new()
+    {
+        new ColumnDef { Key = "Sequence", Label = "项次", Width = "56px" },
+        new ColumnDef { Key = "PipeManufacturingType", Label = "物料名称", Width = "90px" },
+        new ColumnDef { Key = "DeliveryDate", Label = "交货日期", Width = "96px" },
+        new ColumnDef { Key = "DeliveryState", Label = "交货状态", Width = "90px" },
+        new ColumnDef { Key = "DeliveryStateAppendix", Label = "交态附录", Width = "110px" },
+        new ColumnDef { Key = "StandardNo", Label = "标准号", Width = "110px" },
+        new ColumnDef { Key = "StandardGrade", Label = "标准牌号", Width = "110px" },
+        new ColumnDef { Key = "PlantGrade", Label = "工厂牌号", Width = "100px" },
+        new ColumnDef { Key = "Specification", Label = "规格", Width = "110px" },
+        new ColumnDef { Key = "OuterDiameterNegative", Label = "外径下差", Width = "80px" },
+        new ColumnDef { Key = "OuterDiameterPositive", Label = "外径上差", Width = "80px" },
+        new ColumnDef { Key = "WallThicknessNegative", Label = "壁厚下差", Width = "80px" },
+        new ColumnDef { Key = "WallThicknessPositive", Label = "壁厚上差", Width = "80px" },
+        new ColumnDef { Key = "WallThicknessType", Label = "壁厚类型", Width = "80px" },
+        new ColumnDef { Key = "LengthStatus", Label = "长度状态", Width = "80px" },
+        new ColumnDef { Key = "MinLength", Label = "最小长度", Width = "85px" },
+        new ColumnDef { Key = "MaxLength", Label = "最大长度", Width = "85px" },
+        new ColumnDef { Key = "Quantity", Label = "支数", Width = "70px" },
+        new ColumnDef { Key = "Meters", Label = "米数", Width = "85px" },
+        new ColumnDef { Key = "ContractWeight", Label = "合同重量", Width = "95px" },
+        new ColumnDef { Key = "TheoreticalWeight", Label = "理算重量", Width = "95px" },
+        new ColumnDef { Key = "SettlementMethod", Label = "结算方式", Width = "90px", Visible = false },
+        new ColumnDef { Key = "DelayPenalty", Label = "延期罚款", Width = "80px", Visible = false },
+        new ColumnDef { Key = "RequirementType", Label = "技术要求类型", Width = "100px", Visible = false },
+    };
+
+    private static readonly Dictionary<string, Func<OrderItemForWorkOrderDto, object>> SortSelectors = new()
+    {
+        ["Sequence"] = x => x.Sequence,
+        ["PipeManufacturingType"] = x => x.PipeManufacturingType,
+        ["DeliveryDate"] = x => x.DeliveryDate,
+        ["DeliveryState"] = x => x.DeliveryState,
+        ["DeliveryStateAppendix"] = x => x.DeliveryStateAppendix!,
+        ["StandardNo"] = x => x.StandardNo,
+        ["StandardGrade"] = x => x.StandardGrade!,
+        ["PlantGrade"] = x => x.PlantGrade,
+        ["Specification"] = x => x.Specification,
+        ["OuterDiameterNegative"] = x => x.OuterDiameterNegative,
+        ["OuterDiameterPositive"] = x => x.OuterDiameterPositive,
+        ["WallThicknessNegative"] = x => x.WallThicknessNegative,
+        ["WallThicknessPositive"] = x => x.WallThicknessPositive,
+        ["WallThicknessType"] = x => x.WallThicknessType,
+        ["LengthStatus"] = x => x.LengthStatus,
+        ["MinLength"] = x => x.MinLength!,
+        ["MaxLength"] = x => x.MaxLength!,
+        ["Quantity"] = x => x.Quantity!,
+        ["Meters"] = x => x.Meters!,
+        ["ContractWeight"] = x => x.ContractWeight,
+        ["TheoreticalWeight"] = x => x.TheoreticalWeight,
+        ["SettlementMethod"] = x => x.SettlementMethod,
+        ["DelayPenalty"] = x => x.DelayPenalty,
+        ["RequirementType"] = x => x.RequirementType,
+    };
+
+    private static Func<OrderItemForWorkOrderDto, object> GetSortBy(ColumnDef col)
+        => SortSelectors.TryGetValue(col.Key, out var selector) ? selector : (x => x.Sequence);
+
+    private static string GetCellClass(ColumnDef col)
+        => col.IsNumericColumn() ? "text-center" : "";
+
+    private static string FormatCell(ColumnDef col, OrderItemForWorkOrderDto item) => col.Key switch
+    {
+        "Sequence" => item.Sequence.ToString(),
+        "PipeManufacturingType" => DisplayHelper.GetPipeManufacturingTypeText(item.PipeManufacturingType),
+        "DeliveryDate" => item.DeliveryDate.ToString("yyyy-MM-dd"),
+        "DeliveryState" => DisplayHelper.GetDeliveryStateText(item.DeliveryState),
+        "DeliveryStateAppendix" => string.IsNullOrWhiteSpace(item.DeliveryStateAppendix) ? "-" : item.DeliveryStateAppendix!,
+        "StandardNo" => string.IsNullOrWhiteSpace(item.StandardNo) ? "-" : item.StandardNo,
+        "StandardGrade" => string.IsNullOrWhiteSpace(item.StandardGrade) ? "-" : item.StandardGrade!,
+        "PlantGrade" => item.PlantGrade,
+        "Specification" => DisplayHelper.FormatSpecification(item.Specification),
+        "OuterDiameterNegative" => DisplayHelper.FormatDecimal(item.OuterDiameterNegative),
+        "OuterDiameterPositive" => DisplayHelper.FormatDecimal(item.OuterDiameterPositive),
+        "WallThicknessNegative" => DisplayHelper.FormatDecimal(item.WallThicknessNegative),
+        "WallThicknessPositive" => DisplayHelper.FormatDecimal(item.WallThicknessPositive),
+        "WallThicknessType" => DisplayHelper.GetWallThicknessTypeText(item.WallThicknessType),
+        "LengthStatus" => DisplayHelper.GetLengthStatusText(item.LengthStatus),
+        "MinLength" => DisplayHelper.FormatNullableDecimal(item.MinLength),
+        "MaxLength" => DisplayHelper.FormatNullableDecimal(item.MaxLength),
+        "Quantity" => item.Quantity?.ToString() ?? "",
+        "Meters" => DisplayHelper.FormatNullableDecimal(item.Meters),
+        "ContractWeight" => DisplayHelper.FormatWeight1(item.ContractWeight),
+        "TheoreticalWeight" => DisplayHelper.FormatWeight1(item.TheoreticalWeight),
+        "SettlementMethod" => DisplayHelper.GetSettlementMethodText(item.SettlementMethod),
+        "DelayPenalty" => DisplayHelper.GetYesNoText(item.DelayPenalty),
+        "RequirementType" => DisplayHelper.GetRequirementTypeText(item.RequirementType),
+        _ => ""
+    };
+
+    // ========== 列选择（2026-12-24） ==========
+
+    private async Task OnColumnToggle(ColumnDef col) => await SaveColumnPrefs();
+    private async Task MoveColumnUp(ColumnDef col) => await SaveColumnPrefs();
+    private async Task MoveColumnDown(ColumnDef col) => await SaveColumnPrefs();
+
+    private async Task SaveColumnPrefs()
+        => await ColumnPrefs.SaveAsync(ColumnStorageKey, ColumnPrefsVersion, _allColumns);
+
+    private async Task ResetColumnDisplay()
+    {
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
+        await SaveColumnPrefs();
+        StateHasChanged();
+    }
+
+    private async Task LoadColumnPrefsAsync()
+    {
+        _allColumns = GetAllColumnDefs();
+        var saved = await ColumnPrefs.LoadAsync(ColumnStorageKey, ColumnPrefsVersion);
+        if (saved.Count == 0) return;
+
+        var reordered = new List<ColumnDef>();
+        foreach (var savedCol in saved)
+        {
+            var match = _allColumns.FirstOrDefault(c => c.Key == savedCol.Key);
+            if (match == null) continue;
+            match.Visible = savedCol.Visible;
+            match.UserWidth = savedCol.UserWidth;
+            reordered.Add(match);
+        }
+        foreach (var col in _allColumns)
+        {
+            if (!reordered.Contains(col))
+                reordered.Add(col);
+        }
+        _allColumns = reordered;
+    }
+
     // 合项次：默认自动推导（按合并字段分组的项次序号压缩串），生成页允许人工覆盖。
     // 合项次既是工单号组成部分（订单号:合项次），也是分组标识 —— 同值的行合并为一个工单。
     private readonly Dictionary<int, string> _combinedItemNosOverrides = new();
@@ -217,6 +353,7 @@
         else if (update == true)
             generateMode = WorkOrderGenerateMode.Update;
 
+        await LoadColumnPrefsAsync();
         await LoadData();
     }
 
@@ -317,12 +454,14 @@
         }
     }
 
+    // 与后端 WorkOrderService.GetMergeKey 完全同序同字段（2026-12-24 补齐交态附录/标准牌号/外径壁厚/壁厚类型）
     private string GetMergeKey(OrderItemForWorkOrderDto item)
     {
         return $"{item.DeliveryDate:yyyy-MM-dd}|{item.DelayPenalty}|{item.PipeManufacturingType}|{item.SettlementMethod}|" +
-               $"{item.StandardNo}|{item.DeliveryState}|{item.PlantGrade}|{item.Specification}|" +
+               $"{item.StandardNo}|{item.DeliveryState}|{item.DeliveryStateAppendix}|{item.StandardGrade}|{item.PlantGrade}|{item.Specification}|" +
+               $"{item.OuterDiameter}|{item.WallThickness}|" +
                $"{item.OuterDiameterNegative}|{item.OuterDiameterPositive}|{item.WallThicknessNegative}|" +
-               $"{item.WallThicknessPositive}|{item.LengthStatus}";
+               $"{item.WallThicknessPositive}|{item.WallThicknessType}|{item.LengthStatus}";
     }
 
     private async Task SubmitWorkOrders()
@@ -395,8 +534,6 @@
             var combinedItemNos = itemsInGroup.Any(x => _combinedItemNosOverrides.ContainsKey(x.Id))
                 ? group.Key
                 : WorkOrderIdentityHelper.FormatCombinedItemNos(sequences);
-            if (string.IsNullOrWhiteSpace(combinedItemNos))
-                combinedItemNos = WorkOrderIdentityHelper.FormatCombinedItemNos(sequences);
 
             // 合项次格式校验（非空时只允许 数字 + 段内 ~ + 段间 ,）
             if (!string.IsNullOrWhiteSpace(combinedItemNos)

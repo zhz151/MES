@@ -51,7 +51,6 @@ public static class DictValueDisplayHelper
             DictValueDefaults.ProductStatus => ProductStatuses.ToChinese(value),
             DictValueDefaults.ProductionFlowKey => ProductionFlowKeys.ToChinese(value),
             DictValueDefaults.FlowTargetKey => FlowTargetKeys.ToChinese(value),
-            DictValueDefaults.ProductionOverviewRowKey => ProductionOverviewRowKeys.ToChinese(value),
             DictValueDefaults.NcrResponsibilityKey => NcrResponsibilityKeys.ToChinese(value),
             DictValueDefaults.RawMaterialLockRemarkKey => RawMaterialLockRemarkKeys.ToChinese(value),
             DictValueDefaults.NcrDisposalKey => NcrDisposalKeys.ToChinese(value),

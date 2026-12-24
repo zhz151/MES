@@ -66,19 +66,19 @@ public partial class Certificates
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "certificateno",  Label = "质保书编号", SortKey = "certificateno",  FilterType = "string", IsRequired = true },
-        new() { Key = "orderno",        Label = "订单号",     SortKey = "orderno",        FilterType = "string" },
-        new() { Key = "workorderno",    Label = "工单号",     SortKey = "workorderno",    FilterType = "string" },
-        new() { Key = "issuedate",      Label = "签发日期",   SortKey = "issuedate",      FilterType = "string" },
-        new() { Key = "customername",   Label = "客户名称",   SortKey = "customername",   FilterType = "string" },
-        new() { Key = "productstandard",Label = "产品标准",   SortKey = "productstandard", FilterType = "string" },
-        new() { Key = "productname",    Label = "产品名称",   SortKey = "productname",    FilterType = "string" },
-        new() { Key = "deliverystatus", Label = "交货状态",   SortKey = "deliverystatus", FilterType = "string" },
-        new() { Key = "deliverystateappendix", Label = "交态附录", SortKey = "deliverystateappendix", FilterType = "string" },
+        new() { Key = "certificateno", Width = "110",  Label = "质保书编号", SortKey = "certificateno",  FilterType = "string", IsRequired = true },
+        new() { Key = "orderno", Width = "90",        Label = "订单号",     SortKey = "orderno",        FilterType = "string" },
+        new() { Key = "workorderno", Width = "120",    Label = "工单号",     SortKey = "workorderno",    FilterType = "string" },
+        new() { Key = "issuedate", Width = "120",      Label = "签发日期",   SortKey = "issuedate",      FilterType = "string" },
+        new() { Key = "customername", Width = "80",   Label = "客户名称",   SortKey = "customername",   FilterType = "string" },
+        new() { Key = "productstandard", Width = "120",Label = "产品标准",   SortKey = "productstandard", FilterType = "string" },
+        new() { Key = "productname", Width = "160",    Label = "产品名称",   SortKey = "productname",    FilterType = "string" },
+        new() { Key = "deliverystatus", Width = "60", Label = "交货状态",   SortKey = "deliverystatus", FilterType = "string" },
+        new() { Key = "deliverystateappendix", Width = "60", Label = "交态附录", SortKey = "deliverystateappendix", FilterType = "string" },
         new() { Key = "createdby",     Label = "创建人",     SortKey = "createdby",     FilterType = "string", Width = "100", Visible = false },
-        new() { Key = "createdtime",   Label = "创建时间",   SortKey = "createdtime",   FilterType = "string", Width = "130", Visible = false },
+        new() { Key = "createdtime",   Label = "创建时间",   SortKey = "createdtime",   FilterType = "string", Width = "120", Visible = false },
         new() { Key = "updatedby",     Label = "更新人",     SortKey = "updatedby",     FilterType = "string", Width = "100", Visible = false },
-        new() { Key = "updatedtime",   Label = "更新时间",   SortKey = "updatedtime",   FilterType = "string", Width = "130", Visible = false },
+        new() { Key = "updatedtime",   Label = "更新时间",   SortKey = "updatedtime",   FilterType = "string", Width = "120", Visible = false },
     };
 
     // ========== 分页汇总 ==========
@@ -314,7 +314,9 @@ public partial class Certificates
 
     private async Task ResetColumnDisplay()
     {
-        _allColumns = GetAllColumnDefs();
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         await SaveColumnPrefs();
     }
 
@@ -340,7 +342,10 @@ public partial class Certificates
             {
                 var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
                 if (match != null)
-                    match.Visible = s.Visible;
+                    {
+                        match.Visible = s.Visible;
+                        match.UserWidth = s.UserWidth;
+                    }
             }
             var reordered = new List<ColumnDef>();
             foreach (var s in saved)

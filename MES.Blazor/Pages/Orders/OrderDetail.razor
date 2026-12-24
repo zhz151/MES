@@ -95,13 +95,15 @@
                 </div>
 
                 <div style="overflow-x: auto;" class="mb-6">
-                    <MudTable Breakpoint="Breakpoint.None" Items="@_singleItemList" Dense="true" Hover="true" Elevation="0" Class="auto-table" ReadOnly="true">
+                    <MudTable Items="@_singleItemList" Dense="true" Hover="true" Elevation="0" Class="auto-table" ReadOnly="true">
                         <HeaderContent>
                             @foreach (var col in _visibleHeaderColumns)
                             {
-                                <MudTh Style="@(col.Width != null ? $"width:{col.Width}px" : null)">
-                                    @col.Label
-                                    @if (col.IsRequired) { <span class="required-star">*</span> }
+                                <MudTh>
+                                    <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">
+                                        @col.Label
+                                        @if (col.IsRequired) { <span class="required-star">*</span> }
+                                    </div>
                                 </MudTh>
                             }
                         </HeaderContent>
@@ -147,7 +149,7 @@
 
 
                 <div style="overflow-x: auto;" id="order-items-table">
-                    <MudTable Breakpoint="Breakpoint.None" Items="@(_isEditMode ? _editItems : _viewItems)"
+                    <MudTable Items="@(_isEditMode ? _editItems : _viewItems)"
                               Dense="true"
                               Hover="true"
                               Elevation="0"
@@ -158,9 +160,11 @@
                         <HeaderContent>
                             @foreach (var col in _visibleItemColumns)
                             {
-                                <MudTh Style="@(_isEditMode && col.Width != null ? $"width:{col.Width}px" : null)">
-                                    @col.Label
-                                    @if (col.IsRequired) { <span class="required-star">*</span> }
+                                <MudTh>
+                                    <div style="display:inline-flex; align-items:center; gap:4px; @col.GetWidthStyle()">
+                                        @col.Label
+                                        @if (col.IsRequired) { <span class="required-star">*</span> }
+                                    </div>
                                 </MudTh>
                             }
                             @if (_isEditMode) { <MudTh Style="width:60px">操作</MudTh> }
@@ -168,7 +172,7 @@
                         <RowTemplate Context="item">
                             @foreach (var col in _visibleItemColumns)
                             {
-                                var _cellAlignClass = IsNumericColumn(col) ? "text-center" : "";
+                                var _cellAlignClass = col.IsNumericColumn() ? "text-center" : "";
                                 <MudTd Class="@_cellAlignClass">@RenderItemCell(item, col)</MudTd>
                             }
                             @if (_isEditMode) { <MudTd>@RenderItemActions(item)</MudTd> }
@@ -215,7 +219,7 @@
                 }
                 else
                 {
-                    <MudTable Breakpoint="Breakpoint.None" Items="_operationLogs" Dense="true" Hover="true" Elevation="0" ReadOnly="true" Class="auto-table">
+                    <MudTable Items="_operationLogs" Dense="true" Hover="true" Elevation="0" ReadOnly="true" Class="auto-table">
                         <HeaderContent>
                             <MudTh>操作类型</MudTh>
                             <MudTh>详情</MudTh>
@@ -354,16 +358,6 @@
     private List<ColumnDef> _visibleItemColumns => _itemColumns.Where(c => c.Visible).ToList();
     private const string ItemColumnPrefsKey = "order_detail_items";
 
-    // ========== 数值列（项次数据格居中） ==========
-    private static readonly HashSet<string> _centerColumnKeys = new(StringComparer.Ordinal)
-    {
-        "sequence", "outerdiameter", "wallthickness",
-        "outerdiameternegative", "outerdiameterpositive",
-        "wallthicknessnegative", "wallthicknesspositive",
-        "minlength", "maxlength", "quantity", "meters",
-        "contractweight", "theoreticalweight", "unitprice", "totalprice"
-    };
-    private static bool IsNumericColumn(ColumnDef col) => _centerColumnKeys.Contains(col.Key);
     // 项次列布局升级 v3（新增「交态附录」「壁厚类型」两列，插在「交货状态」/「壁厚上差」之后），升版本强制新默认对老用户生效
     private const string ItemColumnPrefsVersion = "v3";
 
@@ -382,11 +376,11 @@
     {
         _headerColumns = new List<ColumnDef>
         {
-            new() { Key = "ordernumber", Label = "订单号", Visible = true, IsRequired = true, Width = "150" },
-            new() { Key = "signdate", Label = "签订日期", Visible = true, Width = "160" },
-            new() { Key = "salesman", Label = "业务员", Visible = true, Width = "160" },
-            new() { Key = "customershortname", Label = "客户简称", Visible = true, Width = "220" },
-            new() { Key = "status", Label = "状态", Visible = true, Width = "100" },
+            new() { Key = "ordernumber", Label = "订单号", Visible = true, IsRequired = true, Width = "90" },
+            new() { Key = "signdate", Label = "签订日期", Visible = true, Width = "120" },
+            new() { Key = "salesman", Label = "业务员", Visible = true, Width = "60" },
+            new() { Key = "customershortname", Label = "客户简称", Visible = true, Width = "60" },
+            new() { Key = "status", Label = "状态", Visible = true, Width = "60" },
         };
     }
 
@@ -394,33 +388,33 @@
     {
         _itemColumns = new List<ColumnDef>
         {
-            new() { Key = "sequence", Label = "项次", Visible = true, Width = "45" },
+            new() { Key = "sequence", Label = "项次", Visible = true, Width = "60" },
             new() { Key = "deliverydate", Label = "交货日期", Visible = true, IsRequired = true, Width = "120" },
             new() { Key = "delaypenalty", Label = "延期罚款", Visible = true, Width = "60" },
-            new() { Key = "materialname", Label = "物料名称", Visible = true, Width = "120" },
-            new() { Key = "productionstandard", Label = "产品标准", Visible = true, Width = "120" },
-            new() { Key = "deliverystate", Label = "交货状态", Visible = true, Width = "120" },
-            new() { Key = "deliverystateappendix", Label = "交态附录", Visible = false, Width = "120" },
-            new() { Key = "standardgrade", Label = "标准牌号", Visible = true, Width = "120" },
-            new() { Key = "outerdiameter", Label = "外径", Visible = true, Width = "80" },
-            new() { Key = "wallthickness", Label = "壁厚", Visible = true, Width = "80" },
-            new() { Key = "outerdiameternegative", Label = "外径下差", Visible = false, Width = "80" },
-            new() { Key = "outerdiameterpositive", Label = "外径上差", Visible = false, Width = "80" },
-            new() { Key = "wallthicknessnegative", Label = "壁厚下差", Visible = false, Width = "80" },
-            new() { Key = "wallthicknesspositive", Label = "壁厚上差", Visible = false, Width = "80" },
-            new() { Key = "lengthstatus", Label = "长度状态", Visible = true, Width = "120" },
-            new() { Key = "minlength", Label = "最小长度", Visible = true, Width = "80" },
-            new() { Key = "maxlength", Label = "最大长度", Visible = true, Width = "80" },
-            new() { Key = "quantity", Label = "支数", Visible = true, Width = "80" },
-            new() { Key = "meters", Label = "米数", Visible = true, Width = "80" },
-            new() { Key = "contractweight", Label = "合同重量", Visible = true, Width = "80" },
-            new() { Key = "theoreticalweight", Label = "理算重量", Visible = true, Width = "80" },
+            new() { Key = "materialname", Label = "物料名称", Visible = true, Width = "60" },
+            new() { Key = "productionstandard", Label = "产品标准", Visible = true, Width = "60" },
+            new() { Key = "deliverystate", Label = "交货状态", Visible = true, Width = "60" },
+            new() { Key = "deliverystateappendix", Label = "交态附录", Visible = false, Width = "60" },
+            new() { Key = "standardgrade", Label = "标准牌号", Visible = true, Width = "80" },
+            new() { Key = "outerdiameter", Label = "外径", Visible = true, Width = "60" },
+            new() { Key = "wallthickness", Label = "壁厚", Visible = true, Width = "60" },
+            new() { Key = "outerdiameternegative", Label = "外径下差", Visible = false, Width = "60" },
+            new() { Key = "outerdiameterpositive", Label = "外径上差", Visible = false, Width = "60" },
+            new() { Key = "wallthicknessnegative", Label = "壁厚下差", Visible = false, Width = "60" },
+            new() { Key = "wallthicknesspositive", Label = "壁厚上差", Visible = false, Width = "60" },
+            new() { Key = "lengthstatus", Label = "长度状态", Visible = true, Width = "60" },
+            new() { Key = "minlength", Label = "最小长度", Visible = true, Width = "60" },
+            new() { Key = "maxlength", Label = "最大长度", Visible = true, Width = "60" },
+            new() { Key = "quantity", Label = "支数", Visible = true, Width = "60" },
+            new() { Key = "meters", Label = "米数", Visible = true, Width = "60" },
+            new() { Key = "contractweight", Label = "合同重量", Visible = true, Width = "60" },
+            new() { Key = "theoreticalweight", Label = "理算重量", Visible = true, Width = "60" },
             // 结算方式/计价单位/单价/总价/备注 位于尾部（结算方式置于理算重量之后）
-            new() { Key = "settlementmethod", Label = "结算方式", Visible = true, Width = "120" },
-            new() { Key = "pricingunit", Label = "计价单位", Visible = true, Width = "120" },
-            new() { Key = "unitprice", Label = "单价", Visible = true, Width = "90" },
-            new() { Key = "totalprice", Label = "估算总价", Visible = true, Width = "110" },
-            new() { Key = "remark", Label = "备注", Visible = false, Width = "120" },
+            new() { Key = "settlementmethod", Label = "结算方式", Visible = true, Width = "60" },
+            new() { Key = "pricingunit", Label = "计价单位", Visible = true, Width = "60" },
+            new() { Key = "unitprice", Label = "单价", Visible = true, Width = "60" },
+            new() { Key = "totalprice", Label = "估算总价", Visible = true, Width = "60" },
+            new() { Key = "remark", Label = "备注", Visible = false, Width = "160" },
         };
     }
 
@@ -439,7 +433,7 @@
         foreach (var t in target)
         {
             if (savedByKey.TryGetValue(t.Key, out var pref))
-                t.Visible = pref.Visible;
+                { t.Visible = pref.Visible; t.UserWidth = pref.UserWidth; }
         }
         var savedKeys = saved.Select(s => s.Key).ToHashSet();
         var merged = saved

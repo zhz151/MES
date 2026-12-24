@@ -7,7 +7,7 @@ using MES.Core.Helpers;
 namespace MES.Blazor.Services;
 
 /// <summary>
-/// 字典值配置服务（前端）：管理 string 存储字典字段（工段/生产模式/紧急度/产类/流转/关注目标/汇总行/责任类别）
+/// 字典值配置服务（前端）：管理 string 存储字典字段（工段/生产模式/紧急度/产类/流转/关注目标/责任类别）
 /// 的中文显示名、排序、隐藏与可加值。
 /// GetDisplayMapAsync 返回全量 DictKey→Value→DisplayName 映射，供前端显示层/筛选覆盖使用。
 /// </summary>

@@ -117,9 +117,9 @@
             </div>
             <!-- 表格 -->
             <div id="outbound-history-list-table">
-            <MudTable Breakpoint="Breakpoint.None" @ref="_table" T="OutboundRecordDto" ServerData="@LoadDataFromServer"
+            <MudTable @ref="_table" T="OutboundRecordDto" ServerData="@LoadDataFromServer"
                       Dense="true" Hover="true"
-                      Elevation="0" Striped="true" RowsPerPage="@_pageSize" RowsPerPageLabel="每页行数:"
+                      Elevation="0" RowsPerPage="@_pageSize" RowsPerPageLabel="每页行数:"
                       Class="mt-0 auto-table outbound-edit-table compact-table">
                 <HeaderContent>
                     <MudTh Style="width: 40px;">
@@ -127,8 +127,8 @@
                     </MudTh>
                     @foreach (var col in _visibleColumns)
                     {
-                        <MudTh Style="@($"width:{col.Width}px")">
-                            <div style="display:inline-flex; align-items:center; gap:4px;">
+                        <MudTh>
+                            <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">
                                 <span @onclick='() => ToggleSort(col.Key)' style="cursor:pointer" class="th-label">
                                     @col.Label
                                     @if (col.IsRequired)
@@ -158,7 +158,7 @@
                         <MudTd Style="width: 40px;"></MudTd>
                         @foreach (var col in _visibleColumns)
                         {
-                            var _cellAlignClass = IsNumericColumn(col) ? "text-center" : "";
+                            var _cellAlignClass = col.IsNumericColumn() ? "text-center" : "";
                             <MudTd Class="@_cellAlignClass">@RenderInlineEditor(item, col)</MudTd>
                         }
                         <MudTd>
@@ -183,7 +183,7 @@
                         </MudTd>
                         @foreach (var col in _visibleColumns)
                         {
-                            var _cellAlignClass = IsNumericColumn(col) ? "text-center" : "";
+                            var _cellAlignClass = col.IsNumericColumn() ? "text-center" : "";
                             <MudTd Class="@_cellAlignClass">@RenderCell(item, col)</MudTd>
                         }
                         <MudTd>
@@ -208,7 +208,7 @@
                     <MudTd Class="col-footer-cell"></MudTd>
                     @foreach (var col in _visibleColumns)
                     {
-                        <MudTd Class="col-footer-cell"><span class="col-footer-sum">@RenderFooterCell(col)</span></MudTd>
+                        <MudTd Class="@($"col-footer-cell {col.GetAlignClass()}")"><span class="col-footer-sum">@RenderFooterCell(col)</span></MudTd>
                     }
                     <MudTd Class="col-footer-cell"></MudTd>
                 </FooterContent>

@@ -15,14 +15,13 @@ namespace MES.Data.Seed;
 
 public static class DbInitializer
 {
-    /// <summary>DictValueDefinition 种子字典：除专门配置表（工段/生产模式/区域车间）外的 11 个（与 DictValueDefaults.DictKeys 一致）</summary>
+    /// <summary>DictValueDefinition 种子字典：除专门配置表（工段/生产模式/区域车间）外的 10 个（与 DictValueDefaults.DictKeys 一致）</summary>
     private static readonly string[] DictValueSeedKeys =
     [
         DictValueDefaults.UrgencyLevelKey,
         DictValueDefaults.ProductStatus,
         DictValueDefaults.ProductionFlowKey,
         DictValueDefaults.FlowTargetKey,
-        DictValueDefaults.ProductionOverviewRowKey,
         DictValueDefaults.NcrResponsibilityKey,
         DictValueDefaults.RawMaterialLockRemarkKey,
         DictValueDefaults.NcrDisposalKey,
@@ -482,7 +481,7 @@ public static class DbInitializer
         }
 
         // ========== 8f. Initialize Dict Value Definitions（字典显示配置）——幂等 ==========
-        // 仅含无专门配置表的 11 个字典（紧急度/产类/流转/关注目标/汇总行/NCR责任类别/原锁类型/NCR处置方式/交态附录/入库来源/报工职责）；
+        // 仅含无专门配置表的 10 个字典（紧急度/产类/流转/关注目标/NCR责任类别/原锁类型/NCR处置方式/交态附录/入库来源/报工职责）；
         // 工段/生产模式/区域车间由各自专门配置表管理（StandardWorkDays/ProcessDefinitions/字典专用页+迁移），不在此重复 seed，避免双入口。
         if (!context.DictValueDefinitions.Any())
         {
@@ -598,6 +597,7 @@ public static class DbInitializer
 
                 // ===== WorkOrderDays 工单天数 =====
                 // ⚠️ 2026-11-04：BufferDays / InspectionFixedDays 两键已并入「周期-默认天数」配置表单行（ProcessCycleDefaults），此处不再保留。
+                // ⚠️ 2026-12-23：BufferDays 已废弃并移除（仅保留 StandardCycle / DefaultProcessCycle）。
 
                 // ===== UrgencyThreshold 紧急程度阈值 =====
                 new() { Category = "UrgencyThreshold", CategoryDisplay = "工单-紧急度阈值", Context = "工单", ParamKey = "APlus", ParamValue = 0m, Remark = "A+急阈值(天)：交期差(预计完工日期-交货日期)>此值判A+急" },
@@ -731,12 +731,12 @@ public static class DbInitializer
             {
                 // 冷轧拔：ParagraphKey=生产模式 Key、ParagraphName=生产模式中文名；
                 // SubstituteByMode 表达「本模式活可由上一位模式承担」（仅 50→60、20→30 两条有向边）
-                new() { CategoryType = ParagraphCategoryTypes.Cold,    ParagraphKey = ProcessKeys.ColdRoll60,        ParagraphName = ProcessNames.ColdRoll60,        DisplayOrder = 1, DailyFlowTarget = 7m,    LowerLimitDays = 3m, UpperLimitDays = 6m, KeySectionOrder = 2 },
+                new() { CategoryType = ParagraphCategoryTypes.Cold,    ParagraphKey = ProcessKeys.ColdRoll60,        ParagraphName = ProcessNames.ColdRoll60,        DisplayOrder = 1, DailyFlowTarget = 7m,    LowerLimitDays = 3m, UpperLimitDays = 6m },
                 new() { CategoryType = ParagraphCategoryTypes.Cold,    ParagraphKey = ProcessKeys.ColdRoll50,        ParagraphName = ProcessNames.ColdRoll50,        DisplayOrder = 2, DailyFlowTarget = 6m,    LowerLimitDays = 3m, UpperLimitDays = 6m, SubstituteByMode = ProcessKeys.ColdRoll60 },
-                new() { CategoryType = ParagraphCategoryTypes.Cold,    ParagraphKey = ProcessKeys.ColdRoll30,        ParagraphName = ProcessNames.ColdRoll30,        DisplayOrder = 3, DailyFlowTarget = 6m,    LowerLimitDays = 3m, UpperLimitDays = 6m, KeySectionOrder = 3 },
+                new() { CategoryType = ParagraphCategoryTypes.Cold,    ParagraphKey = ProcessKeys.ColdRoll30,        ParagraphName = ProcessNames.ColdRoll30,        DisplayOrder = 3, DailyFlowTarget = 6m,    LowerLimitDays = 3m, UpperLimitDays = 6m },
                 new() { CategoryType = ParagraphCategoryTypes.Cold,    ParagraphKey = ProcessKeys.ColdRoll20,        ParagraphName = ProcessNames.ColdRoll20,        DisplayOrder = 4, DailyFlowTarget = 6m,    LowerLimitDays = 3m, UpperLimitDays = 6m, SubstituteByMode = ProcessKeys.ColdRoll30 },
-                new() { CategoryType = ParagraphCategoryTypes.Cold,    ParagraphKey = ProcessKeys.ThreeRollColdRoll, ParagraphName = ProcessNames.ThreeRollColdRoll, DisplayOrder = 5, DailyFlowTarget = 0.5m,  KeySectionOrder = 4 },
-                new() { CategoryType = ParagraphCategoryTypes.Cold,    ParagraphKey = ProcessKeys.ColdDraw,          ParagraphName = ProcessNames.ColdDraw,          DisplayOrder = 6, DailyFlowTarget = 1.5m,  KeySectionOrder = 5 },
+                new() { CategoryType = ParagraphCategoryTypes.Cold,    ParagraphKey = ProcessKeys.ThreeRollColdRoll, ParagraphName = ProcessNames.ThreeRollColdRoll, DisplayOrder = 5, DailyFlowTarget = 0.5m },
+                new() { CategoryType = ParagraphCategoryTypes.Cold,    ParagraphKey = ProcessKeys.ColdDraw,          ParagraphName = ProcessNames.ColdDraw,          DisplayOrder = 6, DailyFlowTarget = 1.5m },
                 // 普通工段：ParagraphKey=SectionKey、ParagraphName=工段中文名（断切对应旧"切割"语义）
                 new() { CategoryType = ParagraphCategoryTypes.Section, ParagraphKey = nameof(SectionDefs.Solution),        ParagraphName = SectionDefs.Solution,        DisplayOrder = 7,  DailyFlowTarget = 25m, LowerLimitDays = 0.5m, UpperLimitDays = 2m },
                 new() { CategoryType = ParagraphCategoryTypes.Section, ParagraphKey = nameof(SectionDefs.Straighten),      ParagraphName = SectionDefs.Straighten,      DisplayOrder = 8,  DailyFlowTarget = 35m, LowerLimitDays = 0.5m, UpperLimitDays = 2m },

@@ -63,40 +63,44 @@
                         </MudButton>
                     </div>
                     <div class="table-scroll">
-                        <MudTable Items="@_rows" Dense="true" Hover="true" Elevation="0" Striped="true"
-                                  Class="edit-table auto-table" SortMode="SortMode.None" FixedHeader="true">
+                        <MudTable Items="@_rows" Dense="true" Hover="true" Elevation="0"
+                                  Class="edit-table auto-table" SortMode="SortMode.None">
                             <HeaderContent>
-                                <MudTh Style="min-width:100px;">
-                                    检验日期 <span class="required-star">*</span>
+                                <MudTh>
+                                    <div style="display:inline-flex; align-items:center; gap:4px; width:120px;">检验日期 <span class="required-star">*</span>
+                                    </div>
                                 </MudTh>
-                                <MudTh Style="min-width:110px;">
-                                    检验员 <span class="required-star">*</span>
+                                <MudTh>
+                                    <div style="display:inline-flex; align-items:center; gap:4px; width:240px;">检验员 <span class="required-star">*</span>
+                                    </div>
                                 </MudTh>
-                                <MudTh Style="min-width:90px;">
-                                    炉号 <span class="required-star">*</span>
+                                <MudTh>
+                                    <div style="display:inline-flex; align-items:center; gap:4px; width:130px;">炉号 <span class="required-star">*</span>
+                                    </div>
                                 </MudTh>
-                                <MudTh Style="min-width:80px;">
-                                    牌号 <span class="required-star">*</span>
+                                <MudTh>
+                                    <div style="display:inline-flex; align-items:center; gap:4px; width:90px;">牌号 <span class="required-star">*</span>
+                                    </div>
                                 </MudTh>
-                                <MudTh Style="min-width:200px;">检验标准</MudTh>
-                                <MudTh Style="min-width:70px;">试样编号</MudTh>
-                                <MudTh Style="min-width:70px;">C%</MudTh>
-                                <MudTh Style="min-width:70px;">Si%</MudTh>
-                                <MudTh Style="min-width:70px;">Mn%</MudTh>
-                                <MudTh Style="min-width:70px;">P%</MudTh>
-                                <MudTh Style="min-width:70px;">S%</MudTh>
-                                <MudTh Style="min-width:70px;">Ni%</MudTh>
-                                <MudTh Style="min-width:70px;">Cr%</MudTh>
-                                <MudTh Style="min-width:70px;">Mo%</MudTh>
-                                <MudTh Style="min-width:70px;">Cu%</MudTh>
-                                <MudTh Style="min-width:70px;">N%</MudTh>
-                                <MudTh Style="min-width:70px;">Nb%</MudTh>
-                                <MudTh Style="min-width:70px;">Ti%</MudTh>
-                                <MudTh Style="min-width:70px;">Fe%</MudTh>
-                                <MudTh Style="min-width:70px;">Al%</MudTh>
-                                <MudTh Style="min-width:70px;">W%</MudTh>
-                                <MudTh Style="min-width:70px;">V%</MudTh>
-                                <MudTh Style="min-width:100px;">操作</MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:190px;">检验标准</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">试样编号</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">C%</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">Si%</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">Mn%</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">P%</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">S%</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">Ni%</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">Cr%</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">Mo%</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">Cu%</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">N%</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">Nb%</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">Ti%</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">Fe%</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">Al%</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">W%</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">V%</div></MudTh>
+                                <MudTh Style="width:100px;">操作</MudTh>
                             </HeaderContent>
                             <RowTemplate Context="r">
                                 <MudTd>@RenderDateField(r)</MudTd>
@@ -104,23 +108,23 @@
                                 <MudTd>@RenderFurnaceNoField(r)</MudTd>
                                 <MudTd>@RenderInputField(r.Grade, v => r.Grade = v!)</MudTd>
                                 <MudTd>@RenderStandardField(r)</MudTd>
-                                <MudTd>@RenderNumericField(r.AnalysisCount, v => r.AnalysisCount = v!)</MudTd>
-                                <MudTd>@RenderDecimalField(r.C, v => r.C = v!)</MudTd>
-                                <MudTd>@RenderDecimalField(r.Si, v => r.Si = v!)</MudTd>
-                                <MudTd>@RenderDecimalField(r.Mn, v => r.Mn = v!)</MudTd>
-                                <MudTd>@RenderDecimalField(r.P, v => r.P = v!)</MudTd>
-                                <MudTd>@RenderDecimalField(r.S, v => r.S = v!)</MudTd>
-                                <MudTd>@RenderDecimalField(r.Ni, v => r.Ni = v!)</MudTd>
-                                <MudTd>@RenderDecimalField(r.Cr, v => r.Cr = v!)</MudTd>
-                                <MudTd>@RenderDecimalField(r.Mo, v => r.Mo = v!)</MudTd>
-                                <MudTd>@RenderDecimalField(r.Cu, v => r.Cu = v!)</MudTd>
-                                <MudTd>@RenderDecimalField(r.N, v => r.N = v!)</MudTd>
-                                <MudTd>@RenderDecimalField(r.Nb, v => r.Nb = v!)</MudTd>
-                                <MudTd>@RenderDecimalField(r.Ti, v => r.Ti = v!)</MudTd>
-                                <MudTd>@RenderDecimalField(r.Fe, v => r.Fe = v!)</MudTd>
-                                <MudTd>@RenderDecimalField(r.Al, v => r.Al = v!)</MudTd>
-                                <MudTd>@RenderDecimalField(r.W, v => r.W = v!)</MudTd>
-                                <MudTd>@RenderDecimalField(r.V, v => r.V = v!)</MudTd>
+                                <MudTd Class="text-center">@RenderNumericField(r.AnalysisCount, v => r.AnalysisCount = v!)</MudTd>
+                                <MudTd Class="text-center">@RenderDecimalField(r.C, v => r.C = v!)</MudTd>
+                                <MudTd Class="text-center">@RenderDecimalField(r.Si, v => r.Si = v!)</MudTd>
+                                <MudTd Class="text-center">@RenderDecimalField(r.Mn, v => r.Mn = v!)</MudTd>
+                                <MudTd Class="text-center">@RenderDecimalField(r.P, v => r.P = v!)</MudTd>
+                                <MudTd Class="text-center">@RenderDecimalField(r.S, v => r.S = v!)</MudTd>
+                                <MudTd Class="text-center">@RenderDecimalField(r.Ni, v => r.Ni = v!)</MudTd>
+                                <MudTd Class="text-center">@RenderDecimalField(r.Cr, v => r.Cr = v!)</MudTd>
+                                <MudTd Class="text-center">@RenderDecimalField(r.Mo, v => r.Mo = v!)</MudTd>
+                                <MudTd Class="text-center">@RenderDecimalField(r.Cu, v => r.Cu = v!)</MudTd>
+                                <MudTd Class="text-center">@RenderDecimalField(r.N, v => r.N = v!)</MudTd>
+                                <MudTd Class="text-center">@RenderDecimalField(r.Nb, v => r.Nb = v!)</MudTd>
+                                <MudTd Class="text-center">@RenderDecimalField(r.Ti, v => r.Ti = v!)</MudTd>
+                                <MudTd Class="text-center">@RenderDecimalField(r.Fe, v => r.Fe = v!)</MudTd>
+                                <MudTd Class="text-center">@RenderDecimalField(r.Al, v => r.Al = v!)</MudTd>
+                                <MudTd Class="text-center">@RenderDecimalField(r.W, v => r.W = v!)</MudTd>
+                                <MudTd Class="text-center">@RenderDecimalField(r.V, v => r.V = v!)</MudTd>
                                 <MudTd>
                                     <MudIconButton Icon="@Icons.Material.Filled.PhotoCamera"
                                                    Color="@(r.Photos.Count > 0 ? Color.Primary : Color.Default)" Size="Size.Small"

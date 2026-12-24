@@ -13,9 +13,6 @@ public class ProcessCycleDefault : BaseEntity
     /// <summary>库料改制 / 无标准工时时兜底的默认工艺周期（天）—— 原全局参数 DefaultProcessCycle</summary>
     public int DefaultProcessCycle { get; set; }
 
-    /// <summary>原料锁定节点的缓冲天数 —— 原全局参数 WorkOrderDays.BufferDays（2026-11-04 并入本表）</summary>
-    public int BufferDays { get; set; } = 1;
-
     /// <summary>备注</summary>
     public string? Remark { get; set; }
 }

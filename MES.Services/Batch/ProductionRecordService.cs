@@ -5194,7 +5194,8 @@ public class ProductionRecordService : IProductionRecordService
                             r.CompletedShift,
                             r.CompletedRemark,
                             r.DataSource,
-                            r.CompletedDataSource
+                            r.CompletedDataSource,
+                            r.UpdatedTime
                         };
 
             var results = await query.AsNoTracking().ToListAsync();
@@ -5223,7 +5224,8 @@ public class ProductionRecordService : IProductionRecordService
                 ["CompletedRemark"] = results.Select(x => x.CompletedRemark).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 // 数据来源（记录/完工两环节各自独立）
                 ["DataSource"] = results.Select(x => x.DataSource).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
-                ["CompletedDataSource"] = results.Select(x => x.CompletedDataSource).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!
+                ["CompletedDataSource"] = results.Select(x => x.CompletedDataSource).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
+                ["UpdatedTime"] = results.Select(x => x.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")).Distinct().OrderBy(x => x).ToList()
             };
         }) ?? new Dictionary<string, List<string>>();
     }
@@ -5252,7 +5254,8 @@ public class ProductionRecordService : IProductionRecordService
                             r.TagNo,
                             r.PlantGrade,
                             r.ProductStatus,
-                            r.ExecDate
+                            r.ExecDate,
+                            c.Remark
                         };
 
             var results = await query.AsNoTracking().ToListAsync();
@@ -5271,6 +5274,7 @@ public class ProductionRecordService : IProductionRecordService
                 ["TagNo"] = results.Select(x => x.TagNo).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["PlantGrade"] = results.Select(x => x.PlantGrade).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["ProductStatus"] = results.Select(x => x.ProductStatus).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
+                ["Remark"] = results.Select(x => x.Remark).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["ExecDate"] = results.Select(x => x.ExecDate.ToString("yyyy-MM-dd")).Distinct().OrderBy(x => x).ToList()
             };
         }) ?? new Dictionary<string, List<string>>();

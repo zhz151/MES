@@ -58,40 +58,40 @@ public partial class ChemicalValidationRules
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "PlantGrade",   Label = "工厂牌号",   SortKey = "plantgrade", FilterType = "string", IsRequired = true, Width = "120" },
-        new() { Key = "CMin",         Label = "C-",         SortKey = "cmin", FilterType = "string", Width = "120" },
-        new() { Key = "CMax",         Label = "C+",         SortKey = "cmax", FilterType = "string", Width = "120" },
-        new() { Key = "SiMin",        Label = "Si-",        SortKey = "simin", FilterType = "string", Width = "120" },
-        new() { Key = "SiMax",        Label = "Si+",        SortKey = "simax", FilterType = "string", Width = "120" },
-        new() { Key = "MnMin",        Label = "Mn-",        SortKey = "mnmin", FilterType = "string", Width = "120" },
-        new() { Key = "MnMax",        Label = "Mn+",        SortKey = "mnmax", FilterType = "string", Width = "120" },
-        new() { Key = "PMin",         Label = "P-",         SortKey = "pmin", FilterType = "string", Width = "120" },
-        new() { Key = "PMax",         Label = "P+",         SortKey = "pmax", FilterType = "string", Width = "120" },
-        new() { Key = "SMin",         Label = "S-",         SortKey = "smin", FilterType = "string", Width = "120" },
-        new() { Key = "SMax",         Label = "S+",         SortKey = "smax", FilterType = "string", Width = "120" },
-        new() { Key = "NiMin",        Label = "Ni-",        SortKey = "nimin", FilterType = "string", Width = "120" },
-        new() { Key = "NiMax",        Label = "Ni+",        SortKey = "nimax", FilterType = "string", Width = "120" },
-        new() { Key = "CrMin",        Label = "Cr-",        SortKey = "crmin", FilterType = "string", Width = "120" },
-        new() { Key = "CrMax",        Label = "Cr+",        SortKey = "crmax", FilterType = "string", Width = "120" },
-        new() { Key = "MoMin",        Label = "Mo-",        SortKey = "momin", FilterType = "string", Width = "120" },
-        new() { Key = "MoMax",        Label = "Mo+",        SortKey = "momax", FilterType = "string", Width = "120" },
-        new() { Key = "CuMin",        Label = "Cu-",        SortKey = "cumin", FilterType = "string", Width = "120" },
-        new() { Key = "CuMax",        Label = "Cu+",        SortKey = "cumax", FilterType = "string", Width = "120" },
-        new() { Key = "NMin",         Label = "N-",         SortKey = "nmin", FilterType = "string", Width = "120" },
-        new() { Key = "NMax",         Label = "N+",         SortKey = "nmax", FilterType = "string", Width = "120" },
-        new() { Key = "NbMin",        Label = "Nb-",        SortKey = "nbmin", FilterType = "string", Width = "120" },
-        new() { Key = "NbMax",        Label = "Nb+",        SortKey = "nbmax", FilterType = "string", Width = "120" },
-        new() { Key = "TiMin",        Label = "Ti-",        SortKey = "timin", FilterType = "string", Width = "120" },
-        new() { Key = "TiMax",        Label = "Ti+",        SortKey = "timax", FilterType = "string", Width = "120" },
-        new() { Key = "FeMin",        Label = "Fe-",        SortKey = "femin", FilterType = "string", Width = "120" },
-        new() { Key = "FeMax",        Label = "Fe+",        SortKey = "femax", FilterType = "string", Width = "120" },
-        new() { Key = "AlMin",        Label = "Al-",        SortKey = "almin", FilterType = "string", Width = "120" },
-        new() { Key = "AlMax",        Label = "Al+",        SortKey = "almax", FilterType = "string", Width = "120" },
-        new() { Key = "WMin",         Label = "W-",         SortKey = "wmin", FilterType = "string", Width = "120" },
-        new() { Key = "WMax",         Label = "W+",         SortKey = "wmax", FilterType = "string", Width = "120" },
-        new() { Key = "VMin",         Label = "V-",         SortKey = "vmin", FilterType = "string", Width = "120" },
-        new() { Key = "VMax",         Label = "V+",         SortKey = "vmax", FilterType = "string", Width = "120" },
-        new() { Key = "PRENMin",      Label = "PREN腐蚀当量-", SortKey = "prenmin", FilterType = "string", Width = "120" },
+        new() { Key = "PlantGrade",   Label = "工厂牌号",   SortKey = "plantgrade", FilterType = "string", IsRequired = true, Width = "60" },
+        new() { Key = "CMin",         Label = "C-",         SortKey = "cmin", FilterType = "string", Width = "60" },
+        new() { Key = "CMax",         Label = "C+",         SortKey = "cmax", FilterType = "string", Width = "60" },
+        new() { Key = "SiMin",        Label = "Si-",        SortKey = "simin", FilterType = "string", Width = "60" },
+        new() { Key = "SiMax",        Label = "Si+",        SortKey = "simax", FilterType = "string", Width = "60" },
+        new() { Key = "MnMin",        Label = "Mn-",        SortKey = "mnmin", FilterType = "string", Width = "60" },
+        new() { Key = "MnMax",        Label = "Mn+",        SortKey = "mnmax", FilterType = "string", Width = "60" },
+        new() { Key = "PMin",         Label = "P-",         SortKey = "pmin", FilterType = "string", Width = "60" },
+        new() { Key = "PMax",         Label = "P+",         SortKey = "pmax", FilterType = "string", Width = "60" },
+        new() { Key = "SMin",         Label = "S-",         SortKey = "smin", FilterType = "string", Width = "60" },
+        new() { Key = "SMax",         Label = "S+",         SortKey = "smax", FilterType = "string", Width = "60" },
+        new() { Key = "NiMin",        Label = "Ni-",        SortKey = "nimin", FilterType = "string", Width = "60" },
+        new() { Key = "NiMax",        Label = "Ni+",        SortKey = "nimax", FilterType = "string", Width = "60" },
+        new() { Key = "CrMin",        Label = "Cr-",        SortKey = "crmin", FilterType = "string", Width = "60" },
+        new() { Key = "CrMax",        Label = "Cr+",        SortKey = "crmax", FilterType = "string", Width = "60" },
+        new() { Key = "MoMin",        Label = "Mo-",        SortKey = "momin", FilterType = "string", Width = "60" },
+        new() { Key = "MoMax",        Label = "Mo+",        SortKey = "momax", FilterType = "string", Width = "60" },
+        new() { Key = "CuMin",        Label = "Cu-",        SortKey = "cumin", FilterType = "string", Width = "60" },
+        new() { Key = "CuMax",        Label = "Cu+",        SortKey = "cumax", FilterType = "string", Width = "60" },
+        new() { Key = "NMin",         Label = "N-",         SortKey = "nmin", FilterType = "string", Width = "60" },
+        new() { Key = "NMax",         Label = "N+",         SortKey = "nmax", FilterType = "string", Width = "60" },
+        new() { Key = "NbMin",        Label = "Nb-",        SortKey = "nbmin", FilterType = "string", Width = "60" },
+        new() { Key = "NbMax",        Label = "Nb+",        SortKey = "nbmax", FilterType = "string", Width = "60" },
+        new() { Key = "TiMin",        Label = "Ti-",        SortKey = "timin", FilterType = "string", Width = "60" },
+        new() { Key = "TiMax",        Label = "Ti+",        SortKey = "timax", FilterType = "string", Width = "60" },
+        new() { Key = "FeMin",        Label = "Fe-",        SortKey = "femin", FilterType = "string", Width = "60" },
+        new() { Key = "FeMax",        Label = "Fe+",        SortKey = "femax", FilterType = "string", Width = "60" },
+        new() { Key = "AlMin",        Label = "Al-",        SortKey = "almin", FilterType = "string", Width = "60" },
+        new() { Key = "AlMax",        Label = "Al+",        SortKey = "almax", FilterType = "string", Width = "60" },
+        new() { Key = "WMin",         Label = "W-",         SortKey = "wmin", FilterType = "string", Width = "60" },
+        new() { Key = "WMax",         Label = "W+",         SortKey = "wmax", FilterType = "string", Width = "60" },
+        new() { Key = "VMin",         Label = "V-",         SortKey = "vmin", FilterType = "string", Width = "60" },
+        new() { Key = "VMax",         Label = "V+",         SortKey = "vmax", FilterType = "string", Width = "60" },
+        new() { Key = "PRENMin",      Label = "PREN腐蚀当量-", SortKey = "prenmin", FilterType = "string", Width = "80" },
         new() { Key = "UpdatedTime",  Label = "更新日期",   SortKey = "updatedtime", Width = "120" },
     };
 
@@ -455,7 +455,9 @@ public partial class ChemicalValidationRules
 
     private async Task ResetColumnDisplay()
     {
-        _allColumns = GetAllColumnDefs();
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         await SaveColumnPrefs();
     }
 
@@ -479,7 +481,10 @@ public partial class ChemicalValidationRules
             {
                 var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
                 if (match != null)
-                    match.Visible = s.Visible;
+                    {
+                        match.Visible = s.Visible;
+                        match.UserWidth = s.UserWidth;
+                    }
             }
             var reordered = new List<ColumnDef>();
             foreach (var s in saved)

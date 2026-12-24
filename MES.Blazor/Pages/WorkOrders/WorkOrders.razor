@@ -185,7 +185,7 @@
                     </MudText>
                 </div>
             </div>
-            <MudTable Breakpoint="Breakpoint.None" @ref="table"
+            <MudTable @ref="table"
                       T="WorkOrderListItemDto"
                       ServerData="@LoadDataFromServer"
                       Dense="true"
@@ -200,8 +200,8 @@
                     </MudTh>
                     @foreach (var col in _visibleColumns)
                     {
-                        <MudTh Style="@($"width:{col.Width}px")">
-                            <div style="display:inline-flex; align-items:center; gap:4px;">
+                        <MudTh>
+                            <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">
                                 <span @onclick='() => ToggleSort(col.Key)' style="cursor:pointer" class="th-label">@col.Label @if (sortColumn == col.Key) {@(sortDescending ? " ▼" : " ▲")}</span>
                                 @if (col.FilterType != null)
                                 {
@@ -227,7 +227,7 @@
                     </MudTd>
                     @foreach (var col in _visibleColumns)
                     {
-                        <MudTd Class="@GetAlignClass(col)">@RenderCell(item, col)</MudTd>
+                        <MudTd Class="@col.GetAlignClass()">@RenderCell(item, col)</MudTd>
                     }
                     <MudTd>
 @if (item.Status == WorkOrderStatus.NotGenerated)
@@ -294,7 +294,7 @@ else if (item.Status == WorkOrderStatus.Pending)
                     <MudTd Class="col-footer-cell"></MudTd>
                     @foreach (var col in _visibleColumns)
                     {
-                        <MudTd Class="@($"col-footer-cell {GetAlignClass(col)}")"><span class="col-footer-sum">@RenderFooterCell(col)</span></MudTd>
+                        <MudTd Class="@($"col-footer-cell {col.GetAlignClass()}")"><span class="col-footer-sum">@RenderFooterCell(col)</span></MudTd>
                     }
                     <MudTd Class="col-footer-cell"></MudTd>
                 </FooterContent>

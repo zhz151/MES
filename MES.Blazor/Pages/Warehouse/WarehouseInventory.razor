@@ -226,7 +226,7 @@ else
                         }
                     </div>
                 </div>
-                <MudTable Breakpoint="Breakpoint.None" @ref="table"
+                <MudTable @ref="table"
                           T="InventoryBatchDto"
                           ServerData="@LoadDataFromServer"
                           Dense="true"
@@ -234,8 +234,7 @@ else
                           Class="mt-0 auto-table compact-table"
                           Elevation="0"
                           RowsPerPage="@_pageSize"
-                          RowsPerPageLabel="每页行数:"
-                          Striped="true">
+                          RowsPerPageLabel="每页行数:">
                     <HeaderContent>
                         <MudTh Style="width: 40px;">
                             <MudCheckBox T="bool"
@@ -252,8 +251,8 @@ else
                             _isGroupStart = col.GroupKey.HasValue && col.GroupKey > 0 && col.GroupKey != _prevGk;
                             _prevGk = col.GroupKey ?? 0;
                             var _headerClass = GetHeaderGroupCss(col.GroupKey, _isGroupStart);
-                            <MudTh Class="@_headerClass" Style="@($"width:{GetColWidth(col.Key)}px")">
-                                <div style="display:inline-flex; align-items:center; gap:4px;">
+                            <MudTh Class="@_headerClass">
+                                <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle(GetColWidth(col.Key)))">
                                     <span @onclick='() => ToggleSort(col.Key)' style="cursor:pointer" class="th-label">@col.Label @if (sortColumn == col.Key) {@(sortDescending ? " ▼" : " ▲")}</span>
                                     @if (col.FilterType != null)
                                     {
@@ -285,8 +284,8 @@ else
                             _isGroupStartCell = col.GroupKey.HasValue && col.GroupKey > 0 && col.GroupKey != _prevGkCell;
                             _prevGkCell = col.GroupKey ?? 0;
                             var _cellClass = GetCellGroupCss(col.GroupKey, _isGroupStartCell);
-                            var _cellAlignClass = IsNumericColumn(col) ? " text-center" : "";
-                            <MudTd Class="@(_cellClass + _cellAlignClass)" Style="@($"width:{GetColWidth(col.Key)}px")">@RenderCell(item, col)</MudTd>
+                            var _cellAlignClass = col.IsNumericColumn() ? " text-center" : "";
+                            <MudTd Class="@(_cellClass + _cellAlignClass)">@RenderCell(item, col)</MudTd>
                         }
                     </RowTemplate>
                     <FooterContent>
@@ -300,7 +299,7 @@ else
                             _isGroupStartFooter = col.GroupKey.HasValue && col.GroupKey > 0 && col.GroupKey != _prevGkFooter;
                             _prevGkFooter = col.GroupKey ?? 0;
                             var _footerClass = GetCellGroupCss(col.GroupKey, _isGroupStartFooter);
-                            <MudTd Class="@(_footerClass + " col-footer-cell")" Style="@($"width:{GetColWidth(col.Key)}px")"><span class="col-footer-sum">@RenderFooterCell(col)</span></MudTd>
+                            <MudTd Class="@($"{_footerClass} col-footer-cell {col.GetAlignClass()}")"><span class="col-footer-sum">@RenderFooterCell(col)</span></MudTd>
                         }
                     </FooterContent>
                     <PagerContent>

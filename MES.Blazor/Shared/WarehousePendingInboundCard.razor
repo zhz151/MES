@@ -27,8 +27,8 @@
     @if (!_collapsed && Items != null && Items.Any())
     {
         <MudTable Items="@Items" Dense="true" Hover="true" Elevation="0"
+                  Class="auto-table"
                   FixedHeader="true" Height="240px"
-                  Breakpoint="Breakpoint.None"
                   OnRowClick="@((TableRowClickEventArgs<TItem> args) => OnRowClicked(args))">
             <HeaderContent>
                 @HeaderContent

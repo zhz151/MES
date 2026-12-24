@@ -48,28 +48,28 @@ public partial class EntrustedProcessingCreate
     {
         // ① 来料
         new() { Key = "IncomingMaterialForm", Label = "物料形态", Width = "90", IsRequired = true, GroupKey = 1, GroupName = "① 来料" },
-        new() { Key = "IncomingStandardGrade", Label = "标准牌号", Width = "120", IsRequired = true, GroupKey = 1, GroupName = "① 来料" },
-        new() { Key = "IncomingPlantGrade", Label = "工厂牌号", Width = "100", GroupKey = 1, GroupName = "① 来料" },
-        new() { Key = "IncomingSpecification", Label = "规格", Width = "120", IsRequired = true, GroupKey = 1, GroupName = "① 来料" },
-        new() { Key = "IncomingManufacturingStatus", Label = "制造状态", Width = "90", GroupKey = 1, GroupName = "① 来料" },
-        new() { Key = "IncomingManufacturingStatusAppendix", Label = "制态附录", Width = "100", GroupKey = 1, GroupName = "① 来料" },
-        new() { Key = "IncomingQuantityStr", Label = "单据来料支数", Width = "80", HeaderLines = new[] { "单据来料", "支数" }, GroupKey = 1, GroupName = "① 来料" },
-        new() { Key = "IncomingWeightStr", Label = "单据来料重量(kg)", Width = "100", HeaderLines = new[] { "单据来料", "重量(kg)" }, IsRequired = true, GroupKey = 1, GroupName = "① 来料" },
-        new() { Key = "ProcessContent", Label = "加工内容", Width = "140", GroupKey = 1, GroupName = "① 来料" },
-        new() { Key = "Remark", Label = "备注", Width = "140", GroupKey = 1, GroupName = "① 来料" },
+        new() { Key = "IncomingStandardGrade", Label = "标准牌号", Width = "60", IsRequired = true, GroupKey = 1, GroupName = "① 来料" },
+        new() { Key = "IncomingPlantGrade", Label = "工厂牌号", Width = "60", GroupKey = 1, GroupName = "① 来料" },
+        new() { Key = "IncomingSpecification", Label = "规格", Width = "60", IsRequired = true, GroupKey = 1, GroupName = "① 来料" },
+        new() { Key = "IncomingManufacturingStatus", Label = "制造状态", Width = "60", GroupKey = 1, GroupName = "① 来料" },
+        new() { Key = "IncomingManufacturingStatusAppendix", Label = "制态附录", Width = "60", GroupKey = 1, GroupName = "① 来料" },
+        new() { Key = "IncomingQuantityStr", Label = "单据来料支数", Width = "60", HeaderLines = new[] { "单据来料", "支数" }, GroupKey = 1, GroupName = "① 来料" },
+        new() { Key = "IncomingWeightStr", Label = "单据来料重量(kg)", Width = "70", HeaderLines = new[] { "单据来料", "重量(kg)" }, IsRequired = true, GroupKey = 1, GroupName = "① 来料" },
+        new() { Key = "ProcessContent", Label = "加工内容", Width = "60", GroupKey = 1, GroupName = "① 来料" },
+        new() { Key = "Remark", Label = "备注", Width = "160", GroupKey = 1, GroupName = "① 来料" },
 
         // ② 交付要求
-        new() { Key = "DeliveryMaterialForm", Label = "物料形态", Width = "90", GroupKey = 2, GroupName = "② 交付要求" },
-        new() { Key = "DeliverySpecification", Label = "交付规格", Width = "120", GroupKey = 2, GroupName = "② 交付要求" },
-        new() { Key = "DeliveryManufacturingStatus", Label = "制造状态", Width = "90", GroupKey = 2, GroupName = "② 交付要求" },
-        new() { Key = "DeliveryManufacturingStatusAppendix", Label = "制态附录", Width = "100", GroupKey = 2, GroupName = "② 交付要求" },
-        new() { Key = "RequiredDeliveryRateStr", Label = "交付率(%)", Width = "80", GroupKey = 2, GroupName = "② 交付要求" },
-        new() { Key = "RequireDeliveryDateStr", Label = "要求交付日期", Width = "110", HeaderLines = new[] { "要求", "交付日期" }, GroupKey = 2, GroupName = "② 交付要求" },
+        new() { Key = "DeliveryMaterialForm", Label = "物料形态", Width = "60", GroupKey = 2, GroupName = "② 交付要求" },
+        new() { Key = "DeliverySpecification", Label = "交付规格", Width = "60", GroupKey = 2, GroupName = "② 交付要求" },
+        new() { Key = "DeliveryManufacturingStatus", Label = "制造状态", Width = "60", GroupKey = 2, GroupName = "② 交付要求" },
+        new() { Key = "DeliveryManufacturingStatusAppendix", Label = "制态附录", Width = "60", GroupKey = 2, GroupName = "② 交付要求" },
+        new() { Key = "RequiredDeliveryRateStr", Label = "交付率(%)", Width = "60", GroupKey = 2, GroupName = "② 交付要求" },
+        new() { Key = "RequireDeliveryDateStr", Label = "要求交付日期", Width = "60", HeaderLines = new[] { "要求", "交付日期" }, GroupKey = 2, GroupName = "② 交付要求" },
 
         // ③ 计价
-        new() { Key = "PricingUnit", Label = "计价单位", Width = "80", GroupKey = 3, GroupName = "③ 计价" },
-        new() { Key = "UnitPriceStr", Label = "单价", Width = "90", GroupKey = 3, GroupName = "③ 计价" },
-        new() { Key = "TotalAmount", Label = "估算总价", Width = "100", HeaderLines = new[] { "估算", "总价" }, GroupKey = 3, GroupName = "③ 计价" },
+        new() { Key = "PricingUnit", Label = "计价单位", Width = "60", GroupKey = 3, GroupName = "③ 计价" },
+        new() { Key = "UnitPriceStr", Label = "单价", Width = "60", GroupKey = 3, GroupName = "③ 计价" },
+        new() { Key = "TotalAmount", Label = "估算总价", Width = "60", HeaderLines = new[] { "估算", "总价" }, GroupKey = 3, GroupName = "③ 计价" },
     };
 
     private const string ColumnPrefsKey = "entrusted_processing_create_v1";
@@ -80,7 +80,9 @@ public partial class EntrustedProcessingCreate
 
     private async Task ResetColumnDisplay()
     {
-        _allColumns = GetAllColumnDefs();
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         await SaveColumnPrefs();
     }
 
@@ -100,14 +102,12 @@ public partial class EntrustedProcessingCreate
         (3, "col-g5", "③ 计价"),
     };
 
-    private static int ParseWidth(string? width) => int.TryParse(width, out var w) ? w : 100;
-
     private List<(string CssClass, int Width, string Title)> GetGroupHeaderItems()
     {
         var items = new List<(string, int, string)> { ("", RowNoWidth, "") };
         foreach (var g in Groups)
         {
-            var w = _visibleColumns.Where(c => c.GroupKey == g.Key).Sum(c => ParseWidth(c.Width));
+            var w = _visibleColumns.Where(c => c.GroupKey == g.Key).Sum(c => c.GetEffectiveWidthPx(100));
             if (w > 0) items.Add((g.CssClass, w, g.Title));
         }
         items.Add(("", ActionWidth, ""));
@@ -140,7 +140,11 @@ public partial class EntrustedProcessingCreate
             {
                 var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
                 if (match != null)
-                    match.Visible = s.Visible;
+                    {
+                        match.Visible = s.Visible;
+
+                        match.UserWidth = s.UserWidth;
+                    }
             }
             var reordered = new List<ColumnDef>();
             foreach (var s in saved)

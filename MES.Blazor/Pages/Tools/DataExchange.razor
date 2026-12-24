@@ -131,7 +131,7 @@
 
                 @if (previewResult.ErrorCount > 0 || previewResult.DuplicateCount > 0)
                 {
-                    <MudTable Breakpoint="Breakpoint.None" Items="@previewResult.RowResults.Where(r => !r.IsValid || r.IsDuplicate).ToList()"
+                    <MudTable Items="@previewResult.RowResults.Where(r => !r.IsValid || r.IsDuplicate).ToList()"
                               Dense="true"
                               Hover="true"
                               Elevation="0"
@@ -142,7 +142,7 @@
                             <MudTh>说明</MudTh>
                         </HeaderContent>
                         <RowTemplate>
-                            <MudTd>@context.RowNumber</MudTd>
+                            <MudTd Class="text-center">@context.RowNumber</MudTd>
                             <MudTd>
                                 @if (context.IsValid && !context.IsDuplicate)
                                 {
@@ -176,7 +176,7 @@
                 {
                     <MudExpansionPanels Class="mt-3">
                         <MudExpansionPanel Text="@($"将新增 {previewResult.AddCount} 行")" Class="pa-3" Color="Color.Success">
-                            <MudTable Breakpoint="Breakpoint.None" Items="@previewResult.RowResults.Where(r => r.RowAction == "新增" && r.IsValid).ToList()"
+                            <MudTable Items="@previewResult.RowResults.Where(r => r.RowAction == "新增" && r.IsValid).ToList()"
                                       Dense="true"
                                       Hover="true"
                                       Elevation="0"
@@ -188,7 +188,7 @@
                                     <MudTh>说明</MudTh>
                                 </HeaderContent>
                                 <RowTemplate>
-                                    <MudTd>@context.RowNumber</MudTd>
+                                    <MudTd Class="text-center">@context.RowNumber</MudTd>
                                     <MudTd>@FormatRowKey(context)</MudTd>
                                     <MudTd>
                                         <MudChip Size="Size.Small" Color="Color.Success">新增</MudChip>
@@ -205,7 +205,7 @@
                 {
                     <MudExpansionPanels Class="mt-3">
                         <MudExpansionPanel Text="@($"将覆盖 {previewResult.OverwriteCount} 行")" Class="pa-3">
-                            <MudTable Breakpoint="Breakpoint.None" Items="@previewResult.RowResults.Where(r => r.RowAction == "覆盖" && r.IsValid).ToList()"
+                            <MudTable Items="@previewResult.RowResults.Where(r => r.RowAction == "覆盖" && r.IsValid).ToList()"
                                       Dense="true"
                                       Hover="true"
                                       Elevation="0"
@@ -217,7 +217,7 @@
                                     <MudTh>说明</MudTh>
                                 </HeaderContent>
                                 <RowTemplate>
-                                    <MudTd>@context.RowNumber</MudTd>
+                                    <MudTd Class="text-center">@context.RowNumber</MudTd>
                                     <MudTd>@FormatRowKey(context)</MudTd>
                                     <MudTd>
                                         <MudChip Size="Size.Small" Color="Color.Warning">覆盖更新</MudChip>
@@ -268,13 +268,13 @@
 
                 @if (importResult.Errors.Any())
                 {
-                    <MudTable Breakpoint="Breakpoint.None" Items="@importResult.Errors" Dense="true" Hover="true" Elevation="0" Class="auto-table">
+                    <MudTable Items="@importResult.Errors" Dense="true" Hover="true" Elevation="0" Class="auto-table">
                         <HeaderContent>
                             <MudTh>行号</MudTh>
                             <MudTh>错误信息</MudTh>
                         </HeaderContent>
                         <RowTemplate>
-                            <MudTd>@context.RowNumber</MudTd>
+                            <MudTd Class="text-center">@context.RowNumber</MudTd>
                             <MudTd>@context.Message</MudTd>
                         </RowTemplate>
                     </MudTable>
@@ -285,13 +285,13 @@
                     <MudText Typo="Typo.body2" Color="Color.Warning" Class="mb-2 mt-3">
                         以下 @importResult.Warnings.Count 行已导入成功，但存在需人工跟进的事项：
                     </MudText>
-                    <MudTable Breakpoint="Breakpoint.None" Items="@importResult.Warnings" Dense="true" Hover="true" Elevation="0" Class="auto-table">
+                    <MudTable Items="@importResult.Warnings" Dense="true" Hover="true" Elevation="0" Class="auto-table">
                         <HeaderContent>
                             <MudTh>行号</MudTh>
                             <MudTh>警告信息</MudTh>
                         </HeaderContent>
                         <RowTemplate>
-                            <MudTd>@context.RowNumber</MudTd>
+                            <MudTd Class="text-center">@context.RowNumber</MudTd>
                             <MudTd>@context.Message</MudTd>
                         </RowTemplate>
                     </MudTable>

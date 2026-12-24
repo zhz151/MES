@@ -314,7 +314,8 @@ public class InspectionPatrolService : IInspectionPatrolService
                     r.PlantGrade,
                     r.ProductionUnit,
                     r.DataSource,
-                    r.PatrolDate
+                    r.PatrolDate,
+                    r.InspectionContent
                 })
                 .ToListAsync();
 
@@ -329,6 +330,7 @@ public class InspectionPatrolService : IInspectionPatrolService
                 ["PlantGrade"] = Distinct(all.Select(x => x.PlantGrade)),
                 ["ProductionUnit"] = Distinct(all.Select(x => x.ProductionUnit)),
                 ["DataSource"] = Distinct(all.Select(x => x.DataSource)),
+                ["InspectionContent"] = Distinct(all.Select(x => x.InspectionContent)),
                 ["PatrolDate"] = all.Select(x => x.PatrolDate.ToString("yyyy-MM-dd")).Distinct().OrderBy(v => v).ToList()
             };
         }) ?? new Dictionary<string, List<string>>();

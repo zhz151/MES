@@ -66,7 +66,8 @@ public partial class OutsourceVendors
     // 列偏好版本键：每次默认显隐/列名变化递增，强制老用户按新默认重新加载（col_prefs_outsource-vendors_v4）
     // v3：① 基本信息 9 列（「委外单位名」改名「简称」+ 新增「委外单位名称」全称列）
     // v4：列名逆袭 —— 简称列回归「委外单位」、全称列显式标注「委外单位全称」
-    private const string ColumnPrefsVersion = "v4";
+    // v5（2026-12-24）：① 基本信息全字段默认显示 +「状态」移到「联系人」之前；② 往来信息整组默认隐藏
+    private const string ColumnPrefsVersion = "v5";
 
     private List<ColumnDef> _allColumns = new();
     private List<ColumnDef> _visibleColumns =>
@@ -75,7 +76,7 @@ public partial class OutsourceVendors
     // ========== ① 基本信息 / ② 往来信息 分组列标题栏（仿供应商管理） ==========
     // 选择列 40px + 可见列宽和 + 操作列 100px
     private int _totalTableWidth =>
-        40 + _visibleColumns.Sum(c => int.TryParse(c.Width, out var w) ? w : 100) + 100;
+        40 + _visibleColumns.Sum(c => c.GetEffectiveWidthPx(100)) + 100;
 
     private List<GroupHeaderInfo> _groupHeaders => GetGroupHeaders();
 
@@ -111,7 +112,7 @@ public partial class OutsourceVendors
                 totalWidth = 0; count = 0;
             }
             groupKey = gk; groupName = col.GroupName ?? "";
-            totalWidth += int.TryParse(col.Width, out var w) ? w : 100;
+            totalWidth += col.GetEffectiveWidthPx(100);
             count++; lastKey = gk;
         }
         if (count > 0)
@@ -183,22 +184,22 @@ public partial class OutsourceVendors
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
         // ========== ① 基本信息（实体列，可排序/筛选/内联编辑） ==========
-        // v2：编码/联系人/联系电话/备注 默认隐藏（可在列显隐中打开）
-        new() { Key = "VendorCode",    Label = "编码",       SortKey = "vendorcode",    FilterType = "string",  Width = "90",  GroupKey = 1, GroupName = "① 基本信息", Visible = false },
-        new() { Key = "VendorName",    Label = "委外单位",     SortKey = "vendorname",    FilterType = "string",  Width = "160", GroupKey = 1, GroupName = "① 基本信息" },
-        new() { Key = "VendorFullName",Label = "委外单位全称", SortKey = "vendorfullname", FilterType = "string", Width = "220", GroupKey = 1, GroupName = "① 基本信息" },
-        new() { Key = "SectionName",   Label = "委外工段",   SortKey = "sectionname",   FilterType = "enum",    Width = "120", GroupKey = 1, GroupName = "① 基本信息", EnumOptions = SectionOptions() },
-        new() { Key = "IsWorkshop",    Label = "本厂",       SortKey = "isworkshop",    FilterType = "boolean", Width = "110", GroupKey = 1, GroupName = "① 基本信息", BoolTrueLabel = "是", BoolFalseLabel = "外协" },
-        new() { Key = "ContactPerson", Label = "联系人",     SortKey = "contactperson", FilterType = "string",  Width = "110", GroupKey = 1, GroupName = "① 基本信息", Visible = false },
-        new() { Key = "ContactPhone",  Label = "联系电话",   SortKey = "contactphone",  FilterType = "string",  Width = "130", GroupKey = 1, GroupName = "① 基本信息", Visible = false },
-        new() { Key = "Remark",        Label = "备注",       SortKey = "remark",        FilterType = "string",  Width = "200", GroupKey = 1, GroupName = "① 基本信息", Visible = false },
-        new() { Key = "IsActive",      Label = "状态",       SortKey = "isactive",      FilterType = "boolean", Width = "80",  GroupKey = 1, GroupName = "① 基本信息", BoolTrueLabel = "启用", BoolFalseLabel = "停用" },
-        // ========== ② 往来信息（只读聚合数值列：工段委外统计；出单列 单数+吨+万、回收/未回收 吨+万、退回 仅吨；不可排序/筛选——SortKey=null 即只读标记） ==========
-        new() { Key = "TotalOrdering", Label = "累计委外",           SortKey = null, FilterType = null, Width = "200", GroupKey = 2, GroupName = "② 往来信息" },
-        new() { Key = "YearOrdering",  Label = "本年委外",           SortKey = null, FilterType = null, Width = "200", GroupKey = 2, GroupName = "② 往来信息" },
-        new() { Key = "YearRecovered", Label = "本年回收[扣除退回]", SortKey = null, FilterType = null, Width = "200", GroupKey = 2, GroupName = "② 往来信息" },
-        new() { Key = "Pending",       Label = "委外未回收",         SortKey = null, FilterType = null, Width = "180", GroupKey = 2, GroupName = "② 往来信息" },
-        new() { Key = "YearReturn",    Label = "本年退回",           SortKey = null, FilterType = null, Width = "160", GroupKey = 2, GroupName = "② 往来信息" },
+        // v5：全字段默认显示 +「状态」移到「联系人」之前
+        new() { Key = "VendorCode",    Label = "编码",       SortKey = "vendorcode",    FilterType = "string",  Width = "60",  GroupKey = 1, GroupName = "① 基本信息" },
+        new() { Key = "VendorName",    Label = "委外单位",     SortKey = "vendorname",    FilterType = "string",  Width = "60", GroupKey = 1, GroupName = "① 基本信息" },
+        new() { Key = "VendorFullName",Label = "委外单位全称", SortKey = "vendorfullname", FilterType = "string", Width = "130", GroupKey = 1, GroupName = "① 基本信息" },
+        new() { Key = "SectionName",   Label = "委外工段",   SortKey = "sectionname",   FilterType = "enum",    Width = "80", GroupKey = 1, GroupName = "① 基本信息", EnumOptions = SectionOptions() },
+        new() { Key = "IsWorkshop",    Label = "本厂",       SortKey = "isworkshop",    FilterType = "boolean", Width = "60", GroupKey = 1, GroupName = "① 基本信息", BoolTrueLabel = "是", BoolFalseLabel = "外协" },
+        new() { Key = "IsActive",      Label = "状态",       SortKey = "isactive",      FilterType = "boolean", Width = "60",  GroupKey = 1, GroupName = "① 基本信息", BoolTrueLabel = "启用", BoolFalseLabel = "停用" },
+        new() { Key = "ContactPerson", Label = "联系人",     SortKey = "contactperson", FilterType = "string",  Width = "60", GroupKey = 1, GroupName = "① 基本信息" },
+        new() { Key = "ContactPhone",  Label = "联系电话",   SortKey = "contactphone",  FilterType = "string",  Width = "60", GroupKey = 1, GroupName = "① 基本信息" },
+        new() { Key = "Remark",        Label = "备注",       SortKey = "remark",        FilterType = "string",  Width = "160", GroupKey = 1, GroupName = "① 基本信息" },
+        // ========== ② 往来信息（只读聚合数值列：工段委外统计；出单列 单数+吨+万、回收/未回收 吨+万、退回 仅吨；不可排序/筛选——SortKey=null 即只读标记；2026-12-24 整组默认隐藏） ==========
+        new() { Key = "TotalOrdering", Label = "累计委外",           SortKey = null, FilterType = null, Width = "60", GroupKey = 2, GroupName = "② 往来信息", Visible = false },
+        new() { Key = "YearOrdering",  Label = "本年委外",           SortKey = null, FilterType = null, Width = "60", GroupKey = 2, GroupName = "② 往来信息", Visible = false },
+        new() { Key = "YearRecovered", Label = "本年回收[扣除退回]", SortKey = null, FilterType = null, Width = "70", GroupKey = 2, GroupName = "② 往来信息", Visible = false },
+        new() { Key = "Pending",       Label = "委外未回收",         SortKey = null, FilterType = null, Width = "60", GroupKey = 2, GroupName = "② 往来信息", Visible = false },
+        new() { Key = "YearReturn",    Label = "本年退回",           SortKey = null, FilterType = null, Width = "60", GroupKey = 2, GroupName = "② 往来信息", Visible = false },
     };
 
     // ========== 服务端数据加载 ==========
@@ -501,7 +502,9 @@ public partial class OutsourceVendors
 
     private async Task ResetColumnDisplay()
     {
-        _allColumns = GetAllColumnDefs();
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         await SaveColumnPrefs();
         if (table != null) await table.ReloadServerData();
     }
@@ -522,7 +525,11 @@ public partial class OutsourceVendors
             {
                 var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
                 if (match != null)
-                    match.Visible = s.Visible;
+                    {
+                        match.Visible = s.Visible;
+
+                        match.UserWidth = s.UserWidth;
+                    }
             }
             var reordered = new List<ColumnDef>();
             foreach (var s in saved)

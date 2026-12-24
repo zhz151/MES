@@ -1571,12 +1571,11 @@ public static class DataExchangeRegistry
             new("备注", "Remark", typeof(string), isRequired: false),
         }),
 
-        // === 默认工艺周期 + 交期排程天数（2026-11-04 自全局参数拆出，「周期-」域参数，单行） ===
+        // === 默认工艺周期（2026-11-04 自全局参数拆出，「周期-」域参数，单行） ===
         ["ProcessCycleDefault"] = new EntityDef("生产参数-默认天数", "生产参数-默认天数", typeof(MES.Data.Entities.Configuration.ProcessCycleDefault), 1, null, new List<ColumnDef>
         {
             new("库存使用(天)", "StandardCycle", typeof(int)),
             new("库料改制/无工时(天)", "DefaultProcessCycle", typeof(int)),
-            new("缓冲天数(天)", "BufferDays", typeof(int)),
             new("备注", "Remark", typeof(string), isRequired: false),
         }),
 

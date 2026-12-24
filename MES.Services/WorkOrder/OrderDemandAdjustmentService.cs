@@ -251,6 +251,18 @@ public class OrderDemandAdjustmentService : IOrderDemandAdjustmentService
                     s.Specification,
                     s.UrgencyLevel,
                     s.RawMaterialLockRemark,
+                    s.SignDate,
+                    s.DeliveryDate,
+                    s.MinLength,
+                    s.MaxLength,
+                    s.TotalItemCount,
+                    s.TotalQuantity,
+                    s.TotalMeters,
+                    s.TotalWeight,
+                    s.EstimatedProcessCompletionDate,
+                    s.DaysDiffFromDelivery,
+                    s.TotalRemainingWorkDays,
+                    s.CapacityWorkDays,
                 })
                 .ToListAsync();
 
@@ -259,15 +271,27 @@ public class OrderDemandAdjustmentService : IOrderDemandAdjustmentService
 
             // 三字段读模型无列，回查源 WorkOrder 供筛选下拉取值（Option B：零迁移、恒实时）
             var threeFieldMap = new Dictionary<int, (string? StandardGrade, string? DeliveryStateAppendix)>();
+            // 审计信息（创建人/创建时间/更新人/更新时间）来自源 WorkOrder
+            var auditMap = new Dictionary<int, (string? CreatedBy, DateTimeOffset CreatedTime, string? UpdatedBy, DateTimeOffset UpdatedTime)>();
             if (workOrderIds.Count > 0)
             {
                 var threeFieldRows = await _context.WorkOrders.AsNoTracking()
                     .Where(w => workOrderIds.Contains(w.Id))
-                    .Select(w => new { w.Id, w.StandardGrade, w.DeliveryStateAppendix })
+                    .Select(w => new { w.Id, w.StandardGrade, w.DeliveryStateAppendix, w.CreatedBy, w.CreatedTime, w.UpdatedBy, w.UpdatedTime })
                     .ToListAsync();
                 foreach (var r in threeFieldRows)
+                {
                     threeFieldMap[r.Id] = (r.StandardGrade, r.DeliveryStateAppendix);
+                    auditMap[r.Id] = (r.CreatedBy, r.CreatedTime, r.UpdatedBy, r.UpdatedTime);
+                }
             }
+
+            static List<string> NumInt(IEnumerable<int> vs) => vs.Distinct().OrderBy(v => v).Select(v => v.ToString()).ToList();
+            static List<string> NumNullableInt(IEnumerable<int?> vs) => vs.Where(v => v.HasValue).Select(v => v!.Value).Distinct().OrderBy(v => v).Select(v => v.ToString()).ToList();
+            static List<string> NumDecimal(IEnumerable<decimal> vs) => vs.Distinct().OrderBy(v => v).Select(v => v.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList();
+            static List<string> NumNullableDecimal(IEnumerable<decimal?> vs) => vs.Where(v => v.HasValue).Select(v => v!.Value).Distinct().OrderBy(v => v).Select(v => v.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList();
+            static List<string> DateStr(IEnumerable<DateTime> vs) => vs.Select(v => v.ToString("yyyy-MM-dd")).Distinct().OrderBy(v => v).ToList();
+            static List<string> NullableDateStr(IEnumerable<DateTime?> vs) => vs.Where(v => v.HasValue).Select(v => v!.Value.ToString("yyyy-MM-dd")).Distinct().OrderBy(v => v).ToList();
 
             var adjustmentRemarks = workOrderIds.Count > 0
                 ? await _context.Set<OrderDemandAdjustment>()
@@ -292,6 +316,22 @@ public class OrderDemandAdjustmentService : IOrderDemandAdjustmentService
                 ["UrgencyLevel"] = all.Where(x => x.UrgencyLevel != null).Select(x => x.UrgencyLevel!).Distinct().OrderBy(x => x).ToList(),
                 ["RawMaterialLockRemark"] = all.Where(x => x.RawMaterialLockRemark != null).Select(x => x.RawMaterialLockRemark!).Distinct().OrderBy(x => x).ToList(),
                 ["AdjustmentRemark"] = adjustmentRemarks,
+                ["SignDate"] = DateStr(all.Select(x => x.SignDate)),
+                ["DeliveryDate"] = DateStr(all.Select(x => x.DeliveryDate)),
+                ["MinLength"] = NumNullableDecimal(all.Select(x => x.MinLength)),
+                ["MaxLength"] = NumNullableDecimal(all.Select(x => x.MaxLength)),
+                ["TotalItemCount"] = NumInt(all.Select(x => x.TotalItemCount)),
+                ["TotalQuantity"] = NumInt(all.Select(x => x.TotalQuantity)),
+                ["TotalMeters"] = NumDecimal(all.Select(x => x.TotalMeters)),
+                ["TotalWeight"] = NumDecimal(all.Select(x => x.TotalWeight)),
+                ["EstimatedProcessCompletionDate"] = NullableDateStr(all.Select(x => x.EstimatedProcessCompletionDate)),
+                ["DaysDiffFromDelivery"] = NumNullableInt(all.Select(x => x.DaysDiffFromDelivery)),
+                ["TotalRemainingWorkDays"] = NumNullableInt(all.Select(x => x.TotalRemainingWorkDays)),
+                ["CapacityWorkDays"] = NumNullableInt(all.Select(x => x.CapacityWorkDays)),
+                ["CreatedBy"] = auditMap.Values.Where(v => v.CreatedBy != null).Select(v => v.CreatedBy!).Distinct().OrderBy(x => x).ToList(),
+                ["CreatedTime"] = auditMap.Values.Select(v => v.CreatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")).Distinct().OrderBy(x => x).ToList(),
+                ["UpdatedBy"] = auditMap.Values.Where(v => v.UpdatedBy != null).Select(v => v.UpdatedBy!).Distinct().OrderBy(x => x).ToList(),
+                ["UpdatedTime"] = auditMap.Values.Select(v => v.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")).Distinct().OrderBy(x => x).ToList(),
             };
 
         }) ?? new Dictionary<string, List<string>>();

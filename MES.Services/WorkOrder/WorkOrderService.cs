@@ -316,6 +316,8 @@ public class WorkOrderService : IWorkOrderService
                     StandardGrade = item.StandardGrade,
                     PlantGrade = gradeDict.TryGetValue(item.StandardGrade, out var gm) ? gm.PlantGrade : item.PlantGrade,
                     Specification = item.Specification,
+                    OuterDiameter = item.OuterDiameter,
+                    WallThickness = item.WallThickness,
                     OuterDiameterNegative = item.OuterDiameterNegative,
                     OuterDiameterPositive = item.OuterDiameterPositive,
                     WallThicknessNegative = item.WallThicknessNegative,
@@ -511,9 +513,6 @@ public class WorkOrderService : IWorkOrderService
         if (salesOrder.Status != SalesOrderStatus.Confirmed)
             throw new BusinessException($"订单 {request.SalesOrderNo} 状态不是已确认，无法生成工单");
 
-        // 单独加载 Customer（从 SalesOrder 快照字段读取）
-        var salesOrderCustomer = salesOrder;
-
         // 2. 获取订单项次（「圆棒」只登记不生产，不参与工单生成）
         var allOrderItems = await _context.OrderItems
             .Include(oi => oi.ProductRequirement)
@@ -648,8 +647,6 @@ public class WorkOrderService : IWorkOrderService
                     var combinedItemNos = ResolveCombinedItemNos(workOrderGroup);
                     var workOrderNo = $"{request.SalesOrderNo}:{combinedItemNos}";
 
-                    _logger.LogWarning($"生成工单号: {workOrderNo}");
-
                     var workOrder = new WoEntity
                     {
                         WorkOrderNo = workOrderNo,
@@ -658,8 +655,8 @@ public class WorkOrderService : IWorkOrderService
                         CombinedItemNos = combinedItemNos,
                         Status = WorkOrderStatus.Confirmed,
                         SignDate = salesOrder.SignDate,
-                        Salesman = salesOrderCustomer?.Salesman ?? string.Empty,
-                        CustomerShortName = salesOrderCustomer?.CustomerShortName,
+                        Salesman = salesOrder.Salesman ?? string.Empty,
+                        CustomerShortName = salesOrder.CustomerShortName,
                         DeliveryDate = firstItem.DeliveryDate,
                         DelayPenalty = firstItem.DelayPenalty,
                         PipeManufacturingType = firstItem.PipeManufacturingType,
@@ -727,7 +724,7 @@ public class WorkOrderService : IWorkOrderService
 
                 await transaction.CommitAsync();
 
-                // 在事务内记录创建日志（workOrdersToAdd 在此作用域内）
+                // 记录创建日志（事务已提交）
                 foreach (var wo in workOrdersToAdd)
                     await _operationLogService.AddLogAsync("WorkOrder", wo.Id, "创建",
                         $"工单号={wo.WorkOrderNo}, 订单号={request.SalesOrderNo}, 交货日期={wo.DeliveryDate:yyyy-MM-dd}, 交货状态={EnumHelper.GetDisplayName(wo.DeliveryState)}, 规格={wo.Specification}, 长度状态={EnumHelper.GetDisplayName(wo.LengthStatus)}, 最小长度={wo.MinLength?.ToString("G29")}, 最大长度={wo.MaxLength?.ToString("G29")}, 总支数={wo.TotalQuantity}, 总重量={wo.TotalWeight:G29}kg, 项次数={wo.TotalItemCount}");
@@ -771,8 +768,6 @@ public class WorkOrderService : IWorkOrderService
         if (salesOrder.Status != SalesOrderStatus.Confirmed)
             throw new BusinessException($"订单 {request.SalesOrderNo} 状态不是已确认，无法修改工单");
 
-        var customer = salesOrder;
-
         // 2. 获取订单项次（「圆棒」只登记不生产，不参与工单生成与「项次必须全部归入工单」校验）
         var allOrderItems = await _context.OrderItems
             .Include(oi => oi.ProductRequirement)
@@ -795,7 +790,7 @@ public class WorkOrderService : IWorkOrderService
             foreach (var itemId in workOrderGroup.OrderItemIds)
             {
                 if (!allOrderItems.ContainsKey(itemId))
-                    throw new BusinessException($"项次 ID {itemId} 不存在或已被删除");
+                    throw new BusinessException($"项次序号 {itemId} 不存在或已被删除");
             }
         }
 
@@ -891,14 +886,51 @@ public class WorkOrderService : IWorkOrderService
                         bool changed = !oldItemIds.SetEquals(newItemIds);
 
                         // 始终同步订单级字段（客户简称/业务员/签订日期等变化时也需要更新）
-                        var orderLevelChanged = existingWo.Salesman != (customer?.Salesman ?? string.Empty)
-                            || existingWo.CustomerShortName != customer?.CustomerShortName
+                        var orderLevelChanged = existingWo.Salesman != (salesOrder.Salesman ?? string.Empty)
+                            || existingWo.CustomerShortName != salesOrder.CustomerShortName
                             || existingWo.SignDate != salesOrder.SignDate;
                         if (orderLevelChanged)
                         {
-                            existingWo.Salesman = customer?.Salesman ?? string.Empty;
-                            existingWo.CustomerShortName = customer?.CustomerShortName;
+                            existingWo.Salesman = salesOrder.Salesman ?? string.Empty;
+                            existingWo.CustomerShortName = salesOrder.CustomerShortName;
                             existingWo.SignDate = salesOrder.SignDate;
+                            changed = true;
+                        }
+
+                        // 同步合并字段（工单头）：订单项次的最新值覆盖原工单快照（2026-12-24）
+                        var latestStandardCode = srDict.GetValueOrDefault(firstItem.StandardNo ?? string.Empty)?.StandardNo
+                                                 ?? firstItem.StandardNo ?? string.Empty;
+                        if (existingWo.DeliveryDate != firstItem.DeliveryDate
+                            || existingWo.DelayPenalty != firstItem.DelayPenalty
+                            || existingWo.PipeManufacturingType != firstItem.PipeManufacturingType
+                            || existingWo.SettlementMethod != firstItem.SettlementMethod
+                            || existingWo.StandardCode != latestStandardCode
+                            || existingWo.DeliveryState != firstItem.DeliveryState
+                            || existingWo.DeliveryStateAppendix != firstItem.DeliveryStateAppendix
+                            || existingWo.StandardGrade != firstItem.StandardGrade
+                            || existingWo.PlantGrade != firstItem.PlantGrade
+                            || existingWo.Specification != firstItem.Specification
+                            || existingWo.OuterDiameterNegative != firstItem.OuterDiameterNegative
+                            || existingWo.OuterDiameterPositive != firstItem.OuterDiameterPositive
+                            || existingWo.WallThicknessNegative != firstItem.WallThicknessNegative
+                            || existingWo.WallThicknessPositive != firstItem.WallThicknessPositive
+                            || existingWo.WallThicknessType != firstItem.WallThicknessType)
+                        {
+                            existingWo.DeliveryDate = firstItem.DeliveryDate;
+                            existingWo.DelayPenalty = firstItem.DelayPenalty;
+                            existingWo.PipeManufacturingType = firstItem.PipeManufacturingType;
+                            existingWo.SettlementMethod = firstItem.SettlementMethod;
+                            existingWo.StandardCode = latestStandardCode;
+                            existingWo.DeliveryState = firstItem.DeliveryState;
+                            existingWo.DeliveryStateAppendix = firstItem.DeliveryStateAppendix;
+                            existingWo.StandardGrade = firstItem.StandardGrade;
+                            existingWo.PlantGrade = firstItem.PlantGrade;
+                            existingWo.Specification = firstItem.Specification;
+                            existingWo.OuterDiameterNegative = firstItem.OuterDiameterNegative;
+                            existingWo.OuterDiameterPositive = firstItem.OuterDiameterPositive;
+                            existingWo.WallThicknessNegative = firstItem.WallThicknessNegative;
+                            existingWo.WallThicknessPositive = firstItem.WallThicknessPositive;
+                            existingWo.WallThicknessType = firstItem.WallThicknessType;
                             changed = true;
                         }
 
@@ -910,19 +942,10 @@ public class WorkOrderService : IWorkOrderService
                                 existingWo.WorkOrderNo, oldItemIds.Count, newItemIds.Count);
                         }
 
-                        // 合项次：工单号 = {订单号}:{合项次}，合项次是工单号的组成部分
-                        // → 创建后不可修改（改了会使工单号与实际覆盖项次不符，且 11 张按工单号冗余快照的表会全部失效）
-                        var requestedCombinedItemNos = ResolveCombinedItemNos(group);
-                        if (!string.Equals(existingWo.CombinedItemNos, requestedCombinedItemNos, StringComparison.OrdinalIgnoreCase))
-                            throw new BusinessException(
-                                $"工单 {existingWo.WorkOrderNo} 的合项次不支持修改（当前 {existingWo.CombinedItemNos}，提交 {requestedCombinedItemNos}）。" +
-                                "工单号由「订单号:合项次」构成，改合项次会使工单号失效；如需调整项次分配，请改用「重新生成」模式。");
-
                         // 始终重算聚合字段（即使项次无变化，也要修复原始生成时的错误值）
                         var (minLength, maxLength, totalQuantity, totalMeters, totalWeight, itemDetails, technicalRequirements) =
                             CalculateAggregates(groupItems, firstItem.LengthStatus);
 
-                        existingWo.WallThicknessType = firstItem.WallThicknessType;
                         existingWo.LengthStatus = ResolveWorkOrderLengthStatus(firstItem.LengthStatus, minLength, maxLength);
                         existingWo.MinLength = minLength;
                         existingWo.MaxLength = maxLength;
@@ -937,8 +960,6 @@ public class WorkOrderService : IWorkOrderService
                         // 记录定尺工单重建项（更新分支，existingWo.Id 已有）
                         rebuildFixedEntries.Add((existingWo.Id, existingWo.WorkOrderNo, existingWo.SalesOrderNo, groupItems));
 
-                        if (!changed) changed = true;
-
                         result.Add(new GeneratedWorkOrderDto
                         {
                             Id = existingWo.Id,
@@ -948,7 +969,7 @@ public class WorkOrderService : IWorkOrderService
                             Status = WorkOrderStatus.Confirmed,
                             TotalQuantity = groupItems.Sum(i => i!.LengthStatus == LengthStatus.Fixed ? (i.Quantity ?? 0) : 0),
                             TotalWeight = groupItems.Sum(i => i!.LengthStatus == LengthStatus.Fixed ? i.TheoreticalWeight : i.ContractWeight),
-                            IsModified = changed
+                            IsModified = true
                         });
                     }
                     else
@@ -969,8 +990,8 @@ public class WorkOrderService : IWorkOrderService
                             CombinedItemNos = combinedItemNos,
                             Status = WorkOrderStatus.Confirmed,
                             SignDate = salesOrder.SignDate,
-                            Salesman = customer?.Salesman ?? string.Empty,
-                            CustomerShortName = customer?.CustomerShortName,
+                            Salesman = salesOrder.Salesman ?? string.Empty,
+                            CustomerShortName = salesOrder.CustomerShortName,
                             DeliveryDate = firstItem.DeliveryDate,
                             DelayPenalty = firstItem.DelayPenalty,
                             PipeManufacturingType = firstItem.PipeManufacturingType,
@@ -1119,7 +1140,7 @@ public class WorkOrderService : IWorkOrderService
         if (woNos.Count != 0) await TryRefreshExecutionSummariesAsync(woNos);
 
         _logger.LogInformation("更新修改工单成功: 订单号 {OrderNo}, 更新 {UpdatedCount} 个, 新建 {NewCount} 个",
-            request.SalesOrderNo, result.Count(r => !r.IsModified || existingByKey.ContainsKey(r.CombinedItemNos ?? "")),
+            request.SalesOrderNo, result.Count(r => existingByKey.ContainsKey(r.CombinedItemNos ?? "")),
             workOrdersToAdd.Count);
 
         return result;
@@ -1288,7 +1309,12 @@ public class WorkOrderService : IWorkOrderService
                     s.Specification,
                     s.LatestPlanDate,
                     s.LatestRequiredDate,
-                    s.TheoreticalCutoffDate
+                    s.TheoreticalCutoffDate,
+                    s.CombinedItemNos,
+                    s.CreatedBy,
+                    s.CreatedTime,
+                    s.UpdatedBy,
+                    s.UpdatedTime
                 })
                 .ToListAsync();
 
@@ -1296,6 +1322,11 @@ public class WorkOrderService : IWorkOrderService
             {
                 ["WorkOrderNo"] = items.Select(x => x.WorkOrderNo).Distinct().OrderBy(x => x).ToList(),
                 ["SalesOrderNo"] = items.Select(x => x.SalesOrderNo).Distinct().OrderBy(x => x).ToList(),
+                ["CombinedItemNos"] = items.Select(x => x.CombinedItemNos).Where(x => !string.IsNullOrEmpty(x)).Select(x => x!).Distinct().OrderBy(x => x).ToList(),
+                ["CreatedBy"] = items.Select(x => x.CreatedBy).Where(x => !string.IsNullOrEmpty(x)).Select(x => x!).Distinct().OrderBy(x => x).ToList(),
+                ["CreatedTime"] = items.Select(x => x.CreatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")).Distinct().OrderBy(x => x).ToList(),
+                ["UpdatedBy"] = items.Select(x => x.UpdatedBy).Where(x => !string.IsNullOrEmpty(x)).Select(x => x!).Distinct().OrderBy(x => x).ToList(),
+                ["UpdatedTime"] = items.Select(x => x.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")).Distinct().OrderBy(x => x).ToList(),
                 ["SignDate"] = items.Select(x => x.SignDate.ToString("yyyy-MM-dd")).Distinct().OrderBy(x => x).ToList(),
                 ["Salesman"] = items.Select(x => x.Salesman).Distinct().OrderBy(x => x).ToList(),
                 ["CustomerShortName"] = items.Select(x => x.CustomerShortName).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,

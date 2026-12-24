@@ -89,7 +89,6 @@ public partial class AppDbContext
             entity.HasKey(e => e.Id);
             entity.Property(e => e.StandardCycle).IsRequired();
             entity.Property(e => e.DefaultProcessCycle).IsRequired();
-            entity.Property(e => e.BufferDays).IsRequired();
             entity.Property(e => e.Remark).HasMaxLength(200);
         });
     }

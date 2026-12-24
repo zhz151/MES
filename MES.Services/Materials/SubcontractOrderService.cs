@@ -923,7 +923,11 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
                             s.OutPlantGrade,
                             s.OutSpecification,
                             s.ReturnDeadline,
-                            s.SupplierName
+                            s.SupplierName,
+                            s.CreatedBy,
+                            s.CreatedTime,
+                            s.UpdatedBy,
+                            s.UpdatedTime
                         };
 
             var all = await query.ToListAsync();
@@ -948,6 +952,10 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
                 ["OutSpecification"] = all.Select(x => x.OutSpecification).Distinct().OrderBy(x => x).ToList(),
                 ["ReturnDeadline"] = all.Where(x => x.ReturnDeadline != null).Select(x => x.ReturnDeadline!.Value.ToString("yyyy-MM-dd")).Distinct().OrderBy(x => x).ToList(),
                 ["SupplierName"] = all.Where(x => x.SupplierName != null).Select(x => x.SupplierName!).Distinct().OrderBy(x => x).ToList(),
+                ["CreatedBy"] = all.Where(x => x.CreatedBy != null).Select(x => x.CreatedBy!).Distinct().OrderBy(x => x).ToList(),
+                ["CreatedTime"] = all.Select(x => x.CreatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")).Distinct().OrderBy(x => x).ToList(),
+                ["UpdatedBy"] = all.Where(x => x.UpdatedBy != null).Select(x => x.UpdatedBy!).Distinct().OrderBy(x => x).ToList(),
+                ["UpdatedTime"] = all.Select(x => x.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")).Distinct().OrderBy(x => x).ToList(),
             };
 
         }) ?? new Dictionary<string, List<string>>();

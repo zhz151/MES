@@ -84,76 +84,76 @@ public partial class FixedLengthWorkOrderView
         var g1 = new List<ColumnDef>
         {
             new() { Key = "WorkOrderNo",        Label = "工单号",       SortKey = "WorkOrderNo",       FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据" },
-            new() { Key = "Salesman",           Label = "业务员",       SortKey = "Salesman",          FilterType = "string", Width = "90",  GroupKey = 1, GroupName = "基础数据", Visible = false },
-            new() { Key = "CustomerShortName",  Label = "客户简称",     SortKey = "CustomerShortName", FilterType = "string", Width = "90",  GroupKey = 1, GroupName = "基础数据", Visible = false },
-            new() { Key = "SignDate",           Label = "订单日期",     SortKey = "SignDate",          Width = "100", GroupKey = 1, GroupName = "基础数据", Visible = false },
-            new() { Key = "DeliveryDate",       Label = "交货日期",     SortKey = "DeliveryDate",      Width = "100", GroupKey = 1, GroupName = "基础数据", Visible = false },
-            new() { Key = "SalesOrderNo",       Label = "订单号",       SortKey = "SalesOrderNo",      FilterType = "string", Width = "110", GroupKey = 1, GroupName = "基础数据" },
-            new() { Key = "DeliveryState",      Label = "交货状态",     SortKey = "DeliveryState",     FilterType = "enum", Width = "90",  EnumOptions = deliveryStateOptions, GroupKey = 1, GroupName = "基础数据", Visible = false },
-            new() { Key = "DeliveryStateAppendix", Label = "交态附录",  SortKey = "DeliveryStateAppendix", FilterType = "string", Width = "90", GroupKey = 1, GroupName = "基础数据", Visible = false },
-            new() { Key = "StandardGrade",      Label = "标准牌号",     SortKey = "StandardGrade",     FilterType = "string", Width = "90",  GroupKey = 1, GroupName = "基础数据", Visible = false },
-            new() { Key = "PlantGrade",         Label = "工厂牌号",     SortKey = "PlantGrade",        FilterType = "string", Width = "80",  GroupKey = 1, GroupName = "基础数据" },
+            new() { Key = "Salesman",           Label = "业务员",       SortKey = "Salesman",          FilterType = "string", Width = "60",  GroupKey = 1, GroupName = "基础数据", Visible = false },
+            new() { Key = "CustomerShortName",  Label = "客户简称",     SortKey = "CustomerShortName", FilterType = "string", Width = "60",  GroupKey = 1, GroupName = "基础数据", Visible = false },
+            new() { Key = "SignDate",           Label = "订单日期",     SortKey = "SignDate",          Width = "120", GroupKey = 1, GroupName = "基础数据", Visible = false },
+            new() { Key = "DeliveryDate",       Label = "交货日期",     SortKey = "DeliveryDate",      Width = "120", GroupKey = 1, GroupName = "基础数据", Visible = false },
+            new() { Key = "SalesOrderNo",       Label = "订单号",       SortKey = "SalesOrderNo",      FilterType = "string", Width = "90", GroupKey = 1, GroupName = "基础数据" },
+            new() { Key = "DeliveryState",      Label = "交货状态",     SortKey = "DeliveryState",     FilterType = "enum", Width = "60",  EnumOptions = deliveryStateOptions, GroupKey = 1, GroupName = "基础数据", Visible = false },
+            new() { Key = "DeliveryStateAppendix", Label = "交态附录",  SortKey = "DeliveryStateAppendix", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "基础数据", Visible = false },
+            new() { Key = "StandardGrade",      Label = "标准牌号",     SortKey = "StandardGrade",     FilterType = "string", Width = "80",  GroupKey = 1, GroupName = "基础数据", Visible = false },
+            new() { Key = "PlantGrade",         Label = "工厂牌号",     SortKey = "PlantGrade",        FilterType = "string", Width = "60",  GroupKey = 1, GroupName = "基础数据" },
             new() { Key = "Specification",      Label = "规格",         SortKey = "Specification",     FilterType = "string", Width = "80",  GroupKey = 1, GroupName = "基础数据" },
-            new() { Key = "WallThicknessType",  Label = "壁厚类型",     SortKey = "WallThicknessType", FilterType = "enum", Width = "90",  EnumOptions = DisplayHelper.GetEnumFilterOptions<WallThicknessType>(), GroupKey = 1, GroupName = "基础数据", Visible = false },
-            new() { Key = "Length",             Label = "长度(mm)",     SortKey = "Length",            Width = "70",  GroupKey = 1, GroupName = "基础数据" },
-            new() { Key = "PlannedQuantity",    Label = "需求支数",     SortKey = "PlannedQuantity",   Width = "70",  GroupKey = 1, GroupName = "基础数据" },
+            new() { Key = "WallThicknessType",  Label = "壁厚类型",     SortKey = "WallThicknessType", FilterType = "enum", Width = "60",  EnumOptions = DisplayHelper.GetEnumFilterOptions<WallThicknessType>(), GroupKey = 1, GroupName = "基础数据", Visible = false },
+            new() { Key = "Length",             Label = "长度(mm)",     SortKey = "Length",            Width = "60",  GroupKey = 1, GroupName = "基础数据" },
+            new() { Key = "PlannedQuantity",    Label = "需求支数",     SortKey = "PlannedQuantity",   Width = "60",  GroupKey = 1, GroupName = "基础数据" },
         };
 
         // G2: 实时关注（按工单号）
         var g2 = new List<ColumnDef>
         {
-            new() { Key = "OrderScheduleStage", Label = "订单阶段",     SortKey = "OrderScheduleStage", FilterType = "enum", Width = "90", EnumOptions = DisplayHelper.GetOrderScheduleStageOptions(), GroupKey = 2, GroupName = "实时关注" },
-            new() { Key = "OrderWorkOrderDistribution", Label = "订单工单分布", Width = "110", GroupKey = 2, GroupName = "实时关注" },
-            new() { Key = "ScheduleStage",      Label = "工单执行阶段", SortKey = "ScheduleStage",     FilterType = "enum", Width = "90", EnumOptions = DisplayHelper.GetScheduleStageOptions(), GroupKey = 2, GroupName = "实时关注" },
+            new() { Key = "OrderScheduleStage", Label = "订单阶段",     SortKey = "OrderScheduleStage", FilterType = "enum", Width = "60", EnumOptions = DisplayHelper.GetOrderScheduleStageOptions(), GroupKey = 2, GroupName = "实时关注" },
+            new() { Key = "OrderWorkOrderDistribution", Label = "订单工单分布", Width = "60", GroupKey = 2, GroupName = "实时关注" },
+            new() { Key = "ScheduleStage",      Label = "工单执行阶段", SortKey = "ScheduleStage",     FilterType = "enum", Width = "80", EnumOptions = DisplayHelper.GetScheduleStageOptions(), GroupKey = 2, GroupName = "实时关注" },
             new() { Key = "UrgencyLevel",       Label = "紧急性",       SortKey = "UrgencyLevel",      FilterType = "string", Width = "80", GroupKey = 2, GroupName = "实时关注" },
         };
 
         // G3: 定尺工单盈亏预算（工单级；同一工单多长度行数值一致）
         var g3 = new List<ColumnDef>
         {
-            new() { Key = "TotalRequirement",  Label = "工单需求总支",   HeaderLines = new[] { "工单需求", "总支" },   SortKey = "TotalRequirement",  Width = "90", GroupKey = 3, GroupName = "定尺工单盈亏预算", Level = ColumnLevel.MainNo },
-            new() { Key = "RealtimeOutputQty", Label = "工单实时成品支", HeaderLines = new[] { "工单实时", "成品支" }, SortKey = "RealtimeOutputQty", Width = "90", GroupKey = 3, GroupName = "定尺工单盈亏预算", Level = ColumnLevel.MainNo },
-            new() { Key = "RealtimePreLossQty",Label = "工单实时预损支", HeaderLines = new[] { "工单实时", "预损支" }, SortKey = "RealtimePreLossQty",Width = "90", GroupKey = 3, GroupName = "定尺工单盈亏预算", Level = ColumnLevel.MainNo },
-            new() { Key = "BudgetSurplus",     Label = "预算盈亏支数",   HeaderLines = new[] { "预算盈亏", "支数" },   SortKey = "BudgetSurplus",     Width = "90", GroupKey = 3, GroupName = "定尺工单盈亏预算", Level = ColumnLevel.MainNo },
+            new() { Key = "TotalRequirement",  Label = "工单需求总支",   HeaderLines = new[] { "工单需求", "总支" },   SortKey = "TotalRequirement",  Width = "60", GroupKey = 3, GroupName = "定尺工单盈亏预算", Level = ColumnLevel.MainNo },
+            new() { Key = "RealtimeOutputQty", Label = "工单实时成品支", HeaderLines = new[] { "工单实时", "成品支" }, SortKey = "RealtimeOutputQty", Width = "60", GroupKey = 3, GroupName = "定尺工单盈亏预算", Level = ColumnLevel.MainNo },
+            new() { Key = "RealtimePreLossQty",Label = "工单实时预损支", HeaderLines = new[] { "工单实时", "预损支" }, SortKey = "RealtimePreLossQty",Width = "60", GroupKey = 3, GroupName = "定尺工单盈亏预算", Level = ColumnLevel.MainNo },
+            new() { Key = "BudgetSurplus",     Label = "预算盈亏支数",   HeaderLines = new[] { "预算盈亏", "支数" },   SortKey = "BudgetSurplus",     Width = "60", GroupKey = 3, GroupName = "定尺工单盈亏预算", Level = ColumnLevel.MainNo },
             new() { Key = "BudgetSurplusStatus", Label = "预算盈亏状态", HeaderLines = new[] { "预算盈亏", "状态" },   SortKey = "BudgetSurplusStatus", FilterType = "enum", Width = "90", EnumOptions = new() { new("合理","合理"), new("缺少","缺少"), new("略","略") }, GroupKey = 3, GroupName = "定尺工单盈亏预算", Level = ColumnLevel.MainNo },
         };
 
         // G4: 工单批次定尺（工单级；同一工单多长度行数值一致）
         var g4 = new List<ColumnDef>
         {
-            new() { Key = "PendingCutBatchCount",    Label = "待定尺批数",     HeaderLines = new[] { "待定尺", "批数" },     SortKey = "PendingCutBatchCount",    Width = "80",  GroupKey = 4, GroupName = "工单批次定尺", Level = ColumnLevel.MainNo },
-            new() { Key = "PendingCutBatchQty",      Label = "待定尺批成支",   HeaderLines = new[] { "待定尺", "批成支" },   SortKey = "PendingCutBatchQty",      Width = "90",  GroupKey = 4, GroupName = "工单批次定尺", Level = ColumnLevel.MainNo },
-            new() { Key = "CutBatchCount",           Label = "已定尺批数",     HeaderLines = new[] { "已定尺", "批数" },     SortKey = "CutBatchCount",           Width = "80",  GroupKey = 4, GroupName = "工单批次定尺", Level = ColumnLevel.MainNo },
-            new() { Key = "CutBatchTheoreticalQty",  Label = "已定尺批理论成支", HeaderLines = new[] { "已定尺批", "理论成支" }, SortKey = "CutBatchTheoreticalQty", Width = "90",  GroupKey = 4, GroupName = "工单批次定尺", Level = ColumnLevel.MainNo },
-            new() { Key = "CutBatchActualQty",       Label = "已定尺批实际成支", HeaderLines = new[] { "已定尺批", "实际成支" }, SortKey = "CutBatchActualQty",      Width = "90",  GroupKey = 4, GroupName = "工单批次定尺", Level = ColumnLevel.MainNo },
-            new() { Key = "CutBatchSurplus",         Label = "实切盈缺",       HeaderLines = new[] { "实切", "盈缺" },       SortKey = "CutBatchSurplus",        Width = "80",  GroupKey = 4, GroupName = "工单批次定尺", Level = ColumnLevel.MainNo },
+            new() { Key = "PendingCutBatchCount",    Label = "待定尺批数",     HeaderLines = new[] { "待定尺", "批数" },     SortKey = "PendingCutBatchCount",    Width = "60",  GroupKey = 4, GroupName = "工单批次定尺", Level = ColumnLevel.MainNo },
+            new() { Key = "PendingCutBatchQty",      Label = "待定尺批成支",   HeaderLines = new[] { "待定尺", "批成支" },   SortKey = "PendingCutBatchQty",      Width = "60",  GroupKey = 4, GroupName = "工单批次定尺", Level = ColumnLevel.MainNo },
+            new() { Key = "CutBatchCount",           Label = "已定尺批数",     HeaderLines = new[] { "已定尺", "批数" },     SortKey = "CutBatchCount",           Width = "60",  GroupKey = 4, GroupName = "工单批次定尺", Level = ColumnLevel.MainNo },
+            new() { Key = "CutBatchTheoreticalQty",  Label = "已定尺批理论成支", HeaderLines = new[] { "已定尺批", "理论成支" }, SortKey = "CutBatchTheoreticalQty", Width = "60",  GroupKey = 4, GroupName = "工单批次定尺", Level = ColumnLevel.MainNo },
+            new() { Key = "CutBatchActualQty",       Label = "已定尺批实际成支", HeaderLines = new[] { "已定尺批", "实际成支" }, SortKey = "CutBatchActualQty",      Width = "60",  GroupKey = 4, GroupName = "工单批次定尺", Level = ColumnLevel.MainNo },
+            new() { Key = "CutBatchSurplus",         Label = "实切盈缺",       HeaderLines = new[] { "实切", "盈缺" },       SortKey = "CutBatchSurplus",        Width = "60",  GroupKey = 4, GroupName = "工单批次定尺", Level = ColumnLevel.MainNo },
         };
 
         // G5: 成品定尺（工单号+长度级；排除预成切）
         var g5 = new List<ColumnDef>
         {
-            new() { Key = "CutDeadline",        Label = "切割截止日",   HeaderLines = new[] { "切割", "截止日" }, SortKey = "CutDeadline",       Width = "100", GroupKey = 5, GroupName = "成品定尺" },
-            new() { Key = "CutQuantity",        Label = "切后支数",     HeaderLines = new[] { "切后", "支数" },   SortKey = "CutQuantity",       Width = "70",  GroupKey = 5, GroupName = "成品定尺" },
-            new() { Key = "CutSurplus",         Label = "切后盈缺",     HeaderLines = new[] { "切后", "盈缺" },   SortKey = "CutSurplus",        Width = "80",  GroupKey = 5, GroupName = "成品定尺" },
+            new() { Key = "CutDeadline",        Label = "切割截止日",   HeaderLines = new[] { "切割", "截止日" }, SortKey = "CutDeadline",       Width = "60", GroupKey = 5, GroupName = "成品定尺" },
+            new() { Key = "CutQuantity",        Label = "切后支数",     HeaderLines = new[] { "切后", "支数" },   SortKey = "CutQuantity",       Width = "60",  GroupKey = 5, GroupName = "成品定尺" },
+            new() { Key = "CutSurplus",         Label = "切后盈缺",     HeaderLines = new[] { "切后", "盈缺" },   SortKey = "CutSurplus",        Width = "60",  GroupKey = 5, GroupName = "成品定尺" },
         };
 
         // G6: 成品表检数据（工单号+长度级；表检工段 且 产类=成品）
         var g6 = new List<ColumnDef>
         {
-            new() { Key = "InspectionDeadline", Label = "成表检截止日", HeaderLines = new[] { "成表检", "截止日" }, SortKey = "InspectionDeadline", Width = "100", GroupKey = 6, GroupName = "成品表检数据" },
-            new() { Key = "ArrivedQuantity",    Label = "定尺到料支",   HeaderLines = new[] { "定尺", "到料支" },   SortKey = "ArrivedQuantity",    Width = "90",  GroupKey = 6, GroupName = "成品表检数据" },
-            new() { Key = "QualifiedQuantity",  Label = "合格支数",     HeaderLines = new[] { "合格", "支数" },     SortKey = "QualifiedQuantity",  Width = "70",  GroupKey = 6, GroupName = "成品表检数据" },
-            new() { Key = "DefectQuantity",     Label = "次品支数",     HeaderLines = new[] { "次品", "支数" },     SortKey = "DefectQuantity",     Width = "70",  GroupKey = 6, GroupName = "成品表检数据" },
-            new() { Key = "QualifiedSurplus",   Label = "合格盈缺",     HeaderLines = new[] { "合格", "盈缺" },     SortKey = "QualifiedSurplus",   Width = "80",  GroupKey = 6, GroupName = "成品表检数据" },
+            new() { Key = "InspectionDeadline", Label = "成表检截止日", HeaderLines = new[] { "成表检", "截止日" }, SortKey = "InspectionDeadline", Width = "60", GroupKey = 6, GroupName = "成品表检数据" },
+            new() { Key = "ArrivedQuantity",    Label = "定尺到料支",   HeaderLines = new[] { "定尺", "到料支" },   SortKey = "ArrivedQuantity",    Width = "60",  GroupKey = 6, GroupName = "成品表检数据" },
+            new() { Key = "QualifiedQuantity",  Label = "合格支数",     HeaderLines = new[] { "合格", "支数" },     SortKey = "QualifiedQuantity",  Width = "60",  GroupKey = 6, GroupName = "成品表检数据" },
+            new() { Key = "DefectQuantity",     Label = "次品支数",     HeaderLines = new[] { "次品", "支数" },     SortKey = "DefectQuantity",     Width = "60",  GroupKey = 6, GroupName = "成品表检数据" },
+            new() { Key = "QualifiedSurplus",   Label = "合格盈缺",     HeaderLines = new[] { "合格", "盈缺" },     SortKey = "QualifiedSurplus",   Width = "60",  GroupKey = 6, GroupName = "成品表检数据" },
         };
 
         // G7: 成品入库（工单号+长度级；2026-12-06 起默认显示）
         var g7 = new List<ColumnDef>
         {
-            new() { Key = "InboundDeadline",  Label = "入库截止日",   HeaderLines = new[] { "入库", "截止日" }, SortKey = "InboundDeadline",  Width = "100", GroupKey = 7, GroupName = "成品入库" },
-            new() { Key = "InboundQuantity",  Label = "入库支数",     HeaderLines = new[] { "入库", "支数" },   SortKey = "InboundQuantity",  Width = "70",  GroupKey = 7, GroupName = "成品入库" },
-            new() { Key = "InboundSurplus",   Label = "入库盈缺",     HeaderLines = new[] { "入库", "盈缺" },   SortKey = "InboundSurplus",   Width = "80",  GroupKey = 7, GroupName = "成品入库" },
-            new() { Key = "InboundDoubt",     Label = "入库存疑",     HeaderLines = new[] { "入库", "存疑" },   SortKey = "InboundDoubt",     FilterType = "enum", Width = "80", EnumOptions = new() { new("正常","正常"), new("疑问","疑问") }, GroupKey = 7, GroupName = "成品入库" },
+            new() { Key = "InboundDeadline",  Label = "入库截止日",   HeaderLines = new[] { "入库", "截止日" }, SortKey = "InboundDeadline",  Width = "60", GroupKey = 7, GroupName = "成品入库" },
+            new() { Key = "InboundQuantity",  Label = "入库支数",     HeaderLines = new[] { "入库", "支数" },   SortKey = "InboundQuantity",  Width = "60",  GroupKey = 7, GroupName = "成品入库" },
+            new() { Key = "InboundSurplus",   Label = "入库盈缺",     HeaderLines = new[] { "入库", "盈缺" },   SortKey = "InboundSurplus",   Width = "60",  GroupKey = 7, GroupName = "成品入库" },
+            new() { Key = "InboundDoubt",     Label = "入库存疑",     HeaderLines = new[] { "入库", "存疑" },   SortKey = "InboundDoubt",     FilterType = "enum", Width = "60", EnumOptions = new() { new("正常","正常"), new("疑问","疑问") }, GroupKey = 7, GroupName = "成品入库" },
         };
 
         var all = new List<ColumnDef>();
@@ -516,7 +516,9 @@ public partial class FixedLengthWorkOrderView
 
     private async Task ResetColumnDisplay()
     {
-        _allColumns = GetAllColumnDefs();
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         await SaveColumnPrefs();
         await SavePageStateAsync();
         ApplyFiltersAndSort();
@@ -630,7 +632,7 @@ public partial class FixedLengthWorkOrderView
             }
             groupKey = gk;
             groupName = col.GroupName ?? "";
-            totalWidth += int.TryParse(col.Width, out var w) ? w : 100;
+            totalWidth += col.GetEffectiveWidthPx(100);
             lastKey = gk;
         }
         if (totalWidth > 0)
@@ -659,7 +661,11 @@ public partial class FixedLengthWorkOrderView
             {
                 var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
                 if (match != null)
-                    match.Visible = s.Visible;
+                    {
+                        match.Visible = s.Visible;
+
+                        match.UserWidth = s.UserWidth;
+                    }
             }
             var reordered = new List<ColumnDef>();
             foreach (var s in savedPrefs)
@@ -935,18 +941,6 @@ public partial class FixedLengthWorkOrderView
         _ => ""
     };
 
-    /// <summary>单元格对齐：数值类字段居中，其它字段靠左</summary>
-    private static string GetAlignClass(ColumnDef col) => col.Key switch
-    {
-        "Length" or "PlannedQuantity" or
-        "TotalRequirement" or "RealtimeOutputQty" or "RealtimePreLossQty" or "BudgetSurplus" or
-        "PendingCutBatchCount" or "PendingCutBatchQty" or "CutBatchCount" or
-        "CutBatchTheoreticalQty" or "CutBatchActualQty" or "CutBatchSurplus" or
-        "CutQuantity" or "CutSurplus" or
-        "ArrivedQuantity" or "QualifiedQuantity" or "DefectQuantity" or "QualifiedSurplus" or
-        "InboundQuantity" or "InboundSurplus" => "text-center",
-        _ => ""
-    };
 
     /// <summary>执行量类数值显示：0 表示该环节未发生，显示 "-" 减少视觉污染</summary>
     private static string FormatQuantity(int value) => value == 0 ? "-" : value.ToString();
@@ -1034,7 +1028,7 @@ public partial class FixedLengthWorkOrderView
                 {
                     Key = c.Key,
                     Label = c.Label,
-                    Width = int.TryParse(c.Width, out var w) ? w : 100
+                    Width = c.GetEffectiveWidthPx(100)
                 })
                 .ToList();
 

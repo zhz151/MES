@@ -146,15 +146,15 @@ public partial class Employees
     // 默认列顺序=用户定稿（2026-09-01）：工号 姓名 生产工段 生产模式 启用 岗位类别 岗位 岗位备注（默认全显）
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "Code",          Label = "工号",         SortKey = "code",           FilterType = "string", IsRequired = true },
-        new() { Key = "Name",          Label = "姓名",         SortKey = "name",           FilterType = "string", IsRequired = true },
-        new() { Key = "SectionName",   Label = "工段",         SortKey = "sectionname",    FilterType = "string" },
-        new() { Key = "GroupName",     Label = "生产模式",       SortKey = "groupname",      FilterType = "string" },
-        new() { Key = "ReportDuties",  Label = "报工职责",     SortKey = "reportduties",   FilterType = "string" },
-        new() { Key = "IsActive",      Label = "启用",         SortKey = "isactive",       FilterType = "boolean" },
-        new() { Key = "Department",    Label = "岗位类别",     SortKey = "department",     FilterType = "string" },
-        new() { Key = "Position",      Label = "岗位",         SortKey = "position",       FilterType = "string" },
-        new() { Key = "PositionRemark", Label = "岗位备注",     SortKey = "positionremark", FilterType = "string" },
+        new() { Key = "Code", Width = "60",          Label = "工号",         SortKey = "code",           FilterType = "string", IsRequired = true },
+        new() { Key = "Name", Width = "100",          Label = "姓名",         SortKey = "name",           FilterType = "string", IsRequired = true },
+        new() { Key = "SectionName", Width = "80",   Label = "工段",         SortKey = "sectionname",    FilterType = "string" },
+        new() { Key = "GroupName", Width = "160",     Label = "生产模式",       SortKey = "groupname",      FilterType = "string" },
+        new() { Key = "ReportDuties", Width = "160",  Label = "报工职责",     SortKey = "reportduties",   FilterType = "string" },
+        new() { Key = "IsActive", Width = "60",      Label = "启用",         SortKey = "isactive",       FilterType = "boolean" },
+        new() { Key = "Department", Width = "60",    Label = "岗位类别",     SortKey = "department",     FilterType = "string" },
+        new() { Key = "Position", Width = "60",      Label = "岗位",         SortKey = "position",       FilterType = "string" },
+        new() { Key = "PositionRemark", Width = "60", Label = "岗位备注",     SortKey = "positionremark", FilterType = "string" },
     };
 
     // ========== 服务端数据加载 ==========
@@ -337,7 +337,9 @@ public partial class Employees
 
     private async Task ResetColumnDisplay()
     {
-        _allColumns = GetAllColumnDefs();
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         await SaveColumnPrefs();
         if (table != null) await table.ReloadServerData();
     }
@@ -408,7 +410,10 @@ public partial class Employees
             {
                 var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
                 if (match != null)
-                    match.Visible = s.Visible;
+                    {
+                        match.Visible = s.Visible;
+                        match.UserWidth = s.UserWidth;
+                    }
             }
             var reordered = new List<ColumnDef>();
             foreach (var s in saved)

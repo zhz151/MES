@@ -1935,7 +1935,9 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
                     r.OuterDiameterRange,
                     r.WallThicknessRange,
                     r.InspectionDate,
-                    r.DataSource
+                    r.DataSource,
+                    r.Remark,
+                    r.ConcessionDescription
                 })
                 .ToListAsync();
 
@@ -1973,7 +1975,9 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
                 ["OuterDiameterRange"] = all.Select(x => x.OuterDiameterRange ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
                 ["WallThicknessRange"] = all.Select(x => x.WallThicknessRange ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
                 ["InspectionDate"] = all.Select(x => x.InspectionDate.ToString("yyyy-MM-dd")).Distinct().OrderBy(v => v).ToList(),
-                ["DataSource"] = all.Select(x => x.DataSource ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList()
+                ["DataSource"] = all.Select(x => x.DataSource ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
+                ["Remark"] = all.Select(x => x.Remark ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
+                ["ConcessionDescription"] = all.Select(x => x.ConcessionDescription ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList()
             };
         }) ?? new Dictionary<string, List<string>>();
     }

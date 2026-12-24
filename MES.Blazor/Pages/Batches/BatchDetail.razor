@@ -465,7 +465,7 @@
             @if (_showProcessGroups && batch.ProcessGroups.Count > 0)
             {
                 <div class="detail-table-scroll">
-                    <MudTable Breakpoint="Breakpoint.None" T="ProcessGroupDto" Items="batch.ProcessGroups" Dense="true" Hover="true" Elevation="0" ReadOnly="true" Class="auto-table pg-detail-process-table">
+                    <MudTable T="ProcessGroupDto" Items="batch.ProcessGroups" Dense="true" Hover="true" Elevation="0" ReadOnly="true" Class="auto-table pg-detail-process-table">
                         <HeaderContent>
                             <MudTh>序号</MudTh>
                             <MudTh><span class="th-two-line">生产<br />模式</span></MudTh>
@@ -496,13 +496,13 @@
                             }
                         </HeaderContent>
                         <RowTemplate>
-                            <MudTd><MudText Typo="Typo.body2">@context.SequenceNumber</MudText></MudTd>
+                            <MudTd Class="text-center"><MudText Typo="Typo.body2">@context.SequenceNumber</MudText></MudTd>
                             <MudTd><MudText Typo="Typo.body2" Class="font-weight-bold">@ProcessDisplayHelper.GetProcessNameText(context.ProcessName)</MudText></MudTd>
                             <MudTd title="@context.ManufacturingSpec"><MudText Typo="Typo.body2">@(context.ManufacturingSpec ?? "-")</MudText></MudTd>
                             <MudTd title="@context.OuterDiameterTolerance"><MudText Typo="Typo.body2">@(context.OuterDiameterTolerance ?? "-")</MudText></MudTd>
                             <MudTd title="@context.WallThicknessTolerance"><MudText Typo="Typo.body2">@(context.WallThicknessTolerance ?? "-")</MudText></MudTd>
                             <MudTd title="@context.ManufacturingLength"><MudText Typo="Typo.body2">@(context.ManufacturingLength ?? "-")</MudText></MudTd>
-                            <MudTd title="@context.CuttingTreatment?.ToString("G29")"><MudText Typo="Typo.body2">@(context.CuttingTreatment?.ToString("G29") ?? "-")</MudText></MudTd>
+                            <MudTd Class="text-center" title="@context.CuttingTreatment?.ToString("G29")"><MudText Typo="Typo.body2">@(context.CuttingTreatment?.ToString("G29") ?? "-")</MudText></MudTd>
                             <MudTd title="@context.InnerDieSpec"><MudText Typo="Typo.body2">@(context.InnerDieSpec ?? "-")</MudText></MudTd>
                             <MudTd title="@context.HeatTreatmentTemp"><MudText Typo="Typo.body2">@(context.HeatTreatmentTemp ?? "-")</MudText></MudTd>
                             <MudTd title="@context.HeatTreatmentSoak"><MudText Typo="Typo.body2">@(context.HeatTreatmentSoak ?? "-")</MudText></MudTd>
@@ -543,7 +543,7 @@
                 }
                 else
                 {
-                    <MudTable Breakpoint="Breakpoint.None" Items="_operationLogs" Dense="true" Hover="true" Elevation="0" ReadOnly="true" Class="auto-table">
+                    <MudTable Items="_operationLogs" Dense="true" Hover="true" Elevation="0" ReadOnly="true" Class="auto-table">
                         <HeaderContent>
                             <MudTh>操作类型</MudTh>
                             <MudTh>详情</MudTh>

@@ -85,29 +85,29 @@ public partial class SubcontractOrders : IAsyncDisposable
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "OrderNo",             Label = "委外单号",     SortKey = "OrderNo",             FilterType = "string",   Width = "160" },
-        new() { Key = "OrderDate",           Label = "下单日期",     SortKey = "OrderDate",           FilterType = "date",     Width = "120" },
-        new() { Key = "ProcessType",         Label = "加工类型",     SortKey = "ProcessType",         Width = "100" },
-        new() { Key = "OutMaterialCategory", Label = "物料分类",     SortKey = "OutMaterialCategory", FilterType = "enum",   Width = "100", EnumOptions = GetMaterialCategoryOptions() },
-        new() { Key = "StandardGrade",       Label = "标准牌号",     SortKey = "StandardGrade",       FilterType = "string",   Width = "100" },
-        new() { Key = "OutPlantGrade",       Label = "工厂牌号",     SortKey = "OutPlantGrade",       FilterType = "string",   Width = "100" },
-        new() { Key = "OutSpecification",    Label = "圆钢规格",     SortKey = "OutSpecification",    FilterType = "string",   Width = "120" },
-        new() { Key = "OutQuantity",         Label = "计划发出支数", SortKey = "OutQuantity",                                  Width = "90"  },
-        new() { Key = "OutWeight",           Label = "计划发出重量", SortKey = "OutWeight",                                    Width = "90"  },
-        new() { Key = "ReturnDeadline",      Label = "收回期限",     SortKey = "ReturnDeadline",      FilterType = "date",     Width = "110" },
-        new() { Key = "RequiredRecoveryRate",Label = "要求回收率(%)", SortKey = "requiredrecoveryrate",                         Width = "110" },
-        new() { Key = "SupplierName",        Label = "供应商",       SortKey = "SupplierName",        FilterType = "string",   Width = "150" },
-        new() { Key = "Status",              Label = "状态",         SortKey = "Status",              FilterType = "enum",     Width = "100",
+        new() { Key = "OrderNo",             Label = "委外单号",     SortKey = "OrderNo",             FilterType = "string",   Width = "90" },
+        new() { Key = "OrderDate",           Label = "下单日期",     SortKey = "OrderDate",           FilterType = "date",     Width = "80" },
+        new() { Key = "ProcessType",         Label = "加工类型",     SortKey = "ProcessType",         Width = "60" },
+        new() { Key = "OutMaterialCategory", Label = "物料分类",     SortKey = "OutMaterialCategory", FilterType = "enum",   Width = "60", EnumOptions = GetMaterialCategoryOptions() },
+        new() { Key = "StandardGrade",       Label = "标准牌号",     SortKey = "StandardGrade",       FilterType = "string",   Width = "80" },
+        new() { Key = "OutPlantGrade",       Label = "工厂牌号",     SortKey = "OutPlantGrade",       FilterType = "string",   Width = "60" },
+        new() { Key = "OutSpecification",    Label = "圆钢规格",     SortKey = "OutSpecification",    FilterType = "string",   Width = "60" },
+        new() { Key = "OutQuantity",         Label = "计划发出支数", SortKey = "OutQuantity",                                  Width = "60"  },
+        new() { Key = "OutWeight",           Label = "计划发出重量", SortKey = "OutWeight",                                    Width = "70"  },
+        new() { Key = "ReturnDeadline",      Label = "收回期限",     SortKey = "ReturnDeadline",      FilterType = "date",     Width = "80" },
+        new() { Key = "RequiredRecoveryRate",Label = "要求回收率(%)", SortKey = "requiredrecoveryrate",                         Width = "60" },
+        new() { Key = "SupplierName",        Label = "供应商",       SortKey = "SupplierName",        FilterType = "string",   Width = "80" },
+        new() { Key = "Status",              Label = "状态",         SortKey = "Status",              FilterType = "enum",     Width = "60",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<SubcontractOrderStatus>() },
-        new() { Key = "ActualOutboundWeight",Label = "实发量",                                                                 Width = "90"  },
-        new() { Key = "Unprocessed",         Label = "圆棒未加工",                                                             Width = "130" },
-        new() { Key = "Returned",            Label = "荒管已回收",                                                             Width = "130" },
-        new() { Key = "ReturnQuantity",      Label = "荒管已退货",                                                             Width = "130" },
-        new() { Key = "TotalAmount",         Label = "估算金额(元)",                                                           Width = "110" },
+        new() { Key = "ActualOutboundWeight",Label = "实发量",                                                                 Width = "60"  },
+        new() { Key = "Unprocessed",         Label = "圆棒未加工",                                                             Width = "60" },
+        new() { Key = "Returned",            Label = "荒管已回收",                                                             Width = "60" },
+        new() { Key = "ReturnQuantity",      Label = "荒管已退货",                                                             Width = "60" },
+        new() { Key = "TotalAmount",         Label = "估算金额(元)",                                                           Width = "60" },
         new() { Key = "CreatedBy",           Label = "创建人",     SortKey = "createdby",   FilterType = "string", Width = "100", Visible = false },
-        new() { Key = "CreatedTime",         Label = "创建时间",   SortKey = "createdtime",  FilterType = "date",   Width = "130", Visible = false },
+        new() { Key = "CreatedTime",         Label = "创建时间",   SortKey = "createdtime",  FilterType = "date",   Width = "120", Visible = false },
         new() { Key = "UpdatedBy",           Label = "更新人",     SortKey = "updatedby",   FilterType = "string", Width = "100", Visible = false },
-        new() { Key = "UpdatedTime",         Label = "更新时间",   SortKey = "updatedtime",  FilterType = "date",   Width = "130", Visible = false },
+        new() { Key = "UpdatedTime",         Label = "更新时间",   SortKey = "updatedtime",  FilterType = "date",   Width = "120", Visible = false },
     };
 
     // ========== 列选择操作 ==========
@@ -124,7 +124,9 @@ public partial class SubcontractOrders : IAsyncDisposable
 
     private async Task ResetColumnDisplay()
     {
-        _allColumns = GetAllColumnDefs();
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         await SaveColumnPrefs();
         if (table != null) await table.ReloadServerData();
     }
@@ -444,12 +446,6 @@ public partial class SubcontractOrders : IAsyncDisposable
         if (table != null) await table.ReloadServerData();
     }
 
-    // ========== 数值列居中（数据单元格） ==========
-    private static readonly HashSet<string> _centerColumnKeys = new(StringComparer.Ordinal)
-    {
-        "OutQuantity", "OutWeight", "RequiredRecoveryRate", "ActualOutboundWeight", "Unprocessed", "Returned", "ReturnQuantity", "TotalAmount",
-    };
-    private static bool IsNumericColumn(ColumnDef col) => _centerColumnKeys.Contains(col.Key);
 
     // ========== 单元格渲染 ==========
 
@@ -590,7 +586,11 @@ public partial class SubcontractOrders : IAsyncDisposable
             {
                 var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
                 if (match != null)
-                    match.Visible = s.Visible;
+                    {
+                        match.Visible = s.Visible;
+
+                        match.UserWidth = s.UserWidth;
+                    }
             }
             var reordered = new List<ColumnDef>();
             foreach (var s in saved)

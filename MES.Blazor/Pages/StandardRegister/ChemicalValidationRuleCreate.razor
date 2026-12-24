@@ -51,7 +51,8 @@
                         <ColumnDisplaySelect Columns="_allColumns"
                                              OnColumnToggle="OnColumnToggle"
                                              OnMoveUp="MoveColumnUp"
-                                             OnMoveDown="MoveColumnDown" />
+                                             OnMoveDown="MoveColumnDown"
+                                             FallbackWidthPx="90" />
                         <MudButton Variant="Variant.Text" Size="Size.Small"
                                    Color="Color.Default"
                                    StartIcon="@Icons.Material.Filled.RestartAlt"
@@ -68,25 +69,26 @@
                         </MudButton>
                     </div>
                     <div class="table-scroll">
-                        <MudTable Items="@_rows" Dense="true" Hover="true" Elevation="0" Striped="true"
-                                  Class="edit-table auto-table" SortMode="SortMode.None" FixedHeader="true">
+                        <MudTable Items="@_rows" Dense="true" Hover="true" Elevation="0"
+                                  Class="edit-table auto-table" SortMode="SortMode.None">
                             <HeaderContent>
                                 @foreach (var col in _visibleColumns)
                                 {
-                                    <MudTh Style="@(string.IsNullOrEmpty(col.Width) ? "min-width:90px;" : $"min-width:{col.Width}px;")">
-                                        @col.Label
+                                    <MudTh>
+                                        <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle(90))">@col.Label
                                         @if (col.IsRequired)
                                         {
                                             <span class="required-star">*</span>
                                         }
+                                        </div>
                                     </MudTh>
                                 }
-                                <MudTh Style="min-width:60px;">操作</MudTh>
+                                <MudTh Style="width:60px;">操作</MudTh>
                             </HeaderContent>
                             <RowTemplate Context="r">
                                 @foreach (var col in _visibleColumns)
                                 {
-                                    <MudTd>@RenderCell(r, col)</MudTd>
+                                    <MudTd Class="@col.GetAlignClass()">@RenderCell(r, col)</MudTd>
                                 }
                                 <MudTd>
                                     <MudIconButton Icon="@Icons.Material.Filled.RemoveCircleOutline"
@@ -144,40 +146,40 @@
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "PlantGrade",   Label = "工厂牌号", IsRequired = true },
-        new() { Key = "CMin",         Label = "C-" },
-        new() { Key = "CMax",         Label = "C+" },
-        new() { Key = "SiMin",        Label = "Si-" },
-        new() { Key = "SiMax",        Label = "Si+" },
-        new() { Key = "MnMin",        Label = "Mn-" },
-        new() { Key = "MnMax",        Label = "Mn+" },
-        new() { Key = "PMin",         Label = "P-" },
-        new() { Key = "PMax",         Label = "P+" },
-        new() { Key = "SMin",         Label = "S-" },
-        new() { Key = "SMax",         Label = "S+" },
-        new() { Key = "NiMin",        Label = "Ni-" },
-        new() { Key = "NiMax",        Label = "Ni+" },
-        new() { Key = "CrMin",        Label = "Cr-" },
-        new() { Key = "CrMax",        Label = "Cr+" },
-        new() { Key = "MoMin",        Label = "Mo-" },
-        new() { Key = "MoMax",        Label = "Mo+" },
-        new() { Key = "CuMin",        Label = "Cu-" },
-        new() { Key = "CuMax",        Label = "Cu+" },
-        new() { Key = "NMin",         Label = "N-" },
-        new() { Key = "NMax",         Label = "N+" },
-        new() { Key = "NbMin",        Label = "Nb-" },
-        new() { Key = "NbMax",        Label = "Nb+" },
-        new() { Key = "TiMin",        Label = "Ti-" },
-        new() { Key = "TiMax",        Label = "Ti+" },
-        new() { Key = "FeMin",        Label = "Fe-" },
-        new() { Key = "FeMax",        Label = "Fe+" },
-        new() { Key = "AlMin",        Label = "Al-" },
-        new() { Key = "AlMax",        Label = "Al+" },
-        new() { Key = "WMin",         Label = "W-" },
-        new() { Key = "WMax",         Label = "W+" },
-        new() { Key = "VMin",         Label = "V-" },
-        new() { Key = "VMax",         Label = "V+" },
-        new() { Key = "PRENMin",      Label = "PREN腐蚀当量-" },
+        new() { Key = "PlantGrade", Width = "60",   Label = "工厂牌号", IsRequired = true },
+        new() { Key = "CMin", Width = "60",         Label = "C-" },
+        new() { Key = "CMax", Width = "60",         Label = "C+" },
+        new() { Key = "SiMin", Width = "60",        Label = "Si-" },
+        new() { Key = "SiMax", Width = "60",        Label = "Si+" },
+        new() { Key = "MnMin", Width = "60",        Label = "Mn-" },
+        new() { Key = "MnMax", Width = "60",        Label = "Mn+" },
+        new() { Key = "PMin", Width = "60",         Label = "P-" },
+        new() { Key = "PMax", Width = "60",         Label = "P+" },
+        new() { Key = "SMin", Width = "60",         Label = "S-" },
+        new() { Key = "SMax", Width = "60",         Label = "S+" },
+        new() { Key = "NiMin", Width = "60",        Label = "Ni-" },
+        new() { Key = "NiMax", Width = "60",        Label = "Ni+" },
+        new() { Key = "CrMin", Width = "60",        Label = "Cr-" },
+        new() { Key = "CrMax", Width = "60",        Label = "Cr+" },
+        new() { Key = "MoMin", Width = "60",        Label = "Mo-" },
+        new() { Key = "MoMax", Width = "60",        Label = "Mo+" },
+        new() { Key = "CuMin", Width = "60",        Label = "Cu-" },
+        new() { Key = "CuMax", Width = "60",        Label = "Cu+" },
+        new() { Key = "NMin", Width = "60",         Label = "N-" },
+        new() { Key = "NMax", Width = "60",         Label = "N+" },
+        new() { Key = "NbMin", Width = "60",        Label = "Nb-" },
+        new() { Key = "NbMax", Width = "60",        Label = "Nb+" },
+        new() { Key = "TiMin", Width = "60",        Label = "Ti-" },
+        new() { Key = "TiMax", Width = "60",        Label = "Ti+" },
+        new() { Key = "FeMin", Width = "60",        Label = "Fe-" },
+        new() { Key = "FeMax", Width = "60",        Label = "Fe+" },
+        new() { Key = "AlMin", Width = "60",        Label = "Al-" },
+        new() { Key = "AlMax", Width = "60",        Label = "Al+" },
+        new() { Key = "WMin", Width = "60",         Label = "W-" },
+        new() { Key = "WMax", Width = "60",         Label = "W+" },
+        new() { Key = "VMin", Width = "60",         Label = "V-" },
+        new() { Key = "VMax", Width = "60",         Label = "V+" },
+        new() { Key = "PRENMin", Width = "80",      Label = "PREN腐蚀当量-" },
     };
 
     private async Task OnColumnToggle(ColumnDef col)
@@ -192,7 +194,9 @@
 
     private async Task ResetColumnDisplay()
     {
-        _allColumns = GetAllColumnDefs();
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         await SaveColumnPrefs();
     }
 
@@ -254,7 +258,11 @@
             {
                 var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
                 if (match != null)
-                    match.Visible = s.Visible;
+                    {
+                        match.Visible = s.Visible;
+
+                        match.UserWidth = s.UserWidth;
+                    }
             }
             var reordered = new List<ColumnDef>();
             foreach (var s in saved)

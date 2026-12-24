@@ -35,13 +35,14 @@ public static class AppMenu
         // ─── 工单管理（2026-09-15 拍平：原「工单操作 / 工单查询」两个二级分组取消，5 项并列二级）───
         // 2026-12：菜单改名（需求调整→工单需求调整，查询工单执行→工单执行现况、查询定尺工单→定尺单定尺现况），
         //          并「工单需求调整」下移至「工单用料」之后（授权/路由均不变）。
+        // 2026-12-24：两项为纯只读页，名称末尾加「※」小标记与其它菜单区分（仅显示名，路由/权限不动）。
         new() { Label = "工单管理", Policy = Roles.Policies.WorkOrderMenu, Children =
         [
             new() { Label = "工单生成", Href = "/workorders" },
             new() { Label = "工单用料", Href = "/material-plan-overview" },
             new() { Label = "工单需求调整", Href = "/workorders-demand-adjustment" },
-            new() { Label = "工单执行现况", Href = "/workorder-execution" },
-            new() { Label = "定尺单定尺现况", Href = "/fixed-length-work-order-view" },
+            new() { Label = "工单执行现况※", Href = "/workorder-execution" },
+            new() { Label = "定尺单定尺现况※", Href = "/fixed-length-work-order-view" },
         ] },
 
         // ─── 物料管理（含嵌套子组：圆棒穿孔；2026-12 用户决策：物料管理 + 仓库管理整体上移至「计划排程」之前）───

@@ -83,24 +83,24 @@ public partial class RepairOrders
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
         // 组1 报修内容
-        new() { Key = "RepairOrderNo",    Label = "维修单号",   SortKey = "repairorderno", FilterType = "string", Width = "140", GroupKey = 1, GroupName = "报修内容" },
-        new() { Key = "EquipmentLocation", Label = "区域车间",   SortKey = "location", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "报修内容" },
-        new() { Key = "EquipmentName",    Label = "设备名称",    SortKey = "equipmentname", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "报修内容" },
-        new() { Key = "EquipmentCode",    Label = "设备编号",    SortKey = "equipmentcode", FilterType = "string", Width = "110", GroupKey = 1, GroupName = "报修内容" },
-        new() { Key = "FaultDescription", Label = "故障描述",   SortKey = "faultdescription", FilterType = "string", Width = "180", IsRequired = true, GroupKey = 1, GroupName = "报修内容" },
-        new() { Key = "Photos",         Label = "照片",       Width = "90", GroupKey = 1, GroupName = "报修内容" },
-        new() { Key = "Priority",       Label = "优先级",     SortKey = "priority", FilterType = "enum", Width = "90", GroupKey = 1, GroupName = "报修内容",
+        new() { Key = "RepairOrderNo",    Label = "维修单号",   SortKey = "repairorderno", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "报修内容" },
+        new() { Key = "EquipmentLocation", Label = "区域车间",   SortKey = "location", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "报修内容" },
+        new() { Key = "EquipmentName",    Label = "设备名称",    SortKey = "equipmentname", FilterType = "string", Width = "70", GroupKey = 1, GroupName = "报修内容" },
+        new() { Key = "EquipmentCode",    Label = "设备编号",    SortKey = "equipmentcode", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "报修内容" },
+        new() { Key = "FaultDescription", Label = "故障描述",   SortKey = "faultdescription", FilterType = "string", Width = "80", IsRequired = true, GroupKey = 1, GroupName = "报修内容" },
+        new() { Key = "Photos",         Label = "照片",       Width = "60", GroupKey = 1, GroupName = "报修内容" },
+        new() { Key = "Priority",       Label = "优先级",     SortKey = "priority", FilterType = "enum", Width = "60", GroupKey = 1, GroupName = "报修内容",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<RepairPriority>() },
-        new() { Key = "ReportPerson",   Label = "报修人",     SortKey = "reportperson", FilterType = "string", Width = "100", IsRequired = true, GroupKey = 1, GroupName = "报修内容" },
-        new() { Key = "ReportTime",     Label = "报修时间",   SortKey = "reporttime", FilterType = "date", Width = "140", IsRequired = true, GroupKey = 1, GroupName = "报修内容" },
+        new() { Key = "ReportPerson",   Label = "报修人",     SortKey = "reportperson", FilterType = "string", Width = "160", IsRequired = true, GroupKey = 1, GroupName = "报修内容" },
+        new() { Key = "ReportTime",     Label = "报修时间",   SortKey = "reporttime", FilterType = "date", Width = "120", IsRequired = true, GroupKey = 1, GroupName = "报修内容" },
         // 组2 维修信息
-        new() { Key = "RepairStatus",   Label = "维修状态", SortKey = "repairstatus", FilterType = "enum", Width = "100", GroupKey = 2, GroupName = "维修信息",
+        new() { Key = "RepairStatus",   Label = "维修状态", SortKey = "repairstatus", FilterType = "enum", Width = "60", GroupKey = 2, GroupName = "维修信息",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<RepairOrderStatus>() },
-        new() { Key = "AcceptPerson",   Label = "接单人",     SortKey = "acceptperson", FilterType = "string", Width = "100", GroupKey = 2, GroupName = "维修信息" },
-        new() { Key = "RepairStartTime",Label = "开始时间",   SortKey = "repairstarttime", FilterType = "date", Width = "140", GroupKey = 2, GroupName = "维修信息" },
-        new() { Key = "RepairPerson",   Label = "维修人",     SortKey = "repairperson", FilterType = "string", Width = "200", GroupKey = 2, GroupName = "维修信息" },
-        new() { Key = "RepairEndTime",  Label = "完成时间",   SortKey = "repairendtime", FilterType = "date", Width = "140", GroupKey = 2, GroupName = "维修信息" },
-        new() { Key = "RepairContent",  Label = "维修内容", SortKey = "repaircontent", FilterType = "string", Width = "180", GroupKey = 2, GroupName = "维修信息" },
+        new() { Key = "AcceptPerson",   Label = "接单人",     SortKey = "acceptperson", FilterType = "string", Width = "160", GroupKey = 2, GroupName = "维修信息" },
+        new() { Key = "RepairStartTime",Label = "开始时间",   SortKey = "repairstarttime", FilterType = "date", Width = "120", GroupKey = 2, GroupName = "维修信息" },
+        new() { Key = "RepairPerson",   Label = "维修人",     SortKey = "repairperson", FilterType = "string", Width = "160", GroupKey = 2, GroupName = "维修信息" },
+        new() { Key = "RepairEndTime",  Label = "完成时间",   SortKey = "repairendtime", FilterType = "date", Width = "120", GroupKey = 2, GroupName = "维修信息" },
+        new() { Key = "RepairContent",  Label = "维修内容", SortKey = "repaircontent", FilterType = "string", Width = "60", GroupKey = 2, GroupName = "维修信息" },
     };
 
     // ========== 分组表头 ==========
@@ -146,7 +146,7 @@ public partial class RepairOrders
             }
             groupKey = gk;
             groupName = col.GroupName ?? "";
-            totalWidth += int.TryParse(col.Width, out var w) ? w : 90;
+            totalWidth += col.GetEffectiveWidthPx(90);
             count++;
             lastKey = gk;
         }
@@ -436,7 +436,9 @@ public partial class RepairOrders
 
     private async Task ResetColumnDisplay()
     {
-        _allColumns = GetAllColumnDefs();
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         await SaveColumnPrefs();
         if (table != null) await table.ReloadServerData();
     }
@@ -750,7 +752,11 @@ public partial class RepairOrders
             {
                 var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
                 if (match != null)
-                    match.Visible = s.Visible;
+                    {
+                        match.Visible = s.Visible;
+
+                        match.UserWidth = s.UserWidth;
+                    }
             }
             var reordered = new List<ColumnDef>();
             foreach (var s in saved)

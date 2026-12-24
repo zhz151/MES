@@ -77,7 +77,7 @@
                     <MudText Typo="Typo.body2" Class="ml-4">共 @_totalCount 条记录</MudText>
                 </div>
             </div>
-            <MudTable Breakpoint="Breakpoint.None" @ref="table" T="GrainSizeTestDto" ServerData="@LoadDataFromServer"
+            <MudTable @ref="table" T="GrainSizeTestDto" ServerData="@LoadDataFromServer"
                       Dense="true" Hover="true" Class="mt-0 auto-table compact-table" Elevation="0"
                       RowsPerPage="@_pageSize" RowsPerPageLabel="每页行数:">
                 <HeaderContent>
@@ -87,7 +87,7 @@
                     @foreach (var col in _visibleColumns)
                     {
                         <MudTh>
-                            <div style="display:inline-flex; align-items:center; gap:4px; width:@col.Width">
+                            <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">
                                 <span @onclick='() => ToggleSort(col.Key)' style="cursor:pointer" class="th-label">
                                     @col.Label@if (sortColumn == col.Key) {@(sortDescending ? " ▼" : " ▲")}
                                 </span>
@@ -115,7 +115,7 @@
                     </MudTd>
                     @foreach (var col in _visibleColumns)
                     {
-                        var _cellAlignClass = IsNumericColumn(col) ? "text-center" : "";
+                        var _cellAlignClass = col.IsNumericColumn() ? "text-center" : "";
                         <MudTd Class="@_cellAlignClass">@RenderCell(item, col)</MudTd>
                     }
                     <MudTd Style="white-space: nowrap; width: 130px;">

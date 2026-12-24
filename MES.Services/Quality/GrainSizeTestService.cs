@@ -129,7 +129,7 @@ public class GrainSizeTestService : IGrainSizeTestService
 
             var all = await _context.GrainSizeTests
                 .AsNoTracking()
-                .Select(r => new { r.Inspector, r.ProductionBatchNo, r.Grade, r.Specification, r.InspectionStandard, r.Judgment, r.InspectionDate })
+                .Select(r => new { r.Inspector, r.ProductionBatchNo, r.Grade, r.Specification, r.InspectionStandard, r.Judgment, r.GrainSizeMethod, r.SampleSize, r.Magnification, r.GrainSizeGrade, r.InspectionDate })
                 .ToListAsync();
 
             return new Dictionary<string, List<string>>
@@ -140,6 +140,10 @@ public class GrainSizeTestService : IGrainSizeTestService
                 ["Specification"] = all.Select(x => x.Specification ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
                 ["InspectionStandard"] = all.Select(x => x.InspectionStandard ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
                 ["Judgment"] = all.Select(x => x.Judgment ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
+                ["GrainSizeMethod"] = all.Select(x => x.GrainSizeMethod ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
+                ["SampleSize"] = all.Select(x => x.SampleSize ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
+                ["Magnification"] = all.Select(x => x.Magnification ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
+                ["GrainSizeGrade"] = all.Select(x => x.GrainSizeGrade ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
                 ["InspectionDate"] = all.Select(x => x.InspectionDate.ToString("yyyy-MM-dd")).Distinct().OrderBy(v => v).ToList()
             };
         }) ?? new Dictionary<string, List<string>>();

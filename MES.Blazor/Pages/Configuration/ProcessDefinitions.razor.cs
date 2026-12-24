@@ -58,15 +58,15 @@ public partial class ProcessDefinitions
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "ProcessName",  Label = "生产模式", SortKey = "processname",  FilterType = null, IsRequired = true },
-        new() { Key = "ProcessKey",   Label = "稳定 Key", SortKey = "processkey",   FilterType = null, IsRequired = true },
-        new() { Key = "DisplayOrder", Label = "显示顺序", SortKey = "displayorder", FilterType = null, IsRequired = true },
-        new() { Key = "IsEnabled",    Label = "启用",     SortKey = "isenabled",    FilterType = null },
-        new() { Key = "IsColdRoll",   Label = "冷轧类",   SortKey = "iscoldroll",   FilterType = null },
-        new() { Key = "IsColdDraw",   Label = "冷拔类",   SortKey = "iscolddraw",   FilterType = null },
-        new() { Key = "MainSection",  Label = "主工段",   SortKey = "mainsection",  FilterType = null, IsRequired = true },
-        new() { Key = "DefaultSections", Label = "默认工段", SortKey = "defaultsections", FilterType = null },
-        new() { Key = "Remark",       Label = "备注",     SortKey = "remark",       FilterType = null },
+        new() { Key = "ProcessName", Width = "80",  Label = "生产模式", SortKey = "processname",  FilterType = null, IsRequired = true },
+        new() { Key = "ProcessKey", Width = "60",   Label = "稳定 Key", SortKey = "processkey",   FilterType = null, IsRequired = true },
+        new() { Key = "DisplayOrder", Width = "60", Label = "显示顺序", SortKey = "displayorder", FilterType = null, IsRequired = true },
+        new() { Key = "IsEnabled", Width = "60",    Label = "启用",     SortKey = "isenabled",    FilterType = null },
+        new() { Key = "IsColdRoll", Width = "60",   Label = "冷轧类",   SortKey = "iscoldroll",   FilterType = null },
+        new() { Key = "IsColdDraw", Width = "60",   Label = "冷拔类",   SortKey = "iscolddraw",   FilterType = null },
+        new() { Key = "MainSection", Width = "60",  Label = "主工段",   SortKey = "mainsection",  FilterType = null, IsRequired = true },
+        new() { Key = "DefaultSections", Width = "160", Label = "默认工段", SortKey = "defaultsections", FilterType = null },
+        new() { Key = "Remark", Width = "160",       Label = "备注",     SortKey = "remark",       FilterType = null },
     };
 
     // ========== 服务端数据加载 ==========
@@ -171,7 +171,9 @@ public partial class ProcessDefinitions
 
     private async Task ResetColumnDisplay()
     {
-        _allColumns = GetAllColumnDefs();
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         await SaveColumnPrefs();
         if (table != null) await table.ReloadServerData();
     }
@@ -199,7 +201,11 @@ public partial class ProcessDefinitions
             {
                 var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
                 if (match != null)
-                    match.Visible = s.Visible;
+                    {
+                        match.Visible = s.Visible;
+
+                        match.UserWidth = s.UserWidth;
+                    }
             }
             var reordered = new List<ColumnDef>();
             foreach (var s in saved)

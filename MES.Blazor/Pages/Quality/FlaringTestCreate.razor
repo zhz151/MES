@@ -63,31 +63,35 @@
                         </MudButton>
                     </div>
                     <div class="table-scroll">
-                        <MudTable Items="@_rows" Dense="true" Hover="true" Elevation="0" Striped="true"
-                                  Class="edit-table auto-table" SortMode="SortMode.None" FixedHeader="true">
+                        <MudTable Items="@_rows" Dense="true" Hover="true" Elevation="0"
+                                  Class="edit-table auto-table" SortMode="SortMode.None">
                             <HeaderContent>
-                                <MudTh Style="min-width:100px;">
-                                    检验日期 <span class="required-star">*</span>
+                                <MudTh>
+                                    <div style="display:inline-flex; align-items:center; gap:4px; width:120px;">检验日期 <span class="required-star">*</span>
+                                    </div>
                                 </MudTh>
-                                <MudTh Style="min-width:70px;">
-                                    检验员 <span class="required-star">*</span>
+                                <MudTh>
+                                    <div style="display:inline-flex; align-items:center; gap:4px; width:240px;">检验员 <span class="required-star">*</span>
+                                    </div>
                                 </MudTh>
-                                <MudTh Style="min-width:90px;">
-                                    生产批号 <span class="required-star">*</span>
+                                <MudTh>
+                                    <div style="display:inline-flex; align-items:center; gap:4px; width:110px;">生产批号 <span class="required-star">*</span>
+                                    </div>
                                 </MudTh>
-                                <MudTh Style="min-width:80px;">
-                                    牌号 <span class="required-star">*</span>
+                                <MudTh>
+                                    <div style="display:inline-flex; align-items:center; gap:4px; width:90px;">牌号 <span class="required-star">*</span>
+                                    </div>
                                 </MudTh>
-                                <MudTh Style="min-width:80px;">规格</MudTh>
-                                <MudTh Style="min-width:200px;">检验标准</MudTh>
-                                <MudTh Style="min-width:70px;">试样编号</MudTh>
-                                <MudTh Style="min-width:80px;">顶心锥度</MudTh>
-                                <MudTh Style="min-width:80px;">试样尺寸(mm)</MudTh>
-                                <MudTh Style="min-width:80px;">扩后外径(mm)</MudTh>
-                                <MudTh Style="min-width:70px;">扩口率(%)</MudTh>
-                                <MudTh Style="min-width:80px;">观察</MudTh>
-                                <MudTh Style="min-width:60px;">判定</MudTh>
-                                <MudTh Style="min-width:100px;">操作</MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">规格</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:190px;">检验标准</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">试样编号</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">顶心锥度</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:220px;">试样尺寸(mm)</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">扩后外径(mm)</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">扩口率(%)</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">观察</div></MudTh>
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:70px;">判定</div></MudTh>
+                                <MudTh Style="width:100px;">操作</MudTh>
                             </HeaderContent>
                             <RowTemplate Context="r">
                                 <MudTd>@RenderDateField(r)</MudTd>
@@ -96,11 +100,11 @@
                                 <MudTd>@RenderInputField(r.Grade, v => r.Grade = v!)</MudTd>
                                 <MudTd>@RenderInputField(r.Specification, v => r.Specification = v!)</MudTd>
                                 <MudTd>@RenderStandardField(r)</MudTd>
-                                <MudTd>@RenderNumericField(r.SampleNo, v => r.SampleNo = v!)</MudTd>
+                                <MudTd Class="text-center">@RenderNumericField(r.SampleNo, v => r.SampleNo = v!)</MudTd>
                                 <MudTd>@RenderInputField(r.MandrelTaper, v => r.MandrelTaper = v!)</MudTd>
                                 <MudTd>@RenderInputField(r.SampleSize, v => r.SampleSize = v!)</MudTd>
-                                <MudTd>@RenderDecimalField(r.FlaredDiameter, v => r.FlaredDiameter = v!)</MudTd>
-                                <MudTd>@RenderDecimalField(r.FlaringRate, v => r.FlaringRate = v!)</MudTd>
+                                <MudTd Class="text-center">@RenderDecimalField(r.FlaredDiameter, v => r.FlaredDiameter = v!)</MudTd>
+                                <MudTd Class="text-center">@RenderDecimalField(r.FlaringRate, v => r.FlaringRate = v!)</MudTd>
                                 <MudTd>@RenderInputField(r.Observation, v => r.Observation = v!)</MudTd>
                                 <MudTd>@RenderInputField(r.Judgment, v => r.Judgment = v!)</MudTd>
                                 <MudTd>

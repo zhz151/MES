@@ -88,9 +88,9 @@
                     </div>
                 </div>
 
-                <MudTable T="EntrustedProcessingRow" Items="@_rows" Dense="true" Hover="true" Elevation="0" Class="ep-create-edit-table auto-table" SortMode="SortMode.None" FixedHeader="true">
+                <MudTable T="EntrustedProcessingRow" Items="@_rows" Dense="true" Hover="true" Elevation="0" Class="ep-create-edit-table auto-table" SortMode="SortMode.None">
                     <HeaderContent>
-                        <MudTh Style="@($"min-width:{RowNoWidth}px;")" data-group-key="0">行号</MudTh>
+                        <MudTh Style="@($"width:{RowNoWidth}px;")" data-group-key="0">行号</MudTh>
                         @{
                             int? _prevGk = null;
                         }
@@ -99,26 +99,27 @@
                             var _isGroupStart = col.GroupKey.HasValue && col.GroupKey != _prevGk;
                             _prevGk = col.GroupKey;
                             <MudTh Class="@GetHeaderGroupCss(col.GroupKey, _isGroupStart)"
-                                   Style="@($"min-width:{col.Width}px;")"
                                    data-group-key="@(col.GroupKey ?? 0)">
-                                @if (col.HeaderLines is { Length: > 0 })
-                                {
-                                    <span class="th-two-line">
-                                        @for (var i = 0; i < col.HeaderLines.Length; i++)
-                                        {
-                                            @col.HeaderLines[i]
-                                            @if (i < col.HeaderLines.Length - 1) { <br /> }
-                                        }
-                                    </span>
-                                }
-                                else
-                                {
-                                    @col.Label
-                                }
-                                @if (col.IsRequired) { <span class="required-star">*</span> }
+                                <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">
+                                    @if (col.HeaderLines is { Length: > 0 })
+                                    {
+                                        <span class="th-two-line">
+                                            @for (var i = 0; i < col.HeaderLines.Length; i++)
+                                            {
+                                                @col.HeaderLines[i]
+                                                @if (i < col.HeaderLines.Length - 1) { <br /> }
+                                            }
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        @col.Label
+                                    }
+                                    @if (col.IsRequired) { <span class="required-star">*</span> }
+                                </div>
                             </MudTh>
                         }
-                        <MudTh Style="@($"min-width:{ActionWidth}px;")" data-group-key="0">操作</MudTh>
+                        <MudTh Style="@($"width:{ActionWidth}px;")" data-group-key="0">操作</MudTh>
                     </HeaderContent>
                     <RowTemplate Context="row">
                         <MudTd Class="text-center">
@@ -131,7 +132,7 @@
                         {
                             var _isGroupStart2 = col.GroupKey.HasValue && col.GroupKey != _prevGk2;
                             _prevGk2 = col.GroupKey;
-                            <MudTd Class="@GetCellGroupCss(col.GroupKey, _isGroupStart2)">
+                            <MudTd Class="@($"{GetCellGroupCss(col.GroupKey, _isGroupStart2)} {col.GetAlignClass()}")">
                                 @switch (col.Key)
                                 {
                                     case "IncomingMaterialForm":

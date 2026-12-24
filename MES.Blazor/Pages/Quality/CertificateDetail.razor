@@ -108,13 +108,12 @@
                     <MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" Class="mr-1" />基本信息
                 </MudText>
 
-                <MudTable Breakpoint="Breakpoint.None"
+                <MudTable
                           Items="@_basicInfoRows"
                           Dense="true"
                           Hover="true"
                           Elevation="0"
-                          Class="auto-table"
-                          Striped="true">
+                          Class="auto-table">
                     <HeaderContent>
                         <MudTh>订单号</MudTh>
                         <MudTh>工单号</MudTh>
@@ -203,13 +202,12 @@
                     <MudText Typo="Typo.body2" Color="Color.Secondary" Class="ml-2">(共 @_items.Count 项)</MudText>
                 </div>
 
-                <MudTable Breakpoint="Breakpoint.None"
+                <MudTable
                           Items="@_items"
                           Dense="true"
                           Hover="true"
                           Elevation="0"
                           Class="auto-table cert-equal-table"
-                          Striped="true"
                           ReadOnly="@(!_isEditMode)">
                     <HeaderContent>
                         <MudTh Style="width:40px;">#</MudTh>
@@ -224,7 +222,7 @@
                         <MudTh>重量</MudTh>
                     </HeaderContent>
                     <RowTemplate Context="item">
-                        <MudTd>@item.SeqNo</MudTd>
+                        <MudTd Class="text-center">@item.SeqNo</MudTd>
                         <MudTd>
                             @if (_isEditMode)
                             {
@@ -323,7 +321,7 @@
                 <MudText Typo="Typo.subtitle1" Class="font-weight-bold mb-3">
                     <MudIcon Icon="@Icons.Material.Filled.Science" Size="Size.Small" Class="mr-1" />化学成分
                 </MudText>
-                <MudTable Breakpoint="Breakpoint.None" Items="@_items" Dense="true" Hover="true" Elevation="0" Class="auto-table cert-equal-table" Striped="true">
+                <MudTable Items="@_items" Dense="true" Hover="true" Elevation="0" Class="auto-table cert-equal-table">
                     <HeaderContent>
                         <MudTh Style="width:40px;">#</MudTh>
                         <MudTh>C</MudTh><MudTh>Si</MudTh><MudTh>Mn</MudTh><MudTh>P</MudTh><MudTh>S</MudTh>
@@ -331,7 +329,7 @@
                         <MudTh>Nb</MudTh><MudTh>Ti</MudTh><MudTh>Fe</MudTh><MudTh>Al</MudTh><MudTh>W</MudTh><MudTh>V</MudTh><MudTh>PREN</MudTh>
                     </HeaderContent>
                     <RowTemplate Context="item">
-                        <MudTd>@item.SeqNo</MudTd>
+                        <MudTd Class="text-center">@item.SeqNo</MudTd>
                         <MudTd Class="text-center">@if (_isEditMode) { <MudNumericField @bind-Value="item.ChemC" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /> } else { @(item.ChemC?.ToString("G29") ?? "-") }</MudTd>
                         <MudTd Class="text-center">@if (_isEditMode) { <MudNumericField @bind-Value="item.ChemSi" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /> } else { @(item.ChemSi?.ToString("G29") ?? "-") }</MudTd>
                         <MudTd Class="text-center">@if (_isEditMode) { <MudNumericField @bind-Value="item.ChemMn" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /> } else { @(item.ChemMn?.ToString("G29") ?? "-") }</MudTd>
@@ -357,14 +355,14 @@
                 <MudText Typo="Typo.subtitle1" Class="font-weight-bold mb-3">
                     <MudIcon Icon="@Icons.Material.Filled.FactCheck" Size="Size.Small" Class="mr-1" />成品检验
                 </MudText>
-                <MudTable Breakpoint="Breakpoint.None" Items="@_items" Dense="true" Hover="true" Elevation="0" Class="auto-table cert-equal-table" Striped="true">
+                <MudTable Items="@_items" Dense="true" Hover="true" Elevation="0" Class="auto-table cert-equal-table">
                     <HeaderContent>
                         <MudTh Style="width:40px;">#</MudTh>
                         <MudTh>PMI</MudTh><MudTh>表检</MudTh><MudTh>尺寸</MudTh><MudTh>内窥</MudTh>
                         <MudTh>水压</MudTh><MudTh>水下气压</MudTh><MudTh>涡流</MudTh><MudTh>超声波</MudTh><MudTh>渗透</MudTh>
                     </HeaderContent>
                     <RowTemplate Context="item">
-                        <MudTd>@item.SeqNo</MudTd>
+                        <MudTd Class="text-center">@item.SeqNo</MudTd>
                         <MudTd>@if (_isEditMode) { <MudTextField @bind-Value="item.InspPMI" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /> } else { @(item.InspPMI ?? "-") }</MudTd>
                         <MudTd>@if (_isEditMode) { <MudTextField @bind-Value="item.InspVisual" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /> } else { @(item.InspVisual ?? "-") }</MudTd>
                         <MudTd>@if (_isEditMode) { <MudTextField @bind-Value="item.InspDimension" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /> } else { @(item.InspDimension ?? "-") }</MudTd>
@@ -382,7 +380,7 @@
                 <MudText Typo="Typo.subtitle1" Class="font-weight-bold mb-3">
                     <MudIcon Icon="@Icons.Material.Filled.Biotech" Size="Size.Small" Class="mr-1" />理化性能
                 </MudText>
-                <MudTable Breakpoint="Breakpoint.None" Items="@_items" Dense="true" Hover="true" Elevation="0" Class="auto-table cert-equal-table" Striped="true">
+                <MudTable Items="@_items" Dense="true" Hover="true" Elevation="0" Class="auto-table cert-equal-table">
                     <HeaderContent>
                         <MudTh Style="width:40px;">#</MudTh>
                         <MudTh>抗拉强度₁</MudTh><MudTh>抗拉强度₂</MudTh>
@@ -395,7 +393,7 @@
                         <MudTh>扩口</MudTh><MudTh>压扁</MudTh><MudTh>晶间腐蚀</MudTh><MudTh>点蚀</MudTh>
                     </HeaderContent>
                     <RowTemplate Context="item">
-                        <MudTd>@item.SeqNo</MudTd>
+                        <MudTd Class="text-center">@item.SeqNo</MudTd>
                         <MudTd Class="text-center">@if (_isEditMode) { <MudNumericField @bind-Value="item.TensileStrength_1" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /> } else { @(item.TensileStrength_1?.ToString("G29") ?? "-") }</MudTd>
                         <MudTd Class="text-center">@if (_isEditMode) { <MudNumericField @bind-Value="item.TensileStrength_2" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /> } else { @(item.TensileStrength_2?.ToString("G29") ?? "-") }</MudTd>
                         <MudTd Class="text-center">@if (_isEditMode) { <MudNumericField @bind-Value="item.YieldRp02_1" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /> } else { @(item.YieldRp02_1?.ToString("G29") ?? "-") }</MudTd>

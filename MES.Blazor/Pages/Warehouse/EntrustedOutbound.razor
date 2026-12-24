@@ -46,16 +46,18 @@
                             </MudButton>
                         </div>
                     </div>
-                    <MudTable Items="@_items" Dense="true" Hover="true" Elevation="0" Striped="true" Class="auto-table mb-4">
+                    <MudTable Items="@_items" Dense="true" Hover="true" Elevation="0" Class="auto-table mb-4">
                         <HeaderContent>
                             @foreach (var col in _visibleColumns)
                             {
-                                <MudTh Style="@($"width:{col.Width}px")">
-                                    @col.Label
-                                    @if (col.IsRequired)
-                                    {
-                                        <span class="required-star">*</span>
-                                    }
+                                <MudTh>
+                                    <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">
+                                        @col.Label
+                                        @if (col.IsRequired)
+                                        {
+                                            <span class="required-star">*</span>
+                                        }
+                                    </div>
                                 </MudTh>
                             }
                             <MudTh Style="width:80px;">移除</MudTh>
@@ -63,7 +65,7 @@
                         <RowTemplate Context="item">
                             @foreach (var col in _visibleColumns)
                             {
-                                var _cellAlignClass = IsNumericColumn(col.Key) ? "text-center" : "";
+                                var _cellAlignClass = col.IsNumericColumn() ? "text-center" : "";
                                 <MudTd Class="@_cellAlignClass">@RenderCell(item, col)</MudTd>
                             }
                             <MudTd>
@@ -131,37 +133,32 @@
     private List<ColumnDef> _allColumns = new();
     private List<ColumnDef> _visibleColumns => _allColumns.Where(c => c.Visible).ToList();
 
-    private static readonly HashSet<string> _centerColumnKeys = new(StringComparer.Ordinal)
-    {
-        "RemainingQuantity", "RemainingWeight"
-    };
-    private static bool IsNumericColumn(string key) => _centerColumnKeys.Contains(key);
 
     private List<ColumnDef> BuildColumnDefs()
     {
         var cols = new List<ColumnDef>
         {
-            new() { Key = "EntrustedBatchNo", Label = "台账编号", Width = "130" },
-            new() { Key = "FullOrderNo",      Label = "加工单号", Width = "140" },
-            new() { Key = "CustomerName",     Label = "委托客户", Width = "140" },
+            new() { Key = "EntrustedBatchNo", Label = "台账编号", Width = "90" },
+            new() { Key = "FullOrderNo",      Label = "加工单号", Width = "90" },
+            new() { Key = "CustomerName",     Label = "委托客户", Width = "80" },
         };
         if (IsFinished)
         {
-            cols.Add(new() { Key = "InboundType", Label = "入库类型", Width = "110" });
-            cols.Add(new() { Key = "ProcessingBatchNo", Label = "生产批号", Width = "140" });
+            cols.Add(new() { Key = "InboundType", Label = "入库类型", Width = "80" });
+            cols.Add(new() { Key = "ProcessingBatchNo", Label = "生产批号", Width = "80" });
         }
-        cols.Add(new() { Key = "MaterialForm",        Label = "来料形态", Width = "90" });
-        cols.Add(new() { Key = "StandardGrade",       Label = "标准牌号", Width = "110" });
-        cols.Add(new() { Key = "PlantGrade",          Label = "工厂牌号", Width = "100", Visible = false });
-        cols.Add(new() { Key = "Specification",       Label = "规格", Width = "120" });
-        cols.Add(new() { Key = "ManufacturingStatus", Label = "制造状态", Width = "100" });
-        cols.Add(new() { Key = "RemainingQuantity", Label = "剩余支数", Width = "90" });
-        cols.Add(new() { Key = "RemainingWeight",   Label = "剩余重量(kg)", Width = "110" });
-        cols.Add(new() { Key = "OutboundType", Label = "出库类型", Width = "130" });
+        cols.Add(new() { Key = "MaterialForm",        Label = "来料形态", Width = "60" });
+        cols.Add(new() { Key = "StandardGrade",       Label = "标准牌号", Width = "80" });
+        cols.Add(new() { Key = "PlantGrade",          Label = "工厂牌号", Width = "60", Visible = false });
+        cols.Add(new() { Key = "Specification",       Label = "规格", Width = "80" });
+        cols.Add(new() { Key = "ManufacturingStatus", Label = "制造状态", Width = "60" });
+        cols.Add(new() { Key = "RemainingQuantity", Label = "剩余支数", Width = "60" });
+        cols.Add(new() { Key = "RemainingWeight",   Label = "剩余重量(kg)", Width = "70" });
+        cols.Add(new() { Key = "OutboundType", Label = "出库类型", Width = "60" });
         cols.Add(new() { Key = "OutboundDate",     Label = "出库日期", IsRequired = true, Width = "120" });
-        cols.Add(new() { Key = "OutboundQuantity", Label = "出库支数", IsRequired = true, Width = "100" });
-        cols.Add(new() { Key = "OutboundWeight",   Label = "出库重量(kg)", IsRequired = true, Width = "110" });
-        cols.Add(new() { Key = "Remark",           Label = "备注", Width = "140" });
+        cols.Add(new() { Key = "OutboundQuantity", Label = "出库支数", IsRequired = true, Width = "60" });
+        cols.Add(new() { Key = "OutboundWeight",   Label = "出库重量(kg)", IsRequired = true, Width = "60" });
+        cols.Add(new() { Key = "Remark",           Label = "备注", Width = "160" });
         return cols;
     }
 
@@ -192,7 +189,7 @@
         foreach (var s in saved)
         {
             var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
-            if (match != null) match.Visible = s.Visible;
+            if (match != null) { match.Visible = s.Visible; match.UserWidth = s.UserWidth; }
         }
         var reordered = new List<ColumnDef>();
         foreach (var s in saved)
@@ -211,7 +208,9 @@
 
     private async Task ResetColumnDisplay()
     {
-        _allColumns = BuildColumnDefs();
+        var defaults = BuildColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         await ColumnPrefs.SaveAsync("entrusted_outbound", PrefsKey, _allColumns);
     }
 

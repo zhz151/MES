@@ -8,7 +8,6 @@
 @inject IJSRuntime JS
 @inject HttpClient Http
 @inject ColumnPrefsService ColumnPrefs
-@inject IDialogService DialogService
 @attribute [Authorize(Roles = Roles.Policies.OrderView)]
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4 pl-0">
@@ -106,7 +105,7 @@
                         }
                     </div>
                 </div>
-                <MudTable Breakpoint="Breakpoint.None" Items="@(_isEditMode ? _editItems : _viewItems)"
+                <MudTable Items="@(_isEditMode ? _editItems : _viewItems)"
                           Dense="true"
                           Hover="true"
                           Elevation="0"
@@ -122,8 +121,9 @@
                             var _isGroupStart = col.GroupKey.HasValue && col.GroupKey != _prevGk;
                             _prevGk = col.GroupKey;
                             var _headerClass = GetHeaderGroupCss(col.GroupKey, _isGroupStart);
-                            <MudTh Class="@_headerClass" Style="@($"width:{col.Width}px")">
-                                <div class="col-header-cell">@col.Label</div>
+                            @* 查看态与编辑态统一用 width（偏好宽度，允许表格自动压缩） *@
+                            <MudTh Class="@_headerClass">
+                                <div class="col-header-cell" style="@col.GetWidthStyle()">@col.Label</div>
                             </MudTh>
                         }
                     </HeaderContent>
@@ -136,7 +136,7 @@
                             var _isGroupStart2 = col.GroupKey.HasValue && col.GroupKey != _prevGk2;
                             _prevGk2 = col.GroupKey;
                             var _cellClass = GetCellGroupCss(col.GroupKey, _isGroupStart2);
-                            var _cellAlignClass = IsNumericColumn(col) ? " text-center" : "";
+                            var _cellAlignClass = col.IsNumericColumn() ? " text-center" : "";
                             <MudTd Class="@(_cellClass + _cellAlignClass)">@RenderCell(item, col)</MudTd>
                         }
                     </RowTemplate>
@@ -240,13 +240,6 @@
     private List<ColumnDef> _visibleColumns => _allColumns.Where(c => c.Visible).ToList();
     private const string ColumnPrefsKey = "requirement_detail";
 
-    // ========== 数值列（项次/外径/壁厚/支数/合同重量/4 个上下差，数据格居中） ==========
-    private static readonly HashSet<string> _centerColumnKeys = new(StringComparer.Ordinal)
-    {
-        "sequence", "outerdiameter", "wallthickness", "quantity", "contractweight",
-        "outerdiameternegative", "outerdiameterpositive", "wallthicknessnegative", "wallthicknesspositive"
-    };
-    private static bool IsNumericColumn(ColumnDef col) => _centerColumnKeys.Contains(col.Key);
 
     // ========== 初始化 ==========
     protected override async Task OnInitializedAsync()
@@ -262,67 +255,67 @@
         {
             // === 项次基础信息 ===
             new() { Key = "sequence", Label = "项次", Visible = true, Width = "60", GroupKey = 1, GroupName = "项次基础信息" },
-            new() { Key = "standardgrade", Label = "标准牌号", Visible = true, Width = "110", GroupKey = 1, GroupName = "项次基础信息" },
-            new() { Key = "outerdiameter", Label = "外径", Visible = true, Width = "90", GroupKey = 1, GroupName = "项次基础信息" },
-            new() { Key = "wallthickness", Label = "壁厚", Visible = true, Width = "90", GroupKey = 1, GroupName = "项次基础信息" },
-            new() { Key = "lengthstatus", Label = "长度状态", Visible = true, Width = "100", GroupKey = 1, GroupName = "项次基础信息" },
-            new() { Key = "quantity", Label = "支数", Visible = true, Width = "70", GroupKey = 1, GroupName = "项次基础信息" },
-            new() { Key = "contractweight", Label = "合同重量", Visible = true, Width = "100", GroupKey = 1, GroupName = "项次基础信息" },
-            new() { Key = "standardno", Label = "产品标准", Visible = true, Width = "130", GroupKey = 1, GroupName = "项次基础信息" },
-            new() { Key = "deliverystate", Label = "交货状态", Visible = true, Width = "130", GroupKey = 1, GroupName = "项次基础信息" },
-            new() { Key = "deliverystateappendix", Label = "交态附录", Visible = true, Width = "130", GroupKey = 1, GroupName = "项次基础信息" },
+            new() { Key = "standardgrade", Label = "标准牌号", Visible = true, Width = "80", GroupKey = 1, GroupName = "项次基础信息" },
+            new() { Key = "outerdiameter", Label = "外径", Visible = true, Width = "60", GroupKey = 1, GroupName = "项次基础信息" },
+            new() { Key = "wallthickness", Label = "壁厚", Visible = true, Width = "60", GroupKey = 1, GroupName = "项次基础信息" },
+            new() { Key = "lengthstatus", Label = "长度状态", Visible = true, Width = "60", GroupKey = 1, GroupName = "项次基础信息" },
+            new() { Key = "quantity", Label = "支数", Visible = true, Width = "60", GroupKey = 1, GroupName = "项次基础信息" },
+            new() { Key = "contractweight", Label = "合同重量", Visible = true, Width = "60", GroupKey = 1, GroupName = "项次基础信息" },
+            new() { Key = "standardno", Label = "产品标准", Visible = true, Width = "120", GroupKey = 1, GroupName = "项次基础信息" },
+            new() { Key = "deliverystate", Label = "交货状态", Visible = true, Width = "60", GroupKey = 1, GroupName = "项次基础信息" },
+            new() { Key = "deliverystateappendix", Label = "交态附录", Visible = true, Width = "60", GroupKey = 1, GroupName = "项次基础信息" },
             // === 技术要求 ===
-            new() { Key = "requirementtype", Label = "要求类型", Visible = true, Width = "110", GroupKey = 2, GroupName = "技术要求" },
-            new() { Key = "otherrequirement", Label = "其他要求", Visible = true, Width = "200", GroupKey = 2, GroupName = "技术要求" },
+            new() { Key = "requirementtype", Label = "要求类型", Visible = true, Width = "60", GroupKey = 2, GroupName = "技术要求" },
+            new() { Key = "otherrequirement", Label = "其他要求", Visible = true, Width = "60", GroupKey = 2, GroupName = "技术要求" },
             // === 成品检验 ===
-            new() { Key = "pmiinspection", Label = "PMI检验", Visible = true, Width = "90", GroupKey = 3, GroupName = "成品检验" },
-            new() { Key = "surfaceinspection", Label = "表检", Visible = true, Width = "90", GroupKey = 3, GroupName = "成品检验" },
-            new() { Key = "endoscopy", Label = "内窥", Visible = true, Width = "90", GroupKey = 3, GroupName = "成品检验" },
-            new() { Key = "hydrostatictest", Label = "液压检验", Visible = true, Width = "100", GroupKey = 3, GroupName = "成品检验" },
-            new() { Key = "underwaterpressure", Label = "水下气压", Visible = true, Width = "100", GroupKey = 3, GroupName = "成品检验" },
-            new() { Key = "eddycurrent", Label = "涡流探伤", Visible = true, Width = "100", GroupKey = 3, GroupName = "成品检验" },
-            new() { Key = "ultrasonictest", Label = "超声波检验", Visible = true, Width = "110", GroupKey = 3, GroupName = "成品检验" },
-            new() { Key = "portcoloring", Label = "渗透", Visible = false, Width = "100", GroupKey = 3, GroupName = "成品检验" },
-            new() { Key = "radiographictest", Label = "射线探伤", Visible = false, Width = "100", GroupKey = 3, GroupName = "成品检验" },
+            new() { Key = "pmiinspection", Label = "PMI检验", Visible = true, Width = "60", GroupKey = 3, GroupName = "成品检验" },
+            new() { Key = "surfaceinspection", Label = "表检", Visible = true, Width = "60", GroupKey = 3, GroupName = "成品检验" },
+            new() { Key = "endoscopy", Label = "内窥", Visible = true, Width = "60", GroupKey = 3, GroupName = "成品检验" },
+            new() { Key = "hydrostatictest", Label = "液压检验", Visible = true, Width = "60", GroupKey = 3, GroupName = "成品检验" },
+            new() { Key = "underwaterpressure", Label = "水下气压", Visible = true, Width = "60", GroupKey = 3, GroupName = "成品检验" },
+            new() { Key = "eddycurrent", Label = "涡流探伤", Visible = true, Width = "60", GroupKey = 3, GroupName = "成品检验" },
+            new() { Key = "ultrasonictest", Label = "超声波检验", Visible = true, Width = "80", GroupKey = 3, GroupName = "成品检验" },
+            new() { Key = "portcoloring", Label = "渗透", Visible = false, Width = "60", GroupKey = 3, GroupName = "成品检验" },
+            new() { Key = "radiographictest", Label = "射线探伤", Visible = false, Width = "60", GroupKey = 3, GroupName = "成品检验" },
             // === 表检 ===
-            new() { Key = "outerdiameternegative", Label = "外径下差", Visible = true, Width = "100", GroupKey = 4, GroupName = "表检" },
-            new() { Key = "outerdiameterpositive", Label = "外径上差", Visible = true, Width = "100", GroupKey = 4, GroupName = "表检" },
-            new() { Key = "wallthicknessnegative", Label = "壁厚下差", Visible = true, Width = "100", GroupKey = 4, GroupName = "表检" },
-            new() { Key = "wallthicknesspositive", Label = "壁厚上差", Visible = true, Width = "100", GroupKey = 4, GroupName = "表检" },
-            new() { Key = "lengthdeviation", Label = "长度偏差", Visible = true, Width = "110", GroupKey = 4, GroupName = "表检" },
-            new() { Key = "straightness", Label = "直线度", Visible = true, Width = "110", GroupKey = 4, GroupName = "表检" },
-            new() { Key = "ovality", Label = "椭圆度", Visible = true, Width = "100", GroupKey = 4, GroupName = "表检" },
-            new() { Key = "surfacequality", Label = "表面质量", Visible = true, Width = "100", GroupKey = 4, GroupName = "表检" },
-            new() { Key = "roughness", Label = "粗糙度", Visible = true, Width = "100", GroupKey = 4, GroupName = "表检" },
+            new() { Key = "outerdiameternegative", Label = "外径下差", Visible = true, Width = "60", GroupKey = 4, GroupName = "表检" },
+            new() { Key = "outerdiameterpositive", Label = "外径上差", Visible = true, Width = "60", GroupKey = 4, GroupName = "表检" },
+            new() { Key = "wallthicknessnegative", Label = "壁厚下差", Visible = true, Width = "60", GroupKey = 4, GroupName = "表检" },
+            new() { Key = "wallthicknesspositive", Label = "壁厚上差", Visible = true, Width = "60", GroupKey = 4, GroupName = "表检" },
+            new() { Key = "lengthdeviation", Label = "长度偏差", Visible = true, Width = "60", GroupKey = 4, GroupName = "表检" },
+            new() { Key = "straightness", Label = "直线度", Visible = true, Width = "70", GroupKey = 4, GroupName = "表检" },
+            new() { Key = "ovality", Label = "椭圆度", Visible = true, Width = "60", GroupKey = 4, GroupName = "表检" },
+            new() { Key = "surfacequality", Label = "表面质量", Visible = true, Width = "60", GroupKey = 4, GroupName = "表检" },
+            new() { Key = "roughness", Label = "粗糙度", Visible = true, Width = "60", GroupKey = 4, GroupName = "表检" },
             // === 附加要求 ===
-            new() { Key = "pipecap", Label = "管帽", Visible = true, Width = "100", GroupKey = 5, GroupName = "附加要求" },
-            new() { Key = "colormarkrequirement", Label = "色标要求", Visible = true, Width = "140", GroupKey = 5, GroupName = "附加要求" },
-            new() { Key = "printingcontent", Label = "喷印内容", Visible = true, Width = "220", GroupKey = 5, GroupName = "附加要求" },
+            new() { Key = "pipecap", Label = "管帽", Visible = true, Width = "60", GroupKey = 5, GroupName = "附加要求" },
+            new() { Key = "colormarkrequirement", Label = "色标要求", Visible = true, Width = "60", GroupKey = 5, GroupName = "附加要求" },
+            new() { Key = "printingcontent", Label = "喷印内容", Visible = true, Width = "160", GroupKey = 5, GroupName = "附加要求" },
             // === 理化要求 ===
-            new() { Key = "chemicalcomposition", Label = "化学分析(成品)", Visible = true, Width = "110", GroupKey = 6, GroupName = "理化要求" },
-            new() { Key = "hardnessrockwell", Label = "硬度(洛氏)", Visible = true, Width = "100", GroupKey = 6, GroupName = "理化要求" },
-            new() { Key = "hardnessbrinell", Label = "硬度(布氏)", Visible = false, Width = "100", GroupKey = 6, GroupName = "理化要求" },
-            new() { Key = "hardnessvickers", Label = "硬度(维氏)", Visible = false, Width = "100", GroupKey = 6, GroupName = "理化要求" },
-            new() { Key = "tensileroomtemp", Label = "拉伸(室温)", Visible = true, Width = "100", GroupKey = 6, GroupName = "理化要求" },
-            new() { Key = "tensilehightemp", Label = "拉伸(高温)", Visible = false, Width = "100", GroupKey = 6, GroupName = "理化要求" },
-            new() { Key = "weldjointtensile", Label = "焊接接头拉伸", Visible = false, Width = "110", GroupKey = 6, GroupName = "理化要求" },
-            new() { Key = "impacttest", Label = "冲击试验", Visible = false, Width = "100", GroupKey = 6, GroupName = "理化要求" },
-            new() { Key = "weldjointimpact", Label = "焊接接头冲击", Visible = false, Width = "110", GroupKey = 6, GroupName = "理化要求" },
-            new() { Key = "flatteningtest", Label = "压扁试验", Visible = true, Width = "100", GroupKey = 6, GroupName = "理化要求" },
-            new() { Key = "flaringtest", Label = "卷边试验", Visible = false, Width = "100", GroupKey = 6, GroupName = "理化要求" },
-            new() { Key = "expandingtest", Label = "扩口试验", Visible = true, Width = "100", GroupKey = 6, GroupName = "理化要求" },
-            new() { Key = "bendtest", Label = "弯曲试验", Visible = false, Width = "100", GroupKey = 6, GroupName = "理化要求" },
-            new() { Key = "weldjointbend", Label = "焊接接头弯曲", Visible = false, Width = "110", GroupKey = 6, GroupName = "理化要求" },
-            new() { Key = "grainsize", Label = "晶粒度", Visible = true, Width = "90", GroupKey = 6, GroupName = "理化要求" },
-            new() { Key = "intergranularcorrosion", Label = "晶间腐蚀", Visible = true, Width = "100", GroupKey = 6, GroupName = "理化要求" },
-            new() { Key = "pittingcorrosion", Label = "点腐蚀", Visible = true, Width = "100", GroupKey = 6, GroupName = "理化要求" },
-            new() { Key = "ferritecontent", Label = "金相检验", Visible = true, Width = "100", GroupKey = 6, GroupName = "理化要求" },
-            new() { Key = "macrostructure", Label = "低倍组织", Visible = false, Width = "100", GroupKey = 6, GroupName = "理化要求" },
+            new() { Key = "chemicalcomposition", Label = "化学分析(成品)", Visible = true, Width = "90", GroupKey = 6, GroupName = "理化要求" },
+            new() { Key = "hardnessrockwell", Label = "硬度(洛氏)", Visible = true, Width = "90", GroupKey = 6, GroupName = "理化要求" },
+            new() { Key = "hardnessbrinell", Label = "硬度(布氏)", Visible = false, Width = "70", GroupKey = 6, GroupName = "理化要求" },
+            new() { Key = "hardnessvickers", Label = "硬度(维氏)", Visible = false, Width = "70", GroupKey = 6, GroupName = "理化要求" },
+            new() { Key = "tensileroomtemp", Label = "拉伸(室温)", Visible = true, Width = "70", GroupKey = 6, GroupName = "理化要求" },
+            new() { Key = "tensilehightemp", Label = "拉伸(高温)", Visible = false, Width = "70", GroupKey = 6, GroupName = "理化要求" },
+            new() { Key = "weldjointtensile", Label = "焊接接头拉伸", Visible = false, Width = "80", GroupKey = 6, GroupName = "理化要求" },
+            new() { Key = "impacttest", Label = "冲击试验", Visible = false, Width = "60", GroupKey = 6, GroupName = "理化要求" },
+            new() { Key = "weldjointimpact", Label = "焊接接头冲击", Visible = false, Width = "80", GroupKey = 6, GroupName = "理化要求" },
+            new() { Key = "flatteningtest", Label = "压扁试验", Visible = true, Width = "60", GroupKey = 6, GroupName = "理化要求" },
+            new() { Key = "flaringtest", Label = "卷边试验", Visible = false, Width = "60", GroupKey = 6, GroupName = "理化要求" },
+            new() { Key = "expandingtest", Label = "扩口试验", Visible = true, Width = "60", GroupKey = 6, GroupName = "理化要求" },
+            new() { Key = "bendtest", Label = "弯曲试验", Visible = false, Width = "60", GroupKey = 6, GroupName = "理化要求" },
+            new() { Key = "weldjointbend", Label = "焊接接头弯曲", Visible = false, Width = "80", GroupKey = 6, GroupName = "理化要求" },
+            new() { Key = "grainsize", Label = "晶粒度", Visible = true, Width = "60", GroupKey = 6, GroupName = "理化要求" },
+            new() { Key = "intergranularcorrosion", Label = "晶间腐蚀", Visible = true, Width = "60", GroupKey = 6, GroupName = "理化要求" },
+            new() { Key = "pittingcorrosion", Label = "点腐蚀", Visible = true, Width = "60", GroupKey = 6, GroupName = "理化要求" },
+            new() { Key = "ferritecontent", Label = "金相检验", Visible = true, Width = "90", GroupKey = 6, GroupName = "理化要求" },
+            new() { Key = "macrostructure", Label = "低倍组织", Visible = false, Width = "60", GroupKey = 6, GroupName = "理化要求" },
             // === 记录信息 ===
             new() { Key = "createdby", Label = "创建人", Visible = false, Width = "100", GroupKey = 7, GroupName = "记录信息" },
-            new() { Key = "createdtime", Label = "创建时间", Visible = false, Width = "140", GroupKey = 7, GroupName = "记录信息" },
+            new() { Key = "createdtime", Label = "创建时间", Visible = false, Width = "120", GroupKey = 7, GroupName = "记录信息" },
             new() { Key = "updatedby", Label = "更新人", Visible = false, Width = "100", GroupKey = 7, GroupName = "记录信息" },
-            new() { Key = "updatedtime", Label = "更新时间", Visible = false, Width = "140", GroupKey = 7, GroupName = "记录信息" },
+            new() { Key = "updatedtime", Label = "更新时间", Visible = false, Width = "120", GroupKey = 7, GroupName = "记录信息" },
         };
     }
 
@@ -339,7 +332,7 @@
         foreach (var t in target)
         {
             if (savedByKey.TryGetValue(t.Key, out var pref))
-                t.Visible = pref.Visible;
+                { t.Visible = pref.Visible; t.UserWidth = pref.UserWidth; }
         }
         var savedKeys = saved.Select(s => s.Key).ToHashSet();
         var merged = saved

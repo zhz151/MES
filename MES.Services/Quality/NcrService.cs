@@ -307,6 +307,18 @@ public class NcrService : INcrService
             }
         }
 
+        // 「处置方式」为多选存储（英文 Key 逗号拼接，见 NcrDisposalKeys.NormalizeMulti），
+        // 通用 ApplyFilters 的 in 是整串精确相等匹配不到组合值 → 手工翻译为按项包含后摘除
+        if (query.Filters != null && query.Filters.Count > 0)
+        {
+            var disposalFilter = query.Filters.FirstOrDefault(f => string.Equals(f.Field, "DisposalMethod", StringComparison.OrdinalIgnoreCase));
+            if (disposalFilter != null)
+            {
+                queryable = queryable.ApplyMultiValueInFilter(nameof(Ncr.DisposalMethod), disposalFilter.Values, ",");
+                query.Filters.Remove(disposalFilter);
+            }
+        }
+
         // 工单号/牌号/规格已落库为快照列，直接走通用反射筛选
         queryable = queryable.ApplyFilters(query.Filters);
 
@@ -720,7 +732,11 @@ public class NcrService : INcrService
                     r.Specification,
                     r.ReportDate,
                     r.DisposalCompleteDate,
-                    r.AnalysisConfirmDate
+                    r.AnalysisConfirmDate,
+                    r.OnSiteAction,
+                    r.PersonCompleteDate,
+                    r.ActionPlanDate,
+                    r.ActionVerifyDate
                 })
                 .ToListAsync();
 
@@ -759,6 +775,10 @@ public class NcrService : INcrService
                 ["ReportDate"] = results.Select(x => x.ReportDate.ToString("yyyy-MM-dd")).Distinct().OrderBy(x => x).ToList(),
                 ["DisposalCompleteDate"] = results.Where(x => x.DisposalCompleteDate.HasValue).Select(x => x.DisposalCompleteDate!.Value.ToString("yyyy-MM-dd")).Distinct().OrderBy(x => x).ToList(),
                 ["AnalysisConfirmDate"] = results.Where(x => x.AnalysisConfirmDate.HasValue).Select(x => x.AnalysisConfirmDate!.Value.ToString("yyyy-MM-dd")).Distinct().OrderBy(x => x).ToList(),
+                ["OnSiteAction"] = results.Select(x => x.OnSiteAction).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
+                ["PersonCompleteDate"] = results.Where(x => x.PersonCompleteDate.HasValue).Select(x => x.PersonCompleteDate!.Value.ToString("yyyy-MM-dd")).Distinct().OrderBy(x => x).ToList(),
+                ["ActionPlanDate"] = results.Where(x => x.ActionPlanDate.HasValue).Select(x => x.ActionPlanDate!.Value.ToString("yyyy-MM-dd")).Distinct().OrderBy(x => x).ToList(),
+                ["ActionVerifyDate"] = results.Where(x => x.ActionVerifyDate.HasValue).Select(x => x.ActionVerifyDate!.Value.ToString("yyyy-MM-dd")).Distinct().OrderBy(x => x).ToList(),
             };
         }) ?? new Dictionary<string, List<string>>();
     }

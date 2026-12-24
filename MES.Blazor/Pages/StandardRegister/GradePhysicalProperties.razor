@@ -76,7 +76,7 @@
                     </MudText>
                 </div>
             </div>
-            <MudTable Breakpoint="Breakpoint.None" @ref="table"
+            <MudTable @ref="table"
                       T="GradePhysicalPropertyDto"
                       ServerData="@LoadDataFromServer"
                       Dense="true"
@@ -116,7 +116,7 @@
                     </MudTd>
                     @foreach (var col in _visibleColumns)
                     {
-                        <MudTd Class="@(col.Key == "Density" ? "text-center" : null)">@RenderCell(item, col)</MudTd>
+                        <MudTd Class="@col.GetAlignClass()">@RenderCell(item, col)</MudTd>
                     }
                     <MudTd Style="white-space: nowrap; width: 90px;">
                         @{

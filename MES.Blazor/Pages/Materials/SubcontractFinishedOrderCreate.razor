@@ -80,45 +80,45 @@
                     </div>
                 </div>
 
-                <MudTable T="FinishedOrderRow" Items="@_rows" Dense="true" Hover="true" Elevation="0" Class="sf-create-edit-table auto-table" SortMode="SortMode.None" FixedHeader="true">
+                <MudTable T="FinishedOrderRow" Items="@_rows" Dense="true" Hover="true" Elevation="0" Class="sf-create-edit-table auto-table" SortMode="SortMode.None">
                     <HeaderContent>
-                        <MudTh Style="min-width:50px;" data-group-key="0">行号</MudTh>
+                        <MudTh Style="width:50px;" data-group-key="0">行号</MudTh>
 
                         @* ① 基本信息 *@
-                        <MudTh Class="col-g3" Style="min-width:110px;" data-group-key="1">下单日期<span class="required-star">*</span></MudTh>
-                        <MudTh Class="col-g3" Style="min-width:140px;" data-group-key="1">委外单位<span class="required-star">*</span></MudTh>
-                        <MudTh Class="col-g3" Style="min-width:150px;" data-group-key="1">工单号</MudTh>
-                        <MudTh Class="col-g3" Style="min-width:120px;" data-group-key="1">加工内容</MudTh>
-                        <MudTh Class="col-g3" Style="min-width:80px;" data-group-key="1">回收率(%)<span class="required-star">*</span></MudTh>
-                        <MudTh Class="col-g3" Style="min-width:110px;" data-group-key="1">要求回收日<span class="required-star">*</span></MudTh>
-                        <MudTh Class="col-g3" Style="min-width:130px;" data-group-key="1">加工备注</MudTh>
+                        <MudTh Class="col-g3" data-group-key="1"><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">下单日期<span class="required-star">*</span></div></MudTh>
+                        <MudTh Class="col-g3" data-group-key="1"><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">委外单位<span class="required-star">*</span></div></MudTh>
+                        <MudTh Class="col-g3" data-group-key="1"><div style="display:inline-flex; align-items:center; gap:4px; width:210px;">工单号</div></MudTh>
+                        <MudTh Class="col-g3" data-group-key="1"><div style="display:inline-flex; align-items:center; gap:4px; width:90px;">加工内容</div></MudTh>
+                        <MudTh Class="col-g3" data-group-key="1"><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">回收率(%)<span class="required-star">*</span></div></MudTh>
+                        <MudTh Class="col-g3" data-group-key="1"><div style="display:inline-flex; align-items:center; gap:4px; width:90px;">要求回收日<span class="required-star">*</span></div></MudTh>
+                        <MudTh Class="col-g3" data-group-key="1"><div style="display:inline-flex; align-items:center; gap:4px; width:240px;">加工备注</div></MudTh>
 
                         @* ② 发出物料 *@
-                        <MudTh Class="col-g4 col-group-start" Style="min-width:90px;" data-group-key="2">委外物料<span class="required-star">*</span></MudTh>
-                        <MudTh Class="col-g4" Style="min-width:100px;" data-group-key="2">工厂牌号<span class="required-star">*</span></MudTh>
-                        <MudTh Class="col-g4" Style="min-width:120px;" data-group-key="2">规格<span class="required-star">*</span></MudTh>
-                        <MudTh Class="col-g4" Style="min-width:90px;" data-group-key="2">制造状态</MudTh>
-                        <MudTh Class="col-g4" Style="min-width:100px;" data-group-key="2">制态附录</MudTh>
-                        <MudTh Class="col-g4" Style="min-width:80px;" data-group-key="2"><span class="th-two-line">计划<br />支数</span></MudTh>
-                        <MudTh Class="col-g4" Style="min-width:100px;" data-group-key="2"><span class="th-two-line">计划<br />重量(kg)</span><span class="required-star">*</span></MudTh>
-                        <MudTh Class="col-g4" Style="min-width:80px;" data-group-key="2">计价单位</MudTh>
-                        <MudTh Class="col-g4" Style="min-width:90px;" data-group-key="2">单价</MudTh>
-                        <MudTh Class="col-g4" Style="min-width:100px;" data-group-key="2"><span class="th-two-line">估算<br />总价</span></MudTh>
+                        <MudTh Class="col-g4 col-group-start" data-group-key="2"><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">委外物料<span class="required-star">*</span></div></MudTh>
+                        <MudTh Class="col-g4" data-group-key="2"><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">工厂牌号<span class="required-star">*</span></div></MudTh>
+                        <MudTh Class="col-g4" data-group-key="2"><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">规格<span class="required-star">*</span></div></MudTh>
+                        <MudTh Class="col-g4" data-group-key="2"><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">制造状态</div></MudTh>
+                        <MudTh Class="col-g4" data-group-key="2"><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">制态附录</div></MudTh>
+                        <MudTh Class="col-g4" data-group-key="2"><div style="display:inline-flex; align-items:center; gap:4px; width:60px;"><span class="th-two-line">计划<br />支数</span></div></MudTh>
+                        <MudTh Class="col-g4" data-group-key="2"><div style="display:inline-flex; align-items:center; gap:4px; width:80px;"><span class="th-two-line">计划<br />重量(kg)</span><span class="required-star">*</span></div></MudTh>
+                        <MudTh Class="col-g4" data-group-key="2"><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">计价单位</div></MudTh>
+                        <MudTh Class="col-g4" data-group-key="2"><div style="display:inline-flex; align-items:center; gap:4px; width:70px;">单价</div></MudTh>
+                        <MudTh Class="col-g4" data-group-key="2"><div style="display:inline-flex; align-items:center; gap:4px; width:90px;"><span class="th-two-line">估算<br />总价</span></div></MudTh>
 
                         @* ③ 回收目标 *@
-                        <MudTh Class="col-g5 col-group-start" Style="min-width:120px;" data-group-key="3">目标规格<span class="required-star">*</span></MudTh>
-                        <MudTh Class="col-g5" Style="min-width:90px;" data-group-key="3">制造状态</MudTh>
-                        <MudTh Class="col-g5" Style="min-width:100px;" data-group-key="3">制态附录</MudTh>
-                        <MudTh Class="col-g5" Style="min-width:110px;" data-group-key="3"><span class="th-two-line">目标成品<br />支数</span><span class="required-star">*</span></MudTh>
-                        <MudTh Class="col-g5" Style="min-width:130px;" data-group-key="3"><span class="th-two-line">目标成品<br />重量(kg)</span><span class="required-star">*</span></MudTh>
+                        <MudTh Class="col-g5 col-group-start" data-group-key="3"><div style="display:inline-flex; align-items:center; gap:4px; width:90px;">目标规格<span class="required-star">*</span></div></MudTh>
+                        <MudTh Class="col-g5" data-group-key="3"><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">制造状态</div></MudTh>
+                        <MudTh Class="col-g5" data-group-key="3"><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">制态附录</div></MudTh>
+                        <MudTh Class="col-g5" data-group-key="3"><div style="display:inline-flex; align-items:center; gap:4px; width:60px;"><span class="th-two-line">目标成品<br />支数</span><span class="required-star">*</span></div></MudTh>
+                        <MudTh Class="col-g5" data-group-key="3"><div style="display:inline-flex; align-items:center; gap:4px; width:80px;"><span class="th-two-line">目标成品<br />重量(kg)</span><span class="required-star">*</span></div></MudTh>
 
                         @* ④ 强制完成（仅编辑模式） *@
                         @if (IsEditMode)
                         {
-                            <MudTh Style="min-width:80px;" data-group-key="0">强制完成</MudTh>
+                            <MudTh data-group-key="0"><div style="display:inline-flex; align-items:center; gap:4px; width:90px;">强制完成</div></MudTh>
                         }
 
-                        <MudTh Style="@($"min-width:{ActionWidth}px;")" data-group-key="0">操作</MudTh>
+                        <MudTh Style="@($"width:{ActionWidth}px;")" data-group-key="0">操作</MudTh>
                     </HeaderContent>
                     <RowTemplate Context="row">
                         <MudTd Class="text-center">

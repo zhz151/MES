@@ -2583,9 +2583,6 @@ namespace MES.Data.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
-                    b.Property<int>("BufferDays")
-                        .HasColumnType("int");
-
                     b.Property<string>("CreatedBy")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -2709,9 +2706,6 @@ namespace MES.Data.Migrations
                         .HasColumnType("decimal(18,2)");
 
                     b.Property<int>("DisplayOrder")
-                        .HasColumnType("int");
-
-                    b.Property<int?>("KeySectionOrder")
                         .HasColumnType("int");
 
                     b.Property<decimal?>("LowerLimitDays")

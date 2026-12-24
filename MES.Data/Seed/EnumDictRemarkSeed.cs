@@ -239,7 +239,6 @@ public static class EnumDictRemarkSeed
         ["ProductionFlowKey|Waiting"] = "批次流转判定：待料",
         ["ProductionFlowKey|Doubt"] = "批次流转判定：疑问",
         ["ProductionFlowKey|Skip"] = "批次流转判定：略",
-        ["ProductionOverviewRowKey|Polish"] = "生产量汇总专属行：荒管抛光",
         ["ProductStatus|RoughTube"] = "产类：荒管",
         ["ProductStatus|InProgress"] = "产类：在制",
         ["ProductStatus|Finished"] = "产类：成品",

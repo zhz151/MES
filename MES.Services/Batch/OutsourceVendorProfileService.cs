@@ -595,6 +595,7 @@ public class OutsourceVendorProfileService : IOutsourceVendorProfileService
                 ["ContactPhone"] = await query.Where(v => v.ContactPhone != null).Select(v => v.ContactPhone!).Distinct().OrderBy(x => x).ToListAsync(),
                 ["IsWorkshop"] = await query.Select(v => v.IsWorkshop.ToString()).Distinct().OrderBy(x => x).ToListAsync(),
                 ["IsActive"] = await query.Select(v => v.IsActive.ToString()).Distinct().OrderBy(x => x).ToListAsync(),
+                ["Remark"] = await query.Where(v => v.Remark != null).Select(v => v.Remark!).Distinct().OrderBy(x => x).ToListAsync(),
             };
 
         }) ?? new Dictionary<string, List<string>>();

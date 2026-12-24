@@ -97,7 +97,7 @@
             @{
                 var _groupHeaders = GetGroupHeaders();
                 var _totalTableWidth = CheckboxColumnWidth + ActionColumnWidth
-                    + _visibleColumns.Sum(c => int.TryParse(c.Width, out var w) ? w : 90);
+                    + _visibleColumns.Sum(c => c.GetEffectiveWidthPx(90));
             }
             @* 分组标题栏：紧贴表格列头上方 *@
             <div class="col-group-header-scroll">
@@ -113,7 +113,7 @@
                     }
                 </div>
             </div>
-            <MudTable Breakpoint="Breakpoint.None" @ref="table"
+            <MudTable @ref="table"
                       T="NdtInspectionReportDto"
                       ServerData="@LoadDataFromServer"
                       Dense="true"
@@ -134,7 +134,7 @@
                         var _isGroupStart = col.GroupKey.HasValue && col.GroupKey != _prevGk;
                         _prevGk = col.GroupKey;
                         <MudTh Class="@GetHeaderGroupCss(col.GroupKey, _isGroupStart)">
-                            <div style="display:inline-flex; align-items:center; gap:4px; width:@col.Width">
+                            <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">
                                 <span @onclick='() => ToggleSort(col.Key)' style="cursor:pointer" class="th-label">
                                     @col.Label@if (sortColumn == col.Key) {@(sortDescending ? " ▼" : " ▲")}
                                 </span>
@@ -167,7 +167,7 @@
                     {
                         var _isGroupStart2 = col.GroupKey.HasValue && col.GroupKey != _prevGk2;
                         _prevGk2 = col.GroupKey;
-                        <MudTd Class="@GetCellGroupCss(col.GroupKey, _isGroupStart2)">@RenderCell(item, col)</MudTd>
+                        <MudTd Class="@($"{GetCellGroupCss(col.GroupKey, _isGroupStart2)} {col.GetAlignClass()}")">@RenderCell(item, col)</MudTd>
                     }
                     <MudTd Style="white-space: nowrap; width: 90px;">
                         @{

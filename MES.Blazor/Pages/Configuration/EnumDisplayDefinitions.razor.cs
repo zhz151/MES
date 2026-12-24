@@ -45,11 +45,11 @@ public partial class EnumDisplayDefinitions
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "EnumKey",     Label = "枚举标识", SortKey = "enumkey",     FilterType = "string", IsRequired = true },
-        new() { Key = "Value",       Label = "枚举值",   SortKey = "value",       FilterType = "string", IsRequired = true },
-        new() { Key = "DisplayName", Label = "中文显示", SortKey = "displayname", FilterType = "string", IsRequired = true },
-        new() { Key = "DisplayOrder",Label = "显示顺序", SortKey = "displayorder",FilterType = null, IsRequired = true },
-        new() { Key = "Remark",      Label = "说明",     SortKey = "remark",      FilterType = "string" },
+        new() { Key = "EnumKey", Width = "150",     Label = "枚举标识", SortKey = "enumkey",     FilterType = "string", IsRequired = true },
+        new() { Key = "Value", Width = "120",       Label = "枚举值",   SortKey = "value",       FilterType = "string", IsRequired = true },
+        new() { Key = "DisplayName", Width = "80", Label = "中文显示", SortKey = "displayname", FilterType = "string", IsRequired = true },
+        new() { Key = "DisplayOrder", Width = "60",Label = "显示顺序", SortKey = "displayorder",FilterType = null, IsRequired = true },
+        new() { Key = "Remark", Width = "160",      Label = "说明",     SortKey = "remark",      FilterType = "string" },
     };
 
     /// <summary>枚举标识（类型名）→ 中文说明（下拉/表格展示用，纯显示辅助，不改存储值）</summary>
@@ -281,7 +281,9 @@ public partial class EnumDisplayDefinitions
 
     private async Task ResetColumnDisplay()
     {
-        _allColumns = GetAllColumnDefs();
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         await SaveColumnPrefs();
         if (table != null) await table.ReloadServerData();
     }
@@ -348,7 +350,11 @@ public partial class EnumDisplayDefinitions
             {
                 var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
                 if (match != null)
-                    match.Visible = s.Visible;
+                    {
+                        match.Visible = s.Visible;
+
+                        match.UserWidth = s.UserWidth;
+                    }
             }
             var reordered = new List<ColumnDef>();
             foreach (var s in saved)

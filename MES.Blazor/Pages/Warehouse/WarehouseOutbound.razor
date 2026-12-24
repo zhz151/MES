@@ -56,16 +56,18 @@
                         </MudButton>
                     </div>
                 </div>
-                <MudTable Items="@_items" Dense="true" Hover="true" Elevation="0" Striped="true" Class="auto-table mb-4">
+                <MudTable Items="@_items" Dense="true" Hover="true" Elevation="0" Class="auto-table mb-4">
                     <HeaderContent>
                         @foreach (var col in _visibleColumns)
                         {
-                            <MudTh Style="@($"width:{col.Width}px")">
-                                @col.Label
-                                @if (col.IsRequired)
-                                {
-                                    <span class="required-star">*</span>
-                                }
+                            <MudTh>
+                                <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">
+                                    @col.Label
+                                    @if (col.IsRequired)
+                                    {
+                                        <span class="required-star">*</span>
+                                    }
+                                </div>
                             </MudTh>
                         }
                         <MudTh Style="width:100px;">操作</MudTh>
@@ -76,7 +78,7 @@
                         }
                         @foreach (var col in _visibleColumns)
                         {
-                            var _cellAlignClass = IsNumericColumn(col.Key) ? "text-center" : "";
+                            var _cellAlignClass = col.IsNumericColumn() ? "text-center" : "";
                             <MudTd Class="@_cellAlignClass">@RenderCell(item, col, idx)</MudTd>
                         }
                         <MudTd>
@@ -172,35 +174,29 @@
     private List<ColumnDef> _visibleColumns =>
         _allColumns.Where(c => c.Visible).ToList();
 
-    // ========== 数值列（数据格居中） ==========
-    private static readonly HashSet<string> _centerColumnKeys = new(StringComparer.Ordinal)
-    {
-        "RemainingQuantity", "RemainingWeight", "RemainingMeters"
-    };
-    private static bool IsNumericColumn(string key) => _centerColumnKeys.Contains(key);
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "InventoryBatchNo",     Label = "入库号", Width = "120" },
-        new() { Key = "MaterialForm",         Label = "物料形态", Width = "100" },
-        new() { Key = "PlantGrade",           Label = "工厂牌号", Width = "120" },
-        new() { Key = "Specification",        Label = "规格", Width = "120" },
-        new() { Key = "HeatNo",               Label = "炉号", Width = "100" },
-        new() { Key = "RemainingQuantity",    Label = "剩余支数", Width = "80" },
-        new() { Key = "RemainingWeight",      Label = "剩余重量(kg)", Width = "80" },
-        new() { Key = "RemainingMeters",      Label = "剩余米数", Width = "80" },
+        new() { Key = "InventoryBatchNo",     Label = "入库号", Width = "90" },
+        new() { Key = "MaterialForm",         Label = "物料形态", Width = "60" },
+        new() { Key = "PlantGrade",           Label = "工厂牌号", Width = "60" },
+        new() { Key = "Specification",        Label = "规格", Width = "80" },
+        new() { Key = "HeatNo",               Label = "炉号", Width = "90" },
+        new() { Key = "RemainingQuantity",    Label = "剩余支数", Width = "60" },
+        new() { Key = "RemainingWeight",      Label = "剩余重量(kg)", Width = "70" },
+        new() { Key = "RemainingMeters",      Label = "剩余米数", Width = "60" },
         new() { Key = "OutboundDate",         Label = "出库日期", IsRequired = true, Width = "120" },
-        new() { Key = "OutboundQuantity",     Label = "出库支数", IsRequired = true, Width = "80" },
-        new() { Key = "OutboundWeight",       Label = "出库重量", IsRequired = true, Width = "80" },
-        new() { Key = "OutboundMeters",       Label = "出库米数", Width = "80" },
-        new() { Key = "OutboundType",         Label = "出库类型", IsRequired = true, Width = "120" },
-        new() { Key = "UsageDestination",     Label = "生产-领料类别", Width = "120" },
+        new() { Key = "OutboundQuantity",     Label = "出库支数", IsRequired = true, Width = "60" },
+        new() { Key = "OutboundWeight",       Label = "出库重量", IsRequired = true, Width = "60" },
+        new() { Key = "OutboundMeters",       Label = "出库米数", Width = "60" },
+        new() { Key = "OutboundType",         Label = "出库类型", IsRequired = true, Width = "60" },
+        new() { Key = "UsageDestination",     Label = "生产-领料类别", Width = "80" },
         new() { Key = "WorkOrderNo",          Label = "工单号(产/销)", Width = "120" },
-        new() { Key = "SourceOrderNo",        Label = "委外-委外单号", Width = "120" },
-        new() { Key = "ReturnSourceInventoryBatchNo", Label = "退货-原采购/委外号", Width = "160" },
-        new() { Key = "TargetWarehouse",      Label = "转出-目标仓库", Width = "140" },
-        new() { Key = "TargetCompany",        Label = "目标单位", IsRequired = true, Width = "120" },
-        new() { Key = "Remark",               Label = "备注", Width = "120" },
+        new() { Key = "SourceOrderNo",        Label = "委外-委外单号", Width = "90" },
+        new() { Key = "ReturnSourceInventoryBatchNo", Label = "退货-原采购/委外号", Width = "100" },
+        new() { Key = "TargetWarehouse",      Label = "转出-目标仓库", Width = "60" },
+        new() { Key = "TargetCompany",        Label = "目标单位", IsRequired = true, Width = "60" },
+        new() { Key = "Remark",               Label = "备注", Width = "160" },
     };
 
     // ========== 列适配（按仓库类型隐藏无关列） ==========
@@ -259,7 +255,9 @@
 
     private async Task ResetColumnDisplay()
     {
-        _allColumns = GetAllColumnDefs();
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         ApplyWarehouseDefaults();
         await SaveColumnPrefs();
     }
@@ -880,7 +878,11 @@
             {
                 var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
                 if (match != null)
-                    match.Visible = s.Visible;
+                    {
+                        match.Visible = s.Visible;
+
+                        match.UserWidth = s.UserWidth;
+                    }
             }
             var reordered = new List<ColumnDef>();
             foreach (var s in saved)

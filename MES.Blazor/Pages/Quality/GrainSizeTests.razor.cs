@@ -48,10 +48,6 @@ public partial class GrainSizeTests
     private List<ColumnDef> _allColumns = new();
     private List<ColumnDef> _visibleColumns => _allColumns.Where(c => c.IsApplicable && c.Visible).ToList();
 
-    // ========== 数值列（试样编号，数据格居中） ==========
-    private static readonly HashSet<string> _centerColumnKeys = new(StringComparer.Ordinal)
-    { "SampleNo" };
-    private static bool IsNumericColumn(ColumnDef col) => _centerColumnKeys.Contains(col.Key);
     // 列偏好版本号：默认列显隐收敛后 +1，强制旧持久化失效（key=col_prefs_grain-size-test_v2）
     // v2：列默认顺序调整为 检验标准→晶粒度测定方法→试样编号→试样尺寸→观察倍数→晶粒度级别
     private const string ColumnPrefsVersion = "v2";
@@ -59,18 +55,18 @@ public partial class GrainSizeTests
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "InspectionDate",    Label = "检验日期",   SortKey = "inspectiondate", FilterType = "date", Width = "110" },
-        new() { Key = "Inspector",         Label = "检验员",     SortKey = "inspector", FilterType = "string", Width = "80" },
-        new() { Key = "ProductionBatchNo",         Label = "生产批号",     SortKey = "productionbatchno", FilterType = "string", Width = "100" },
-        new() { Key = "Grade",             Label = "牌号",       SortKey = "grade", FilterType = "string", Width = "100" },
-        new() { Key = "Specification",     Label = "规格",       SortKey = "specification", FilterType = "string", Width = "100" },
-        new() { Key = "InspectionStandard",Label = "检验标准",   SortKey = "inspectionstandard", FilterType = "string", Width = "120" },
-        new() { Key = "GrainSizeMethod",   Label = "晶粒度测定方法", SortKey = "grainsizemethod", FilterType = "string", Width = "120" },
-        new() { Key = "SampleNo",          Label = "试样编号",   SortKey = "sampleno", Width = "80" },
-        new() { Key = "SampleSize",        Label = "试样尺寸",   SortKey = "samplesize", FilterType = "string", Width = "120" },
-        new() { Key = "Magnification",     Label = "观察倍数",   SortKey = "magnification", FilterType = "string", Width = "100" },
-        new() { Key = "GrainSizeGrade",    Label = "晶粒度级别", SortKey = "grainsizegrade", FilterType = "string", Width = "100" },
-        new() { Key = "Judgment",          Label = "判定",       SortKey = "judgment", FilterType = "string", Width = "80" },
+        new() { Key = "InspectionDate",    Label = "检验日期",   SortKey = "inspectiondate", FilterType = "date", Width = "120" },
+        new() { Key = "Inspector",         Label = "检验员",     SortKey = "inspector", FilterType = "string", Width = "100" },
+        new() { Key = "ProductionBatchNo",         Label = "生产批号",     SortKey = "productionbatchno", FilterType = "string", Width = "70" },
+        new() { Key = "Grade",             Label = "牌号",       SortKey = "grade", FilterType = "string", Width = "60" },
+        new() { Key = "Specification",     Label = "规格",       SortKey = "specification", FilterType = "string", Width = "80" },
+        new() { Key = "InspectionStandard",Label = "检验标准",   SortKey = "inspectionstandard", FilterType = "string", Width = "80" },
+        new() { Key = "GrainSizeMethod",   Label = "晶粒度测定方法", SortKey = "grainsizemethod", FilterType = "string", Width = "90" },
+        new() { Key = "SampleNo",          Label = "试样编号",   SortKey = "sampleno", Width = "60" },
+        new() { Key = "SampleSize",        Label = "试样尺寸",   SortKey = "samplesize", FilterType = "string", Width = "100" },
+        new() { Key = "Magnification",     Label = "观察倍数",   SortKey = "magnification", FilterType = "string", Width = "80" },
+        new() { Key = "GrainSizeGrade",    Label = "晶粒度级别", SortKey = "grainsizegrade", FilterType = "string", Width = "80" },
+        new() { Key = "Judgment",          Label = "判定",       SortKey = "judgment", FilterType = "string", Width = "60" },
         new() { Key = "UpdatedTime",       Label = "更新日期",   SortKey = "updatedtime", Width = "120", Visible = false },
     };
 
@@ -166,7 +162,7 @@ public partial class GrainSizeTests
     private async Task OnColumnToggle(ColumnDef col) => await SaveColumnPrefs();
     private async Task SaveColumnPrefs() => await ColumnPrefs.SaveAsync("grain-size-test", ColumnPrefsVersion, _allColumns);
     private async Task ResetColumnDisplay()
-    { _allColumns = GetAllColumnDefs(); await SaveColumnPrefs(); }
+    { var defaults = GetAllColumnDefs(); ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns); _allColumns = defaults; await SaveColumnPrefs(); }
     private async Task MoveColumnUp(ColumnDef col) => await SaveColumnPrefs();
     private async Task MoveColumnDown(ColumnDef col) => await SaveColumnPrefs();
 
@@ -177,7 +173,7 @@ public partial class GrainSizeTests
         if (saved.Count > 0)
         {
             foreach (var s in saved)
-            { var m = _allColumns.FirstOrDefault(c => c.Key == s.Key); if (m != null) m.Visible = s.Visible; }
+            { var m = _allColumns.FirstOrDefault(c => c.Key == s.Key); if (m != null) { m.Visible = s.Visible; m.UserWidth = s.UserWidth; } }
             var re = new List<ColumnDef>();
             foreach (var s in saved)
             { var m = _allColumns.FirstOrDefault(c => c.Key == s.Key); if (m != null && !re.Contains(m)) re.Add(m); }

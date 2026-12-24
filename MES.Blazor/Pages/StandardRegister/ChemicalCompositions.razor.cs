@@ -63,23 +63,23 @@ public partial class ChemicalCompositions
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "PlantGrade",   Label = "工厂牌号",     SortKey = "plantgrade", FilterType = "string", IsRequired = true, Width = "120" },
-        new() { Key = "Carbon",       Label = "C",           SortKey = "carbon", FilterType = "string", Width = "80" },
-        new() { Key = "Silicon",      Label = "Si",          SortKey = "silicon", FilterType = "string", Width = "80" },
-        new() { Key = "Manganese",    Label = "Mn",          SortKey = "manganese", FilterType = "string", Width = "80" },
-        new() { Key = "Phosphorus",   Label = "P",           SortKey = "phosphorus", FilterType = "string", Width = "80" },
-        new() { Key = "Sulfur",       Label = "S",           SortKey = "sulfur", FilterType = "string", Width = "80" },
-        new() { Key = "Nickel",       Label = "Ni",          SortKey = "nickel", FilterType = "string", Width = "80" },
-        new() { Key = "Chromium",     Label = "Cr",          SortKey = "chromium", FilterType = "string", Width = "80" },
-        new() { Key = "Molybdenum",   Label = "Mo",          SortKey = "molybdenum", FilterType = "string", Width = "80" },
-        new() { Key = "Copper",       Label = "Cu",          SortKey = "copper", FilterType = "string", Width = "80" },
-        new() { Key = "Nitrogen",     Label = "N",           SortKey = "nitrogen", FilterType = "string", Width = "80" },
-        new() { Key = "Niobium",      Label = "Nb",          SortKey = "niobium", FilterType = "string", Width = "80" },
-        new() { Key = "Titanium",     Label = "Ti",          SortKey = "titanium", FilterType = "string", Width = "80" },
-        new() { Key = "Iron",         Label = "Fe",          SortKey = "iron", FilterType = "string", Width = "80" },
-        new() { Key = "Aluminum",     Label = "Al",          SortKey = "aluminum", FilterType = "string", Width = "80" },
-        new() { Key = "Tungsten",     Label = "W",           SortKey = "tungsten", FilterType = "string", Width = "80" },
-        new() { Key = "Vanadium",     Label = "V",           SortKey = "vanadium", FilterType = "string", Width = "80" },
+        new() { Key = "PlantGrade",   Label = "工厂牌号",     SortKey = "plantgrade", FilterType = "string", IsRequired = true, Width = "60" },
+        new() { Key = "Carbon",       Label = "C",           SortKey = "carbon", FilterType = "string", Width = "60" },
+        new() { Key = "Silicon",      Label = "Si",          SortKey = "silicon", FilterType = "string", Width = "60" },
+        new() { Key = "Manganese",    Label = "Mn",          SortKey = "manganese", FilterType = "string", Width = "60" },
+        new() { Key = "Phosphorus",   Label = "P",           SortKey = "phosphorus", FilterType = "string", Width = "60" },
+        new() { Key = "Sulfur",       Label = "S",           SortKey = "sulfur", FilterType = "string", Width = "60" },
+        new() { Key = "Nickel",       Label = "Ni",          SortKey = "nickel", FilterType = "string", Width = "60" },
+        new() { Key = "Chromium",     Label = "Cr",          SortKey = "chromium", FilterType = "string", Width = "60" },
+        new() { Key = "Molybdenum",   Label = "Mo",          SortKey = "molybdenum", FilterType = "string", Width = "60" },
+        new() { Key = "Copper",       Label = "Cu",          SortKey = "copper", FilterType = "string", Width = "60" },
+        new() { Key = "Nitrogen",     Label = "N",           SortKey = "nitrogen", FilterType = "string", Width = "60" },
+        new() { Key = "Niobium",      Label = "Nb",          SortKey = "niobium", FilterType = "string", Width = "60" },
+        new() { Key = "Titanium",     Label = "Ti",          SortKey = "titanium", FilterType = "string", Width = "60" },
+        new() { Key = "Iron",         Label = "Fe",          SortKey = "iron", FilterType = "string", Width = "60" },
+        new() { Key = "Aluminum",     Label = "Al",          SortKey = "aluminum", FilterType = "string", Width = "60" },
+        new() { Key = "Tungsten",     Label = "W",           SortKey = "tungsten", FilterType = "string", Width = "60" },
+        new() { Key = "Vanadium",     Label = "V",           SortKey = "vanadium", FilterType = "string", Width = "60" },
         new() { Key = "PREN",         Label = "PREN腐蚀当量", SortKey = "pren", FilterType = "string", Width = "80" },
         new() { Key = "UpdatedTime",  Label = "更新日期",   SortKey = "updatedtime", Width = "120" },
     };
@@ -406,7 +406,9 @@ public partial class ChemicalCompositions
 
     private async Task ResetColumnDisplay()
     {
-        _allColumns = GetAllColumnDefs();
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         await SaveColumnPrefs();
     }
 
@@ -432,7 +434,10 @@ public partial class ChemicalCompositions
             {
                 var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
                 if (match != null)
-                    match.Visible = s.Visible;
+                    {
+                        match.Visible = s.Visible;
+                        match.UserWidth = s.UserWidth;
+                    }
             }
             var reordered = new List<ColumnDef>();
             foreach (var s in saved)

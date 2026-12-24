@@ -62,18 +62,18 @@ public partial class GradePhysicalProperties
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "StandardGrade",        Label = "标准牌号",            SortKey = "standardgrade",          FilterType = "string", IsRequired = true },
-        new() { Key = "StandardGradeCategory",Label = "标准牌号类别",        SortKey = "standardgradecategory",  FilterType = "string" },
-        new() { Key = "Density",              Label = "密度(g/cm³)",         SortKey = "density",                FilterType = "string", IsRequired = true },
-        new() { Key = "HeatTreatmentTemp",    Label = "热处理温度",          SortKey = "heattreatmenttemp",      FilterType = "string" },
-        new() { Key = "HardnessRockwell",     Label = "硬度(HRC/HRB)",       SortKey = "hardnessrockwell",       FilterType = "string" },
-        new() { Key = "HardnessVickers",      Label = "硬度(HV)",            SortKey = "hardnessvickers",        FilterType = "string" },
-        new() { Key = "HardnessBrinell",      Label = "硬度(HB)",            SortKey = "hardnessbrinell",        FilterType = "string" },
-        new() { Key = "TensileStrength",      Label = "抗拉强度(Rm)",        SortKey = "tensilestrength",        FilterType = "string" },
-        new() { Key = "YieldStrength02",      Label = "屈服强度(Rp0.2)",     SortKey = "yieldstrength02",        FilterType = "string" },
-        new() { Key = "YieldStrength10",      Label = "屈服强度(Rp1.0)",     SortKey = "yieldstrength10",        FilterType = "string" },
-        new() { Key = "Elongation",           Label = "延伸率(A%)",          SortKey = "elongation",             FilterType = "string" },
-        new() { Key = "GrainSize",            Label = "晶粒度",              SortKey = "grainsize",              FilterType = "string" },
+        new() { Key = "StandardGrade", Width = "80",        Label = "标准牌号",            SortKey = "standardgrade",          FilterType = "string", IsRequired = true },
+        new() { Key = "StandardGradeCategory", Width = "80",Label = "标准牌号类别",        SortKey = "standardgradecategory",  FilterType = "string" },
+        new() { Key = "Density", Width = "80",              Label = "密度(g/cm³)",         SortKey = "density",                FilterType = "string", IsRequired = true },
+        new() { Key = "HeatTreatmentTemp", Width = "80",    Label = "热处理温度",          SortKey = "heattreatmenttemp",      FilterType = "string" },
+        new() { Key = "HardnessRockwell", Width = "90",     Label = "硬度(HRC/HRB)",       SortKey = "hardnessrockwell",       FilterType = "string" },
+        new() { Key = "HardnessVickers", Width = "70",      Label = "硬度(HV)",            SortKey = "hardnessvickers",        FilterType = "string" },
+        new() { Key = "HardnessBrinell", Width = "70",      Label = "硬度(HB)",            SortKey = "hardnessbrinell",        FilterType = "string" },
+        new() { Key = "TensileStrength", Width = "90",      Label = "抗拉强度(Rm)",        SortKey = "tensilestrength",        FilterType = "string" },
+        new() { Key = "YieldStrength02", Width = "90",      Label = "屈服强度(Rp0.2)",     SortKey = "yieldstrength02",        FilterType = "string" },
+        new() { Key = "YieldStrength10", Width = "90",      Label = "屈服强度(Rp1.0)",     SortKey = "yieldstrength10",        FilterType = "string" },
+        new() { Key = "Elongation", Width = "80",           Label = "延伸率(A%)",          SortKey = "elongation",             FilterType = "string" },
+        new() { Key = "GrainSize", Width = "60",            Label = "晶粒度",              SortKey = "grainsize",              FilterType = "string" },
     };
 
     // ========== 服务端数据加载 ==========
@@ -234,7 +234,9 @@ public partial class GradePhysicalProperties
 
     private async Task ResetColumnDisplay()
     {
-        _allColumns = GetAllColumnDefs();
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
         await SaveColumnPrefs();
         if (table != null) await table.ReloadServerData();
     }
@@ -261,7 +263,11 @@ public partial class GradePhysicalProperties
             {
                 var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
                 if (match != null)
-                    match.Visible = s.Visible;
+                    {
+                        match.Visible = s.Visible;
+
+                        match.UserWidth = s.UserWidth;
+                    }
             }
             var reordered = new List<ColumnDef>();
             foreach (var s in saved)
