@@ -147,10 +147,10 @@ public partial class Employees
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
         new() { Key = "Code", Width = "60",          Label = "工号",         SortKey = "code",           FilterType = "string", IsRequired = true },
-        new() { Key = "Name", Width = "100",          Label = "姓名",         SortKey = "name",           FilterType = "string", IsRequired = true },
-        new() { Key = "SectionName", Width = "80",   Label = "工段",         SortKey = "sectionname",    FilterType = "string" },
-        new() { Key = "GroupName", Width = "160",     Label = "生产模式",       SortKey = "groupname",      FilterType = "string" },
-        new() { Key = "ReportDuties", Width = "160",  Label = "报工职责",     SortKey = "reportduties",   FilterType = "string" },
+        new() { Key = "Name", Width = "60",          Label = "姓名",         SortKey = "name",           FilterType = "string", IsRequired = true },
+        new() { Key = "SectionName", Width = "60",   Label = "工段",         SortKey = "sectionname",    FilterType = "string" },
+        new() { Key = "GroupName", Width = "60",     Label = "生产模式",       SortKey = "groupname",      FilterType = "string" },
+        new() { Key = "ReportDuties", Width = "60",  Label = "报工职责",     SortKey = "reportduties",   FilterType = "string" },
         new() { Key = "IsActive", Width = "60",      Label = "启用",         SortKey = "isactive",       FilterType = "boolean" },
         new() { Key = "Department", Width = "60",    Label = "岗位类别",     SortKey = "department",     FilterType = "string" },
         new() { Key = "Position", Width = "60",      Label = "岗位",         SortKey = "position",       FilterType = "string" },

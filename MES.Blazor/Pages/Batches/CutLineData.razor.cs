@@ -84,28 +84,28 @@ public partial class CutLineData
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
         // ===== 生产信息（子表冗余快照）=====
-        new() { Key = "ProductionBatchNo",   Label = "生产批号",   SortKey = "productionbatchno",   FilterType = "string", Width = "70", GroupKey = 1, GroupName = "生产信息" },
-        new() { Key = "WorkOrderNo",         Label = "工单号",     SortKey = "workorderno",         FilterType = "string", Width = "120", GroupKey = 1, GroupName = "生产信息" },
-        new() { Key = "SalesOrderNo",        Label = "订单号",     SortKey = "salesorderno",        FilterType = "string", Width = "90", GroupKey = 1, GroupName = "生产信息" },
-        new() { Key = "ProcessName",         Label = "生产模式",   SortKey = "processname",         FilterType = "string", Width = "80", GroupKey = 1, GroupName = "生产信息" },
-        new() { Key = "ManufacturingSpec",   Label = "制造规格",   SortKey = "manufacturingspec",   FilterType = "string", Width = "80", GroupKey = 1, GroupName = "生产信息" },
+        new() { Key = "ProductionBatchNo",   Label = "生产批号",   SortKey = "productionbatchno",   FilterType = "string", Width = "60", GroupKey = 1, GroupName = "生产信息" },
+        new() { Key = "WorkOrderNo",         Label = "工单号",     SortKey = "workorderno",         FilterType = "string", Width = "60", GroupKey = 1, GroupName = "生产信息" },
+        new() { Key = "SalesOrderNo",        Label = "订单号",     SortKey = "salesorderno",        FilterType = "string", Width = "60", GroupKey = 1, GroupName = "生产信息" },
+        new() { Key = "ProcessName",         Label = "生产模式",   SortKey = "processname",         FilterType = "string", Width = "60", GroupKey = 1, GroupName = "生产信息" },
+        new() { Key = "ManufacturingSpec",   Label = "制造规格",   SortKey = "manufacturingspec",   FilterType = "string", Width = "60", GroupKey = 1, GroupName = "生产信息" },
         new() { Key = "PlantGrade",          Label = "工厂牌号",   SortKey = "plantgrade",          FilterType = "string", Width = "60", GroupKey = 1, GroupName = "生产信息" },
         new() { Key = "TagNo",               Label = "挂牌号",     SortKey = "tagno",               FilterType = "string", Width = "60", GroupKey = 1, GroupName = "生产信息" },
         new() { Key = "ProductStatus",       Label = "产类",       SortKey = "productstatus",       FilterType = "string", Width = "60",  GroupKey = 1, GroupName = "生产信息" },
         // ===== 执行信息（父表）=====
-        new() { Key = "ExecDate",            Label = "执行日期",   SortKey = "execdate",            FilterType = "date",   Width = "120", GroupKey = 2, GroupName = "执行信息" },
+        new() { Key = "ExecDate",            Label = "执行日期",   SortKey = "execdate",            FilterType = "date",   Width = "60", GroupKey = 2, GroupName = "执行信息" },
         new() { Key = "Shift",               Label = "班次",       SortKey = "shift",               FilterType = "string", Width = "60",  GroupKey = 2, GroupName = "执行信息" },
-        new() { Key = "Operator",            Label = "操作人",     SortKey = "operator",            FilterType = "string", Width = "160",  GroupKey = 2, GroupName = "执行信息" },
-        new() { Key = "EquipmentName",       Label = "设备",       SortKey = "equipmentname",       FilterType = "string", Width = "70", GroupKey = 2, GroupName = "执行信息" },
-        new() { Key = "SectionName",         Label = "工段",       SortKey = "sectionname",         FilterType = "string", Width = "80",  GroupKey = 2, GroupName = "执行信息", Visible = false },
+        new() { Key = "Operator",            Label = "操作人",     SortKey = "operator",            FilterType = "string", Width = "60",  GroupKey = 2, GroupName = "执行信息" },
+        new() { Key = "EquipmentName",       Label = "设备",       SortKey = "equipmentname",       FilterType = "string", Width = "60", GroupKey = 2, GroupName = "执行信息" },
+        new() { Key = "SectionName",         Label = "工段",       SortKey = "sectionname",         FilterType = "string", Width = "60",  GroupKey = 2, GroupName = "执行信息", Visible = false },
         new() { Key = "SequenceNumber",      Label = "执行序号",   SortKey = "sequencenumber",                             Width = "60",  GroupKey = 2, GroupName = "执行信息", Visible = false },
         new() { Key = "Quantity",            Label = "加工支数",   SortKey = "quantity",                                   Width = "60",  GroupKey = 2, GroupName = "执行信息", Visible = false },
-        new() { Key = "Weight",              Label = "加工重量",   SortKey = "weight",                                     Width = "80",  GroupKey = 2, GroupName = "执行信息", Visible = false },
+        new() { Key = "Weight",              Label = "加工重量",   SortKey = "weight",                                     Width = "60",  GroupKey = 2, GroupName = "执行信息", Visible = false },
         // ===== 定尺明细（子表）=====
-        new() { Key = "FinishedCutLength",   Label = "成品切割长度(mm)", SortKey = "finishedcutlength",                  Width = "70", GroupKey = 3, GroupName = "定尺明细" },
+        new() { Key = "FinishedCutLength",   Label = "切割长度(mm)", SortKey = "finishedcutlength",                  Width = "60", GroupKey = 3, GroupName = "定尺明细" },
         new() { Key = "PostCutQuantity",     Label = "切后支数",   SortKey = "postcutquantity",                            Width = "60", GroupKey = 3, GroupName = "定尺明细" },
         new() { Key = "IsPreCut",            Label = "预成切",     SortKey = "isprecut",                                   Width = "60",  GroupKey = 3, GroupName = "定尺明细" },
-        new() { Key = "Remark",              Label = "行备注",     SortKey = "remark",              FilterType = "string", Width = "160", GroupKey = 3, GroupName = "定尺明细" },
+        new() { Key = "Remark",              Label = "行备注",     SortKey = "remark",              FilterType = "string", Width = "60", GroupKey = 3, GroupName = "定尺明细" },
         new() { Key = "SortOrder",           Label = "行序",       SortKey = "sortorder",                                  Width = "60",  GroupKey = 3, GroupName = "定尺明细", Visible = false },
     };
 
@@ -591,7 +591,7 @@ public partial class CutLineData
             }
             groupKey = gk;
             groupName = col.GroupName ?? "";
-            totalWidth += col.GetEffectiveWidthPx(100);
+            totalWidth += col.GetEffectiveWidthPx(60);
             count++;
             lastKey = gk;
         }

@@ -851,13 +851,13 @@
                                 </MudTd>
                             }
                             @if (GetPgCol("ManufacturingSpec").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.ManufacturingSpec" @bind-Value:after="() => OnManufacturingSpecChanged(pg)" Immediate="true" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
-                            @if (GetPgCol("OuterDiameterTolerance").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.OuterDiameterTolerance" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
-                            @if (GetPgCol("WallThicknessTolerance").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.WallThicknessTolerance" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
-                            @if (GetPgCol("ManufacturingLength").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.ManufacturingLength" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
-                            @if (GetPgCol("CuttingTreatment").Visible) { <MudTd><MudNumericField T="decimal?" @bind-Value="pg.CuttingTreatment" Dense="true" Variant="Variant.Outlined" Size="Size.Small" Format="G29" HideSpinButtons="true" /></MudTd> }
+                            @if (GetPgCol("OuterDiameterTolerance").Visible) { <MudTd Class="text-center"><MudTextField T="string" @bind-Value="pg.OuterDiameterTolerance" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
+                            @if (GetPgCol("WallThicknessTolerance").Visible) { <MudTd Class="text-center"><MudTextField T="string" @bind-Value="pg.WallThicknessTolerance" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
+                            @if (GetPgCol("ManufacturingLength").Visible) { <MudTd Class="text-center"><MudTextField T="string" @bind-Value="pg.ManufacturingLength" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
+                            @if (GetPgCol("CuttingTreatment").Visible) { <MudTd Class="text-center"><MudNumericField T="decimal?" @bind-Value="pg.CuttingTreatment" Dense="true" Variant="Variant.Outlined" Size="Size.Small" Format="G29" HideSpinButtons="true" /></MudTd> }
                             @if (GetPgCol("InnerDieSpec").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.InnerDieSpec" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
-                            @if (GetPgCol("HeatTreatmentTemp").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.HeatTreatmentTemp" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
-                            @if (GetPgCol("HeatTreatmentSoak").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.HeatTreatmentSoak" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
+                            @if (GetPgCol("HeatTreatmentTemp").Visible) { <MudTd Class="text-center"><MudTextField T="string" @bind-Value="pg.HeatTreatmentTemp" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
+                            @if (GetPgCol("HeatTreatmentSoak").Visible) { <MudTd Class="text-center"><MudTextField T="string" @bind-Value="pg.HeatTreatmentSoak" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
                             @if (GetPgCol("Remark").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.Remark" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
                             @foreach (var sc in _sectionCols)
                             {
@@ -1786,31 +1786,31 @@
     // 工单字段列默认定义（2026-12-24 抽出，供初始化与重置共用，确保「重置」恢复默认显隐与顺序）
     private static List<ColumnDef> BuildWorkOrderColumns() => new()
     {
-        new() { Key = "SalesOrderNo", Width = "90", Label = "源订单号", Visible = true },
+        new() { Key = "SalesOrderNo", Width = "60", Label = "源订单号", Visible = true },
         new() { Key = "MaterialName", Width = "60", Label = "物料名称", Visible = true },
         new() { Key = "DeliveryState", Width = "60", Label = "交货状态", Visible = true },
         new() { Key = "DeliveryStateAppendix", Width = "60", Label = "交态附录", Visible = true },
         new() { Key = "PlantGrade", Width = "60", Label = "工厂牌号", Visible = true },
-        new() { Key = "Specification", Width = "80", Label = "规格", Visible = true },
+        new() { Key = "Specification", Width = "60", Label = "规格", Visible = true },
         new() { Key = "LengthStatus", Width = "60", Label = "长度状态", Visible = true },
         new() { Key = "SettlementMethod", Width = "60", Label = "结算方式", Visible = true },
-        new() { Key = "StandardCode", Width = "110", Label = "产品标准编码", Visible = true },
+        new() { Key = "StandardCode", Width = "60", Label = "产品标准编码", Visible = true },
         new() { Key = "TotalQuantity", Width = "60", Label = "总支数", Visible = true },
-        new() { Key = "TotalWeight", Width = "80", Label = "总重量(kg)", Visible = true },
+        new() { Key = "TotalWeight", Width = "60", Label = "总重量(kg)", Visible = true },
         new() { Key = "OuterDiameterNegative", Width = "60", Label = "外径负公差", Visible = true },
         new() { Key = "OuterDiameterPositive", Width = "60", Label = "外径正公差", Visible = true },
         new() { Key = "WallThicknessNegative", Width = "60", Label = "壁厚负公差", Visible = true },
         new() { Key = "WallThicknessPositive", Width = "60", Label = "壁厚正公差", Visible = true },
         new() { Key = "MinLength", Width = "60", Label = "最小长度(mm)", Visible = true },
         new() { Key = "MaxLength", Width = "60", Label = "最大长度(mm)", Visible = true },
-        new() { Key = "SignDate", Width = "120", Label = "签订日期", Visible = false },
-        new() { Key = "DeliveryDate", Width = "120", Label = "交货日期", Visible = false },
+        new() { Key = "SignDate", Width = "60", Label = "签订日期", Visible = false },
+        new() { Key = "DeliveryDate", Width = "60", Label = "交货日期", Visible = false },
         new() { Key = "Salesman", Width = "60", Label = "业务员", Visible = false },
         new() { Key = "CustomerShortName", Width = "60", Label = "客户简称", Visible = true },
         new() { Key = "DelayPenalty", Width = "60", Label = "延期罚款", Visible = false },
-        new() { Key = "TotalMeters", Width = "70", Label = "总米数", Visible = false },
+        new() { Key = "TotalMeters", Width = "60", Label = "总米数", Visible = false },
         new() { Key = "TotalItemCount", Width = "60", Label = "总项次数", Visible = false },
-        new() { Key = "ItemDetails", Width = "160", Label = "明细", Visible = false },
+        new() { Key = "ItemDetails", Width = "60", Label = "明细", Visible = false },
     };
 
     private async Task InitWorkOrderColumnsAsync()
@@ -1871,7 +1871,7 @@
         new() { Key = "WallThicknessNegative", Width = "60", Label = "壁厚下差", Visible = true },
         new() { Key = "WallThicknessPositive", Width = "60", Label = "壁厚上差", Visible = true },
         new() { Key = "LengthDeviation", Width = "60", Label = "长度偏差", Visible = true },
-        new() { Key = "Straightness", Width = "70", Label = "直线度", Visible = true },
+        new() { Key = "Straightness", Width = "60", Label = "直线度", Visible = true },
         new() { Key = "Ovality", Width = "60", Label = "椭圆度", Visible = true },
         new() { Key = "SurfaceQuality", Width = "60", Label = "表面质量", Visible = true },
         new() { Key = "Roughness", Width = "60", Label = "粗糙度", Visible = true },
@@ -1881,11 +1881,11 @@
         new() { Key = "HydrostaticTest", Width = "60", Label = "液压检验", Visible = true },
         new() { Key = "UnderwaterPressure", Width = "60", Label = "水下气压", Visible = true },
         new() { Key = "EddyCurrent", Width = "60", Label = "涡流探伤", Visible = true },
-        new() { Key = "UltrasonicTest", Width = "80", Label = "超声波检验", Visible = true },
+        new() { Key = "UltrasonicTest", Width = "60", Label = "超声波检验", Visible = true },
         new() { Key = "PortColoring", Width = "60", Label = "渗透", Visible = true },
         new() { Key = "PipeCap", Width = "60", Label = "管帽", Visible = true },
         new() { Key = "ColorMarkRequirement", Width = "60", Label = "色标要求", Visible = true },
-        new() { Key = "PrintingContent", Width = "160", Label = "喷印内容", Visible = true },
+        new() { Key = "PrintingContent", Width = "60", Label = "喷印内容", Visible = true },
         new() { Key = "OtherRequirement", Width = "60", Label = "其他要求", Visible = true },
     };
 
@@ -2137,16 +2137,16 @@
     {
         var cols = new List<ColumnDef>
         {
-            new() { Key = "ProcessName", Width = "240", Label = "生产模式", Visible = true },
-            new() { Key = "ManufacturingSpec", Width = "120", Label = "制造规格", Visible = true },
-            new() { Key = "OuterDiameterTolerance", Width = "170", Label = "外径公差", Visible = true },
-            new() { Key = "WallThicknessTolerance", Width = "170", Label = "壁厚公差", Visible = true },
-            new() { Key = "ManufacturingLength", Width = "180", Label = "制造长度", Visible = true },
+            new() { Key = "ProcessName", Width = "60", Label = "生产模式", Visible = true },
+            new() { Key = "ManufacturingSpec", Width = "60", Label = "制造规格", Visible = true },
+            new() { Key = "OuterDiameterTolerance", Width = "60", Label = "外径公差", Visible = true },
+            new() { Key = "WallThicknessTolerance", Width = "60", Label = "壁厚公差", Visible = true },
+            new() { Key = "ManufacturingLength", Width = "60", Label = "制造长度", Visible = true },
             new() { Key = "CuttingTreatment", Width = "60", Label = "断切倍率", Visible = true },
             new() { Key = "InnerDieSpec", Width = "60", Label = "内模规", Visible = true },
-            new() { Key = "HeatTreatmentTemp", Width = "160", Label = "热处理温度", Visible = true },
+            new() { Key = "HeatTreatmentTemp", Width = "60", Label = "热处理温度", Visible = true },
             new() { Key = "HeatTreatmentSoak", Width = "60", Label = "保温时长", Visible = true },
-            new() { Key = "Remark", Width = "240", Label = "备注", Visible = true },
+            new() { Key = "Remark", Width = "60", Label = "备注", Visible = true },
         };
 
         // 生产工段列（从参数表加载启用工段，按 DisplayOrder 排序；失败降级为预置 39 键超集）。

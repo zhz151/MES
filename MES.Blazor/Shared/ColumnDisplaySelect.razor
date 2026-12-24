@@ -115,11 +115,11 @@
     public bool ShowCommonFields { get; set; }
 
     /// <summary>
-    /// 列未配置默认宽度时的回落宽度（px），默认 100。
+    /// 列未配置默认宽度时的回落宽度（px），默认 60。
     /// 用于面板始终显示具体宽度数值，不出现空值/占位文字。
     /// </summary>
     [Parameter]
-    public int FallbackWidthPx { get; set; } = 100;
+    public int FallbackWidthPx { get; set; } = 60;
 
     /// <summary>
     /// 列未配置默认宽度时按列解析实际宽度（px）的委托（如页面 GetColWidth(key)），优先级高于 FallbackWidthPx。
@@ -207,7 +207,7 @@
             var resolved = DefaultWidthResolver(col);
             if (resolved > 0) return resolved;
         }
-        return FallbackWidthPx > 0 ? FallbackWidthPx : 100;
+        return FallbackWidthPx > 0 ? FallbackWidthPx : 60;
     }
 
     /// <summary>

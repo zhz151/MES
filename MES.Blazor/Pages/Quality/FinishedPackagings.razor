@@ -48,18 +48,16 @@
                 </MudItem>
                 <MudItem xs="12" md="6">
                     <div style="display:flex; gap:8px;">
-                        <div style="flex:1; min-width:0;">
-                            <MudTextField T="string" Label="包装日期从" Value="_dateFrom"
-                                          ValueChanged="@OnDateFromChanged" Immediate="true"
-                                          DebounceInterval="500"
-                                          Placeholder="yyyy-MM-dd" />
-                        </div>
-                        <div style="flex:1; min-width:0;">
-                            <MudTextField T="string" Label="包装日期至" Value="_dateTo"
-                                          ValueChanged="@OnDateToChanged" Immediate="true"
-                                          DebounceInterval="500"
-                                          Placeholder="yyyy-MM-dd" />
-                        </div>
+                        <MudTextField T="string" Label="包装日期从" Value="_dateFrom"
+                                      ValueChanged="@OnDateFromChanged" Immediate="true"
+                                      DebounceInterval="500"
+                                      Placeholder="yyyy-MM-dd"
+                                      Style="flex:1;min-width:0" />
+                        <MudTextField T="string" Label="包装日期至" Value="_dateTo"
+                                      ValueChanged="@OnDateToChanged" Immediate="true"
+                                      DebounceInterval="500"
+                                      Placeholder="yyyy-MM-dd"
+                                      Style="flex:1;min-width:0" />
                     </div>
                 </MudItem>
             </MudGrid>

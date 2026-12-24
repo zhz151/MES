@@ -42,18 +42,17 @@
                 <div style="overflow-x: auto;" class="mb-6">
                     <MudTable Items="@_headerDummy" Dense="true" Hover="true" Elevation="0" Class="auto-table">
                         <HeaderContent>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:130px;">订单号<span class="required-star">*</span></div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:130px;">订单号</div></MudTh>
                             <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">签订日期<span class="required-star">*</span></div></MudTh>
                             <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">业务员</div></MudTh>
                             <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">客户简称</div></MudTh>
                         </HeaderContent>
                         <RowTemplate>
                             <MudTd>
-                                <MudTextField T="string"
-                                              @bind-Value="headerData.OrderNumber"
-                                              Dense="true"
-                                              Variant="Variant.Outlined"
-                                              Size="Size.Small" />
+                                @* 订单号按编号规则（系统-单据编号规则 SalesOrder）由后端生成，此处仅只读预览 *@
+                                <div style="min-height: 40px; display: flex; align-items: center;" class="@(string.IsNullOrEmpty(_nextOrderNumber) ? "text-hint" : "")">
+                                    @(string.IsNullOrEmpty(_nextOrderNumber) ? "保存时自动生成" : _nextOrderNumber)
+                                </div>
                             </MudTd>
                             <MudTd>
                                 <MudTextField T="string"
@@ -458,7 +457,6 @@
 
     private class OrderHeaderViewModel
     {
-        public string OrderNumber { get; set; } = string.Empty;
         public string SignDateStr { get; set; } = DateTime.Today.ToString("yyyy-MM-dd");
         public string SelectedSalesman { get; set; } = string.Empty;
         public string SelectedCustomerShortName { get; set; } = string.Empty;
@@ -562,6 +560,7 @@
     private List<CustomerProfileDto> allCustomers = new();
     private List<DictValueInfoDto> appendixOptions = new();
     private int? _selectedCustomerId;
+    private string? _nextOrderNumber;
     private bool isSubmitting = false;
     private bool isLoading = true;
     private bool _isArrowNavSetup;
@@ -828,15 +827,22 @@
 
         try
         {
-            // 并行加载：客户列表、产品标准、牌号对照、交态附录字典（四者无依赖关系）
+            // 并行加载：客户列表、产品标准、牌号对照、交态附录字典、订单号预览（五者无依赖关系）
             var customersTask = CustomerService.GetAllAsync();
             var standardsTask = StandardService.GetAllAsync();
             var gradesTask = GradeMappingService.GetAllAsync();
             var appendixTask = LoadAppendixOptionsAsync();
-            await Task.WhenAll(customersTask, standardsTask, gradesTask, appendixTask);
+            var nextOrderNoTask = OrderService.GetNextOrderNumberAsync();
+            await Task.WhenAll(customersTask, standardsTask, gradesTask, appendixTask, nextOrderNoTask);
 
             // 处理客户数据
             allCustomers = await customersTask;
+
+            // 下一个订单号（按编号规则预览；失败时留空，保存仍由后端生成）
+            var nextOrderNoResult = await nextOrderNoTask;
+            _nextOrderNumber = nextOrderNoResult.Success && !string.IsNullOrWhiteSpace(nextOrderNoResult.Data)
+                ? nextOrderNoResult.Data
+                : null;
 
             // 产品和牌号数据已并行完成
             var standardsResult = await standardsTask;
@@ -868,11 +874,6 @@
         var warnings = new List<string>();
 
         // 1. 验证基本信息
-        if (string.IsNullOrEmpty(headerData.OrderNumber))
-        {
-            errors.Add("订单号不能为空");
-        }
-
         if (string.IsNullOrEmpty(headerData.SignDateStr))
         {
             errors.Add("请填写签订日期");
@@ -1060,7 +1061,6 @@
 
         var request = new CreateSalesOrderRequest
         {
-            OrderNumber = headerData.OrderNumber,
             SignDate = DateTime.Parse(headerData.SignDateStr),
             CustomerId = _selectedCustomerId!.Value,
             Items = items

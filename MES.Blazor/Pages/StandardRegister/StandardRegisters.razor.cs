@@ -66,11 +66,11 @@ public partial class StandardRegisters
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "standardno", Width = "120",        Label = "标准号",     SortKey = "standardno",        FilterType = "string", IsRequired = true },
-        new() { Key = "standardname", Width = "160",      Label = "标准名称",   SortKey = "standardname",      FilterType = "string", IsRequired = true },
-        new() { Key = "refspecification", Width = "80",  Label = "引用规范",   SortKey = "refspecification",  FilterType = "string" },
+        new() { Key = "standardno", Width = "60",        Label = "标准号",     SortKey = "standardno",        FilterType = "string", IsRequired = true },
+        new() { Key = "standardname", Width = "60",      Label = "标准名称",   SortKey = "standardname",      FilterType = "string", IsRequired = true },
+        new() { Key = "refspecification", Width = "60",  Label = "引用规范",   SortKey = "refspecification",  FilterType = "string" },
         new() { Key = "standardlevel", Width = "60",     Label = "标准级别",   SortKey = "standardlevel",     FilterType = "string" },
-        new() { Key = "manufacturemethod", Width = "70", Label = "制造方式",   SortKey = "manufacturemethod", FilterType = "string" },
+        new() { Key = "manufacturemethod", Width = "60", Label = "制造方式",   SortKey = "manufacturemethod", FilterType = "string" },
         new() { Key = "steeltype", Width = "60",         Label = "钢类",       SortKey = "steeltype",         FilterType = "string" },
     };
 

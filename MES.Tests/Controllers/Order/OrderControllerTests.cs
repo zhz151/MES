@@ -74,10 +74,24 @@ public class OrderControllerTests : ControllerTestBase
     }
 
     [Fact]
+    public async Task GetNextOrderNumber_ReturnsOk()
+    {
+        // Arrange
+        _serviceMock.Setup(x => x.GetNextOrderNumberAsync()).ReturnsAsync("A2612001");
+
+        // Act
+        var result = await _controller.GetNextOrderNumber();
+
+        // Assert
+        var (_, response) = AssertOk<ApiResponse<string>>(result);
+        Assert.Equal("A2612001", response.Data);
+    }
+
+    [Fact]
     public async Task Create_ReturnsOk()
     {
         // Arrange
-        var request = new CreateSalesOrderRequest { OrderNumber = "SO001" };
+        var request = new CreateSalesOrderRequest();
         var dto = new SalesOrderListDto { Id = 1, OrderNumber = "SO001" };
         _serviceMock.Setup(x => x.CreateAsync(request)).ReturnsAsync(dto);
 

@@ -33,11 +33,11 @@ public partial class StandardWorkDays
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "SectionName", Width = "80",     Label = "工段名称",   SortKey = "sectionname",     FilterType = null, IsRequired = true },
+        new() { Key = "SectionName", Width = "60",     Label = "工段名称",   SortKey = "sectionname",     FilterType = null, IsRequired = true },
         new() { Key = "SectionKey", Width = "60",      Label = "稳定 Key",   SortKey = "sectionkey",      FilterType = null },
         new() { Key = "DisplayOrder", Width = "60",    Label = "显示顺序",   SortKey = "displayorder",    FilterType = null, IsRequired = true },
         new() { Key = "IsEnabled", Width = "60",       Label = "启用",       SortKey = "isenabled",       FilterType = null },
-        new() { Key = "Remark", Width = "160",          Label = "备注",       SortKey = "remark",          FilterType = null },
+        new() { Key = "Remark", Width = "60",          Label = "备注",       SortKey = "remark",          FilterType = null },
     };
 
     // ========== 服务端数据加载 ==========

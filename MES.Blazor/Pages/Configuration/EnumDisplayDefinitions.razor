@@ -38,14 +38,24 @@
 
             <!-- 枚举筛选 -->
             <MudGrid>
-                <MudItem xs="12" md="4">
+                <MudItem xs="12" md="6">
+                    <MudTextField T="string"
+                                  Label="模糊搜索 - 枚举标识/枚举值/中文显示/说明"
+                                  Value="_searchKeyword" ValueExpression="@(() => _searchKeyword)"
+                                  ValueChanged="@OnSearchChanged"
+                                  Immediate="true"
+                                  DebounceInterval="500"
+                                  Adornment="Adornment.End"
+                                  AdornmentIcon="@Icons.Material.Filled.Search" />
+                </MudItem>
+                <MudItem xs="12" md="6">
                     <MudSelect T="string"
                                Label="按枚举筛选"
                                Value="_selectedEnumKey"
                                ValueChanged="@OnEnumKeyChanged"
                                Dense="true"
-                               Variant="Variant.Outlined"
-                               ClearIcon="@Icons.Material.Filled.ClearAll">
+                               Variant="Variant.Outlined">
+                        <MudSelectItem T="string" Value="@((string?)null)">不限</MudSelectItem>
                         @foreach (var key in _enumKeys)
                         {
                             <MudSelectItem T="string" Value="@key">@GetEnumKeyText(key)</MudSelectItem>

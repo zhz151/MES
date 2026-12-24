@@ -54,7 +54,7 @@
                                              OnColumnToggle="OnColumnToggle"
                                              OnMoveUp="MoveColumnUp"
                                              OnMoveDown="MoveColumnDown"
-                                             FallbackWidthPx="90" />
+                                             FallbackWidthPx="60" />
                         <MudButton Variant="Variant.Text" Size="Size.Small"
                                    Color="Color.Default"
                                    StartIcon="@Icons.Material.Filled.RestartAlt"
@@ -151,14 +151,14 @@
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "MaintOrderNo", Width = "120",   Label = "保养单号" },
-        new() { Key = "Location", Width = "70",       Label = "区域车间", IsRequired = true },
-        new() { Key = "EquipmentName", Width = "70",  Label = "设备名称", IsRequired = true },
+        new() { Key = "MaintOrderNo", Width = "60",   Label = "保养单号" },
+        new() { Key = "Location", Width = "60",       Label = "区域车间", IsRequired = true },
+        new() { Key = "EquipmentName", Width = "60",  Label = "设备名称", IsRequired = true },
         new() { Key = "EquipmentCode", Width = "60",  Label = "设备编号" },
-        new() { Key = "ActualDate", Width = "80",     Label = "保养日期" },
-        new() { Key = "Executor", Width = "100",       Label = "保养人" },
+        new() { Key = "ActualDate", Width = "60",     Label = "保养日期" },
+        new() { Key = "Executor", Width = "60",       Label = "保养人" },
         new() { Key = "ExecutionSummary", Width = "60", Label = "执行简述" },
-        new() { Key = "Remark", Width = "160",         Label = "备注" },
+        new() { Key = "Remark", Width = "60",         Label = "备注" },
     };
 
     private async Task OnColumnToggle(ColumnDef col)

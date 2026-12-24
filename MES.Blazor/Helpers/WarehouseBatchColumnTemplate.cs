@@ -433,8 +433,8 @@ public static class WarehouseBatchColumnTemplate
 
     /// <summary>
     /// 统一列宽（px）：统一走 <see cref="ColumnWidthDefaults"/> 单一来源（与显示类列表一致）。
-    /// InboundDateStr 沿用旧兜底 140，其余未收录键沿用 120。
+    /// 未收录键（含 InboundDateStr）兜底 60。
     /// </summary>
     public static int Width(string key)
-        => ColumnWidthDefaults.Resolve(key, key == CreateDateKey ? 140 : 120);
+        => ColumnWidthDefaults.Resolve(key, 60);
 }

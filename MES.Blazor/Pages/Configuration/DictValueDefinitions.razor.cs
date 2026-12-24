@@ -45,12 +45,12 @@ public partial class DictValueDefinitions
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "DictKey", Width = "150",     Label = "字典标识", SortKey = "dictkey",     FilterType = "string", IsRequired = true },
-        new() { Key = "Value", Width = "120",       Label = "英文 Key", SortKey = "value",       FilterType = "string", IsRequired = true },
-        new() { Key = "DisplayName", Width = "80", Label = "中文显示", SortKey = "displayname", FilterType = "string", IsRequired = true },
+        new() { Key = "DictKey", Width = "60",     Label = "字典标识", SortKey = "dictkey",     FilterType = "string", IsRequired = true },
+        new() { Key = "Value", Width = "60",       Label = "英文 Key", SortKey = "value",       FilterType = "string", IsRequired = true },
+        new() { Key = "DisplayName", Width = "60", Label = "中文显示", SortKey = "displayname", FilterType = "string", IsRequired = true },
         new() { Key = "DisplayOrder", Width = "60",Label = "显示顺序", SortKey = "displayorder",FilterType = null, IsRequired = true },
         new() { Key = "IsEnabled", Width = "60",   Label = "启用",     SortKey = "isenabled",   FilterType = "boolean" },
-        new() { Key = "Remark", Width = "160",      Label = "说明",     SortKey = "remark",      FilterType = "string" },
+        new() { Key = "Remark", Width = "60",      Label = "说明",     SortKey = "remark",      FilterType = "string" },
     };
 
     /// <summary>字典标识 → 中文说明（下拉/表格展示用）；工段/生产模式由专门配置表管理不在此列</summary>
@@ -173,6 +173,14 @@ public partial class DictValueDefinitions
         _selectedDictKey = string.IsNullOrEmpty(value) ? null : value;
         _restoredPageIndex = 0;
         _isFirstLoad = true;
+        await SavePageStateAsync();
+        if (table != null) await table.ReloadServerData();
+    }
+
+    private async Task OnSearchChanged(string value)
+    {
+        _searchKeyword = value ?? string.Empty;
+        _resetToFirstPage = true;
         await SavePageStateAsync();
         if (table != null) await table.ReloadServerData();
     }

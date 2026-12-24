@@ -85,37 +85,37 @@ public partial class EntrustedOutboundHistory
     {
         var cols = new List<ColumnDef>
         {
-            new() { Key = "EntrustedBatchNo",  Label = "台账编号",   SortKey = "entrustedbatchno",  FilterType = "string", Width = "90" },
-            new() { Key = "FullOrderNo",       Label = "加工单号",   SortKey = "fullorderno",       Width = "90" },
-            new() { Key = "CustomerName",      Label = "委托客户",   SortKey = "customername",      FilterType = "string", Width = "80" },
+            new() { Key = "EntrustedBatchNo",  Label = "台账编号",   SortKey = "entrustedbatchno",  FilterType = "string", Width = "60" },
+            new() { Key = "FullOrderNo",       Label = "加工单号",   SortKey = "fullorderno",       Width = "60" },
+            new() { Key = "CustomerName",      Label = "委托客户",   SortKey = "customername",      FilterType = "string", Width = "60" },
         };
 
         // 成品区：加工单号后追加「入库类型」，生产批号后再接来料形态等 4 列
         if (IsFinished)
         {
-            cols.Add(new() { Key = "InboundType", Label = "入库类型", SortKey = "inboundtype", FilterType = "enum", Width = "80",
+            cols.Add(new() { Key = "InboundType", Label = "入库类型", SortKey = "inboundtype", FilterType = "enum", Width = "60",
                 EnumOptions = DisplayHelper.GetEnumFilterOptions<EntrustedInboundType>() });
         }
 
         // 生产批号仅成品区台账有值（来料区来料无生产批次），来料区隐藏该列
-        cols.Add(new() { Key = "ProcessingBatchNo", Label = "生产批号", SortKey = "processingbatchno", FilterType = "string", Width = "80", IsApplicable = IsFinished });
+        cols.Add(new() { Key = "ProcessingBatchNo", Label = "生产批号", SortKey = "processingbatchno", FilterType = "string", Width = "60", IsApplicable = IsFinished });
 
         cols.AddRange(new ColumnDef[]
         {
             new() { Key = "MaterialForm",        Label = "来料形态", SortKey = "materialform",        FilterType = "enum",   Width = "60",
                 EnumOptions = DisplayHelper.GetEnumFilterOptions<MaterialForm>() },
-            new() { Key = "StandardGrade",       Label = "标准牌号", SortKey = "standardgrade",       FilterType = "string", Width = "80" },
-            new() { Key = "Specification",       Label = "规格",     SortKey = "specification",       FilterType = "string", Width = "80" },
+            new() { Key = "StandardGrade",       Label = "标准牌号", SortKey = "standardgrade",       FilterType = "string", Width = "60" },
+            new() { Key = "Specification",       Label = "规格",     SortKey = "specification",       FilterType = "string", Width = "60" },
             new() { Key = "ManufacturingStatus", Label = "制造状态", SortKey = "manufacturingstatus", FilterType = "enum",   Width = "60",
                 EnumOptions = DisplayHelper.GetEnumFilterOptions<DeliveryState>() },
             new() { Key = "OutboundType",      Label = "出库类型",   SortKey = "outboundtype",      FilterType = "enum",   Width = "60",
                 EnumOptions = DisplayHelper.GetEnumFilterOptions<EntrustedOutboundType>() },
             new() { Key = "OutboundQuantity",  Label = "出库支数",   SortKey = "outboundquantity",  Width = "60" },
             new() { Key = "OutboundWeight",    Label = "出库重量(kg)", SortKey = "outboundweight",  Width = "60" },
-            new() { Key = "OutboundDate",      Label = "出库日期",   SortKey = "outbounddate",      Width = "120" },
-            new() { Key = "Remark",            Label = "备注",       SortKey = "remark",            FilterType = "string", Width = "160" },
-            new() { Key = "CreatedBy",         Label = "创建人",     SortKey = "createdby",         FilterType = "string", Width = "100", Visible = false },
-            new() { Key = "CreatedTime",       Label = "创建时间",   SortKey = "createdtime",       FilterType = "string", Width = "120", Visible = false },
+            new() { Key = "OutboundDate",      Label = "出库日期",   SortKey = "outbounddate",      Width = "60" },
+            new() { Key = "Remark",            Label = "备注",       SortKey = "remark",            FilterType = "string", Width = "60" },
+            new() { Key = "CreatedBy",         Label = "创建人",     SortKey = "createdby",         FilterType = "string", Width = "60", Visible = false },
+            new() { Key = "CreatedTime",       Label = "创建时间",   SortKey = "createdtime",       FilterType = "string", Width = "60", Visible = false },
         });
 
         return cols;

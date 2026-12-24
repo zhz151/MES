@@ -99,7 +99,7 @@
                                                   Variant="Variant.Outlined"
                                                   Class="my-n2" Style="width:115px;" />
                                 </MudTd>
-                                <MudTd>
+                                <MudTd Class="text-center">
                                     <MudTextField Dense="true" T="string"
                                                   Value="@item.OdToleranceStr"
                                                   ValueChanged="@((string v) => { item.OdToleranceStr = v; })"
@@ -107,7 +107,7 @@
                                                   Variant="Variant.Outlined"
                                                   Class="my-n2" Style="width:115px;" />
                                 </MudTd>
-                                <MudTd>
+                                <MudTd Class="text-center">
                                     <MudTextField Dense="true" T="string"
                                                   Value="@item.WtToleranceStr"
                                                   ValueChanged="@((string v) => { item.WtToleranceStr = v; })"
@@ -128,7 +128,7 @@
                                         }
                                     </MudSelect>
                                 </MudTd>
-                                <MudTd>
+                                <MudTd Class="text-center">
                                     <div class="d-flex" Style="gap:2px;">
                                         <MudNumericField Dense="true" HideSpinButtons="true" T="decimal?" Format="G29"
                                                          Value="@item.MinLength"
@@ -172,7 +172,7 @@
                                         }
                                     </MudSelect>
                                 </MudTd>
-                                <MudTd>
+                                <MudTd Class="text-center">
                                     <MudNumericField Dense="true" HideSpinButtons="true" T="int?"
                                                      Value="@item.RequiredPiece"
                                                      ValueChanged="@((int? v) => { item.RequiredPiece = v; })"
@@ -181,7 +181,7 @@
                                                      Min="0"
                                                      Class="my-n2" Style="width:75px;" />
                                 </MudTd>
-                                <MudTd>
+                                <MudTd Class="text-center">
                                     <MudNumericField Dense="true" HideSpinButtons="true" T="decimal" Format="G29"
                                                      Value="@item.RequiredWeight"
                                                      ValueChanged="@((decimal v) => { item.RequiredWeight = v; })"
@@ -190,7 +190,7 @@
                                                      Min="0"
                                                      Class="my-n2" Style="width:75px;" />
                                 </MudTd>
-                                <MudTd>
+                                <MudTd Class="text-center">
                                     <MudNumericField Dense="true" HideSpinButtons="true" T="int?"
                                                      Value="@item.InputMultiple"
                                                      ValueChanged="@((int? v) => { item.InputMultiple = v; })"

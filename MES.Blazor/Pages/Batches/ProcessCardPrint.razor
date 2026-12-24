@@ -185,7 +185,7 @@
             <div id="process-card-print-list-table">
             @{
                 var _groupHeaders = GetGroupHeaders();
-                var _totalTableWidth = _visibleColumns.Sum(c => c.GetEffectiveWidthPx(100)) + 40 + 90;
+                var _totalTableWidth = _visibleColumns.Sum(c => c.GetEffectiveWidthPx(60)) + 40 + 90;
             }
             @* 工具栏 *@
             <div class="list-toolbar">
@@ -353,7 +353,7 @@
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
         // ===== Group 1: 批次基本信息 =====
-        new() { Key = "ProductionBatchNo",            Label = "生产批号", SortKey = "productionbatchno", FilterType = "string", Width = "70", GroupKey = 1, GroupName = "批次基本信息" },
+        new() { Key = "ProductionBatchNo",            Label = "生产批号", SortKey = "productionbatchno", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "批次基本信息" },
         new() { Key = "TagNo",              Label = "挂牌号",   SortKey = "tagno", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "批次基本信息" },
         new() { Key = "Status",             Label = "状态",     SortKey = "status", FilterType = "enum", Width = "60", GroupKey = 1, GroupName = "批次基本信息",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<BatchStatus>() },
@@ -361,22 +361,22 @@
             EnumOptions = DisplayHelper.GetEnumFilterOptions<ProductionType>() },
         new() { Key = "ManufacturingItem",  Label = "制造物品", SortKey = "manufacturingitem", FilterType = "enum", Width = "60", GroupKey = 1, GroupName = "批次基本信息",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<OrderMatch>() },
-        new() { Key = "CreatedTime",        Label = "创建时间", SortKey = "createdtime", FilterType = "date", Width = "120", GroupKey = 1, GroupName = "批次基本信息" },
+        new() { Key = "CreatedTime",        Label = "创建时间", SortKey = "createdtime", FilterType = "date", Width = "60", GroupKey = 1, GroupName = "批次基本信息" },
 
         // ===== Group 2: 工单信息（仅显示 订单号，其余默认隐藏，2026-09-08 用户决策）=====
-        new() { Key = "WorkOrderNo",        Label = "工单号",   SortKey = "workorderno", FilterType = "string", Width = "120", GroupKey = 2, GroupName = "工单信息", Visible = false },
-        new() { Key = "SalesOrderNo",       Label = "订单号",   SortKey = "salesorderno", FilterType = "string", Width = "90", GroupKey = 2, GroupName = "工单信息" },
+        new() { Key = "WorkOrderNo",        Label = "工单号",   SortKey = "workorderno", FilterType = "string", Width = "60", GroupKey = 2, GroupName = "工单信息", Visible = false },
+        new() { Key = "SalesOrderNo",       Label = "订单号",   SortKey = "salesorderno", FilterType = "string", Width = "60", GroupKey = 2, GroupName = "工单信息" },
 
         // ===== Group 3: 生产执行 =====
-        new() { Key = "CurrentExecDate",    Label = "截止执行日", SortKey = "currentexecdate", FilterType = "date", Width = "120", GroupKey = 3, GroupName = "生产执行" },
-        new() { Key = "CurrentGroupName",   Label = "当前生产模式", SortKey = "currentgroupname", FilterType = "string", Width = "150", GroupKey = 3, GroupName = "生产执行" },
+        new() { Key = "CurrentExecDate",    Label = "截止执行日", SortKey = "currentexecdate", FilterType = "date", Width = "60", GroupKey = 3, GroupName = "生产执行" },
+        new() { Key = "CurrentGroupName",   Label = "当前生产模式", SortKey = "currentgroupname", FilterType = "string", Width = "60", GroupKey = 3, GroupName = "生产执行" },
         new() { Key = "CurrentSpec",        Label = "当前规格", SortKey = "currentspec", FilterType = "string", Width = "60", GroupKey = 3, GroupName = "生产执行" },
         new() { Key = "CurrentSectionName", Label = "当前工段", SortKey = "currentsectionname", FilterType = "string", Width = "60", GroupKey = 3, GroupName = "生产执行" },
-        new() { Key = "CurrentEquipmentName", Label = "当前设备", SortKey = "currentequipmentname", FilterType = "string", Width = "70", GroupKey = 3, GroupName = "生产执行" },
+        new() { Key = "CurrentEquipmentName", Label = "当前设备", SortKey = "currentequipmentname", FilterType = "string", Width = "60", GroupKey = 3, GroupName = "生产执行" },
         new() { Key = "CurrentOutsource",   Label = "当前委外", SortKey = "currentoutsource", FilterType = "string", Width = "60", GroupKey = 3, GroupName = "生产执行" },
         new() { Key = "NextSectionName",    Label = "下一工段", SortKey = "nextsectionname", FilterType = "string", Width = "60", GroupKey = 3, GroupName = "生产执行" },
         new() { Key = "CorrespondingSpec",  Label = "对应规格", SortKey = "correspondingspec", FilterType = "string", Width = "60", GroupKey = 3, GroupName = "生产执行" },
-        new() { Key = "NextProcess",        Label = "下一生产模式", SortKey = "nextprocess", FilterType = "string", Width = "90", GroupKey = 3, GroupName = "生产执行" },
+        new() { Key = "NextProcess",        Label = "下一生产模式", SortKey = "nextprocess", FilterType = "string", Width = "60", GroupKey = 3, GroupName = "生产执行" },
     };
 
     // ========== 列选择操作 ==========
@@ -459,7 +459,7 @@
         new() { BlockKey = "Warehouse", Key = "SourceProductionNo", Label = "源生产批号", Visible = false, RowIndex = 1, ColumnIndex = 12, ColumnWeight = 5 },
         new() { BlockKey = "Warehouse", Key = "SourceRemark", Label = "原料备注", Visible = false, RowIndex = 1, ColumnIndex = 13, ColumnWeight = 6 },
         new() { BlockKey = "Warehouse", Key = "CurrentValidQty", Label = "有效原料支数", Visible = false, RowIndex = 1, ColumnIndex = 14, ColumnWeight = 3 },
-        new() { BlockKey = "Warehouse", Key = "CurrentValidWeight", Label = "有效原料重量(kg)", Visible = false, RowIndex = 1, ColumnIndex = 15, ColumnWeight = 4 },
+        new() { BlockKey = "Warehouse", Key = "CurrentValidWeight", Label = "有效原料(kg)", Visible = false, RowIndex = 1, ColumnIndex = 15, ColumnWeight = 4 },
 
         // === 工单信息 行1（快照：工单号/交货日期/延期罚款/结算方式/标准编码可见；源订单号隐藏）===
         new() { BlockKey = "WorkOrder", Key = "WorkOrderNo", Label = "工单号", Visible = true, RowIndex = 1, ColumnIndex = 1, ColumnWeight = 5 },
@@ -1233,7 +1233,7 @@
             }
             groupKey = gk;
             groupName = col.GroupName ?? "";
-            totalWidth += col.GetEffectiveWidthPx(100);
+            totalWidth += col.GetEffectiveWidthPx(60);
             count++;
             lastKey = gk;
         }

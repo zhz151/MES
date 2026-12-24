@@ -431,8 +431,8 @@ namespace MES.Data.Migrations
 
                     b.Property<string>("VendorCode")
                         .IsRequired()
-                        .HasMaxLength(6)
-                        .HasColumnType("nvarchar(6)");
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
 
                     b.Property<string>("VendorFullName")
                         .HasMaxLength(150)
@@ -4503,8 +4503,8 @@ namespace MES.Data.Migrations
 
                     b.Property<string>("SupplierCode")
                         .IsRequired()
-                        .HasMaxLength(6)
-                        .HasColumnType("nvarchar(6)");
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
 
                     b.Property<string>("SupplierFullName")
                         .IsRequired()

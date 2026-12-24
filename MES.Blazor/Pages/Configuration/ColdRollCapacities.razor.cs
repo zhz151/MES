@@ -37,13 +37,13 @@ public partial class ColdRollCapacities
     {
         new() { Key = "ProcessType", Width = "60",   Label = "冷轧类型",   SortKey = "processtype",   IsRequired = true },
         new() { Key = "BilletSpec", Width = "60",    Label = "轧坯规格",   SortKey = "billetspec",    IsRequired = true },
-        new() { Key = "RollingSpec", Width = "80",   Label = "轧制规格",   SortKey = "rollingspec",   IsRequired = true },
+        new() { Key = "RollingSpec", Width = "60",   Label = "轧制规格",   SortKey = "rollingspec",   IsRequired = true },
         new() { Key = "ProductStatus", Width = "60", Label = "产类",       SortKey = "productstatus" },
-        new() { Key = "MachineNo", Width = "90",     Label = "机台号",     SortKey = "machineno" },
-        new() { Key = "DailyOutput", Width = "70",   Label = "单机单日量(kg)", SortKey = "dailyoutput" },
+        new() { Key = "MachineNo", Width = "60",     Label = "机台号",     SortKey = "machineno" },
+        new() { Key = "DailyOutput", Width = "60",   Label = "单机单日量(kg)", SortKey = "dailyoutput" },
         new() { Key = "SampleCount", Width = "60",   Label = "样本次数",   SortKey = "samplecount" },
-        new() { Key = "LastConfirmedAt", Width = "120", Label = "最近确认", SortKey = "lastconfirmedat" },
-        new() { Key = "UpdatedTime", Width = "120",   Label = "更新时间",   SortKey = "updatedtime" },
+        new() { Key = "LastConfirmedAt", Width = "60", Label = "最近确认", SortKey = "lastconfirmedat" },
+        new() { Key = "UpdatedTime", Width = "60",   Label = "更新时间",   SortKey = "updatedtime" },
     };
 
     // ========== 服务端数据加载 ==========

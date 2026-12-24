@@ -127,57 +127,60 @@ else
                                       Adornment="Adornment.End"
                                       AdornmentIcon="@Icons.Material.Filled.Search" />
                     </MudItem>
-                    <MudItem xs="12" md="3">
-                        <MudTextField T="string"
-                                      Value="_dateFrom"
-                                      ValueChanged="@OnDateFromChanged"
-                                      Placeholder="yyyy-MM-dd"
-                                      Label="入库日期从"
-                                      Immediate="true"
-                                      DebounceInterval="500"
-                                     />
+                    <MudItem xs="12" md="6">
+                        <div style="display:flex; gap:8px;">
+                            <MudTextField T="string"
+                                          Value="_dateFrom"
+                                          ValueChanged="@OnDateFromChanged"
+                                          Placeholder="yyyy-MM-dd"
+                                          Label="入库日期从"
+                                          Immediate="true"
+                                          DebounceInterval="500"
+                                          Style="flex:1;min-width:0"
+                                          />
+                            <MudTextField T="string"
+                                          Value="_dateTo"
+                                          ValueChanged="@OnDateToChanged"
+                                          Placeholder="yyyy-MM-dd"
+                                          Label="入库日期至"
+                                          Immediate="true"
+                                          DebounceInterval="500"
+                                          Style="flex:1;min-width:0"
+                                          />
+                        </div>
                     </MudItem>
-                    <MudItem xs="12" md="3">
-                        <MudTextField T="string"
-                                      Value="_dateTo"
-                                      ValueChanged="@OnDateToChanged"
-                                      Placeholder="yyyy-MM-dd"
-                                      Label="入库日期至"
-                                      Immediate="true"
-                                      DebounceInterval="500"
-                                     />
-                    </MudItem>
-                    <AuthorizeView Roles="@Roles.Policies.WarehouseEdit">
-                        <MudItem xs="12" Class="d-flex align-center justify-end">
-                            <MudButton Variant="@(_outboundMode ? Variant.Filled : Variant.Outlined)"
-                                       Color="Color.Warning"
-                                       StartIcon="@Icons.Material.Filled.FilterList"
-                                       OnClick="ToggleOutboundMode"
-                                       Size="Size.Small"
-                                       Class="mr-2">
-                                @if (_outboundMode)
-                                {
-                                    <span>退出筛选</span>
-                                }
-                                else
-                                {
-                                    <span>出库筛选</span>
-                                }
-                            </MudButton>
+                </MudGrid>
+
+                <AuthorizeView Roles="@Roles.Policies.WarehouseEdit">
+                    <div class="d-flex align-center justify-end mb-2">
+                        <MudButton Variant="@(_outboundMode ? Variant.Filled : Variant.Outlined)"
+                                   Color="Color.Warning"
+                                   StartIcon="@Icons.Material.Filled.FilterList"
+                                   OnClick="ToggleOutboundMode"
+                                   Size="Size.Small"
+                                   Class="mr-2">
                             @if (_outboundMode)
                             {
-                                <MudButton Variant="Variant.Filled"
-                                           Color="Color.Warning"
-                                           StartIcon="@Icons.Material.Filled.ExitToApp"
-                                           Disabled="@(_selectedItems.Count == 0)"
-                                           OnClick="NavigateToOutbound"
-                                           Size="Size.Small">
-                                    批量出库 (@_selectedItems.Count)
-                                </MudButton>
+                                <span>退出筛选</span>
                             }
-                        </MudItem>
-                    </AuthorizeView>
-                </MudGrid>
+                            else
+                            {
+                                <span>出库筛选</span>
+                            }
+                        </MudButton>
+                        @if (_outboundMode)
+                        {
+                            <MudButton Variant="Variant.Filled"
+                                       Color="Color.Warning"
+                                       StartIcon="@Icons.Material.Filled.ExitToApp"
+                                       Disabled="@(_selectedItems.Count == 0)"
+                                       OnClick="NavigateToOutbound"
+                                       Size="Size.Small">
+                                批量出库 (@_selectedItems.Count)
+                            </MudButton>
+                        }
+                    </div>
+                </AuthorizeView>
 
                 <!-- 工具栏 -->
                 <div class="list-toolbar">

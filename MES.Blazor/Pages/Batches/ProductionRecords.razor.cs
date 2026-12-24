@@ -304,42 +304,42 @@ public partial class ProductionRecords
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
         // ===== Group 1: 执行信息 =====
-        new() { Key = "ExecDate",          Label = "执行日期",   SortKey = "execdate", FilterType = "date", Width = "120", GroupKey = 1, GroupName = "执行信息" },
-        new() { Key = "ProductionBatchNo",           Label = "生产批号",   SortKey = "productionbatchno",           FilterType = "string", Width = "70", GroupKey = 1, GroupName = "执行信息" },
+        new() { Key = "ExecDate",          Label = "执行日期",   SortKey = "execdate", FilterType = "date", Width = "60", GroupKey = 1, GroupName = "执行信息" },
+        new() { Key = "ProductionBatchNo",           Label = "生产批号",   SortKey = "productionbatchno",           FilterType = "string", Width = "60", GroupKey = 1, GroupName = "执行信息" },
         new() { Key = "TagNo",             Label = "挂牌号",     SortKey = "tagno",             FilterType = "string", Width = "60", GroupKey = 1, GroupName = "执行信息", Visible = false },
-        new() { Key = "WorkOrderNo",       Label = "工单号",     SortKey = "workorderno",       FilterType = "string", Width = "120", GroupKey = 1, GroupName = "执行信息" },
+        new() { Key = "WorkOrderNo",       Label = "工单号",     SortKey = "workorderno",       FilterType = "string", Width = "60", GroupKey = 1, GroupName = "执行信息" },
         // 订单号默认隐藏（可在列选择器中手动打开）
-        new() { Key = "SalesOrderNo",      Label = "订单号",     SortKey = "salesorderno",      FilterType = "string", Width = "90", GroupKey = 1, GroupName = "执行信息", Visible = false },
-        new() { Key = "ProcessName",       Label = "生产模式",   SortKey = "processname",       FilterType = "string", Width = "80", GroupKey = 1, GroupName = "执行信息" },
-        new() { Key = "SectionName",       Label = "工段名称",   SortKey = "sectionname",       FilterType = "string", Width = "80", GroupKey = 1, GroupName = "执行信息" },
+        new() { Key = "SalesOrderNo",      Label = "订单号",     SortKey = "salesorderno",      FilterType = "string", Width = "60", GroupKey = 1, GroupName = "执行信息", Visible = false },
+        new() { Key = "ProcessName",       Label = "生产模式",   SortKey = "processname",       FilterType = "string", Width = "60", GroupKey = 1, GroupName = "执行信息" },
+        new() { Key = "SectionName",       Label = "工段名称",   SortKey = "sectionname",       FilterType = "string", Width = "60", GroupKey = 1, GroupName = "执行信息" },
         new() { Key = "PlantGrade",        Label = "工厂牌号",   SortKey = "plantgrade",        FilterType = "string", Width = "60", GroupKey = 1, GroupName = "执行信息" },
-        new() { Key = "ManufacturingSpec", Label = "制造规格",   SortKey = "manufacturingspec", FilterType = "string", Width = "80", GroupKey = 1, GroupName = "执行信息" },
+        new() { Key = "ManufacturingSpec", Label = "制造规格",   SortKey = "manufacturingspec", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "执行信息" },
         new() { Key = "AttachmentCount",   Label = "照片",       Width = "60", GroupKey = 1, GroupName = "执行信息" },
         new() { Key = "SequenceNumber",    Label = "执行序号",   SortKey = "sequencenumber", Width = "60", GroupKey = 1, GroupName = "执行信息", Visible = false },
         // 2026-11-03：记录来源（入缸环节，扫码/手工）+ 系统更新时间，默认隐藏、可筛选
         new() { Key = "DataSource",        Label = "数据来源",   SortKey = "datasource",        FilterType = "enum", Width = "60", GroupKey = 1, GroupName = "执行信息", Visible = false,
             EnumOptions = DisplayHelper.GetDataSourceOptions() },
-        new() { Key = "UpdatedTime",       Label = "更新时间",   SortKey = "updatedtime",       FilterType = "date", Width = "120", GroupKey = 1, GroupName = "执行信息", Visible = false },
+        new() { Key = "UpdatedTime",       Label = "更新时间",   SortKey = "updatedtime",       FilterType = "date", Width = "60", GroupKey = 1, GroupName = "执行信息", Visible = false },
 
         // ===== Group 2: 产出数据 =====
-        new() { Key = "EquipmentName",     Label = "设备名称",   SortKey = "equipmentname",     FilterType = "string", Width = "70", GroupKey = 2, GroupName = "产出数据" },
+        new() { Key = "EquipmentName",     Label = "设备名称",   SortKey = "equipmentname",     FilterType = "string", Width = "60", GroupKey = 2, GroupName = "产出数据" },
         new() { Key = "Shift",             Label = "班次",       SortKey = "shift",             FilterType = "string", Width = "60", GroupKey = 2, GroupName = "产出数据" },
-        new() { Key = "Operator",          Label = "操作人",     SortKey = "operator",          FilterType = "string", Width = "160", GroupKey = 2, GroupName = "产出数据" },
+        new() { Key = "Operator",          Label = "操作人",     SortKey = "operator",          FilterType = "string", Width = "60", GroupKey = 2, GroupName = "产出数据" },
         new() { Key = "Quantity",          Label = "加工支数",   SortKey = "quantity", Width = "60", GroupKey = 2, GroupName = "产出数据" },
-        new() { Key = "Weight",            Label = "加工重量",   SortKey = "weight", Width = "80", GroupKey = 2, GroupName = "产出数据" },
+        new() { Key = "Weight",            Label = "加工重量",   SortKey = "weight", Width = "60", GroupKey = 2, GroupName = "产出数据" },
         new() { Key = "ProductStatus",      Label = "产类",       SortKey = "productstatus",         FilterType = "string", Width = "60", GroupKey = 2, GroupName = "产出数据" },
-        new() { Key = "Remark",            Label = "备注",       SortKey = "remark",            FilterType = "string", Width = "160", GroupKey = 2, GroupName = "产出数据" },
+        new() { Key = "Remark",            Label = "备注",       SortKey = "remark",            FilterType = "string", Width = "60", GroupKey = 2, GroupName = "产出数据" },
         // 定尺子表：行内按钮打开只读弹窗（成品长度 / 切后支数 / 预成切 / 备注）；录入/编辑在「生产记录编辑页」维护
         new() { Key = "CutLines",          Label = "定尺子表",   Width = "60", GroupKey = 2, GroupName = "产出数据" },
         // 2026-11-12：余料未切量（仅「定尺」工段有值；纯标识文本，不参与任何判定）
-        new() { Key = "UncutRemainderRemark", Label = "余料未切量", SortKey = "uncutremainderremark", FilterType = "string", Width = "80", GroupKey = 2, GroupName = "产出数据" },
+        new() { Key = "UncutRemainderRemark", Label = "余料未切量", SortKey = "uncutremainderremark", FilterType = "string", Width = "60", GroupKey = 2, GroupName = "产出数据" },
 
         // ===== Group 5: 酸洗去油完工信息（仅去油/酸洗行，入缸-出缸 1:1） =====
         new() { Key = "OutTankStatus",       Label = "出缸状态",   SortKey = "outtankstatus",     FilterType = "enum", Width = "60", GroupKey = 5, GroupName = "酸洗去油完工信息",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<PicklingStatus>() },
-        new() { Key = "CompletedDate",       Label = "完工日期",   SortKey = "completeddate",     FilterType = "date", Width = "120", GroupKey = 5, GroupName = "酸洗去油完工信息" },
+        new() { Key = "CompletedDate",       Label = "完工日期",   SortKey = "completeddate",     FilterType = "date", Width = "60", GroupKey = 5, GroupName = "酸洗去油完工信息" },
         new() { Key = "CompletedShift",      Label = "完工班次",   SortKey = "completedshift",    FilterType = "string", Width = "60", GroupKey = 5, GroupName = "酸洗去油完工信息", Visible = false },
-        new() { Key = "CompletedOperator",   Label = "完工操作人", SortKey = "completedoperator", FilterType = "string", Width = "160", GroupKey = 5, GroupName = "酸洗去油完工信息" },
+        new() { Key = "CompletedOperator",   Label = "完工操作人", SortKey = "completedoperator", FilterType = "string", Width = "60", GroupKey = 5, GroupName = "酸洗去油完工信息" },
         new() { Key = "CompletedRemark",     Label = "完工备注",   SortKey = "completedremark",   FilterType = "string", Width = "60", GroupKey = 5, GroupName = "酸洗去油完工信息", Visible = false },
         // 2026-11-03：完工（出缸）来源与记录来源相互独立（手工入缸 + 扫码出缸 是合法组合）
         new() { Key = "CompletedDataSource", Label = "完工来源",   SortKey = "completeddatasource", FilterType = "enum", Width = "60", GroupKey = 5, GroupName = "酸洗去油完工信息", Visible = false,
@@ -1424,7 +1424,7 @@ public partial class ProductionRecords
 
             groupKey = gk;
             groupName = col.GroupName ?? "";
-            totalWidth += col.GetEffectiveWidthPx(100);
+            totalWidth += col.GetEffectiveWidthPx(60);
             count++;
             lastKey = gk;
         }

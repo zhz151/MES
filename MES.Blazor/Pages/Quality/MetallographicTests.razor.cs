@@ -56,21 +56,21 @@ public partial class MetallographicTests
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "InspectionDate",     Label = "检验日期",         SortKey = "inspectiondate", FilterType = "date", Width = "120" },
-        new() { Key = "Inspector",          Label = "检验员",           SortKey = "inspector", FilterType = "string", Width = "100" },
-        new() { Key = "ProductionBatchNo",          Label = "生产批号",         SortKey = "productionbatchno", FilterType = "string", Width = "70" },
+        new() { Key = "InspectionDate",     Label = "检验日期",         SortKey = "inspectiondate", FilterType = "date", Width = "60" },
+        new() { Key = "Inspector",          Label = "检验员",           SortKey = "inspector", FilterType = "string", Width = "60" },
+        new() { Key = "ProductionBatchNo",          Label = "生产批号",         SortKey = "productionbatchno", FilterType = "string", Width = "60" },
         new() { Key = "Grade",              Label = "牌号",             SortKey = "grade", FilterType = "string", Width = "60" },
-        new() { Key = "Specification",      Label = "规格",             SortKey = "specification", FilterType = "string", Width = "80" },
-        new() { Key = "InspectionStandard", Label = "检验标准",         SortKey = "inspectionstandard", FilterType = "string", Width = "80" },
+        new() { Key = "Specification",      Label = "规格",             SortKey = "specification", FilterType = "string", Width = "60" },
+        new() { Key = "InspectionStandard", Label = "检验标准",         SortKey = "inspectionstandard", FilterType = "string", Width = "60" },
         new() { Key = "SampleNo",           Label = "试样编号",         SortKey = "sampleno", Width = "60" },
-        new() { Key = "SampleSize",         Label = "试样尺寸(mm)",     SortKey = "samplesize", FilterType = "string", Width = "100" },
-        new() { Key = "EtchingMethod",      Label = "浸蚀方式",         SortKey = "etchingmethod", FilterType = "string", Width = "110" },
+        new() { Key = "SampleSize",         Label = "试样尺寸(mm)",     SortKey = "samplesize", FilterType = "string", Width = "60" },
+        new() { Key = "EtchingMethod",      Label = "浸蚀方式",         SortKey = "etchingmethod", FilterType = "string", Width = "60" },
         new() { Key = "ElectrolyticVoltage",Label = "电解电压",         SortKey = "electrolyticvoltage", FilterType = "string", Width = "60" },
         new() { Key = "ElectrolyticTime",   Label = "电解时间",         SortKey = "electrolytictime", FilterType = "string", Width = "60" },
-        new() { Key = "Magnification",      Label = "检测观察倍数",     SortKey = "magnification", FilterType = "string", Width = "80" },
-        new() { Key = "FerriteContent",     Label = "铁素体含量(%)",   SortKey = "ferritecontent", Width = "90" },
+        new() { Key = "Magnification",      Label = "检测观察倍数",     SortKey = "magnification", FilterType = "string", Width = "60" },
+        new() { Key = "FerriteContent",     Label = "铁素体含量(%)",   SortKey = "ferritecontent", Width = "60" },
         new() { Key = "Judgment",           Label = "判定",             SortKey = "judgment", FilterType = "string", Width = "60" },
-        new() { Key = "UpdatedTime",        Label = "更新日期",         SortKey = "updatedtime", Width = "120", Visible = false },
+        new() { Key = "UpdatedTime",        Label = "更新日期",         SortKey = "updatedtime", Width = "60", Visible = false },
     };
 
     private async Task<TableData<MetallographicTestDto>> LoadDataFromServer(TableState state)

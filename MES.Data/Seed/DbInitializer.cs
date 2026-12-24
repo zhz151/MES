@@ -596,8 +596,7 @@ public static class DbInitializer
                 new() { Category = "ProcessingDiscount", CategoryDisplay = "批次-加工损耗率", Context = "批次", ParamKey = "RawMaterialRatio", ParamValue = 1.1m, Remark = "原料换算系数(投料倍率)：待投料量=(工单总重-成品在购缺口)×此系数-已投料重" },
 
                 // ===== WorkOrderDays 工单天数 =====
-                // ⚠️ 2026-11-04：BufferDays / InspectionFixedDays 两键已并入「周期-默认天数」配置表单行（ProcessCycleDefaults），此处不再保留。
-                // ⚠️ 2026-12-23：BufferDays 已废弃并移除（仅保留 StandardCycle / DefaultProcessCycle）。
+                // ⚠️ BufferDays / InspectionFixedDays 已于 2026-12-23 废弃并移除（仅保留 StandardCycle / DefaultProcessCycle）。
 
                 // ===== UrgencyThreshold 紧急程度阈值 =====
                 new() { Category = "UrgencyThreshold", CategoryDisplay = "工单-紧急度阈值", Context = "工单", ParamKey = "APlus", ParamValue = 0m, Remark = "A+急阈值(天)：交期差(预计完工日期-交货日期)>此值判A+急" },
@@ -702,8 +701,8 @@ public static class DbInitializer
             await context.SaveChangesAsync();
         }
 
-        // ========== 10c. Initialize Numbering Rule Configs（单据编号规则，16 条，2026-12-21） ==========
-        // 放在 !Any() 种子块之外：迁移已回填 16 行（含旧 ConfigParameters 生效值），空表才按默认规则补齐
+        // ========== 10c. Initialize Numbering Rule Configs（单据编号规则，17 条，2026-12-21） ==========
+        // 放在 !Any() 种子块之外：迁移已回填 17 行（含旧 ConfigParameters 生效值），空表才按默认规则补齐
         if (!context.NumberingRuleConfigs.Any())
         {
             var ruleRows = NumberingRuleKeys.Defaults.Select(d => new NumberingRuleConfig

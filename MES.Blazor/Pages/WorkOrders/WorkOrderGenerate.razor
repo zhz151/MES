@@ -127,8 +127,8 @@
                             <HeaderContent>
                                 @foreach (var col in _allColumns.Where(c => c.Visible))
                                 {
-                                    <MudTh Style="@col.GetWidthStyle()">
-                                        <div style="display:inline-flex; align-items:center; gap:4px;">
+                                    <MudTh>
+                                        <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">
                                             <span @onclick='() => ToggleSort(col.Key)' style="cursor:pointer" class="th-label">@col.Label @if (sortColumn == col.Key) {@(sortDescending ? " ▼" : " ▲")}</span>
                                         </div>
                                     </MudTh>
@@ -145,7 +145,7 @@
                             <RowTemplate Context="item">
                                 @foreach (var col in _allColumns.Where(c => c.Visible))
                                 {
-                                    <MudTd Class="@GetCellClass(col)" Style="@col.GetWidthStyle()">@FormatCell(col, item)</MudTd>
+                                    <MudTd Class="@GetCellClass(col)">@FormatCell(col, item)</MudTd>
                                 }
                                 <MudTd Class="editable-col-cell">
                                     <MudTextField T="string"
@@ -214,30 +214,30 @@
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new ColumnDef { Key = "Sequence", Label = "项次", Width = "56px" },
-        new ColumnDef { Key = "PipeManufacturingType", Label = "物料名称", Width = "90px" },
-        new ColumnDef { Key = "DeliveryDate", Label = "交货日期", Width = "96px" },
-        new ColumnDef { Key = "DeliveryState", Label = "交货状态", Width = "90px" },
-        new ColumnDef { Key = "DeliveryStateAppendix", Label = "交态附录", Width = "110px" },
-        new ColumnDef { Key = "StandardNo", Label = "标准号", Width = "110px" },
-        new ColumnDef { Key = "StandardGrade", Label = "标准牌号", Width = "110px" },
-        new ColumnDef { Key = "PlantGrade", Label = "工厂牌号", Width = "100px" },
-        new ColumnDef { Key = "Specification", Label = "规格", Width = "110px" },
-        new ColumnDef { Key = "OuterDiameterNegative", Label = "外径下差", Width = "80px" },
-        new ColumnDef { Key = "OuterDiameterPositive", Label = "外径上差", Width = "80px" },
-        new ColumnDef { Key = "WallThicknessNegative", Label = "壁厚下差", Width = "80px" },
-        new ColumnDef { Key = "WallThicknessPositive", Label = "壁厚上差", Width = "80px" },
-        new ColumnDef { Key = "WallThicknessType", Label = "壁厚类型", Width = "80px" },
-        new ColumnDef { Key = "LengthStatus", Label = "长度状态", Width = "80px" },
-        new ColumnDef { Key = "MinLength", Label = "最小长度", Width = "85px" },
-        new ColumnDef { Key = "MaxLength", Label = "最大长度", Width = "85px" },
-        new ColumnDef { Key = "Quantity", Label = "支数", Width = "70px" },
-        new ColumnDef { Key = "Meters", Label = "米数", Width = "85px" },
-        new ColumnDef { Key = "ContractWeight", Label = "合同重量", Width = "95px" },
-        new ColumnDef { Key = "TheoreticalWeight", Label = "理算重量", Width = "95px" },
-        new ColumnDef { Key = "SettlementMethod", Label = "结算方式", Width = "90px", Visible = false },
-        new ColumnDef { Key = "DelayPenalty", Label = "延期罚款", Width = "80px", Visible = false },
-        new ColumnDef { Key = "RequirementType", Label = "技术要求类型", Width = "100px", Visible = false },
+        new ColumnDef { Key = "Sequence", Label = "项次", Width = "60" },
+        new ColumnDef { Key = "PipeManufacturingType", Label = "物料名称", Width = "60" },
+        new ColumnDef { Key = "DeliveryDate", Label = "交货日期", Width = "60" },
+        new ColumnDef { Key = "DeliveryState", Label = "交货状态", Width = "60" },
+        new ColumnDef { Key = "DeliveryStateAppendix", Label = "交态附录", Width = "60" },
+        new ColumnDef { Key = "StandardNo", Label = "标准号", Width = "60" },
+        new ColumnDef { Key = "StandardGrade", Label = "标准牌号", Width = "60" },
+        new ColumnDef { Key = "PlantGrade", Label = "工厂牌号", Width = "60" },
+        new ColumnDef { Key = "Specification", Label = "规格", Width = "60" },
+        new ColumnDef { Key = "OuterDiameterNegative", Label = "外径下差", Width = "60" },
+        new ColumnDef { Key = "OuterDiameterPositive", Label = "外径上差", Width = "60" },
+        new ColumnDef { Key = "WallThicknessNegative", Label = "壁厚下差", Width = "60" },
+        new ColumnDef { Key = "WallThicknessPositive", Label = "壁厚上差", Width = "60" },
+        new ColumnDef { Key = "WallThicknessType", Label = "壁厚类型", Width = "60" },
+        new ColumnDef { Key = "LengthStatus", Label = "长度状态", Width = "60" },
+        new ColumnDef { Key = "MinLength", Label = "最小长度", Width = "60" },
+        new ColumnDef { Key = "MaxLength", Label = "最大长度", Width = "60" },
+        new ColumnDef { Key = "Quantity", Label = "支数", Width = "60" },
+        new ColumnDef { Key = "Meters", Label = "米数", Width = "60" },
+        new ColumnDef { Key = "ContractWeight", Label = "合同重量", Width = "60" },
+        new ColumnDef { Key = "TheoreticalWeight", Label = "理算重量", Width = "60" },
+        new ColumnDef { Key = "SettlementMethod", Label = "结算方式", Width = "60", Visible = false },
+        new ColumnDef { Key = "DelayPenalty", Label = "延期罚款", Width = "60", Visible = false },
+        new ColumnDef { Key = "RequirementType", Label = "技术要求类型", Width = "60", Visible = false },
     };
 
     // 排序状态（2026-12-24：由 MudBlazor 原生 SortBy 统一为全站 ToggleSort 体系）

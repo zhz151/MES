@@ -125,33 +125,33 @@ public partial class PurchaseOrders : IAsyncDisposable
         // G1: 采购信息
         var g1 = new List<ColumnDef>
         {
-            new() { Key = "OrderNo",             Label = "采购单号",     SortKey = "orderno", FilterType = "string", Width = "90", GroupKey = 1, GroupName = "采购信息" },
-            new() { Key = "SupplierName",        Label = "供应商",       SortKey = "suppliername", FilterType = "string", Width = "80", GroupKey = 1, GroupName = "采购信息" },
-            new() { Key = "OrderDate",           Label = "下单日期",     SortKey = "orderdate", FilterType = "date", Width = "80", GroupKey = 1, GroupName = "采购信息" },
-            new() { Key = "SourceWorkOrderNo",   Label = "来源工单号",   SortKey = "sourceworkorderno", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "采购信息" },
+            new() { Key = "OrderNo",             Label = "采购单号",     SortKey = "orderno", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "采购信息" },
+            new() { Key = "SupplierName",        Label = "供应商",       SortKey = "suppliername", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "采购信息" },
+            new() { Key = "OrderDate",           Label = "下单日期",     SortKey = "orderdate", FilterType = "date", Width = "60", GroupKey = 1, GroupName = "采购信息" },
+            new() { Key = "SourceWorkOrderNo",   Label = "来源工单号",   SortKey = "sourceworkorderno", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "采购信息" },
             new() { Key = "MaterialCategory",    Label = "物料分类",     SortKey = "materialcategory", FilterType = "enum", Width = "60", GroupKey = 1, GroupName = "采购信息", EnumOptions = GetMaterialCategoryOptions() },
-            new() { Key = "StandardGrade",       Label = "标准牌号",     SortKey = "standardgrade", FilterType = "string", Width = "80", GroupKey = 1, GroupName = "采购信息" },
+            new() { Key = "StandardGrade",       Label = "标准牌号",     SortKey = "standardgrade", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "采购信息" },
             new() { Key = "PlantGrade",          Label = "工厂牌号",     SortKey = "plantgrade", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "采购信息" },
-            new() { Key = "Specification",       Label = "规格",         SortKey = "specification", FilterType = "string", Width = "80", GroupKey = 1, GroupName = "采购信息" },
+            new() { Key = "Specification",       Label = "规格",         SortKey = "specification", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "采购信息" },
             new() { Key = "UnitWeight",          Label = "单支重量",     SortKey = "unitweight", Width = "60", GroupKey = 1, GroupName = "采购信息" },
             new() { Key = "Quantity",            Label = "支数",         SortKey = "quantity", Width = "60", GroupKey = 1, GroupName = "采购信息" },
-            new() { Key = "Weight",              Label = "采购重量",     SortKey = "weight", Width = "80", GroupKey = 1, GroupName = "采购信息" },
+            new() { Key = "Weight",              Label = "采购重量",     SortKey = "weight", Width = "60", GroupKey = 1, GroupName = "采购信息" },
             new() { Key = "PricingUnit",         Label = "计价单位",     SortKey = "pricingunit", Width = "60", GroupKey = 1, GroupName = "采购信息", Visible = false },
             new() { Key = "UnitPrice",           Label = "单价",         SortKey = "unitprice", Width = "60", GroupKey = 1, GroupName = "采购信息", Visible = false },
             new() { Key = "TotalAmount",         Label = "估算总价",     SortKey = "totalamount", Width = "60", GroupKey = 1, GroupName = "采购信息", Visible = false },
-            new() { Key = "RequiredDate",        Label = "要求到货日",   SortKey = "requireddate", FilterType = "date", Width = "80", GroupKey = 1, GroupName = "采购信息" },
+            new() { Key = "RequiredDate",        Label = "要求到货日",   SortKey = "requireddate", FilterType = "date", Width = "60", GroupKey = 1, GroupName = "采购信息" },
             new() { Key = "InputMultiple",       Label = "投料制成倍",   SortKey = "inputmultiple", Width = "60", GroupKey = 1, GroupName = "采购信息", Visible = false },
-            new() { Key = "Remark",              Label = "采购备注",     SortKey = "remark", FilterType = "string", Width = "160", GroupKey = 1, GroupName = "采购信息", Visible = false },
+            new() { Key = "Remark",              Label = "采购备注",     SortKey = "remark", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "采购信息", Visible = false },
         };
 
         // G2: 工单实时关注（从工单执行状况读模型按来源工单号关联，无记录默认 "-"）
         var g2Exec = new List<ColumnDef>
         {
-            new() { Key = "ExecutionScheduleStage",         Label = "工单执行阶段",     SortKey = "executionschedulestage",         FilterType = "enum",   Width = "80", GroupKey = 2, GroupName = "工单实时关注",
+            new() { Key = "ExecutionScheduleStage",         Label = "工单执行阶段",     SortKey = "executionschedulestage",         FilterType = "enum",   Width = "60", GroupKey = 2, GroupName = "工单实时关注",
                 EnumOptions = new List<EnumOption> { new(FilterNull, "空值") }.Concat(DisplayHelper.GetScheduleStageOptions()).ToList() },
-            new() { Key = "ExecutionRawMaterialLockRemark", Label = "原锁执行备注", SortKey = "executionrawmateriallockremark", FilterType = "string", Width = "80", GroupKey = 2, GroupName = "工单实时关注" },
-            new() { Key = "ExecutionUrgencyLevel",          Label = "工单紧急性",       SortKey = "executionurgencylevel",          FilterType = "string", Width = "80", GroupKey = 2, GroupName = "工单实时关注" },
-            new() { Key = "ExecutionTheoreticalCutoffDate", Label = "理论截止投料日", SortKey = "executiontheoreticalcutoffdate", FilterType = "date",   Width = "90", GroupKey = 2, GroupName = "工单实时关注", Visible = false },
+            new() { Key = "ExecutionRawMaterialLockRemark", Label = "原锁执行备注", SortKey = "executionrawmateriallockremark", FilterType = "string", Width = "60", GroupKey = 2, GroupName = "工单实时关注" },
+            new() { Key = "ExecutionUrgencyLevel",          Label = "工单紧急性",       SortKey = "executionurgencylevel",          FilterType = "string", Width = "60", GroupKey = 2, GroupName = "工单实时关注" },
+            new() { Key = "ExecutionTheoreticalCutoffDate", Label = "理论截止投料日", SortKey = "executiontheoreticalcutoffdate", FilterType = "date",   Width = "60", GroupKey = 2, GroupName = "工单实时关注", Visible = false },
         };
 
         // G3: 执行状态
@@ -159,7 +159,7 @@ public partial class PurchaseOrders : IAsyncDisposable
         {
             new() { Key = "Status",              Label = "状态",         SortKey = "status", FilterType = "enum", Width = "60", GroupKey = 3, GroupName = "执行状态",
                 EnumOptions = DisplayHelper.GetEnumFilterOptions<PurchaseOrderStatus>() },
-            new() { Key = "ArrivalDate",         Label = "到货截止日",   SortKey = "lastarrivaldate", FilterField = "LastArrivalDate", FilterType = "date", Width = "80", GroupKey = 3, GroupName = "执行状态" },
+            new() { Key = "ArrivalDate",         Label = "到货截止日",   SortKey = "lastarrivaldate", FilterField = "LastArrivalDate", FilterType = "date", Width = "60", GroupKey = 3, GroupName = "执行状态" },
             new() { Key = "Received",            Label = "已到货量",     Width = "60", GroupKey = 3, GroupName = "执行状态" },
             new() { Key = "Returned",            Label = "退货量",       Width = "60", GroupKey = 3, GroupName = "执行状态" },
             new() { Key = "IsForceCompleted",    Label = "强制完成",     SortKey = "isforcecompleted", FilterType = "enum", Width = "60", GroupKey = 3, GroupName = "执行状态",
@@ -189,10 +189,10 @@ public partial class PurchaseOrders : IAsyncDisposable
                 EnumOptions = DisplayHelper.GetEnumFilterOptions<DeliveryState>() },
             new() { Key = "WoDeliveryStateAppendix", Label = "交态附录",  SortKey = "wodeliverystateappendix", FilterType = "string", Width = "60", GroupKey = 4, GroupName = "工单信息", Visible = false },
             new() { Key = "WoTotalItemCount",    Label = "含项次数",     SortKey = "wototalitemcount", Width = "60", GroupKey = 4, GroupName = "工单信息", Visible = false },
-            new() { Key = "CreatedBy",           Label = "创建人",       SortKey = "createdby", FilterType = "string", Width = "100", GroupKey = 5, GroupName = "审计信息", Visible = false },
-            new() { Key = "CreatedTime",         Label = "创建时间",     SortKey = "createdtime", FilterType = "date", Width = "120", GroupKey = 5, GroupName = "审计信息", Visible = false },
-            new() { Key = "UpdatedBy",           Label = "更新人",       SortKey = "updatedby", FilterType = "string", Width = "100", GroupKey = 5, GroupName = "审计信息", Visible = false },
-            new() { Key = "UpdatedTime",         Label = "更新时间",     SortKey = "updatedtime", FilterType = "date", Width = "120", GroupKey = 5, GroupName = "审计信息", Visible = false },
+            new() { Key = "CreatedBy",           Label = "创建人",       SortKey = "createdby", FilterType = "string", Width = "60", GroupKey = 5, GroupName = "审计信息", Visible = false },
+            new() { Key = "CreatedTime",         Label = "创建时间",     SortKey = "createdtime", FilterType = "date", Width = "60", GroupKey = 5, GroupName = "审计信息", Visible = false },
+            new() { Key = "UpdatedBy",           Label = "更新人",       SortKey = "updatedby", FilterType = "string", Width = "60", GroupKey = 5, GroupName = "审计信息", Visible = false },
+            new() { Key = "UpdatedTime",         Label = "更新时间",     SortKey = "updatedtime", FilterType = "date", Width = "60", GroupKey = 5, GroupName = "审计信息", Visible = false },
         };
 
         var all = new List<ColumnDef>();
@@ -814,7 +814,7 @@ public partial class PurchaseOrders : IAsyncDisposable
             }
             groupKey = gk;
             groupName = col.GroupName ?? "";
-            totalWidth += col.GetEffectiveWidthPx(100);
+            totalWidth += col.GetEffectiveWidthPx(60);
             count++;
             lastKey = gk;
         }

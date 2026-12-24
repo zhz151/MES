@@ -259,7 +259,6 @@ public class OrderServiceNumericTests : TestBase
 
         return new CreateSalesOrderRequest
         {
-            OrderNumber = $"ORD-TEST-{Guid.NewGuid():N}"[..12],
             SignDate = DateTime.Today,
             CustomerId = customerId,
             Items = items

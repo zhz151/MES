@@ -262,25 +262,27 @@
                                   Adornment="Adornment.End"
                                   AdornmentIcon="@Icons.Material.Filled.Search" />
                 </MudItem>
-                <MudItem xs="12" md="3">
-                    <MudTextField T="string"
-                                  Value="_dateFrom"
-                                  ValueChanged="OnDateFromChanged"
-                                  Placeholder="yyyy-MM-dd"
-                                  Label="执行日期从"
-                                  Immediate="true"
-                                  DebounceInterval="500"
-                                 />
-                </MudItem>
-                <MudItem xs="12" md="3">
-                    <MudTextField T="string"
-                                  Value="_dateTo"
-                                  ValueChanged="OnDateToChanged"
-                                  Placeholder="yyyy-MM-dd"
-                                  Label="执行日期至"
-                                  Immediate="true"
-                                  DebounceInterval="500"
-                                 />
+                <MudItem xs="12" md="6">
+                    <div style="display:flex; gap:8px;">
+                        <MudTextField T="string"
+                                      Value="_dateFrom"
+                                      ValueChanged="OnDateFromChanged"
+                                      Placeholder="yyyy-MM-dd"
+                                      Label="执行日期从"
+                                      Immediate="true"
+                                      DebounceInterval="500"
+                                      Style="flex:1;min-width:0"
+                                      />
+                        <MudTextField T="string"
+                                      Value="_dateTo"
+                                      ValueChanged="OnDateToChanged"
+                                      Placeholder="yyyy-MM-dd"
+                                      Label="执行日期至"
+                                      Immediate="true"
+                                      DebounceInterval="500"
+                                      Style="flex:1;min-width:0"
+                                      />
+                    </div>
                 </MudItem>
             </MudGrid>
 
@@ -289,7 +291,7 @@
             @{
                 var _groupHeaders = GetGroupHeaders();
                 // 选择列 40 + 数据列 + 「操作」列 90 + 「完工」列 90
-                var _totalTableWidth = _visibleColumns.Sum(c => c.GetEffectiveWidthPx(100)) + 40 + 90 + 90;
+                var _totalTableWidth = _visibleColumns.Sum(c => c.GetEffectiveWidthPx(60)) + 40 + 90 + 90;
             }
             @* 工具栏 *@
             <div class="list-toolbar">

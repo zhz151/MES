@@ -88,7 +88,6 @@ public class BatchServiceTests : TestBase
 
         var order = await orderSvc.CreateAsync(new CreateSalesOrderRequest
         {
-            OrderNumber = $"WO-BATCH-{Guid.NewGuid():N}"[..15],
             SignDate = DateTime.Today,
             CustomerId = cust.Id,
             Items = new List<CreateOrderItemRequest>

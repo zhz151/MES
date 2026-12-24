@@ -62,8 +62,8 @@ public partial class GradeChemicalCompositions
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "StandardGrade", Width = "80",        Label = "标准牌号",      SortKey = "standardgrade",          FilterType = "string", IsRequired = true },
-        new() { Key = "StandardGradeCategory", Width = "80",Label = "标准牌号类别",  SortKey = "standardgradecategory",  FilterType = "string" },
+        new() { Key = "StandardGrade", Width = "60",        Label = "标准牌号",      SortKey = "standardgrade",          FilterType = "string", IsRequired = true },
+        new() { Key = "StandardGradeCategory", Width = "60",Label = "标准牌号类别",  SortKey = "standardgradecategory",  FilterType = "string" },
         new() { Key = "Carbon", Width = "60",               Label = "C",             SortKey = "carbon",                 FilterType = "string" },
         new() { Key = "Silicon", Width = "60",              Label = "Si",            SortKey = "silicon",                FilterType = "string" },
         new() { Key = "Manganese", Width = "60",            Label = "Mn",            SortKey = "manganese",              FilterType = "string" },

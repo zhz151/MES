@@ -15,7 +15,7 @@ public class ProductionRecordCutLine : BaseEntity
     public int ProductionRecordId { get; set; }
 
     /// <summary>
-    /// 成品切割长度(mm)
+    /// 切割长度(mm)
     /// </summary>
     public decimal FinishedCutLength { get; set; }
 

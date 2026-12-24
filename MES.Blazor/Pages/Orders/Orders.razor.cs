@@ -58,7 +58,7 @@ public partial class Orders
 
     // ========== B23 分组列标题栏 ==========
     private int _totalTableWidth =>
-        40 + _visibleColumns.Sum(c => c.GetEffectiveWidthPx(100)) + 150;
+        40 + _visibleColumns.Sum(c => c.GetEffectiveWidthPx(60)) + 150;
 
     private List<GroupHeaderInfo> _groupHeaders => GetGroupHeaders();
 
@@ -103,7 +103,7 @@ public partial class Orders
                 totalWidth = 0; count = 0;
             }
             groupKey = gk; groupName = col.GroupName ?? "";
-            totalWidth += col.GetEffectiveWidthPx(100);
+            totalWidth += col.GetEffectiveWidthPx(60);
             count++; lastKey = gk;
         }
         if (count > 0)
@@ -146,12 +146,12 @@ public partial class Orders
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
         // ========== ① 基本信息（基本信息 + 合同交付 合并；默认仅显示：订单号/签订日期/业务员/客户简称/交期截止/订单总重量/含项次数） ==========
-        new() { Key = "ordernumber",   Label = "订单号",   SortKey = "ordernumber",   FilterType = "string", Width = "90", GroupKey = 1, GroupName = "① 基本信息" },
-        new() { Key = "signdate",      Label = "签订日期", SortKey = "signdate",     FilterType = "date", Width = "120", GroupKey = 1, GroupName = "① 基本信息" },
+        new() { Key = "ordernumber",   Label = "订单号",   SortKey = "ordernumber",   FilterType = "string", Width = "60", GroupKey = 1, GroupName = "① 基本信息" },
+        new() { Key = "signdate",      Label = "签订日期", SortKey = "signdate",     FilterType = "date", Width = "60", GroupKey = 1, GroupName = "① 基本信息" },
         new() { Key = "salesman",      Label = "业务员",   SortKey = "salesman",     FilterType = "string", Width = "60", GroupKey = 1, GroupName = "① 基本信息" },
         new() { Key = "customershortname", Label = "客户简称", SortKey = "customershortname", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "① 基本信息" },
-        new() { Key = "deliverystart", Label = "交期起始", SortKey = "deliverystart", FilterType = "date", Width = "80", GroupKey = 1, GroupName = "① 基本信息", Visible = false },
-        new() { Key = "deliveryend",   Label = "交期截止", SortKey = "deliveryend",  FilterType = "date", Width = "80", GroupKey = 1, GroupName = "① 基本信息" },
+        new() { Key = "deliverystart", Label = "交期起始", SortKey = "deliverystart", FilterType = "date", Width = "60", GroupKey = 1, GroupName = "① 基本信息", Visible = false },
+        new() { Key = "deliveryend",   Label = "交期截止", SortKey = "deliveryend",  FilterType = "date", Width = "60", GroupKey = 1, GroupName = "① 基本信息" },
         new() { Key = "hasdelaypenalty", Label = "延期罚款", SortKey = "hasdelaypenalty", FilterType = "boolean", Width = "60", BoolTrueLabel = "是", BoolFalseLabel = "否", GroupKey = 1, GroupName = "① 基本信息", Visible = false },
         new() { Key = "TotalContractWeight", Label = "订单总重量", SortKey = "totalcontractweight", Width = "60", GroupKey = 1, GroupName = "① 基本信息" },
         new() { Key = "ItemCount", Label = "含项次数", SortKey = "itemcount", Width = "60", GroupKey = 1, GroupName = "① 基本信息" },
@@ -160,18 +160,18 @@ public partial class Orders
         new() { Key = "status",        Label = "状态",     SortKey = "status", FilterType = "enum", Width = "60", GroupKey = 2, GroupName = "② 订单确认",
                EnumOptions = DisplayHelper.GetEnumFilterOptions<SalesOrderStatus>(),
                DisplayConverter = v => v is SalesOrderStatus s ? DisplayHelper.GetSalesOrderStatusText(s) : "-" },
-        new() { Key = "createdby",   Label = "创建人",   Width = "100", GroupKey = 2, GroupName = "② 订单确认", Visible = false },
-        new() { Key = "createdtime", Label = "创建时间", Width = "120", GroupKey = 2, GroupName = "② 订单确认", Visible = false },
-        new() { Key = "updatedby",   Label = "更新人",   Width = "100", GroupKey = 2, GroupName = "② 订单确认", Visible = false },
-        new() { Key = "lastchangedate",Label = "变更日期", SortKey = "lastchangedate", FilterType = "date", Width = "120", GroupKey = 2, GroupName = "② 订单确认", Visible = false },
+        new() { Key = "createdby",   Label = "创建人",   Width = "60", GroupKey = 2, GroupName = "② 订单确认", Visible = false },
+        new() { Key = "createdtime", Label = "创建时间", Width = "60", GroupKey = 2, GroupName = "② 订单确认", Visible = false },
+        new() { Key = "updatedby",   Label = "更新人",   Width = "60", GroupKey = 2, GroupName = "② 订单确认", Visible = false },
+        new() { Key = "lastchangedate",Label = "变更日期", SortKey = "lastchangedate", FilterType = "date", Width = "60", GroupKey = 2, GroupName = "② 订单确认", Visible = false },
         // ========== ③ 订单执行 ==========
-        new() { Key = "schedulestage",     Label = "订单阶段", SortKey = "schedulestage",     FilterType = "enum", Width = "80", GroupKey = 3, GroupName = "③ 订单执行",
+        new() { Key = "schedulestage",     Label = "订单阶段", SortKey = "schedulestage",     FilterType = "enum", Width = "60", GroupKey = 3, GroupName = "③ 订单执行",
                EnumOptions = DisplayHelper.GetOrderScheduleStageOptions(),
                DisplayConverter = v => v is SalesOrderListDto d ? d.ScheduleStageText : "-" },
         new() { Key = "orderworkorderdistribution", Label = "订单工单分布", Width = "60", GroupKey = 3, GroupName = "③ 订单执行",
                DisplayConverter = v => v is SalesOrderListDto d ? (d.OrderWorkOrderDistribution ?? "-") : "-" },
-        new() { Key = "urgencylevel",      Label = "紧急性",   SortKey = "urgencylevel",      FilterType = "string", Width = "80", GroupKey = 3, GroupName = "③ 订单执行", Visible = false },
-        new() { Key = "estimatedcompletiondate", Label = "预计完成", SortKey = "estimatedcompletiondate", FilterType = "date", Width = "120", GroupKey = 3, GroupName = "③ 订单执行", Visible = false },
+        new() { Key = "urgencylevel",      Label = "紧急性",   SortKey = "urgencylevel",      FilterType = "string", Width = "60", GroupKey = 3, GroupName = "③ 订单执行", Visible = false },
+        new() { Key = "estimatedcompletiondate", Label = "预计完成", SortKey = "estimatedcompletiondate", FilterType = "date", Width = "60", GroupKey = 3, GroupName = "③ 订单执行", Visible = false },
         new() { Key = "FinishedInboundWeight",  Label = "成品入库量", SortKey = "finishedinboundweight",  Width = "60", GroupKey = 3, GroupName = "③ 订单执行", Visible = false,
                DisplayConverter = v => v is SalesOrderListDto d ? DisplayHelper.FormatWeight1(d.FinishedInboundWeight) : "-" },
         new() { Key = "FinishedOutboundWeight", Label = "成品出库量", SortKey = "finishedoutboundweight", Width = "60", GroupKey = 3, GroupName = "③ 订单执行", Visible = false,

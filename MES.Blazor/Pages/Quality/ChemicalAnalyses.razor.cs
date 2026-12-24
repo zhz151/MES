@@ -70,11 +70,11 @@ public partial class ChemicalAnalyses
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "AnalysisDate",    Label = "检验日期",   SortKey = "analysisdate", FilterType = "date", Width = "120" },
+        new() { Key = "AnalysisDate",    Label = "检验日期",   SortKey = "analysisdate", FilterType = "date", Width = "60" },
         new() { Key = "Analyst",         Label = "检验员",     SortKey = "analyst", FilterType = "string", Width = "60" },
-        new() { Key = "FurnaceNo",       Label = "炉号",       SortKey = "furnaceno", FilterType = "string", Width = "90" },
+        new() { Key = "FurnaceNo",       Label = "炉号",       SortKey = "furnaceno", FilterType = "string", Width = "60" },
         new() { Key = "Grade",           Label = "牌号",       SortKey = "grade", FilterType = "string", Width = "60" },
-        new() { Key = "AnalysisStandard",Label = "检验标准",   SortKey = "analysisstandard", FilterType = "string", Width = "80" },
+        new() { Key = "AnalysisStandard",Label = "检验标准",   SortKey = "analysisstandard", FilterType = "string", Width = "60" },
         new() { Key = "AnalysisCount",   Label = "试样编号",   SortKey = "analysiscount", Width = "60" },
         new() { Key = "C",  Label = "C%",  SortKey = "c",  Width = "60" },
         new() { Key = "Si", Label = "Si%", SortKey = "si", Width = "60" },
@@ -92,7 +92,7 @@ public partial class ChemicalAnalyses
         new() { Key = "Al", Label = "Al%", SortKey = "al", Width = "60" },
         new() { Key = "W",  Label = "W%",  SortKey = "w",  Width = "60" },
         new() { Key = "V",  Label = "V%",  SortKey = "v",  Width = "60" },
-        new() { Key = "UpdatedTime",      Label = "更新日期",   SortKey = "updatedtime", Width = "120", Visible = false },
+        new() { Key = "UpdatedTime",      Label = "更新日期",   SortKey = "updatedtime", Width = "60", Visible = false },
     };
 
     // ========== 服务端数据加载 ==========

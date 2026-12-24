@@ -26,8 +26,9 @@ public class OrderService : IOrderService
     private readonly IOperationLogService _operationLogService;
     private readonly IMemoryCache _cache;
     private readonly IServiceScopeFactory? _scopeFactory;
+    private readonly INumberingRuleConfigService? _numberingRuleService;
 
-    public OrderService(AppDbContext context, ILogger<OrderService> logger, INotificationService notificationService, IConfigParameterService configService, IOperationLogService operationLogService, IMemoryCache cache, IWorkOrderService? workOrderService = null, IWorkOrderListSummaryRefreshService? listSummaryService = null, IServiceScopeFactory? scopeFactory = null)
+    public OrderService(AppDbContext context, ILogger<OrderService> logger, INotificationService notificationService, IConfigParameterService configService, IOperationLogService operationLogService, IMemoryCache cache, IWorkOrderService? workOrderService = null, IWorkOrderListSummaryRefreshService? listSummaryService = null, IServiceScopeFactory? scopeFactory = null, INumberingRuleConfigService? numberingRuleService = null)
     {
         _context = context;
         _logger = logger;
@@ -38,6 +39,7 @@ public class OrderService : IOrderService
         _operationLogService = operationLogService;
         _cache = cache;
         _scopeFactory = scopeFactory;
+        _numberingRuleService = numberingRuleService;
     }
 
     private async Task<decimal> GetConfigAsync(string category, string key, decimal defaultValue)
@@ -1137,18 +1139,26 @@ public class OrderService : IOrderService
         return salesOrder?.Id;
     }
 
+    public async Task<string> GetNextOrderNumberAsync()
+    {
+        return await NumberingHelper.GenerateNextAsync(
+            _context.SalesOrders.Select(so => so.OrderNumber),
+            _numberingRuleService,
+            NumberingRuleKeys.SalesOrder,
+            DateTime.Now);
+    }
+
     public async Task<SalesOrderListDto> CreateAsync(CreateSalesOrderRequest request)
     {
-        if (await _context.SalesOrders.AnyAsync(so => so.OrderNumber == request.OrderNumber))
-            throw new BusinessException("订单号已存在");
-
         var customer = await _context.CustomerProfiles.FirstOrDefaultAsync(c => c.Id == request.CustomerId);
         if (customer == null)
             throw new BusinessException("客户不存在");
 
+        var orderNumber = await GetNextOrderNumberAsync();
+
         var salesOrder = new SalesOrder
         {
-            OrderNumber = request.OrderNumber,
+            OrderNumber = orderNumber,
             SignDate = request.SignDate,
             Status = SalesOrderStatus.Pending,
             CustomerShortName = customer.CustomerShortName,

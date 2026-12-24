@@ -79,7 +79,7 @@ public class RoundBarPiercingPlan : BaseEntity
     public string PiercingSpec { get; set; } = null!;
 
     /// <summary>
-    /// 需求单重(kg/支)
+    /// 需求单重kg/支
     /// </summary>
     public decimal? RequiredUnitWeight { get; set; }
 

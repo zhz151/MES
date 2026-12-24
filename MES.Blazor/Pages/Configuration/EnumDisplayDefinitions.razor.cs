@@ -45,11 +45,11 @@ public partial class EnumDisplayDefinitions
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "EnumKey", Width = "150",     Label = "枚举标识", SortKey = "enumkey",     FilterType = "string", IsRequired = true },
-        new() { Key = "Value", Width = "120",       Label = "枚举值",   SortKey = "value",       FilterType = "string", IsRequired = true },
-        new() { Key = "DisplayName", Width = "80", Label = "中文显示", SortKey = "displayname", FilterType = "string", IsRequired = true },
+        new() { Key = "EnumKey", Width = "60",     Label = "枚举标识", SortKey = "enumkey",     FilterType = "string", IsRequired = true },
+        new() { Key = "Value", Width = "60",       Label = "枚举值",   SortKey = "value",       FilterType = "string", IsRequired = true },
+        new() { Key = "DisplayName", Width = "60", Label = "中文显示", SortKey = "displayname", FilterType = "string", IsRequired = true },
         new() { Key = "DisplayOrder", Width = "60",Label = "显示顺序", SortKey = "displayorder",FilterType = null, IsRequired = true },
-        new() { Key = "Remark", Width = "160",      Label = "说明",     SortKey = "remark",      FilterType = "string" },
+        new() { Key = "Remark", Width = "60",      Label = "说明",     SortKey = "remark",      FilterType = "string" },
     };
 
     /// <summary>枚举标识（类型名）→ 中文说明（下拉/表格展示用，纯显示辅助，不改存储值）</summary>
@@ -204,6 +204,14 @@ public partial class EnumDisplayDefinitions
         _selectedEnumKey = string.IsNullOrEmpty(value) ? null : value;
         _restoredPageIndex = 0;
         _isFirstLoad = true;
+        await SavePageStateAsync();
+        if (table != null) await table.ReloadServerData();
+    }
+
+    private async Task OnSearchChanged(string value)
+    {
+        _searchKeyword = value ?? string.Empty;
+        _resetToFirstPage = true;
         await SavePageStateAsync();
         if (table != null) await table.ReloadServerData();
     }

@@ -66,7 +66,6 @@ public class MaterialPlanServiceTests : TestBase
 
         var order = await orderSvc.CreateAsync(new CreateSalesOrderRequest
         {
-            OrderNumber = $"MP-TEST-{Guid.NewGuid():N}"[..15],
             SignDate = DateTime.Today,
             CustomerId = cust.Id,
             Items = new List<CreateOrderItemRequest>
@@ -572,7 +571,7 @@ public class MaterialPlanServiceTests : TestBase
         result.RawUnitWeight.Should().NotBeNull();
         result.RequiredWeight.Should().NotBeNull();
 
-        // 需求单重：四舍五入只保留 1 位小数（页面字段「需求单重(kg/支)」）
+        // 需求单重：四舍五入只保留 1 位小数（页面字段「需求单重kg/支」）
         decimal.Round(result.RawUnitWeight!.Value, 1).Should().Be(
             result.RawUnitWeight.Value, "需求单重必须收敛到 1 位小数");
 

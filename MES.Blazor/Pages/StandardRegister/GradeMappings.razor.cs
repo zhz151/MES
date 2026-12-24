@@ -63,16 +63,16 @@ public partial class GradeMappings
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "StandardGrade", Width = "80",  Label = "标准牌号",   SortKey = "standardgrade",  FilterType = "string", IsRequired = true },
-        new() { Key = "StandardGradeCategory", Width = "80", Label = "标准牌号类别", SortKey = "standardgradecategory", FilterType = "string" },
+        new() { Key = "StandardGrade", Width = "60",  Label = "标准牌号",   SortKey = "standardgrade",  FilterType = "string", IsRequired = true },
+        new() { Key = "StandardGradeCategory", Width = "60", Label = "标准牌号类别", SortKey = "standardgradecategory", FilterType = "string" },
         new() { Key = "PlantGrade", Width = "60",     Label = "工厂牌号",   SortKey = "plantgrade",     FilterType = "string", IsRequired = true },
-        new() { Key = "Density", Width = "80",        Label = "密度(g/cm³)",SortKey = "density",        FilterType = null, IsRequired = true },
-        new() { Key = "HeatTreatment", Width = "80",  Label = "热处理温度", SortKey = "heattreatment",  FilterType = "string" },
-        new() { Key = "SuggestedSolutionTemp", Width = "70", Label = "建议固溶温度(℃)", SortKey = "suggestedsolutiontemp", FilterType = null },
+        new() { Key = "Density", Width = "60",        Label = "密度(g/cm³)",SortKey = "density",        FilterType = null, IsRequired = true },
+        new() { Key = "HeatTreatment", Width = "60",  Label = "热处理温度", SortKey = "heattreatment",  FilterType = "string" },
+        new() { Key = "SuggestedSolutionTemp", Width = "60", Label = "建议固溶温度(℃)", SortKey = "suggestedsolutiontemp", FilterType = null },
         new() { Key = "SpecialMaterial", Width = "60",Label = "特殊材料",   SortKey = "specialmaterial",FilterType = "boolean", BoolTrueLabel = "特殊材料", BoolFalseLabel = "常规" },
-        new() { Key = "SpecialNote", Width = "160",    Label = "特殊注意事项", SortKey = "specialnote",          FilterType = "string" },
+        new() { Key = "SpecialNote", Width = "60",    Label = "特殊注意事项", SortKey = "specialnote",          FilterType = "string" },
         new() { Key = "SteelProperty", Width = "60",  Label = "钢性",        SortKey = "steelproperty",        FilterType = "string" },
-        new() { Key = "Remark", Width = "160",         Label = "备注",         SortKey = "remark",              FilterType = "string" },
+        new() { Key = "Remark", Width = "60",         Label = "备注",         SortKey = "remark",              FilterType = "string" },
     };
 
     // ========== 服务端数据加载 ==========

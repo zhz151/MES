@@ -39,11 +39,11 @@ public partial class ConfigParameters
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "Context", Width = "80",        Label = "所属上下文", SortKey = "context",        FilterType = "string" },
-        new() { Key = "CategoryDisplay", Width = "160",Label = "分类及用途", SortKey = "categorydisplay",FilterType = "string", IsRequired = true },
-        new() { Key = "ParamKey", Width = "160",       Label = "参数键",     SortKey = "paramkey",       FilterType = "string", IsRequired = true },
+        new() { Key = "Context", Width = "60",        Label = "所属上下文", SortKey = "context",        FilterType = "string" },
+        new() { Key = "CategoryDisplay", Width = "60",Label = "分类及用途", SortKey = "categorydisplay",FilterType = "string", IsRequired = true },
+        new() { Key = "ParamKey", Width = "60",       Label = "参数键",     SortKey = "paramkey",       FilterType = "string", IsRequired = true },
         new() { Key = "ParamValue", Width = "60",     Label = "参数值",     SortKey = "paramvalue",     FilterType = null, IsRequired = true },
-        new() { Key = "Remark", Width = "160",         Label = "用途说明",   SortKey = "remark",         FilterType = "string" },
+        new() { Key = "Remark", Width = "60",         Label = "用途说明",   SortKey = "remark",         FilterType = "string" },
     };
 
     // ========== 服务端数据加载 ==========

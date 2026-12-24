@@ -4,16 +4,14 @@
 @attribute [Authorize(Roles = Roles.Policies.QualityView)]
 
 <style>
-    /* 仓库信息 / 化学成分 / 成品检验 / 理化性能 四张明细表（详情 / 编辑）：表头与数据值居中，各列宽度默认均分。
+    /* 仓库信息 / 化学成分 / 成品检验 / 理化性能 四张明细表（详情 / 编辑）：各列宽度默认均分。
        MudTable 的 Class 落在最外层 div → 用「类名 table」定位内层表格元素；
-       # 列保留内联固定宽度，其余列由 table-layout:fixed 自动均分。 */
+       # 列保留内联固定宽度，其余列由 table-layout:fixed 自动均分。
+       2026-12-24：取消整表居中（文本左对齐）；数值/数值文本单元格在 td 上单独加 Class="text-center"
+       （数值输入框由 app.css 的 .mud-numeric-field input 规则统一居中）。 */
     .cert-equal-table table {
         table-layout: fixed;
         width: 100%;
-    }
-    .cert-equal-table.mud-table .mud-table-cell,
-    .cert-equal-table.mud-table .mud-table-cell input {
-        text-align: center !important;
     }
     .cert-equal-table.mud-table th.mud-table-cell,
     .cert-equal-table.mud-table td.mud-table-cell {
@@ -402,10 +400,10 @@
                         <MudTd Class="text-center">@if (_isEditMode) { <MudNumericField @bind-Value="item.YieldRp10_2" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /> } else { @(item.YieldRp10_2?.ToString("G29") ?? "-") }</MudTd>
                         <MudTd Class="text-center">@if (_isEditMode) { <MudNumericField @bind-Value="item.Elongation_1" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /> } else { @(item.Elongation_1?.ToString("G29") ?? "-") }</MudTd>
                         <MudTd Class="text-center">@if (_isEditMode) { <MudNumericField @bind-Value="item.Elongation_2" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /> } else { @(item.Elongation_2?.ToString("G29") ?? "-") }</MudTd>
-                        <MudTd>@if (_isEditMode) { <MudTextField @bind-Value="item.Hardness_1" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /> } else { @(item.Hardness_1 ?? "-") }</MudTd>
-                        <MudTd>@if (_isEditMode) { <MudTextField @bind-Value="item.Hardness_2" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /> } else { @(item.Hardness_2 ?? "-") }</MudTd>
-                        <MudTd>@if (_isEditMode) { <MudTextField @bind-Value="item.GrainSize_1" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /> } else { @(item.GrainSize_1 ?? "-") }</MudTd>
-                        <MudTd>@if (_isEditMode) { <MudTextField @bind-Value="item.GrainSize_2" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /> } else { @(item.GrainSize_2 ?? "-") }</MudTd>
+                        <MudTd Class="text-center">@if (_isEditMode) { <MudTextField @bind-Value="item.Hardness_1" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /> } else { @(item.Hardness_1 ?? "-") }</MudTd>
+                        <MudTd Class="text-center">@if (_isEditMode) { <MudTextField @bind-Value="item.Hardness_2" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /> } else { @(item.Hardness_2 ?? "-") }</MudTd>
+                        <MudTd Class="text-center">@if (_isEditMode) { <MudTextField @bind-Value="item.GrainSize_1" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /> } else { @(item.GrainSize_1 ?? "-") }</MudTd>
+                        <MudTd Class="text-center">@if (_isEditMode) { <MudTextField @bind-Value="item.GrainSize_2" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /> } else { @(item.GrainSize_2 ?? "-") }</MudTd>
                         <MudTd Class="text-center">@if (_isEditMode) { <MudNumericField @bind-Value="item.FerriteContent_1" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /> } else { @(item.FerriteContent_1?.ToString("G29") ?? "-") }</MudTd>
                         <MudTd Class="text-center">@if (_isEditMode) { <MudNumericField @bind-Value="item.FerriteContent_2" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /> } else { @(item.FerriteContent_2?.ToString("G29") ?? "-") }</MudTd>
                         <MudTd>@if (_isEditMode) { <MudTextField @bind-Value="item.FlaringResult" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /> } else { @(item.FlaringResult ?? "-") }</MudTd>

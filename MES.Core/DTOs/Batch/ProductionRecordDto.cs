@@ -202,7 +202,7 @@ public class ProductionRecordCutLineDto
 {
     public int Id { get; set; }
 
-    /// <summary>成品切割长度(mm)</summary>
+    /// <summary>切割长度(mm)</summary>
     public decimal FinishedCutLength { get; set; }
 
     /// <summary>切后支数</summary>
@@ -232,7 +232,7 @@ public class ProductionRecordCutLineDto
 /// </summary>
 public class SaveProductionRecordCutLineRequest
 {
-    /// <summary>成品切割长度(mm)</summary>
+    /// <summary>切割长度(mm)</summary>
     public decimal FinishedCutLength { get; set; }
 
     /// <summary>切后支数</summary>
@@ -286,8 +286,7 @@ public class ProductionRecordPrintBatchRequest
 /// <para>
 /// ⚠️ 2026-11-06 改版：生产过程与检验过程均不称重，真实重量来源只有仓库入库与「轧拉坯称重」。
 /// 变形工段（冷轧/冷拔/其他变形）优先取轧拉坯称重记录；无记录时按理论推算；
-/// 非变形工段（含定尺）统一取理论重量。原「上一生产模式检验重量合计」「本批次最小检验重量」
-/// 两套口径因数据源失真已整体废弃。
+/// 非变形工段（含定尺）统一取理论重量。
 /// </para>
 /// </summary>
 public class ProductionRecordInspectionDefaultsDto

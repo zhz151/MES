@@ -77,7 +77,7 @@ public class ProductionRecordCutLineListDto
 
     // ========== 定尺明细（子表） ==========
 
-    /// <summary>成品切割长度(mm)</summary>
+    /// <summary>切割长度(mm)</summary>
     public decimal FinishedCutLength { get; set; }
 
     /// <summary>切后支数</summary>

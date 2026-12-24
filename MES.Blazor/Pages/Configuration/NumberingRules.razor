@@ -62,6 +62,8 @@
                         @{
                             var rowEditing = _editingKeys.Contains(item.RuleKey);
                             var rowCache = rowEditing && _editCache.TryGetValue(item.RuleKey, out var rc) ? rc : null;
+                            var liveMax = rowCache != null ? ComputeMaxLength(rowCache) : 0;
+                            var liveMaxStyle = liveMax > item.MaxLength ? "color: var(--mud-palette-error); font-weight: 600;" : "";
                         }
                         <MudTd Class="text-center">@item.DisplayOrder</MudTd>
                         <MudTd>@item.DisplayName</MudTd>
@@ -92,6 +94,7 @@
                                            ValueChanged="@(v => rowCache.DateFormat = v ?? "")"
                                            ToStringFunc="@DateFormatLabel">
                                     <MudSelectItem T="string" Value="@((string?)null)">无</MudSelectItem>
+                                    <MudSelectItem T="string" Value="@("yy")">yy</MudSelectItem>
                                     <MudSelectItem T="string" Value="@("yyMM")">yyMM</MudSelectItem>
                                     <MudSelectItem T="string" Value="@("yyMMdd")">yyMMdd</MudSelectItem>
                                     <MudSelectItem T="string" Value="@("yyyyMMdd")">yyyyMMdd</MudSelectItem>
@@ -173,13 +176,23 @@
                                 @item.SampleText
                             }
                         </MudTd>
-                        <MudTd Class="text-center">@item.MaxLength</MudTd>
+                        <MudTd Class="text-center">
+                            @if (rowEditing && rowCache != null)
+                            {
+                                <span style="@liveMaxStyle">@liveMax / @item.MaxLength</span>
+                            }
+                            else
+                            {
+                                @item.MaxLength
+                            }
+                        </MudTd>
                         <MudTd>
                             @if (rowEditing && rowCache != null)
                             {
                                 <MudTextField T="string"
                                               Dense="true"
                                               Variant="Variant.Outlined"
+                                              MaxLength="200"
                                               Value="@rowCache.Remark"
                                               ValueChanged="@(v => rowCache.Remark = v)"
                                               Class="compact-input" />

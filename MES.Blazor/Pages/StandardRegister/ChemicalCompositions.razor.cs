@@ -80,8 +80,8 @@ public partial class ChemicalCompositions
         new() { Key = "Aluminum",     Label = "Al",          SortKey = "aluminum", FilterType = "string", Width = "60" },
         new() { Key = "Tungsten",     Label = "W",           SortKey = "tungsten", FilterType = "string", Width = "60" },
         new() { Key = "Vanadium",     Label = "V",           SortKey = "vanadium", FilterType = "string", Width = "60" },
-        new() { Key = "PREN",         Label = "PREN腐蚀当量", SortKey = "pren", FilterType = "string", Width = "80" },
-        new() { Key = "UpdatedTime",  Label = "更新日期",   SortKey = "updatedtime", Width = "120" },
+        new() { Key = "PREN",         Label = "PREN腐蚀当量", SortKey = "pren", FilterType = "string", Width = "60" },
+        new() { Key = "UpdatedTime",  Label = "更新日期",   SortKey = "updatedtime", Width = "60" },
     };
 
     // ========== 服务端数据加载 ==========

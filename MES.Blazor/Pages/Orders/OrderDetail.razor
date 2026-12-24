@@ -375,8 +375,8 @@
     {
         _headerColumns = new List<ColumnDef>
         {
-            new() { Key = "ordernumber", Label = "订单号", Visible = true, IsRequired = true, Width = "90" },
-            new() { Key = "signdate", Label = "签订日期", Visible = true, Width = "120" },
+            new() { Key = "ordernumber", Label = "订单号", Visible = true, IsRequired = true, Width = "60" },
+            new() { Key = "signdate", Label = "签订日期", Visible = true, Width = "60" },
             new() { Key = "salesman", Label = "业务员", Visible = true, Width = "60" },
             new() { Key = "customershortname", Label = "客户简称", Visible = true, Width = "60" },
             new() { Key = "status", Label = "状态", Visible = true, Width = "60" },
@@ -388,13 +388,13 @@
         _itemColumns = new List<ColumnDef>
         {
             new() { Key = "sequence", Label = "项次", Visible = true, Width = "60" },
-            new() { Key = "deliverydate", Label = "交货日期", Visible = true, IsRequired = true, Width = "120" },
+            new() { Key = "deliverydate", Label = "交货日期", Visible = true, IsRequired = true, Width = "60" },
             new() { Key = "delaypenalty", Label = "延期罚款", Visible = true, Width = "60" },
             new() { Key = "materialname", Label = "物料名称", Visible = true, Width = "60" },
             new() { Key = "productionstandard", Label = "产品标准", Visible = true, Width = "60" },
             new() { Key = "deliverystate", Label = "交货状态", Visible = true, Width = "60" },
             new() { Key = "deliverystateappendix", Label = "交态附录", Visible = false, Width = "60" },
-            new() { Key = "standardgrade", Label = "标准牌号", Visible = true, Width = "80" },
+            new() { Key = "standardgrade", Label = "标准牌号", Visible = true, Width = "60" },
             new() { Key = "outerdiameter", Label = "外径", Visible = true, Width = "60" },
             new() { Key = "wallthickness", Label = "壁厚", Visible = true, Width = "60" },
             new() { Key = "outerdiameternegative", Label = "外径下差", Visible = false, Width = "60" },
@@ -413,7 +413,7 @@
             new() { Key = "pricingunit", Label = "计价单位", Visible = true, Width = "60" },
             new() { Key = "unitprice", Label = "单价", Visible = true, Width = "60" },
             new() { Key = "totalprice", Label = "估算总价", Visible = true, Width = "60" },
-            new() { Key = "remark", Label = "备注", Visible = false, Width = "160" },
+            new() { Key = "remark", Label = "备注", Visible = false, Width = "60" },
         };
     }
 

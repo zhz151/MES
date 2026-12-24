@@ -119,10 +119,10 @@ public partial class Workstations
     // 默认列顺序=用户定稿：工位名称 工位编码* 报工模板类型 工段/检验项 启用
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "Name", Width = "100",           Label = "工位名称",     SortKey = "name",           FilterType = "string" },
+        new() { Key = "Name", Width = "60",           Label = "工位名称",     SortKey = "name",           FilterType = "string" },
         new() { Key = "Code", Width = "60",           Label = "工位编码",     SortKey = "code",           FilterType = "string", IsRequired = true },
-        new() { Key = "ReportType", Width = "80",     Label = "报工模板类型", SortKey = "reporttype",     FilterType = "string" },
-        new() { Key = "SectionName", Width = "80",    Label = "工段/检验项",  SortKey = "sectionname",    FilterType = "string" },
+        new() { Key = "ReportType", Width = "60",     Label = "报工模板类型", SortKey = "reporttype",     FilterType = "string" },
+        new() { Key = "SectionName", Width = "60",    Label = "工段/检验项",  SortKey = "sectionname",    FilterType = "string" },
         new() { Key = "IsActive", Width = "60",       Label = "启用",         SortKey = "isactive",       FilterType = "boolean" },
     };
 

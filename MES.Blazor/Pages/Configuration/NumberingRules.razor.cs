@@ -9,7 +9,7 @@ using MES.Shared.Constants;
 namespace MES.Blazor.Pages.Configuration;
 
 /// <summary>
-/// 系统-单据编号规则（2026-12-21 独立配置表 NumberingRuleConfigs，每类单据一行，共 16 条）。
+/// 系统-单据编号规则（2026-12-21 独立配置表 NumberingRuleConfigs，每类单据一行，共 17 条）。
 /// 编号拼装：{前缀}{前缀日期分隔符}{日期}{流水分隔符}{补零流水}。
 /// </summary>
 public partial class NumberingRules
@@ -140,6 +140,7 @@ public partial class NumberingRules
         var prefix = cache.Prefix ?? "";
         var dateMax = cache.DateFormat switch
         {
+            "yy" => 2,
             "yyMM" => 4,
             "yyMMdd" => 6,
             "yyyyMMdd" => 8,
@@ -161,6 +162,8 @@ public partial class NumberingRules
             errors.Add("编号前缀只能包含字母或数字（最长 20 位）");
         if (cache.SeqDigits < 1 || cache.SeqDigits > 9)
             errors.Add("流水号位数须在 1~9 之间");
+        if ((cache.Remark ?? "").Trim().Length > 200)
+            errors.Add("备注最长 200 字符");
         if (errors.Count == 0)
         {
             var maxLen = ComputeMaxLength(new EditCache

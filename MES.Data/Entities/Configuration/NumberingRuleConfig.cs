@@ -17,7 +17,7 @@ public class NumberingRuleConfig : BaseEntity
     /// <summary>编号前缀（字母/数字，可为空如生产批号）</summary>
     public string Prefix { get; set; } = "";
 
-    /// <summary>日期格式（空串=无日期；白名单 yyMM / yyMMdd / yyyyMMdd）</summary>
+    /// <summary>日期格式（空串=无日期；白名单 yy / yyMM / yyMMdd / yyyyMMdd）</summary>
     public string DateFormat { get; set; } = "";
 
     /// <summary>前缀与日期之间的分隔符（DateFormat 为空时忽略）</summary>

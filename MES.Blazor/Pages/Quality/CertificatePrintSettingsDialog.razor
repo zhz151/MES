@@ -65,6 +65,7 @@
                                     <MudTextField T="int" Value="col.ColumnWeight"
                                                   ValueChanged="@((int v) => col.ColumnWeight = Math.Max(1, v))"
                                                   Label="权重" Dense="true" Variant="Variant.Outlined"
+                                                  Class="text-center"
                                                   Style="width:64px; margin-right:6px;" />
                                     <MudIconButton Icon="@Icons.Material.Filled.ArrowUpward" Size="Size.Small"
                                                    Title="上移" OnClick="() => MoveFormatColumn(col, -1)" />

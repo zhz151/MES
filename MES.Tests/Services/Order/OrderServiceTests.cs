@@ -57,19 +57,21 @@ public class OrderServiceTests : TestBase
     }
 
     [Fact]
-    public async Task CreateAsync_重复订单号_抛出BusinessException()
+    public async Task CreateAsync_连续创建_订单号按规则递增()
     {
         var ctx = CreateDbContext();
         var cust = await SeedCustomerAsync(ctx);
-        var sr = await SeedRegisterAsync(ctx);
+        await SeedRegisterAsync(ctx);
         var gm = await SeedGradeMappingAsync(ctx);
         var svc = CreateService(ctx);
 
         var request = CreateSampleOrderRequest(cust.Id, gm.StandardGrade);
-        await svc.CreateAsync(request);
-        var act = () => svc.CreateAsync(request);
+        var first = await svc.CreateAsync(request);
+        var second = await svc.CreateAsync(request);
 
-        await act.Should().ThrowAsync<BusinessException>().WithMessage("订单号已存在");
+        // 规则：前缀 A + yyMM + 3 位流水（如 A2612001），流水逐单递增
+        first.OrderNumber.Should().MatchRegex(@"^A\d{4}001$");
+        second.OrderNumber.Should().Be($"{first.OrderNumber[..^3]}002");
     }
 
     [Fact]
@@ -82,7 +84,6 @@ public class OrderServiceTests : TestBase
 
         var act = () => svc.CreateAsync(new CreateSalesOrderRequest
         {
-            OrderNumber = "ORD-001",
             SignDate = DateTime.Today,
             CustomerId = 999,
             Items = new List<CreateOrderItemRequest>
@@ -123,7 +124,7 @@ public class OrderServiceTests : TestBase
         var result = await svc.CreateAsync(request);
 
         result.Should().NotBeNull();
-        result.OrderNumber.Should().Be("ORD-TEST-001");
+        result.OrderNumber.Should().MatchRegex(@"^A\d{4}001$");
         result.Status.Should().Be(SalesOrderStatus.Pending);
 
         // 验证项次
@@ -147,7 +148,7 @@ public class OrderServiceTests : TestBase
         var order = await svc.CreateAsync(CreateSampleOrderRequest(cust.Id, gm.StandardGrade));
 
         var item = await ctx.OrderItems.AsNoTracking().SingleAsync(oi => oi.SalesOrderId == order.Id);
-        item.OrderNumber.Should().Be("ORD-TEST-001");
+        item.OrderNumber.Should().Be(order.OrderNumber);
     }
 
     // ========== 状态流转 ==========
@@ -475,7 +476,7 @@ public class OrderServiceTests : TestBase
         var items = await ctx.OrderItems.AsNoTracking()
             .Where(oi => oi.SalesOrderId == order.Id).ToListAsync();
         items.Should().HaveCount(2);
-        items.Should().OnlyContain(oi => oi.OrderNumber == "ORD-TEST-001");
+        items.Should().OnlyContain(oi => oi.OrderNumber == order.OrderNumber);
     }
 
     [Fact]
@@ -493,7 +494,7 @@ public class OrderServiceTests : TestBase
         ctx.ProductRequirements.Add(new ProductRequirement
         {
             OrderItemId = itemId,
-            OrderNo = "ORD-TEST-001",
+            OrderNo = order.OrderNumber,
             ItemSequence = 1
         });
         await ctx.SaveChangesAsync();
@@ -636,7 +637,7 @@ public class OrderServiceTests : TestBase
 
         var order = await svc.CreateAsync(CreateSampleOrderRequest(cust.Id, gm.StandardGrade));
 
-        var id = await svc.GetIdByOrderNumberAsync("ORD-TEST-001");
+        var id = await svc.GetIdByOrderNumberAsync(order.OrderNumber);
 
         id.Should().Be(order.Id);
     }
@@ -779,7 +780,6 @@ public class OrderServiceTests : TestBase
     {
         return new CreateSalesOrderRequest
         {
-            OrderNumber = "ORD-TEST-001",
             SignDate = DateTime.Today,
             CustomerId = customerId,
             Items = new List<CreateOrderItemRequest>

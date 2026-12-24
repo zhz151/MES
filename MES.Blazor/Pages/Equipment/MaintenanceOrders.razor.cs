@@ -61,14 +61,14 @@ public partial class MaintenanceOrders
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "MaintOrderNo", Width = "120",  Label = "保养单号",   SortKey = "maintorderno", FilterType = "string" },
-        new() { Key = "Location", Width = "70",       Label = "区域车间",   SortKey = "location", FilterType = "string" },
-        new() { Key = "EquipmentName", Width = "70", Label = "设备名称",   SortKey = "equipmentname", FilterType = "string" },
+        new() { Key = "MaintOrderNo", Width = "60",  Label = "保养单号",   SortKey = "maintorderno", FilterType = "string" },
+        new() { Key = "Location", Width = "60",       Label = "区域车间",   SortKey = "location", FilterType = "string" },
+        new() { Key = "EquipmentName", Width = "60", Label = "设备名称",   SortKey = "equipmentname", FilterType = "string" },
         new() { Key = "EquipmentCode", Width = "60", Label = "设备编号",   SortKey = "equipmentcode", FilterType = "string" },
-        new() { Key = "ActualDate", Width = "80",    Label = "保养日期",   SortKey = "actualdate", FilterType = "date" },
-        new() { Key = "Executor", Width = "100",      Label = "保养人",     SortKey = "executor", FilterType = "string" },
+        new() { Key = "ActualDate", Width = "60",    Label = "保养日期",   SortKey = "actualdate", FilterType = "date" },
+        new() { Key = "Executor", Width = "60",      Label = "保养人",     SortKey = "executor", FilterType = "string" },
         new() { Key = "ExecutionSummary", Width = "60", Label = "执行简述", SortKey = "executionsummary", FilterType = "string" },
-        new() { Key = "Remark", Width = "160",        Label = "备注", SortKey = "remark", FilterType = "string" },
+        new() { Key = "Remark", Width = "60",        Label = "备注", SortKey = "remark", FilterType = "string" },
     };
 
     // ========== 服务端数据加载 ==========

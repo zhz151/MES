@@ -76,25 +76,25 @@ public partial class FinishedPackagings
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
         // 组1 基础信息
-        new() { Key = "PackagingDate",        Label = "包装日期", SortKey = "packagingdate", FilterType = "date", Width = "120", GroupKey = 1, GroupName = "基础信息" },
-        new() { Key = "PackagingNo",          Label = "包装编号", SortKey = "packagingno", FilterType = "string", Width = "90", GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "PackagingDate",        Label = "包装日期", SortKey = "packagingdate", FilterType = "date", Width = "60", GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "PackagingNo",          Label = "包装编号", SortKey = "packagingno", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "基础信息" },
         new() { Key = "Shift",              Label = "班次",     SortKey = "shift", FilterType = "enum", Width = "60", GroupKey = 1, GroupName = "基础信息" },
-        new() { Key = "Operator",             Label = "操作人",   SortKey = "operator", FilterType = "string", Width = "160", GroupKey = 1, GroupName = "基础信息" },
-        new() { Key = "ProductionBatchNo",    Label = "生产批号", SortKey = "productionbatchno", FilterType = "string", Width = "70", GroupKey = 1, GroupName = "基础信息" },
-        new() { Key = "AdditionalBatchNos",   Label = "附加批次", SortKey = "additionalbatchnos", FilterType = "string", Width = "70", GroupKey = 1, GroupName = "基础信息" },
-        new() { Key = "PackagingDestination", Label = "入库向",   SortKey = "packagingdestination", FilterType = "string", Width = "80", GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "Operator",             Label = "操作人",   SortKey = "operator", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "ProductionBatchNo",    Label = "生产批号", SortKey = "productionbatchno", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "AdditionalBatchNos",   Label = "附加批次", SortKey = "additionalbatchnos", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "PackagingDestination", Label = "入库向",   SortKey = "packagingdestination", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "基础信息" },
         new() { Key = "Quantity",             Label = "支数",     SortKey = "quantity", Width = "60", GroupKey = 1, GroupName = "基础信息" },
-        new() { Key = "Weight",               Label = "重量(kg)", SortKey = "weight", Width = "80", GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "Weight",               Label = "重量(kg)", SortKey = "weight", Width = "60", GroupKey = 1, GroupName = "基础信息" },
         new() { Key = "Meters",               Label = "米数",     SortKey = "meters", Width = "60", GroupKey = 1, GroupName = "基础信息" },
         new() { Key = "TheoreticalWeight",    Label = "理算重量(kg)", SortKey = "theoreticalweight", Width = "60", GroupKey = 1, GroupName = "基础信息" },
         new() { Key = "PackageRemark",        Label = "包装备注", SortKey = "packageremark", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "基础信息" },
         new() { Key = "AttachmentCount",      Label = "照片",     Width = "60", GroupKey = 1, GroupName = "基础信息" },
         // 组2 批次填充信息（成品库仅炉号/实际规格可改，工厂牌号/名义规格/制造状态/制态附录由批次覆写；备料库均可改）
-        new() { Key = "HeatNo",               Label = "炉号",     SortKey = "heatno", FilterType = "string", Width = "90", GroupKey = 2, GroupName = "批次填充信息" },
-        new() { Key = "WorkOrderNo",          Label = "归属工单", SortKey = "workorderno", FilterType = "string", Width = "120", GroupKey = 2, GroupName = "批次填充信息" },
+        new() { Key = "HeatNo",               Label = "炉号",     SortKey = "heatno", FilterType = "string", Width = "60", GroupKey = 2, GroupName = "批次填充信息" },
+        new() { Key = "WorkOrderNo",          Label = "归属工单", SortKey = "workorderno", FilterType = "string", Width = "60", GroupKey = 2, GroupName = "批次填充信息" },
         new() { Key = "PlantGrade",           Label = "工厂牌号", SortKey = "plantgrade", FilterType = "string", Width = "60", GroupKey = 2, GroupName = "批次填充信息" },
-        new() { Key = "Specification",        Label = "名义规格", SortKey = "specification", FilterType = "string", Width = "80", GroupKey = 2, GroupName = "批次填充信息" },
-        new() { Key = "ActualSpecification",  Label = "实际规格", SortKey = "actualspecification", FilterType = "string", Width = "70", GroupKey = 2, GroupName = "批次填充信息" },
+        new() { Key = "Specification",        Label = "名义规格", SortKey = "specification", FilterType = "string", Width = "60", GroupKey = 2, GroupName = "批次填充信息" },
+        new() { Key = "ActualSpecification",  Label = "实际规格", SortKey = "actualspecification", FilterType = "string", Width = "60", GroupKey = 2, GroupName = "批次填充信息" },
         new() { Key = "ManufacturingStatus",        Label = "制造状态", SortKey = "manufacturingstatus", FilterType = "string", Width = "60", GroupKey = 2, GroupName = "批次填充信息" },
         new() { Key = "ManufacturingStatusAppendix",Label = "制态附录", SortKey = "manufacturingstatusappendix", FilterType = "string", Width = "60", GroupKey = 2, GroupName = "批次填充信息" },
         new() { Key = "LengthStatus",         Label = "长度状态", SortKey = "lengthstatus", FilterType = "string", Width = "60", GroupKey = 2, GroupName = "批次填充信息" },
@@ -103,7 +103,7 @@ public partial class FinishedPackagings
         // 组4 其他
         new() { Key = "DataSource",           Label = "数据来源", SortKey = "datasource", FilterType = "enum", Width = "60", Visible = false, GroupKey = 4, GroupName = "其他",
             EnumOptions = DisplayHelper.GetDataSourceOptions() },
-        new() { Key = "UpdatedTime",          Label = "更新时间", SortKey = "updatedtime", Width = "120", Visible = false, GroupKey = 4, GroupName = "其他" },
+        new() { Key = "UpdatedTime",          Label = "更新时间", SortKey = "updatedtime", Width = "60", Visible = false, GroupKey = 4, GroupName = "其他" },
     };
 
     private async Task<TableData<FinishedPackagingDto>> LoadDataFromServer(TableState state)
@@ -843,7 +843,7 @@ public partial class FinishedPackagings
 
             groupKey = gk;
             groupName = col.GroupName ?? "";
-            totalWidth += col.GetEffectiveWidthPx(100);
+            totalWidth += col.GetEffectiveWidthPx(60);
             count++;
             lastKey = gk;
         }
@@ -900,7 +900,7 @@ public partial class FinishedPackagings
         return cls;
     }
 
-    private int TotalTableWidth => _visibleColumns.Sum(c => c.GetEffectiveWidthPx(100)) + 90 + 40;
+    private int TotalTableWidth => _visibleColumns.Sum(c => c.GetEffectiveWidthPx(60)) + 90 + 40;
 
     // ========== 子表 / 照片入口 ==========
 

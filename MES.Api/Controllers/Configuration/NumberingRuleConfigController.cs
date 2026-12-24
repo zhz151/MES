@@ -9,7 +9,7 @@ namespace MES.Api.Controllers.Configuration;
 
 /// <summary>
 /// 单据编号规则配置（2026-12-21 独立配置表 NumberingRuleConfigs，挂在「系统参数」菜单下）。
-/// 每类单据一行（16 条），RuleKey 只读；可改前缀/日期格式/分隔符/流水位数/备注。
+/// 每类单据一行（17 条），RuleKey 只读；可改前缀/日期格式/分隔符/流水位数/备注。
 /// </summary>
 [ApiController]
 [Route("api/numbering-rule-config")]

@@ -58,15 +58,15 @@ public partial class FurnaceRegistrations
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "IncomingDate",     Label = "来料日期",     SortKey = "incomingdate", FilterType = "date", Width = "80" },
+        new() { Key = "IncomingDate",     Label = "来料日期",     SortKey = "incomingdate", FilterType = "date", Width = "60" },
         new() { Key = "RawMaterialUnit",  Label = "原料单位",     SortKey = "rawmaterialunit", FilterType = "string", Width = "60", IsRequired = true },
         new() { Key = "RawMaterialType",  Label = "原料类型",     SortKey = "rawmaterialtype", FilterType = "enum", Width = "60", IsRequired = true, EnumOptions = GetRawMaterialTypeOptions() },
         new() { Key = "RegisteredGrade",  Label = "登记牌号",     SortKey = "registeredgrade", FilterType = "string", Width = "60", IsRequired = true },
-        new() { Key = "RelatedPlantGrade",Label = "关联工厂牌号", SortKey = "relatedplantgrade", FilterType = "string", Width = "80" },
-        new() { Key = "FurnaceNumber",    Label = "炉号",         SortKey = "furnacenumber", FilterType = "string", Width = "90", IsRequired = true },
-        new() { Key = "Specification",    Label = "规格",         SortKey = "specification", FilterType = "string", Width = "80" },
+        new() { Key = "RelatedPlantGrade",Label = "关联工厂牌号", SortKey = "relatedplantgrade", FilterType = "string", Width = "60" },
+        new() { Key = "FurnaceNumber",    Label = "炉号",         SortKey = "furnacenumber", FilterType = "string", Width = "60", IsRequired = true },
+        new() { Key = "Specification",    Label = "规格",         SortKey = "specification", FilterType = "string", Width = "60" },
         new() { Key = "Quantity",         Label = "支数",         SortKey = "quantity",        FilterType = "number", Width = "60" },
-        new() { Key = "Weight",           Label = "重量",         SortKey = "weight",          FilterType = "number", Width = "80" },
+        new() { Key = "Weight",           Label = "重量",         SortKey = "weight",          FilterType = "number", Width = "60" },
         new() { Key = "Carbon",           Label = "C",            SortKey = "carbon",          FilterType = "number", Width = "60" },
         new() { Key = "Silicon",          Label = "Si",           SortKey = "silicon",         FilterType = "number", Width = "60" },
         new() { Key = "Manganese",        Label = "Mn",           SortKey = "manganese",       FilterType = "number", Width = "60" },
@@ -83,9 +83,9 @@ public partial class FurnaceRegistrations
         new() { Key = "Aluminum",         Label = "Al",           SortKey = "aluminum",        FilterType = "number", Width = "60" },
         new() { Key = "Tungsten",         Label = "W",            SortKey = "tungsten",         FilterType = "number", Width = "60" },
         new() { Key = "Vanadium",         Label = "V",            SortKey = "vanadium",         FilterType = "number", Width = "60" },
-        new() { Key = "PREN",             Label = "PREN腐蚀当量",  SortKey = "pren",             FilterType = "number", Width = "80" },
-        new() { Key = "Remark",           Label = "备注",         SortKey = "remark", FilterType = "string", Width = "160" },
-        new() { Key = "UpdatedTime",      Label = "更新日期",   SortKey = "updatedtime", Width = "120", Visible = false },
+        new() { Key = "PREN",             Label = "PREN腐蚀当量",  SortKey = "pren",             FilterType = "number", Width = "60" },
+        new() { Key = "Remark",           Label = "备注",         SortKey = "remark", FilterType = "string", Width = "60" },
+        new() { Key = "UpdatedTime",      Label = "更新日期",   SortKey = "updatedtime", Width = "60", Visible = false },
     };
 
     // ========== 服务端数据加载 ==========

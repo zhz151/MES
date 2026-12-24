@@ -457,8 +457,8 @@
                                                     @* 表头分组强调色（2026-09-14）：待发货=暖橙 / 待在产=冷紫，与源列表页 Customers.razor 同源 *@
                                                     <th style="padding:4px 10px; background:#fff3e0; color:#E65100; border:1px solid #e0e0e0; border-bottom:2px solid #ffb74d; text-align:center; font-weight:700;">待发货(整单)</th>
                                                     <th style="padding:4px 10px; background:#fff3e0; color:#E65100; border:1px solid #e0e0e0; border-bottom:2px solid #ffb74d; text-align:center; font-weight:700;">待发货(非整单)</th>
-                                                    <th style="padding:4px 10px; background:#f3e5f5; color:#6A1B9A; border:1px solid #e0e0e0; border-bottom:2px solid #ce93d8; text-align:center; font-weight:700;">待在产(整单未入库)</th>
-                                                    <th style="padding:4px 10px; background:#f3e5f5; color:#6A1B9A; border:1px solid #e0e0e0; border-bottom:2px solid #ce93d8; text-align:center; font-weight:700;">待在产(扣除部分入库)</th>
+                                                    <th style="padding:4px 10px; background:#f3e5f5; color:#6A1B9A; border:1px solid #e0e0e0; border-bottom:2px solid #ce93d8; text-align:center; font-weight:700;">待在产(整单未入)</th>
+                                                    <th style="padding:4px 10px; background:#f3e5f5; color:#6A1B9A; border:1px solid #e0e0e0; border-bottom:2px solid #ce93d8; text-align:center; font-weight:700;">待在产(已扣入库)</th>
                                                 </tr>
                                             </thead>
                                             <tbody>
@@ -2100,8 +2100,12 @@
                                                 <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@(item.TotalQuantity > 0 ? item.DefectQuantity.ToString() : "-")</td>
                                                 <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@(item.DefectiveWeight?.ToString() ?? "-")</td>
                                                 <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; white-space:nowrap;">@FormatNcrPendingPercentage(item)</td>
-                                                <td style="padding:4px 10px; border:1px solid #e0e0e0;">@item.DefectDescription</td>
-                                                <td style="padding:4px 10px; border:1px solid #e0e0e0;">@(string.IsNullOrWhiteSpace(item.OnSiteAction) ? "-" : item.OnSiteAction)</td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0;">
+                                                    <div class="cell-clamp" title="@item.DefectDescription">@item.DefectDescription</div>
+                                                </td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0;">
+                                                    <div class="cell-clamp" title="@(string.IsNullOrWhiteSpace(item.OnSiteAction) ? "-" : item.OnSiteAction)">@(string.IsNullOrWhiteSpace(item.OnSiteAction) ? "-" : item.OnSiteAction)</div>
+                                                </td>
                                             </tr>
                                         }
                                     </tbody>

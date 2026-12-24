@@ -42,12 +42,12 @@
                 <MudTh Style="width:64px;">操作</MudTh>
             </HeaderContent>
             <RowTemplate Context="row">
-                <MudTd>
+                <MudTd Class="text-center">
                     <MudNumericField T="decimal?" @bind-Value="row.FinishedCutLength"
                                      Dense="true" Variant="Variant.Outlined" Size="Size.Small"
                                      HideSpinButtons="true" Format="G29" />
                 </MudTd>
-                <MudTd>
+                <MudTd Class="text-center">
                     <MudNumericField T="int?" @bind-Value="row.PostCutQuantity"
                                      Dense="true" Variant="Variant.Outlined" Size="Size.Small"
                                      HideSpinButtons="true" />

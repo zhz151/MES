@@ -76,41 +76,46 @@
                                   Immediate="true" DebounceInterval="500"
                                   Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Search" />
                 </MudItem>
-                <MudItem xs="12" md="3">
-                    <MudTextField T="string" Label="入库日期从" Value="@_dateFrom" ValueChanged="@OnDateFromChanged"
-                                  Placeholder="yyyy-MM-dd" Immediate="true" DebounceInterval="500" />
+                <MudItem xs="12" md="6">
+                    <div style="display:flex; gap:8px;">
+                        <MudTextField T="string" Label="入库日期从" Value="@_dateFrom" ValueChanged="@OnDateFromChanged"
+                                      Placeholder="yyyy-MM-dd" Immediate="true" DebounceInterval="500"
+                                      Style="flex:1;min-width:0"
+                                      />
+                        <MudTextField T="string" Label="入库日期至" Value="@_dateTo" ValueChanged="@OnDateToChanged"
+                                      Placeholder="yyyy-MM-dd" Immediate="true" DebounceInterval="500"
+                                      Style="flex:1;min-width:0"
+                                      />
+                    </div>
                 </MudItem>
-                <MudItem xs="12" md="3">
-                    <MudTextField T="string" Label="入库日期至" Value="@_dateTo" ValueChanged="@OnDateToChanged"
-                                  Placeholder="yyyy-MM-dd" Immediate="true" DebounceInterval="500" />
-                </MudItem>
-                @if (!HistoryMode)
-                {
-                    <AuthorizeView Roles="@Roles.Policies.EntrustedWarehouseEdit">
-                        <MudItem xs="12" Class="d-flex align-center justify-end">
-                            <MudButton Variant="@(_outboundMode ? Variant.Filled : Variant.Outlined)"
-                                       Color="Color.Warning"
-                                       StartIcon="@Icons.Material.Filled.FilterList"
-                                       OnClick="ToggleOutboundMode"
-                                       Size="Size.Small"
-                                       Class="mr-2">
-                                @(_outboundMode ? "退出筛选" : "出库筛选")
-                            </MudButton>
-                            @if (_outboundMode)
-                            {
-                                <MudButton Variant="Variant.Filled"
-                                           Color="Color.Warning"
-                                           StartIcon="@Icons.Material.Filled.ExitToApp"
-                                           Disabled="@(_selectedIds.Count == 0)"
-                                           OnClick="NavigateToOutbound"
-                                           Size="Size.Small">
-                                    @OutboundActionText (@_selectedIds.Count)
-                                </MudButton>
-                            }
-                        </MudItem>
-                    </AuthorizeView>
-                }
             </MudGrid>
+
+            @if (!HistoryMode)
+            {
+                <AuthorizeView Roles="@Roles.Policies.EntrustedWarehouseEdit">
+                    <div class="d-flex align-center justify-end mb-2">
+                        <MudButton Variant="@(_outboundMode ? Variant.Filled : Variant.Outlined)"
+                                   Color="Color.Warning"
+                                   StartIcon="@Icons.Material.Filled.FilterList"
+                                   OnClick="ToggleOutboundMode"
+                                   Size="Size.Small"
+                                   Class="mr-2">
+                            @(_outboundMode ? "退出筛选" : "出库筛选")
+                        </MudButton>
+                        @if (_outboundMode)
+                        {
+                            <MudButton Variant="Variant.Filled"
+                                       Color="Color.Warning"
+                                       StartIcon="@Icons.Material.Filled.ExitToApp"
+                                       Disabled="@(_selectedIds.Count == 0)"
+                                       OnClick="NavigateToOutbound"
+                                       Size="Size.Small">
+                                @OutboundActionText (@_selectedIds.Count)
+                            </MudButton>
+                        }
+                    </div>
+                </AuthorizeView>
+            }
 
             @* ===================== 工具栏 ===================== *@
             <div class="list-toolbar">

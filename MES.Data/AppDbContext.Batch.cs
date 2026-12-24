@@ -572,7 +572,7 @@ public partial class AppDbContext
             entity.ToTable("OutsourceVendorProfile");
             entity.HasKey(e => e.Id);
 
-            entity.Property(e => e.VendorCode).IsRequired().HasMaxLength(6);
+            entity.Property(e => e.VendorCode).IsRequired().HasMaxLength(20);
             entity.HasIndex(e => e.VendorCode).IsUnique().HasDatabaseName("UK_OutsourceVendor_Code");
             entity.Property(e => e.VendorName).IsRequired().HasMaxLength(100);
             entity.Property(e => e.VendorFullName).HasMaxLength(150);

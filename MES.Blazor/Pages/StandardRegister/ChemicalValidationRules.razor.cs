@@ -91,8 +91,8 @@ public partial class ChemicalValidationRules
         new() { Key = "WMax",         Label = "W+",         SortKey = "wmax", FilterType = "string", Width = "60" },
         new() { Key = "VMin",         Label = "V-",         SortKey = "vmin", FilterType = "string", Width = "60" },
         new() { Key = "VMax",         Label = "V+",         SortKey = "vmax", FilterType = "string", Width = "60" },
-        new() { Key = "PRENMin",      Label = "PREN腐蚀当量-", SortKey = "prenmin", FilterType = "string", Width = "80" },
-        new() { Key = "UpdatedTime",  Label = "更新日期",   SortKey = "updatedtime", Width = "120" },
+        new() { Key = "PRENMin",      Label = "PREN腐蚀当量-", SortKey = "prenmin", FilterType = "string", Width = "60" },
+        new() { Key = "UpdatedTime",  Label = "更新日期",   SortKey = "updatedtime", Width = "60" },
     };
 
     private async Task<TableData<ChemicalValidationRuleDto>> LoadDataFromServer(TableState state)

@@ -47,16 +47,16 @@ public partial class EntrustedProcessingCreate
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
         // ① 来料
-        new() { Key = "IncomingMaterialForm", Label = "物料形态", Width = "90", IsRequired = true, GroupKey = 1, GroupName = "① 来料" },
+        new() { Key = "IncomingMaterialForm", Label = "物料形态", Width = "60", IsRequired = true, GroupKey = 1, GroupName = "① 来料" },
         new() { Key = "IncomingStandardGrade", Label = "标准牌号", Width = "60", IsRequired = true, GroupKey = 1, GroupName = "① 来料" },
         new() { Key = "IncomingPlantGrade", Label = "工厂牌号", Width = "60", GroupKey = 1, GroupName = "① 来料" },
         new() { Key = "IncomingSpecification", Label = "规格", Width = "60", IsRequired = true, GroupKey = 1, GroupName = "① 来料" },
         new() { Key = "IncomingManufacturingStatus", Label = "制造状态", Width = "60", GroupKey = 1, GroupName = "① 来料" },
         new() { Key = "IncomingManufacturingStatusAppendix", Label = "制态附录", Width = "60", GroupKey = 1, GroupName = "① 来料" },
         new() { Key = "IncomingQuantityStr", Label = "单据来料支数", Width = "60", HeaderLines = new[] { "单据来料", "支数" }, GroupKey = 1, GroupName = "① 来料" },
-        new() { Key = "IncomingWeightStr", Label = "单据来料重量(kg)", Width = "70", HeaderLines = new[] { "单据来料", "重量(kg)" }, IsRequired = true, GroupKey = 1, GroupName = "① 来料" },
+        new() { Key = "IncomingWeightStr", Label = "单据来料重量(kg)", Width = "60", HeaderLines = new[] { "单据来料", "重量(kg)" }, IsRequired = true, GroupKey = 1, GroupName = "① 来料" },
         new() { Key = "ProcessContent", Label = "加工内容", Width = "60", GroupKey = 1, GroupName = "① 来料" },
-        new() { Key = "Remark", Label = "备注", Width = "160", GroupKey = 1, GroupName = "① 来料" },
+        new() { Key = "Remark", Label = "备注", Width = "60", GroupKey = 1, GroupName = "① 来料" },
 
         // ② 交付要求
         new() { Key = "DeliveryMaterialForm", Label = "物料形态", Width = "60", GroupKey = 2, GroupName = "② 交付要求" },
@@ -107,7 +107,7 @@ public partial class EntrustedProcessingCreate
         var items = new List<(string, int, string)> { ("", RowNoWidth, "") };
         foreach (var g in Groups)
         {
-            var w = _visibleColumns.Where(c => c.GroupKey == g.Key).Sum(c => c.GetEffectiveWidthPx(100));
+            var w = _visibleColumns.Where(c => c.GroupKey == g.Key).Sum(c => c.GetEffectiveWidthPx(60));
             if (w > 0) items.Add((g.CssClass, w, g.Title));
         }
         items.Add(("", ActionWidth, ""));

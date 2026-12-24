@@ -64,8 +64,8 @@ public partial class WorkshopAreas
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "Name", Width = "100",      Label = "区域车间", SortKey = "name",      FilterType = "string", IsRequired = true },
-        new() { Key = "Remark", Width = "160",    Label = "备注", SortKey = "remark",    FilterType = "string" },
+        new() { Key = "Name", Width = "60",      Label = "区域车间", SortKey = "name",      FilterType = "string", IsRequired = true },
+        new() { Key = "Remark", Width = "60",    Label = "备注", SortKey = "remark",    FilterType = "string" },
         new() { Key = "IsEnabled", Width = "60", Label = "启用", SortKey = "isenabled", FilterType = "boolean" },
     };
 

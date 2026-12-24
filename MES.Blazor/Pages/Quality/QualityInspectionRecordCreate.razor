@@ -236,41 +236,41 @@
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
         // ========== 组1：检验执行（2026-11-03 顺序按用户指定重排 + 新增「设备名称」） ==========
-        new() { Key = "InspectionDate", Width = "120",           Label = "检验日期",   IsRequired = true, GroupKey = 1, GroupName = "检验执行" },
-        new() { Key = "ProductionBatchNo", Width = "70",        Label = "生产批号",   IsRequired = true, GroupKey = 1, GroupName = "检验执行" },
-        new() { Key = "ProcessName", Width = "80",              Label = "生产模式",   IsRequired = true, GroupKey = 1, GroupName = "检验执行" },
-        new() { Key = "SectionName", Width = "80",              Label = "检验项目",   IsRequired = true, GroupKey = 1, GroupName = "检验执行" },
-        new() { Key = "EquipmentName", Width = "70",            Label = "设备名称",                    GroupKey = 1, GroupName = "检验执行" },
+        new() { Key = "InspectionDate", Width = "60",           Label = "检验日期",   IsRequired = true, GroupKey = 1, GroupName = "检验执行" },
+        new() { Key = "ProductionBatchNo", Width = "60",        Label = "生产批号",   IsRequired = true, GroupKey = 1, GroupName = "检验执行" },
+        new() { Key = "ProcessName", Width = "60",              Label = "生产模式",   IsRequired = true, GroupKey = 1, GroupName = "检验执行" },
+        new() { Key = "SectionName", Width = "60",              Label = "检验项目",   IsRequired = true, GroupKey = 1, GroupName = "检验执行" },
+        new() { Key = "EquipmentName", Width = "60",            Label = "设备名称",                    GroupKey = 1, GroupName = "检验执行" },
         new() { Key = "Shift", Width = "60",                    Label = "班次",                       GroupKey = 1, GroupName = "检验执行" },
-        new() { Key = "Inspector", Width = "100",                Label = "检验员",     IsRequired = true, GroupKey = 1, GroupName = "检验执行" },
+        new() { Key = "Inspector", Width = "60",                Label = "检验员",     IsRequired = true, GroupKey = 1, GroupName = "检验执行" },
 
         // ========== 组2：生产批次（选生产批号后自动填充的快照列 + 制造规格；2026-11-03 删「规格」列） ==========
         new() { Key = "TagNo", Width = "60",                    Label = "挂牌号",                      GroupKey = 2, GroupName = "生产批次" },
         new() { Key = "SourceUnit", Width = "60",               Label = "来料单位",                    GroupKey = 2, GroupName = "生产批次" },
-        new() { Key = "FurnaceNo", Width = "90",                Label = "炉号",                        GroupKey = 2, GroupName = "生产批次" },
-        new() { Key = "WorkOrderNo", Width = "120",              Label = "关联工单号",                  GroupKey = 2, GroupName = "生产批次" },
+        new() { Key = "FurnaceNo", Width = "60",                Label = "炉号",                        GroupKey = 2, GroupName = "生产批次" },
+        new() { Key = "WorkOrderNo", Width = "60",              Label = "关联工单号",                  GroupKey = 2, GroupName = "生产批次" },
         // 关联订单号默认隐藏（可在列选择器中手动打开）
-        new() { Key = "SalesOrderNo", Width = "90",             Label = "关联订单号",                  GroupKey = 2, GroupName = "生产批次", Visible = false },
+        new() { Key = "SalesOrderNo", Width = "60",             Label = "关联订单号",                  GroupKey = 2, GroupName = "生产批次", Visible = false },
         new() { Key = "PlantGrade", Width = "60",               Label = "工厂牌号",                    GroupKey = 2, GroupName = "生产批次" },
-        new() { Key = "ManufacturingSpec", Width = "80",        Label = "制造规格",                    GroupKey = 2, GroupName = "生产批次" },
+        new() { Key = "ManufacturingSpec", Width = "60",        Label = "制造规格",                    GroupKey = 2, GroupName = "生产批次" },
 
         // ========== 组3：检验结果 ==========
         new() { Key = "IsFixedLength", Width = "60",            Label = "定尺",                        GroupKey = 3, GroupName = "检验结果" },
         new() { Key = "FixedLength", Width = "60",              Label = "定尺长度",                    GroupKey = 3, GroupName = "检验结果" },
         new() { Key = "Quantity", Width = "60",                 Label = "检验支数",                    GroupKey = 3, GroupName = "检验结果" },
-        new() { Key = "Weight", Width = "80",                   Label = "理论检验重量",                GroupKey = 3, GroupName = "检验结果" },
+        new() { Key = "Weight", Width = "60",                   Label = "理论检验重量",                GroupKey = 3, GroupName = "检验结果" },
         new() { Key = "QualifiedQuantity", Width = "60",        Label = "流转支数",                    GroupKey = 3, GroupName = "检验结果" },
-        new() { Key = "Remark", Width = "160",                   Label = "备注",                        GroupKey = 3, GroupName = "检验结果" },
+        new() { Key = "Remark", Width = "60",                   Label = "备注",                        GroupKey = 3, GroupName = "检验结果" },
 
         // ========== 组4：不合格状况（2026-11-02 收敛为 让步 / 严重次品 两档 + 两条说明） ==========
         new() { Key = "ConcessionQuantity", Width = "60",       Label = "让步支数",                    GroupKey = 4, GroupName = "不合格状况" },
         new() { Key = "ConcessionDescription", Width = "60",    Label = "让步说明",                    GroupKey = 4, GroupName = "不合格状况" },
-        new() { Key = "DefectTotalQuantity", Width = "80",      Label = "严重次品支",                  GroupKey = 4, GroupName = "不合格状况" },
-        new() { Key = "DefectDescription", Width = "100",        Label = "次品情况描述",                GroupKey = 4, GroupName = "不合格状况" },
+        new() { Key = "DefectTotalQuantity", Width = "60",      Label = "严重次品支",                  GroupKey = 4, GroupName = "不合格状况" },
+        new() { Key = "DefectDescription", Width = "60",        Label = "次品情况描述",                GroupKey = 4, GroupName = "不合格状况" },
 
         // ========== 组5：检验参数（原「尺寸值」+「压力值」两组合并，四列默认隐藏） ==========
-        new() { Key = "OuterDiameterRange", Width = "90",       Label = "外径范围",                    GroupKey = 5, GroupName = "检验参数", Visible = false },
-        new() { Key = "WallThicknessRange", Width = "80",       Label = "壁厚范围",                    GroupKey = 5, GroupName = "检验参数", Visible = false },
+        new() { Key = "OuterDiameterRange", Width = "60",       Label = "外径范围",                    GroupKey = 5, GroupName = "检验参数", Visible = false },
+        new() { Key = "WallThicknessRange", Width = "60",       Label = "壁厚范围",                    GroupKey = 5, GroupName = "检验参数", Visible = false },
         new() { Key = "Pressure", Width = "60",                 Label = "压力Mpa",                     GroupKey = 5, GroupName = "检验参数", Visible = false },
         new() { Key = "HoldTime", Width = "60",                 Label = "保压时间s",                   GroupKey = 5, GroupName = "检验参数", Visible = false },
     };
@@ -433,7 +433,7 @@
     private static string GetCellGroupCss(int? groupKey, bool isGroupStart) =>
         groupKey switch { 1 => "col-g1-cell", 2 => "col-g2-cell", 3 => "col-g3-cell", 4 => "col-g4-cell", 5 => "col-g5-cell", _ => "" };
 
-    private static int GetColWidth(string key) => ColumnWidthDefaults.Resolve(key, 80);
+    private static int GetColWidth(string key) => ColumnWidthDefaults.Resolve(key, 60);
 
     // ========== 下拉选项 ==========
 

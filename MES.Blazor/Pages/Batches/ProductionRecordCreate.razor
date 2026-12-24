@@ -266,31 +266,31 @@
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
         // ========== 组1：执行信息 ==========
-        new() { Key = "ExecDate", Width = "120",          Label = "执行日期", IsRequired = true, GroupKey = 1, GroupName = "执行信息" },
-        new() { Key = "ProductionBatchNo", Width = "70",           Label = "生产批号", IsRequired = true, GroupKey = 1, GroupName = "执行信息" },
-        new() { Key = "ProcessName", Width = "80",       Label = "生产模式", IsRequired = true, GroupKey = 1, GroupName = "执行信息" },
-        new() { Key = "SectionName", Width = "80",       Label = "工段名称", IsRequired = true, GroupKey = 1, GroupName = "执行信息" },
+        new() { Key = "ExecDate", Width = "60",          Label = "执行日期", IsRequired = true, GroupKey = 1, GroupName = "执行信息" },
+        new() { Key = "ProductionBatchNo", Width = "60",           Label = "生产批号", IsRequired = true, GroupKey = 1, GroupName = "执行信息" },
+        new() { Key = "ProcessName", Width = "60",       Label = "生产模式", IsRequired = true, GroupKey = 1, GroupName = "执行信息" },
+        new() { Key = "SectionName", Width = "60",       Label = "工段名称", IsRequired = true, GroupKey = 1, GroupName = "执行信息" },
 
         // ========== 组2：可填充（由生产批号/生产模式自动回填） ==========
         new() { Key = "TagNo", Width = "60",             Label = "挂牌号",                   GroupKey = 2, GroupName = "可填充" },
         new() { Key = "PlantGrade", Width = "60",        Label = "工厂牌号", IsRequired = true, GroupKey = 2, GroupName = "可填充" },
-        new() { Key = "ManufacturingSpec", Width = "80", Label = "制造规格", IsRequired = true, GroupKey = 2, GroupName = "可填充" },
+        new() { Key = "ManufacturingSpec", Width = "60", Label = "制造规格", IsRequired = true, GroupKey = 2, GroupName = "可填充" },
         new() { Key = "ProductStatus", Width = "60",     Label = "产类",                     GroupKey = 2, GroupName = "可填充" },
 
         // ========== 组3：人员设备 ==========
-        new() { Key = "EquipmentName", Width = "70",     Label = "设备名称",                 GroupKey = 3, GroupName = "人员设备" },
+        new() { Key = "EquipmentName", Width = "60",     Label = "设备名称",                 GroupKey = 3, GroupName = "人员设备" },
         new() { Key = "Shift", Width = "60",             Label = "班次",                     GroupKey = 3, GroupName = "人员设备" },
-        new() { Key = "Operator", Width = "160",          Label = "操作工",                   GroupKey = 3, GroupName = "人员设备" },
+        new() { Key = "Operator", Width = "60",          Label = "操作工",                   GroupKey = 3, GroupName = "人员设备" },
 
         // ========== 组4：加工计量 ==========
         new() { Key = "Quantity", Width = "60",          Label = "加工支数",                 GroupKey = 4, GroupName = "加工计量" },
-        new() { Key = "Weight", Width = "80",            Label = "加工重量",                 GroupKey = 4, GroupName = "加工计量" },
-        new() { Key = "Remark", Width = "160",            Label = "备注",                     GroupKey = 4, GroupName = "加工计量" },
+        new() { Key = "Weight", Width = "60",            Label = "加工重量",                 GroupKey = 4, GroupName = "加工计量" },
+        new() { Key = "Remark", Width = "60",            Label = "备注",                     GroupKey = 4, GroupName = "加工计量" },
 
         // ========== 组5：定尺明细（仅「定尺」工段；点「+」打开小表逐行录入） ==========
         new() { Key = "CutLines", Width = "60",          Label = "定尺明细",                 GroupKey = 5, GroupName = "定尺明细" },
         // 余料未切量：成品定尺数量已满足、多余坯料不再定尺时的近似文字说明（纯标识，不参与判定）
-        new() { Key = "UncutRemainderRemark", Width = "80", Label = "余料未切量",            GroupKey = 5, GroupName = "定尺明细" },
+        new() { Key = "UncutRemainderRemark", Width = "60", Label = "余料未切量",            GroupKey = 5, GroupName = "定尺明细" },
     };
 
     private async Task OnColumnToggle(ColumnDef col)
@@ -395,7 +395,7 @@
     private static string GetCellGroupCss(int? groupKey, bool isGroupStart) =>
         groupKey switch { 1 => "col-g1-cell", 2 => "col-g2-cell", 3 => "col-g3-cell", 4 => "col-g4-cell", 5 => "col-g5-cell", 6 => "col-g6-cell", _ => "" };
 
-    private static int GetColWidth(string key) => ColumnWidthDefaults.Resolve(key, 130);
+    private static int GetColWidth(string key) => ColumnWidthDefaults.Resolve(key, 60);
 
     // ========== 下拉选项 ==========
 

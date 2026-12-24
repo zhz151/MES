@@ -56,7 +56,6 @@ public class WorkOrderServiceTests : TestBase
 
         var order = await orderSvc.CreateAsync(new CreateSalesOrderRequest
         {
-            OrderNumber = $"WO-TEST-{Guid.NewGuid():N}"[..15],
             SignDate = DateTime.Today,
             CustomerId = cust.Id,
             Items = new List<CreateOrderItemRequest>

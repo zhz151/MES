@@ -18,7 +18,7 @@ public partial class AppDbContext
                 + " + CASE WHEN IsOutsourcePiercing = 1 THEN 1 ELSE 0 END"
                 + " + CASE WHEN IsOutsourceFinished = 1 THEN 1 ELSE 0 END = 1"));
             entity.HasKey(e => e.Id);
-            entity.Property(e => e.SupplierCode).IsRequired().HasMaxLength(6);
+            entity.Property(e => e.SupplierCode).IsRequired().HasMaxLength(20);
             entity.Property(e => e.SupplierFullName).IsRequired().HasMaxLength(200);
             entity.Property(e => e.SupplierName).HasMaxLength(50);
             entity.HasIndex(e => e.SupplierCode).IsUnique().HasDatabaseName("UK_Supplier_Code");

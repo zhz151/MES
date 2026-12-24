@@ -100,13 +100,13 @@ public class CustomerProfileDto
     /// <summary>本年已发货(整单/工单完成) 金额(元，结算分治：过磅按实际出库公斤、理算/过磅-负封顶合同)</summary>
     public decimal ShippedCompletedAmount { get; set; }
 
-    /// <summary>本年已发货(非整单) 单数</summary>
+    /// <summary>本年发货(非整单) 单数</summary>
     public int ShippedOtherCount { get; set; }
 
-    /// <summary>本年已发货(非整单) 重量(kg)</summary>
+    /// <summary>本年发货(非整单) 重量(kg)</summary>
     public decimal ShippedOtherWeight { get; set; }
 
-    /// <summary>本年已发货(非整单) 金额(元)</summary>
+    /// <summary>本年发货(非整单) 金额(元)</summary>
     public decimal ShippedOtherAmount { get; set; }
 
     /// <summary>待发货(整单/工单完成，成品库存) 单数</summary>
@@ -127,21 +127,21 @@ public class CustomerProfileDto
     /// <summary>待发货(非整单) 金额(元)</summary>
     public decimal StockOtherAmount { get; set; }
 
-    /// <summary>待在产(整单未入库，成品入库量=0) 单数</summary>
+    /// <summary>待在产(整单未入，成品入库量=0) 单数</summary>
     public int WipNoneCount { get; set; }
 
-    /// <summary>待在产(整单未入库，成品入库量=0) 重量(kg=整单合同重量)</summary>
+    /// <summary>待在产(整单未入，成品入库量=0) 重量(kg=整单合同重量)</summary>
     public decimal WipNoneWeight { get; set; }
 
-    /// <summary>待在产(整单未入库) 金额(元=整单合同金额)</summary>
+    /// <summary>待在产(整单未入) 金额(元=整单合同金额)</summary>
     public decimal WipNoneAmount { get; set; }
 
-    /// <summary>待在产(扣除部分入库，0&lt;入库&lt;合同) 单数</summary>
+    /// <summary>待在产(已扣入库，0&lt;入库&lt;合同) 单数</summary>
     public int WipPartialCount { get; set; }
 
-    /// <summary>待在产(扣除部分入库，0&lt;入库&lt;合同) 重量(kg=合同−入库)</summary>
+    /// <summary>待在产(已扣入库，0&lt;入库&lt;合同) 重量(kg=合同−入库)</summary>
     public decimal WipPartialWeight { get; set; }
 
-    /// <summary>待在产(扣除部分入库) 金额(元=未入库余量价值)</summary>
+    /// <summary>待在产(已扣入库) 金额(元=未入库余量价值)</summary>
     public decimal WipPartialAmount { get; set; }
 }

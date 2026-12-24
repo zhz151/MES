@@ -55,24 +55,24 @@ public partial class PittingCorrosionTests
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "InspectionDate",       Label = "检验日期",     SortKey = "inspectiondate", FilterType = "date", Width = "120" },
-        new() { Key = "Inspector",            Label = "检验员",       SortKey = "inspector", FilterType = "string", Width = "100" },
-        new() { Key = "ProductionBatchNo",            Label = "生产批号",     SortKey = "productionbatchno", FilterType = "string", Width = "70" },
+        new() { Key = "InspectionDate",       Label = "检验日期",     SortKey = "inspectiondate", FilterType = "date", Width = "60" },
+        new() { Key = "Inspector",            Label = "检验员",       SortKey = "inspector", FilterType = "string", Width = "60" },
+        new() { Key = "ProductionBatchNo",            Label = "生产批号",     SortKey = "productionbatchno", FilterType = "string", Width = "60" },
         new() { Key = "Grade",                Label = "牌号",         SortKey = "grade", FilterType = "string", Width = "60" },
-        new() { Key = "Specification",        Label = "规格",         SortKey = "specification", FilterType = "string", Width = "80" },
-        new() { Key = "InspectionStandard",   Label = "检验标准",     SortKey = "inspectionstandard", FilterType = "string", Width = "80" },
+        new() { Key = "Specification",        Label = "规格",         SortKey = "specification", FilterType = "string", Width = "60" },
+        new() { Key = "InspectionStandard",   Label = "检验标准",     SortKey = "inspectionstandard", FilterType = "string", Width = "60" },
         new() { Key = "SampleNo",             Label = "试样编号",     SortKey = "sampleno", Width = "60" },
-        new() { Key = "SampleSize",           Label = "试样尺寸(mm)", SortKey = "samplesize", FilterType = "string", Width = "100" },
-        new() { Key = "PolishingGrade",       Label = "试样研磨粒度", SortKey = "polishinggrade", FilterType = "string", Width = "80" },
+        new() { Key = "SampleSize",           Label = "试样尺寸(mm)", SortKey = "samplesize", FilterType = "string", Width = "60" },
+        new() { Key = "PolishingGrade",       Label = "试样研磨粒度", SortKey = "polishinggrade", FilterType = "string", Width = "60" },
         new() { Key = "RawWeight",            Label = "原始重量mg",   SortKey = "rawweight", Width = "60" },
-        new() { Key = "CorrosionSolution",    Label = "浸蚀溶液",     SortKey = "corrosionsolution", FilterType = "string", Width = "160" },
+        new() { Key = "CorrosionSolution",    Label = "浸蚀溶液",     SortKey = "corrosionsolution", FilterType = "string", Width = "60" },
         new() { Key = "CorrosionTemperature", Label = "浸蚀温度",     SortKey = "corrosiontemperature", FilterType = "string", Width = "60" },
         new() { Key = "CorrosionTime",        Label = "浸蚀时间",     SortKey = "corrosiontime", FilterType = "string", Width = "60" },
         new() { Key = "FinalWeight",          Label = "浸蚀后重量mg", SortKey = "finalweight", Width = "60" },
         new() { Key = "CorrosionRate",        Label = "腐蚀率",       SortKey = "corrosionrate", Width = "60" },
         new() { Key = "MaxPitDepth",          Label = "腐蚀最大孔深", SortKey = "maxpitdepth", Width = "60" },
         new() { Key = "Judgment",             Label = "判定",         SortKey = "judgment", FilterType = "string", Width = "60" },
-        new() { Key = "UpdatedTime",          Label = "更新日期",     SortKey = "updatedtime", Width = "120", Visible = false },
+        new() { Key = "UpdatedTime",          Label = "更新日期",     SortKey = "updatedtime", Width = "60", Visible = false },
     };
 
     private async Task<TableData<PittingCorrosionTestDto>> LoadDataFromServer(TableState state)

@@ -57,7 +57,7 @@
                             <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">原料重量(kg)</div></MudTh>
                         </HeaderContent>
                         <RowTemplate Context="item">
-                            <MudTd>
+                            <MudTd Class="text-center">
                                 <MudNumericField Dense="true" HideSpinButtons="true" T="decimal" Format="G29"
                                                  Value="@item.AdjustedWallThickness"
                                                  ValueChanged="@((decimal v) => { item.AdjustedWallThickness = v; })"
@@ -66,7 +66,7 @@
                                                  Min="0"
                                                  Class="my-n2" Style="width:80px;" />
                             </MudTd>
-                            <MudTd>
+                            <MudTd Class="text-center">
                                 <MudNumericField Dense="true" HideSpinButtons="true" T="decimal" Format="G29"
                                                  Value="@item.YieldRate"
                                                  ValueChanged="@((decimal v) => { item.YieldRate = v; })"
@@ -75,7 +75,7 @@
                                                  Min="0" Max="100"
                                                  Class="my-n2" Style="width:60px;" />
                             </MudTd>
-                            <MudTd>
+                            <MudTd Class="text-center">
                                 <MudNumericField Dense="true" HideSpinButtons="true" T="decimal" Format="G29"
                                                  Value="@item.QualifiedRate"
                                                  ValueChanged="@((decimal v) => { item.QualifiedRate = v; })"
@@ -84,7 +84,7 @@
                                                  Min="0" Max="100"
                                                  Class="my-n2" Style="width:60px;" />
                             </MudTd>
-                            <MudTd>
+                            <MudTd Class="text-center">
                                 <MudNumericField Dense="true" HideSpinButtons="true" T="int"
                                                  Value="@item.InputMultiple"
                                                  ValueChanged="@((int v) => { item.InputMultiple = v; })"
@@ -132,7 +132,7 @@
                             <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:190px;">原料类型</div></MudTh>
                             <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">工厂牌号<span class="required-star">*</span></div></MudTh>
                             <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">原料规格<span class="required-star">*</span></div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">需求单重(kg/支)</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">需求单重kg/支</div></MudTh>
                             <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">需求支数</div></MudTh>
                             <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">需求重量(kg)</div></MudTh>
                             <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">要求到货日期</div></MudTh>
@@ -168,7 +168,7 @@
                                               Variant="Variant.Outlined"
                                               Class="my-n2" Style="width:90px;" />
                             </MudTd>
-                            <MudTd>
+                            <MudTd Class="text-center">
                                 <MudNumericField Dense="true" HideSpinButtons="true" T="decimal?" Format="G29"
                                                  Value="@item.RequiredUnitWeight"
                                                  ValueChanged="@((decimal? v) => { item.RequiredUnitWeight = v; })"
@@ -177,7 +177,7 @@
                                                  Min="0"
                                                  Class="my-n2" Style="width:80px;" />
                             </MudTd>
-                            <MudTd>
+                            <MudTd Class="text-center">
                                 <MudNumericField Dense="true" HideSpinButtons="true" T="int?"
                                                  Value="@item.RequiredPieces"
                                                  ValueChanged="@((int? v) => { item.RequiredPieces = v; })"
@@ -187,7 +187,7 @@
                                                  Disabled="@(!isNonFixedLength)"
                                                  Class="my-n2" Style="width:70px;" />
                             </MudTd>
-                            <MudTd>
+                            <MudTd Class="text-center">
                                 <MudNumericField Dense="true" HideSpinButtons="true" T="decimal?" Format="G29"
                                                  Value="@item.RequiredWeight"
                                                  ValueChanged="@((decimal? v) => { item.RequiredWeight = v; })"
@@ -275,13 +275,13 @@
                                 </MudTd>
                             }
                             @if (GetPgCol("ManufacturingSpec").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.ManufacturingSpec" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
-                            @if (GetPgCol("OuterDiameterTolerance").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.OuterDiameterTolerance" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
-                            @if (GetPgCol("WallThicknessTolerance").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.WallThicknessTolerance" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
-                            @if (GetPgCol("ManufacturingLength").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.ManufacturingLength" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
-                            @if (GetPgCol("CuttingTreatment").Visible) { <MudTd><MudNumericField T="int?" @bind-Value="pg.CuttingTreatment" Dense="true" Variant="Variant.Outlined" Size="Size.Small" HideSpinButtons="true" Min="1" /></MudTd> }
+                            @if (GetPgCol("OuterDiameterTolerance").Visible) { <MudTd Class="text-center"><MudTextField T="string" @bind-Value="pg.OuterDiameterTolerance" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
+                            @if (GetPgCol("WallThicknessTolerance").Visible) { <MudTd Class="text-center"><MudTextField T="string" @bind-Value="pg.WallThicknessTolerance" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
+                            @if (GetPgCol("ManufacturingLength").Visible) { <MudTd Class="text-center"><MudTextField T="string" @bind-Value="pg.ManufacturingLength" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
+                            @if (GetPgCol("CuttingTreatment").Visible) { <MudTd Class="text-center"><MudNumericField T="int?" @bind-Value="pg.CuttingTreatment" Dense="true" Variant="Variant.Outlined" Size="Size.Small" HideSpinButtons="true" Min="1" /></MudTd> }
                             @if (GetPgCol("InnerDieSpec").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.InnerDieSpec" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
-                            @if (GetPgCol("HeatTreatmentTemp").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.HeatTreatmentTemp" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
-                            @if (GetPgCol("HeatTreatmentSoak").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.HeatTreatmentSoak" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
+                            @if (GetPgCol("HeatTreatmentTemp").Visible) { <MudTd Class="text-center"><MudTextField T="string" @bind-Value="pg.HeatTreatmentTemp" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
+                            @if (GetPgCol("HeatTreatmentSoak").Visible) { <MudTd Class="text-center"><MudTextField T="string" @bind-Value="pg.HeatTreatmentSoak" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
                             @if (GetPgCol("Remark").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.Remark" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
                             @foreach (var sc in _sectionCols)
                             {
@@ -357,16 +357,16 @@
     {
         var cols = new List<ColumnDef>
         {
-            new() { Key = "ProcessName", Width = "240", Label = "生产模式", Visible = true },
-            new() { Key = "ManufacturingSpec", Width = "120", Label = "制造规格", Visible = false },
-            new() { Key = "OuterDiameterTolerance", Width = "170", Label = "外径公差", Visible = false },
-            new() { Key = "WallThicknessTolerance", Width = "170", Label = "壁厚公差", Visible = false },
-            new() { Key = "ManufacturingLength", Width = "180", Label = "制造长度", Visible = false },
+            new() { Key = "ProcessName", Width = "60", Label = "生产模式", Visible = true },
+            new() { Key = "ManufacturingSpec", Width = "60", Label = "制造规格", Visible = false },
+            new() { Key = "OuterDiameterTolerance", Width = "60", Label = "外径公差", Visible = false },
+            new() { Key = "WallThicknessTolerance", Width = "60", Label = "壁厚公差", Visible = false },
+            new() { Key = "ManufacturingLength", Width = "60", Label = "制造长度", Visible = false },
             new() { Key = "CuttingTreatment", Width = "60", Label = "断切倍率", Visible = false },
             new() { Key = "InnerDieSpec", Width = "60", Label = "内模规", Visible = false },
-            new() { Key = "HeatTreatmentTemp", Width = "160", Label = "热处理温度", Visible = false },
+            new() { Key = "HeatTreatmentTemp", Width = "60", Label = "热处理温度", Visible = false },
             new() { Key = "HeatTreatmentSoak", Width = "60", Label = "保温时长", Visible = false },
-            new() { Key = "Remark", Width = "240", Label = "备注", Visible = false },
+            new() { Key = "Remark", Width = "60", Label = "备注", Visible = false },
         };
 
         // 工段列（从参数表加载启用工段，按 DisplayOrder 排序；失败降级为预置 39 键超集）

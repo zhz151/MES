@@ -130,6 +130,17 @@ public class OrderController : ControllerBase
         return Ok(ApiResponse<OrderDeliveryEstimateDto>.Ok(result, "查询成功"));
     }
 
+    /// <summary>
+    /// 获取下一个订单号（按编号规则 SalesOrder 预览，不占号）
+    /// </summary>
+    [HttpGet("next-order-no")]
+    [Authorize(Roles = Roles.Policies.OrderEdit)]
+    public async Task<ActionResult<ApiResponse<string>>> GetNextOrderNumber()
+    {
+        var result = await _orderService.GetNextOrderNumberAsync();
+        return Ok(ApiResponse<string>.Ok(result, "查询成功"));
+    }
+
     [HttpGet("{id}")]
     [Authorize(Roles = Roles.Policies.OrderView)]
     public async Task<ActionResult<ApiResponse<SalesOrderDetailDto>>> GetById(int id)

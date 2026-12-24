@@ -76,7 +76,7 @@ public partial class OutsourceVendors
     // ========== ① 基本信息 / ② 往来信息 分组列标题栏（仿供应商管理） ==========
     // 选择列 40px + 可见列宽和 + 操作列 100px
     private int _totalTableWidth =>
-        40 + _visibleColumns.Sum(c => c.GetEffectiveWidthPx(100)) + 100;
+        40 + _visibleColumns.Sum(c => c.GetEffectiveWidthPx(60)) + 100;
 
     private List<GroupHeaderInfo> _groupHeaders => GetGroupHeaders();
 
@@ -112,7 +112,7 @@ public partial class OutsourceVendors
                 totalWidth = 0; count = 0;
             }
             groupKey = gk; groupName = col.GroupName ?? "";
-            totalWidth += col.GetEffectiveWidthPx(100);
+            totalWidth += col.GetEffectiveWidthPx(60);
             count++; lastKey = gk;
         }
         if (count > 0)
@@ -187,17 +187,17 @@ public partial class OutsourceVendors
         // v5：全字段默认显示 +「状态」移到「联系人」之前
         new() { Key = "VendorCode",    Label = "编码",       SortKey = "vendorcode",    FilterType = "string",  Width = "60",  GroupKey = 1, GroupName = "① 基本信息" },
         new() { Key = "VendorName",    Label = "委外单位",     SortKey = "vendorname",    FilterType = "string",  Width = "60", GroupKey = 1, GroupName = "① 基本信息" },
-        new() { Key = "VendorFullName",Label = "委外单位全称", SortKey = "vendorfullname", FilterType = "string", Width = "130", GroupKey = 1, GroupName = "① 基本信息" },
-        new() { Key = "SectionName",   Label = "委外工段",   SortKey = "sectionname",   FilterType = "enum",    Width = "80", GroupKey = 1, GroupName = "① 基本信息", EnumOptions = SectionOptions() },
+        new() { Key = "VendorFullName",Label = "委外单位全称", SortKey = "vendorfullname", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "① 基本信息" },
+        new() { Key = "SectionName",   Label = "委外工段",   SortKey = "sectionname",   FilterType = "enum",    Width = "60", GroupKey = 1, GroupName = "① 基本信息", EnumOptions = SectionOptions() },
         new() { Key = "IsWorkshop",    Label = "本厂",       SortKey = "isworkshop",    FilterType = "boolean", Width = "60", GroupKey = 1, GroupName = "① 基本信息", BoolTrueLabel = "是", BoolFalseLabel = "外协" },
         new() { Key = "IsActive",      Label = "状态",       SortKey = "isactive",      FilterType = "boolean", Width = "60",  GroupKey = 1, GroupName = "① 基本信息", BoolTrueLabel = "启用", BoolFalseLabel = "停用" },
         new() { Key = "ContactPerson", Label = "联系人",     SortKey = "contactperson", FilterType = "string",  Width = "60", GroupKey = 1, GroupName = "① 基本信息" },
         new() { Key = "ContactPhone",  Label = "联系电话",   SortKey = "contactphone",  FilterType = "string",  Width = "60", GroupKey = 1, GroupName = "① 基本信息" },
-        new() { Key = "Remark",        Label = "备注",       SortKey = "remark",        FilterType = "string",  Width = "160", GroupKey = 1, GroupName = "① 基本信息" },
+        new() { Key = "Remark",        Label = "备注",       SortKey = "remark",        FilterType = "string",  Width = "60", GroupKey = 1, GroupName = "① 基本信息" },
         // ========== ② 往来信息（只读聚合数值列：工段委外统计；出单列 单数+吨+万、回收/未回收 吨+万、退回 仅吨；不可排序/筛选——SortKey=null 即只读标记；2026-12-24 整组默认隐藏） ==========
         new() { Key = "TotalOrdering", Label = "累计委外",           SortKey = null, FilterType = null, Width = "60", GroupKey = 2, GroupName = "② 往来信息", Visible = false },
         new() { Key = "YearOrdering",  Label = "本年委外",           SortKey = null, FilterType = null, Width = "60", GroupKey = 2, GroupName = "② 往来信息", Visible = false },
-        new() { Key = "YearRecovered", Label = "本年回收[扣除退回]", SortKey = null, FilterType = null, Width = "70", GroupKey = 2, GroupName = "② 往来信息", Visible = false },
+        new() { Key = "YearRecovered", Label = "本年净回收", SortKey = null, FilterType = null, Width = "60", GroupKey = 2, GroupName = "② 往来信息", Visible = false },
         new() { Key = "Pending",       Label = "委外未回收",         SortKey = null, FilterType = null, Width = "60", GroupKey = 2, GroupName = "② 往来信息", Visible = false },
         new() { Key = "YearReturn",    Label = "本年退回",           SortKey = null, FilterType = null, Width = "60", GroupKey = 2, GroupName = "② 往来信息", Visible = false },
     };

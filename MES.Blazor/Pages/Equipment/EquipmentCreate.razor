@@ -74,7 +74,7 @@
                     <div class="table-scroll">
                         @{
                             var _groupHeaders = GetGroupHeaders();
-                            var _totalTableWidth = _visibleColumns.Sum(c => c.GetEffectiveWidthPx(90)) + 60;
+                            var _totalTableWidth = _visibleColumns.Sum(c => c.GetEffectiveWidthPx(60)) + 60;
                         }
                         <div class="col-group-header-scroll">
                             <div class="col-group-header-bar" style="width: @(_totalTableWidth)px">
@@ -174,24 +174,23 @@
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "EquipmentCode",      Label = "设备编码", IsRequired = true, Width = "60", GroupKey = 1, GroupName = "基础信息" },
-        new() { Key = "Location",           Label = "区域车间", Width = "70", GroupKey = 1, GroupName = "基础信息" },
-        new() { Key = "EquipmentShortName", Label = "设备名称", IsRequired = true, Width = "70", GroupKey = 1, GroupName = "基础信息" },
-        new() { Key = "RelatedSection",     Label = "关联工段", Width = "120", GroupKey = 1, GroupName = "基础信息" },
-        new() { Key = "RelatedProcessKey",  Label = "关联生产模式", Width = "160", GroupKey = 1, GroupName = "基础信息" },
-        new() { Key = "UsageType",          Label = "作用类型", Width = "80", GroupKey = 1, GroupName = "基础信息" },
-        new() { Key = "Remark",             Label = "备注", Width = "160", GroupKey = 1, GroupName = "基础信息" },
-        new() { Key = "EquipmentName",      Label = "设备全称", IsRequired = true, Width = "70", GroupKey = 2, GroupName = "设备详情" },
+        new() { Key = "Location",           Label = "区域车间", Width = "60", GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "EquipmentShortName", Label = "设备名称", IsRequired = true, Width = "60", GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "RelatedSection",     Label = "关联工段", Width = "60", GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "RelatedProcessKey",  Label = "关联生产模式", Width = "60", GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "UsageType",          Label = "作用类型", Width = "60", GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "Remark",             Label = "备注", Width = "60", GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "EquipmentName",      Label = "设备全称", IsRequired = true, Width = "60", GroupKey = 2, GroupName = "设备详情" },
         new() { Key = "ModelNumber",        Label = "型号规格", Width = "60", GroupKey = 2, GroupName = "设备详情" },
         new() { Key = "TechnicalParams",    Label = "技术参数", Width = "60", GroupKey = 2, GroupName = "设备详情" },
         new() { Key = "Manufacturer",       Label = "制造商", Width = "60", GroupKey = 2, GroupName = "设备详情" },
-        new() { Key = "InstallationDate",   Label = "安装日期", Width = "80", GroupKey = 2, GroupName = "设备详情" },
+        new() { Key = "InstallationDate",   Label = "安装日期", Width = "60", GroupKey = 2, GroupName = "设备详情" },
         new() { Key = "LifecycleStatus",    Label = "生命周期", IsRequired = true, Width = "60", GroupKey = 2, GroupName = "设备详情" },
         new() { Key = "NeedInspection",     Label = "需点检", Width = "60", GroupKey = 3, GroupName = "点检保养要求" },
-        new() { Key = "InspectionPerson",   Label = "点检负责人", Width = "100", GroupKey = 3, GroupName = "点检保养要求" },
+        new() { Key = "InspectionPerson",   Label = "点检负责人", Width = "60", GroupKey = 3, GroupName = "点检保养要求" },
         new() { Key = "InspectionCycleDays",Label = "点检周期", Width = "60", GroupKey = 3, GroupName = "点检保养要求" },
         new() { Key = "NeedMaintenance",    Label = "需保养", Width = "60", GroupKey = 3, GroupName = "点检保养要求" },
-        new() { Key = "MaintPerson",        Label = "保养负责人", Width = "100", GroupKey = 3, GroupName = "点检保养要求" },
+        new() { Key = "MaintPerson",        Label = "保养负责人", Width = "60", GroupKey = 3, GroupName = "点检保养要求" },
         new() { Key = "MaintCycleDays",     Label = "保养周期", Width = "60", GroupKey = 3, GroupName = "点检保养要求" },
     };
 
@@ -251,7 +250,7 @@
             }
             groupKey = gk;
             groupName = col.GroupName ?? "";
-            totalWidth += col.GetEffectiveWidthPx(90);
+            totalWidth += col.GetEffectiveWidthPx(60);
             count++;
             lastKey = gk;
         }
@@ -310,7 +309,6 @@
 
     private class EditRow
     {
-        public string EquipmentCode { get; set; } = string.Empty;
         public string? EquipmentShortName { get; set; }
         public string EquipmentName { get; set; } = string.Empty;
         public string? RelatedProcessKey { get; set; }
@@ -369,79 +367,6 @@
         await LoadProcessOptionsAsync();
         await LoadSectionOptionsAsync();
         await LoadPersonOptionsAsync();
-        await AssignFirstCodeAsync();
-    }
-
-    // ========== 设备编码自动填入（按后端编号规则返回的编码推导前缀/位数，只读） ==========
-    private string _codePrefix = "EQ-";
-    private int _lastCodeSeq;
-    private int _codeDigits = 3;
-
-    /// <summary>从后端返回的编码推导前缀（去掉末尾数字段）</summary>
-    private static string DeriveCodePrefix(string? code)
-    {
-        if (string.IsNullOrWhiteSpace(code)) return "EQ-";
-        int i = code.Length;
-        while (i > 0 && char.IsDigit(code[i - 1])) i--;
-        return i > 0 ? code[..i] : "EQ-";
-    }
-
-    /// <summary>加载时为第一行取下一个可用编码</summary>
-    private async Task AssignFirstCodeAsync()
-    {
-        try
-        {
-            var r = await EquipmentService.GetNextCodesAsync(1);
-            if (r.Success && r.Data is { Count: > 0 })
-            {
-                var code = r.Data[0];
-                _codePrefix = DeriveCodePrefix(code);
-                _lastCodeSeq = ParseCodeSeq(code);
-                _codeDigits = ParseCodeDigits(code);
-                var first = _rows.FirstOrDefault(x => string.IsNullOrWhiteSpace(x.EquipmentCode));
-                if (first != null) first.EquipmentCode = code;
-            }
-            else
-            {
-                Snackbar.Add($"获取设备编码失败: {r.Message}", Severity.Warning);
-            }
-        }
-        catch (Exception ex)
-        {
-            Snackbar.Add($"获取设备编码失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Warning);
-        }
-    }
-
-    private int ParseCodeSeq(string? code)
-    {
-        if (string.IsNullOrWhiteSpace(code) || !code.StartsWith(_codePrefix, StringComparison.OrdinalIgnoreCase))
-            return 0;
-        return int.TryParse(code[_codePrefix.Length..], out var seq) ? seq : 0;
-    }
-
-    private int ParseCodeDigits(string? code)
-    {
-        if (string.IsNullOrWhiteSpace(code) || !code.StartsWith(_codePrefix, StringComparison.OrdinalIgnoreCase))
-            return 3;
-        var suffix = code[_codePrefix.Length..];
-        return suffix.Length > 0 ? suffix.Length : 3;
-    }
-
-    /// <summary>提交后对已创建失败的行重新分配编码（成功行保留原编码，避免重复创建设备）</summary>
-    private async Task ReassignCodesAsync(List<int> rowIndexes)
-    {
-        if (rowIndexes.Count == 0) return;
-        var r = await EquipmentService.GetNextCodesAsync(rowIndexes.Count);
-        if (!r.Success || r.Data == null || r.Data.Count < rowIndexes.Count) return;
-
-        _codePrefix = DeriveCodePrefix(r.Data[^1]);
-        for (int i = 0; i < rowIndexes.Count; i++)
-        {
-            var row = _rows[rowIndexes[i]];
-            row.EquipmentCode = r.Data[i];
-        }
-        _lastCodeSeq = ParseCodeSeq(r.Data[^1]);
-        _codeDigits = ParseCodeDigits(r.Data[^1]);
     }
 
     // ========== 关联工段候选（工段枚举，来自参数表启用工段） ==========
@@ -620,13 +545,7 @@
 
     private void AddRow()
     {
-        var row = new EditRow();
-        if (_lastCodeSeq > 0)
-        {
-            _lastCodeSeq++;
-            row.EquipmentCode = $"{_codePrefix}{_lastCodeSeq.ToString().PadLeft(_codeDigits, '0')}";
-        }
-        _rows.Add(row);
+        _rows.Add(new EditRow());
     }
 
     private void RemoveRow(EditRow row)
@@ -644,7 +563,6 @@
         {
             var r = _rows[i];
             var seq = i + 1;
-            if (string.IsNullOrWhiteSpace(r.EquipmentCode)) errors.Add($"第{seq}行：设备编码不能为空");
             if (string.IsNullOrWhiteSpace(r.EquipmentShortName)) errors.Add($"第{seq}行：设备名称不能为空");
             if (string.IsNullOrWhiteSpace(r.EquipmentName)) errors.Add($"第{seq}行：设备全称不能为空");
             if (!string.IsNullOrWhiteSpace(r.InstallationDate) && !DateTime.TryParse(r.InstallationDate, out _))
@@ -662,14 +580,14 @@
 
         var successCount = 0;
         var failMessages = new List<string>();
-        var codeConflictIndexes = new List<int>();
 
         for (int i = 0; i < _rows.Count; i++)
         {
             var r = _rows[i];
             var request = new CreateEquipmentRequest
             {
-                EquipmentCode = r.EquipmentCode,
+                // 留空 → 服务端按「系统-单据编号规则」的设备编号规则自动生成
+                EquipmentCode = string.Empty,
                 EquipmentShortName = r.EquipmentShortName,
                 EquipmentName = r.EquipmentName,
                 RelatedProcessKey = r.RelatedProcessKey,
@@ -696,16 +614,12 @@
                 if (result.Success)
                     successCount++;
                 else
-                {
                     failMessages.Add($"第{i + 1}行: {result.Message}");
-                    if (result.Message?.Contains("已存在") == true) codeConflictIndexes.Add(i);
-                }
             }
             catch (Exception ex)
             {
                 var msg = ErrorMessageHelper.ToChinese(ex);
                 failMessages.Add($"第{i + 1}行: {msg}");
-                if (msg.Contains("已存在")) codeConflictIndexes.Add(i);
             }
         }
 
@@ -716,13 +630,6 @@
         {
             Snackbar.Add($"成功创建 {successCount} 条记录", Severity.Success);
             Navigation.NavigateTo("/equipment");
-        }
-        else if (successCount == 0 && codeConflictIndexes.Count == failMessages.Count)
-        {
-            // 全部失败且均因编码被占用（并发创建）→ 重新取号，提示再次提交
-            await ReassignCodesAsync(codeConflictIndexes);
-            _errorMessage = $"设备编码已被其他操作占用，已自动重新分配编码，请确认后再次提交。";
-            Snackbar.Add("设备编码已被占用，已重新分配", Severity.Warning);
         }
         else
         {
@@ -742,16 +649,6 @@
     {
         switch (col.Key)
         {
-            case "EquipmentCode":
-                // 编码由系统自动分配（EQ-### 连续流水），只读展示
-                builder.OpenComponent<MudTextField<string>>(0);
-                builder.AddAttribute(1, "Dense", true);
-                builder.AddAttribute(2, "Variant", Variant.Outlined);
-                builder.AddAttribute(3, "Size", Size.Small);
-                builder.AddAttribute(4, "ReadOnly", true);
-                builder.AddAttribute(5, "Value", r.EquipmentCode);
-                builder.CloseComponent();
-                break;
             case "EquipmentShortName":
                 builder.OpenComponent<MudTextField<string>>(0);
                 builder.AddAttribute(1, "Dense", true);

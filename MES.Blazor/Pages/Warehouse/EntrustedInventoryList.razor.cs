@@ -80,36 +80,36 @@ public partial class EntrustedInventoryList
         return new List<ColumnDef>
         {
             // ===== ① 基本信息 =====
-            new() { Key = "EntrustedBatchNo",  Label = "台账编号", SortKey = "EntrustedBatchNo", FilterType = "string", Width = "90", GroupKey = 1, GroupName = "① 基本信息" },
-            new() { Key = "FullOrderNo",       Label = "加工单号", SortKey = "OrderNo",         FilterType = "string", Width = "90", GroupKey = 1, GroupName = "① 基本信息" },
-            new() { Key = "CustomerName",      Label = "委托客户", SortKey = "CustomerName",    FilterType = "string", Width = "80", GroupKey = 1, GroupName = "① 基本信息" },
-            new() { Key = "InboundType",       Label = "入库类型", SortKey = "InboundType",     FilterType = "enum",   Width = "80", GroupKey = 1, GroupName = "① 基本信息",
+            new() { Key = "EntrustedBatchNo",  Label = "台账编号", SortKey = "EntrustedBatchNo", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "① 基本信息" },
+            new() { Key = "FullOrderNo",       Label = "加工单号", SortKey = "OrderNo",         FilterType = "string", Width = "60", GroupKey = 1, GroupName = "① 基本信息" },
+            new() { Key = "CustomerName",      Label = "委托客户", SortKey = "CustomerName",    FilterType = "string", Width = "60", GroupKey = 1, GroupName = "① 基本信息" },
+            new() { Key = "InboundType",       Label = "入库类型", SortKey = "InboundType",     FilterType = "enum",   Width = "60", GroupKey = 1, GroupName = "① 基本信息",
                 EnumOptions = DisplayHelper.GetEnumFilterOptions<EntrustedInboundType>() },
-            new() { Key = "ProcessingBatchNo", Label = "生产批号", SortKey = "ProcessingBatchNo", FilterType = "string", Width = "80", GroupKey = 1, GroupName = "① 基本信息", IsApplicable = isFinished },
-            new() { Key = "InboundDate",       Label = "入库日期", SortKey = "InboundDate",     FilterType = "date",   Width = "120", GroupKey = 1, GroupName = "① 基本信息" },
+            new() { Key = "ProcessingBatchNo", Label = "生产批号", SortKey = "ProcessingBatchNo", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "① 基本信息", IsApplicable = isFinished },
+            new() { Key = "InboundDate",       Label = "入库日期", SortKey = "InboundDate",     FilterType = "date",   Width = "60", GroupKey = 1, GroupName = "① 基本信息" },
 
             // ===== ② 物料信息 =====
             new() { Key = "MaterialForm",      Label = "来料形态", SortKey = "MaterialForm",    FilterType = "enum",   Width = "60", GroupKey = 2, GroupName = "② 物料信息",
                 EnumOptions = DisplayHelper.GetEnumFilterOptions<MaterialForm>() },
-            new() { Key = "StandardGrade",     Label = "标准牌号", SortKey = "StandardGrade",   FilterType = "string", Width = "80", GroupKey = 2, GroupName = "② 物料信息" },
+            new() { Key = "StandardGrade",     Label = "标准牌号", SortKey = "StandardGrade",   FilterType = "string", Width = "60", GroupKey = 2, GroupName = "② 物料信息" },
             new() { Key = "PlantGrade",        Label = "工厂牌号", SortKey = "PlantGrade",      FilterType = "string", Width = "60", GroupKey = 2, GroupName = "② 物料信息" },
-            new() { Key = "Specification",     Label = "规格",     SortKey = "Specification",   FilterType = "string", Width = "80", GroupKey = 2, GroupName = "② 物料信息" },
+            new() { Key = "Specification",     Label = "规格",     SortKey = "Specification",   FilterType = "string", Width = "60", GroupKey = 2, GroupName = "② 物料信息" },
             new() { Key = "ManufacturingStatus", Label = "制造状态", SortKey = "ManufacturingStatus", FilterType = "enum", Width = "60", GroupKey = 2, GroupName = "② 物料信息",
                 EnumOptions = DisplayHelper.GetEnumFilterOptions<DeliveryState>() },
             new() { Key = "ManufacturingStatusAppendix", Label = "制态附录", SortKey = "ManufacturingStatusAppendix", FilterType = "string", Width = "60", GroupKey = 2, GroupName = "② 物料信息" },
 
             // ===== ③ 数量重量 =====
             new() { Key = "InitialQuantity",   Label = "入库支数",     SortKey = "InitialQuantity",   Width = "60",  GroupKey = 3, GroupName = "③ 数量重量", HeaderLines = new[] { "入库", "支数" } },
-            new() { Key = "InitialWeight",     Label = "入库重量(kg)", SortKey = "InitialWeight",     Width = "70", GroupKey = 3, GroupName = "③ 数量重量", HeaderLines = new[] { "入库", "重量(kg)" } },
+            new() { Key = "InitialWeight",     Label = "入库重量(kg)", SortKey = "InitialWeight",     Width = "60", GroupKey = 3, GroupName = "③ 数量重量", HeaderLines = new[] { "入库", "重量(kg)" } },
             new() { Key = "RemainingQuantity", Label = "剩余支数",     SortKey = "RemainingQuantity", Width = "60",  GroupKey = 3, GroupName = "③ 数量重量", HeaderLines = new[] { "剩余", "支数" }, IsApplicable = !HistoryMode },
-            new() { Key = "RemainingWeight",   Label = "剩余重量(kg)", SortKey = "RemainingWeight",   Width = "70", GroupKey = 3, GroupName = "③ 数量重量", HeaderLines = new[] { "剩余", "重量(kg)" }, IsApplicable = !HistoryMode },
+            new() { Key = "RemainingWeight",   Label = "剩余重量(kg)", SortKey = "RemainingWeight",   Width = "60", GroupKey = 3, GroupName = "③ 数量重量", HeaderLines = new[] { "剩余", "重量(kg)" }, IsApplicable = !HistoryMode },
 
             // ===== ④ 其他（默认隐藏） =====
-            new() { Key = "Remark",      Label = "备注",     SortKey = "Remark",      FilterType = "string", Width = "160", GroupKey = 4, GroupName = "④ 其他" },
-            new() { Key = "CreatedBy",   Label = "创建人",   SortKey = "createdby",   FilterType = "string", Width = "100", Visible = false, GroupKey = 4, GroupName = "④ 其他" },
-            new() { Key = "CreatedTime", Label = "创建时间", SortKey = "createdtime", FilterType = "date",   Width = "120", Visible = false, GroupKey = 4, GroupName = "④ 其他" },
-            new() { Key = "UpdatedBy",   Label = "更新人",   SortKey = "updatedby",   FilterType = "string", Width = "100", Visible = false, GroupKey = 4, GroupName = "④ 其他" },
-            new() { Key = "UpdatedTime", Label = "更新时间", SortKey = "updatedtime", FilterType = "date",   Width = "120", Visible = false, GroupKey = 4, GroupName = "④ 其他" },
+            new() { Key = "Remark",      Label = "备注",     SortKey = "Remark",      FilterType = "string", Width = "60", GroupKey = 4, GroupName = "④ 其他" },
+            new() { Key = "CreatedBy",   Label = "创建人",   SortKey = "createdby",   FilterType = "string", Width = "60", Visible = false, GroupKey = 4, GroupName = "④ 其他" },
+            new() { Key = "CreatedTime", Label = "创建时间", SortKey = "createdtime", FilterType = "date",   Width = "60", Visible = false, GroupKey = 4, GroupName = "④ 其他" },
+            new() { Key = "UpdatedBy",   Label = "更新人",   SortKey = "updatedby",   FilterType = "string", Width = "60", Visible = false, GroupKey = 4, GroupName = "④ 其他" },
+            new() { Key = "UpdatedTime", Label = "更新时间", SortKey = "updatedtime", FilterType = "date",   Width = "60", Visible = false, GroupKey = 4, GroupName = "④ 其他" },
         };
     }
 
@@ -800,7 +800,7 @@ public partial class EntrustedInventoryList
 
             groupKey = gk;
             groupName = col.GroupName ?? "";
-            totalWidth += col.GetEffectiveWidthPx(100);
+            totalWidth += col.GetEffectiveWidthPx(60);
             count++;
             lastKey = gk;
         }
@@ -854,7 +854,7 @@ public partial class EntrustedInventoryList
         return cls;
     }
 
-    private int TotalTableWidth => _visibleColumns.Sum(c => c.GetEffectiveWidthPx(100))
+    private int TotalTableWidth => _visibleColumns.Sum(c => c.GetEffectiveWidthPx(60))
         + (ShowLeadingSelection ? 40 : 0)
         + (ShowOperationColumn ? 150 : 0);
 

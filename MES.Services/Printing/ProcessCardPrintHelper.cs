@@ -487,7 +487,7 @@ public static class ProcessCardPrintHelper
             ["SourceProductionNo"] = ("源生产批号", () => b.SourceProductionNo ?? "-"),
             ["SourceRemark"] = ("原料备注", () => b.SourceRemark ?? "-"),
             ["CurrentValidQty"] = ("有效原料支数", () => b.CurrentValidQty?.ToString() ?? "-"),
-            ["CurrentValidWeight"] = ("有效原料重量(kg)", () => b.CurrentValidWeight?.ToString("G29") ?? "-"),
+            ["CurrentValidWeight"] = ("有效原料(kg)", () => b.CurrentValidWeight?.ToString("G29") ?? "-"),
         };
         return BuildFieldList(visibleCols, "Warehouse", map);
     }

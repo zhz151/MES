@@ -39,12 +39,12 @@
                             <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:70px;">标准牌号类别</div></MudTh>
                             <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:90px;">密度(g/cm³)<span class="required-star">*</span></div></MudTh>
                             <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:160px;">热处理温度</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:180px;">硬度(HRC/HRB)</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:180px;">硬度HRC/HRB</div></MudTh>
                             <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:190px;">硬度(HV)</div></MudTh>
                             <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:180px;">硬度(HB)</div></MudTh>
                             <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:130px;">抗拉强度(Rm)</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:90px;">屈服强度(Rp0.2)</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:90px;">屈服强度(Rp1.0)</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:90px;">屈服强度Rp0.2</div></MudTh>
+                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:90px;">屈服强度Rp1.0</div></MudTh>
                             <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">延伸率(A%)</div></MudTh>
                             <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:160px;">晶粒度</div></MudTh>
                             <MudTh Style="width:50px;">操作</MudTh>
@@ -53,18 +53,18 @@
                             <MudTd Class="text-center"><MudText Typo="Typo.body2">@row.Sequence</MudText></MudTd>
                             <MudTd><MudTextField T="string" @bind-Value="row.StandardGrade" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
                             <MudTd><MudTextField T="string" @bind-Value="row.StandardGradeCategory" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
-                            <MudTd>
+                            <MudTd Class="text-center">
                                 <MudNumericField T="decimal" @bind-Value="row.Density" Format="G29" Min="0" Dense="true" Variant="Variant.Outlined" Size="Size.Small" Style="width: 100px;" HideSpinButtons="true" />
                             </MudTd>
-                            <MudTd><MudTextField T="string" @bind-Value="row.HeatTreatmentTemp" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
-                            <MudTd><MudTextField T="string" @bind-Value="row.HardnessRockwell" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
-                            <MudTd><MudTextField T="string" @bind-Value="row.HardnessVickers" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
-                            <MudTd><MudTextField T="string" @bind-Value="row.HardnessBrinell" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
-                            <MudTd><MudTextField T="string" @bind-Value="row.TensileStrength" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
-                            <MudTd><MudTextField T="string" @bind-Value="row.YieldStrength02" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
-                            <MudTd><MudTextField T="string" @bind-Value="row.YieldStrength10" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
-                            <MudTd><MudTextField T="string" @bind-Value="row.Elongation" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
-                            <MudTd><MudTextField T="string" @bind-Value="row.GrainSize" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
+                            <MudTd Class="text-center"><MudTextField T="string" @bind-Value="row.HeatTreatmentTemp" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
+                            <MudTd Class="text-center"><MudTextField T="string" @bind-Value="row.HardnessRockwell" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
+                            <MudTd Class="text-center"><MudTextField T="string" @bind-Value="row.HardnessVickers" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
+                            <MudTd Class="text-center"><MudTextField T="string" @bind-Value="row.HardnessBrinell" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
+                            <MudTd Class="text-center"><MudTextField T="string" @bind-Value="row.TensileStrength" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
+                            <MudTd Class="text-center"><MudTextField T="string" @bind-Value="row.YieldStrength02" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
+                            <MudTd Class="text-center"><MudTextField T="string" @bind-Value="row.YieldStrength10" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
+                            <MudTd Class="text-center"><MudTextField T="string" @bind-Value="row.Elongation" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
+                            <MudTd Class="text-center"><MudTextField T="string" @bind-Value="row.GrainSize" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
                             <MudTd>
                                 @if (rows.Count > 1)
                                 {

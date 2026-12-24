@@ -60,19 +60,19 @@ public partial class NonconformingFeedbacks
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "ReportDate",         Label = "反馈日期",     SortKey = "reportdate", FilterType = "date", Width = "120" },
+        new() { Key = "ReportDate",         Label = "反馈日期",     SortKey = "reportdate", FilterType = "date", Width = "60" },
         new() { Key = "Reporter",           Label = "反馈人",       SortKey = "reporter", FilterType = "string", Width = "60" },
-        new() { Key = "ProductionBatchNo",            Label = "生产批号",     SortKey = "productionbatchno", FilterType = "string", Width = "70" },
-        new() { Key = "WorkOrderNo",        Label = "工单号",       SortKey = "workorderno", FilterType = "string", Width = "120" },
-        new() { Key = "ProcessName",        Label = "生产模式",     SortKey = "processname", FilterType = "string", Width = "80" },
-        new() { Key = "SectionName",        Label = "工段名称",     SortKey = "sectionname", FilterType = "string", Width = "80" },
+        new() { Key = "ProductionBatchNo",            Label = "生产批号",     SortKey = "productionbatchno", FilterType = "string", Width = "60" },
+        new() { Key = "WorkOrderNo",        Label = "工单号",       SortKey = "workorderno", FilterType = "string", Width = "60" },
+        new() { Key = "ProcessName",        Label = "生产模式",     SortKey = "processname", FilterType = "string", Width = "60" },
+        new() { Key = "SectionName",        Label = "工段名称",     SortKey = "sectionname", FilterType = "string", Width = "60" },
         new() { Key = "PlantGrade",         Label = "工厂牌号",     SortKey = "plantgrade", FilterType = "string", Width = "60" },
-        new() { Key = "ManufacturingSpec",  Label = "制造规格",     SortKey = "manufacturingspec", FilterType = "string", Width = "80" },
-        new() { Key = "ProblemDescription", Label = "问题描述",     SortKey = "problemdescription", FilterType = "string", Width = "100" },
+        new() { Key = "ManufacturingSpec",  Label = "制造规格",     SortKey = "manufacturingspec", FilterType = "string", Width = "60" },
+        new() { Key = "ProblemDescription", Label = "问题描述",     SortKey = "problemdescription", FilterType = "string", Width = "60" },
         new() { Key = "OnSiteAction",       Label = "现场处理",     SortKey = "onsiteaction", Width = "60" },
         new() { Key = "AttachmentCount",    Label = "照片",         SortKey = "attachmentcount", Width = "60" },
         new() { Key = "DataSource",         Label = "数据来源",     SortKey = "datasource", FilterType = "string", Width = "60", Visible = false },
-        new() { Key = "UpdatedTime",        Label = "更新时间",     SortKey = "updatedtime", Width = "120", Visible = false },
+        new() { Key = "UpdatedTime",        Label = "更新时间",     SortKey = "updatedtime", Width = "60", Visible = false },
     };
 
     private async Task<TableData<NonconformingFeedbackDto>> LoadDataFromServer(TableState state)

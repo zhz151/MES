@@ -58,15 +58,15 @@ public partial class ProcessDefinitions
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "ProcessName", Width = "80",  Label = "生产模式", SortKey = "processname",  FilterType = null, IsRequired = true },
+        new() { Key = "ProcessName", Width = "60",  Label = "生产模式", SortKey = "processname",  FilterType = null, IsRequired = true },
         new() { Key = "ProcessKey", Width = "60",   Label = "稳定 Key", SortKey = "processkey",   FilterType = null, IsRequired = true },
         new() { Key = "DisplayOrder", Width = "60", Label = "显示顺序", SortKey = "displayorder", FilterType = null, IsRequired = true },
         new() { Key = "IsEnabled", Width = "60",    Label = "启用",     SortKey = "isenabled",    FilterType = null },
         new() { Key = "IsColdRoll", Width = "60",   Label = "冷轧类",   SortKey = "iscoldroll",   FilterType = null },
         new() { Key = "IsColdDraw", Width = "60",   Label = "冷拔类",   SortKey = "iscolddraw",   FilterType = null },
         new() { Key = "MainSection", Width = "60",  Label = "主工段",   SortKey = "mainsection",  FilterType = null, IsRequired = true },
-        new() { Key = "DefaultSections", Width = "160", Label = "默认工段", SortKey = "defaultsections", FilterType = null },
-        new() { Key = "Remark", Width = "160",       Label = "备注",     SortKey = "remark",       FilterType = null },
+        new() { Key = "DefaultSections", Width = "60", Label = "默认工段", SortKey = "defaultsections", FilterType = null },
+        new() { Key = "Remark", Width = "60",       Label = "备注",     SortKey = "remark",       FilterType = null },
     };
 
     // ========== 服务端数据加载 ==========

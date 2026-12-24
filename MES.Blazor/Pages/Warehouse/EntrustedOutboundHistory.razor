@@ -32,15 +32,19 @@
                                   Immediate="true" DebounceInterval="500"
                                   Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Search" />
                 </MudItem>
-                <MudItem xs="12" md="3">
-                    <MudTextField T="string" Label="出库日期从" Placeholder="yyyy-MM-dd"
-                                  Value="_dateFrom" ValueChanged="@OnDateFromChanged"
-                                  Immediate="true" DebounceInterval="500" />
-                </MudItem>
-                <MudItem xs="12" md="3">
-                    <MudTextField T="string" Label="出库日期至" Placeholder="yyyy-MM-dd"
-                                  Value="_dateTo" ValueChanged="@OnDateToChanged"
-                                  Immediate="true" DebounceInterval="500" />
+                <MudItem xs="12" md="6">
+                    <div style="display:flex; gap:8px;">
+                        <MudTextField T="string" Label="出库日期从" Placeholder="yyyy-MM-dd"
+                                      Value="_dateFrom" ValueChanged="@OnDateFromChanged"
+                                      Immediate="true" DebounceInterval="500"
+                                      Style="flex:1;min-width:0"
+                                      />
+                        <MudTextField T="string" Label="出库日期至" Placeholder="yyyy-MM-dd"
+                                      Value="_dateTo" ValueChanged="@OnDateToChanged"
+                                      Immediate="true" DebounceInterval="500"
+                                      Style="flex:1;min-width:0"
+                                      />
+                    </div>
                 </MudItem>
             </MudGrid>
 

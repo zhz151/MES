@@ -218,24 +218,24 @@
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
         // ========== 组1：基础信息 ==========
-        new() { Key = "PackagingDate", Width = "120",        Label = "包装日期", IsRequired = true, GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "PackagingDate", Width = "60",        Label = "包装日期", IsRequired = true, GroupKey = 1, GroupName = "基础信息" },
         new() { Key = "Shift", Width = "60",                Label = "班次",                       GroupKey = 1, GroupName = "基础信息" },
-        new() { Key = "Operator", Width = "160",             Label = "操作人",                     GroupKey = 1, GroupName = "基础信息" },
-        new() { Key = "ProductionBatchNo", Width = "70",    Label = "生产批号", IsRequired = true, GroupKey = 1, GroupName = "基础信息" },
-        new() { Key = "AdditionalBatchNos", Width = "70",   Label = "附加批次",                   GroupKey = 1, GroupName = "基础信息" },
-        new() { Key = "PackagingDestination", Width = "80", Label = "入库向", IsRequired = true, GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "Operator", Width = "60",             Label = "操作人",                     GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "ProductionBatchNo", Width = "60",    Label = "生产批号", IsRequired = true, GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "AdditionalBatchNos", Width = "60",   Label = "附加批次",                   GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "PackagingDestination", Width = "60", Label = "入库向", IsRequired = true, GroupKey = 1, GroupName = "基础信息" },
         new() { Key = "Quantity", Width = "60",             Label = "支数",                       GroupKey = 1, GroupName = "基础信息" },
-        new() { Key = "Weight", Width = "80",               Label = "重量(kg)", IsRequired = true, GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "Weight", Width = "60",               Label = "重量(kg)", IsRequired = true, GroupKey = 1, GroupName = "基础信息" },
         new() { Key = "Meters", Width = "60",               Label = "米数",                       GroupKey = 1, GroupName = "基础信息" },
         new() { Key = "TheoreticalWeight", Width = "60",    Label = "理算重量(kg)",               GroupKey = 1, GroupName = "基础信息" },
         new() { Key = "PackageRemark", Width = "60",        Label = "包装备注",                   GroupKey = 1, GroupName = "基础信息" },
 
         // ========== 组2：批次填充信息（输入生产批号自动带出；成品库除炉号/实际规格外只读，备料库可手改） ==========
-        new() { Key = "HeatNo", Width = "90",               Label = "炉号",                       GroupKey = 2, GroupName = "批次填充信息" },
-        new() { Key = "WorkOrderNo", Width = "120",          Label = "归属工单",                   GroupKey = 2, GroupName = "批次填充信息" },
+        new() { Key = "HeatNo", Width = "60",               Label = "炉号",                       GroupKey = 2, GroupName = "批次填充信息" },
+        new() { Key = "WorkOrderNo", Width = "60",          Label = "归属工单",                   GroupKey = 2, GroupName = "批次填充信息" },
         new() { Key = "PlantGrade", Width = "60",           Label = "工厂牌号",                   GroupKey = 2, GroupName = "批次填充信息" },
-        new() { Key = "Specification", Width = "80",        Label = "名义规格",                   GroupKey = 2, GroupName = "批次填充信息" },
-        new() { Key = "ActualSpecification", Width = "70",  Label = "实际规格",                   GroupKey = 2, GroupName = "批次填充信息" },
+        new() { Key = "Specification", Width = "60",        Label = "名义规格",                   GroupKey = 2, GroupName = "批次填充信息" },
+        new() { Key = "ActualSpecification", Width = "60",  Label = "实际规格",                   GroupKey = 2, GroupName = "批次填充信息" },
         new() { Key = "ManufacturingStatus", Width = "60",        Label = "制造状态",             GroupKey = 2, GroupName = "批次填充信息" },
         new() { Key = "ManufacturingStatusAppendix", Width = "60",Label = "制态附录",             GroupKey = 2, GroupName = "批次填充信息" },
         new() { Key = "LengthStatus", Width = "60",         Label = "长度状态",                   GroupKey = 2, GroupName = "批次填充信息" },
@@ -293,7 +293,7 @@
     private static string GetCellGroupCss(int? groupKey, bool isGroupStart) =>
         groupKey switch { 1 => "col-g1-cell", 2 => "col-g2-cell", 3 => "col-g3-cell", 4 => "col-g4-cell", 5 => "col-g5-cell", 6 => "col-g6-cell", _ => "" };
 
-    private static int GetColWidth(string key) => ColumnWidthDefaults.Resolve(key, 110);
+    private static int GetColWidth(string key) => ColumnWidthDefaults.Resolve(key, 60);
 
     // ========== 操作人（包装入库工段，可多选） ==========
 

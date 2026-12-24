@@ -27,11 +27,11 @@
                 <MudItem xs="12" md="6">
                     <MudTextField T="string" Label="模糊搜索 - 加工单号/委托客户/标准牌号/工厂牌号/规格/加工内容/备注" Value="_searchKeyword" ValueExpression="@(() => _searchKeyword)" ValueChanged="@OnSearchChanged" Immediate="true" DebounceInterval="500" Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Search" />
                 </MudItem>
-                <MudItem xs="12" md="3">
-                    <MudTextField T="string" Label="登记日期从" Value="@_dateFrom" ValueChanged="@OnDateFromChanged" />
-                </MudItem>
-                <MudItem xs="12" md="3">
-                    <MudTextField T="string" Label="登记日期至" Value="@_dateTo" ValueChanged="@OnDateToChanged" />
+                <MudItem xs="12" md="6">
+                    <div style="display:flex; gap:8px;">
+                        <MudTextField T="string" Label="登记日期从" Value="@_dateFrom" ValueChanged="@OnDateFromChanged" Placeholder="yyyy-MM-dd" Style="flex:1;min-width:0" />
+                        <MudTextField T="string" Label="登记日期至" Value="@_dateTo" ValueChanged="@OnDateToChanged" Placeholder="yyyy-MM-dd" Style="flex:1;min-width:0" />
+                    </div>
                 </MudItem>
             </MudGrid>
 

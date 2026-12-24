@@ -56,18 +56,18 @@ public partial class HardnessTests
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "InspectionDate",    Label = "检验日期",   SortKey = "inspectiondate", FilterType = "date", Width = "120" },
-        new() { Key = "Inspector",         Label = "检验员",     SortKey = "inspector", FilterType = "string", Width = "100" },
-        new() { Key = "ProductionBatchNo",         Label = "生产批号",     SortKey = "productionbatchno", FilterType = "string", Width = "70" },
+        new() { Key = "InspectionDate",    Label = "检验日期",   SortKey = "inspectiondate", FilterType = "date", Width = "60" },
+        new() { Key = "Inspector",         Label = "检验员",     SortKey = "inspector", FilterType = "string", Width = "60" },
+        new() { Key = "ProductionBatchNo",         Label = "生产批号",     SortKey = "productionbatchno", FilterType = "string", Width = "60" },
         new() { Key = "Grade",             Label = "牌号",       SortKey = "grade", FilterType = "string", Width = "60" },
-        new() { Key = "Specification",     Label = "规格",       SortKey = "specification", FilterType = "string", Width = "80" },
-        new() { Key = "InspectionStandard",Label = "检验标准",   SortKey = "inspectionstandard", FilterType = "string", Width = "80" },
+        new() { Key = "Specification",     Label = "规格",       SortKey = "specification", FilterType = "string", Width = "60" },
+        new() { Key = "InspectionStandard",Label = "检验标准",   SortKey = "inspectionstandard", FilterType = "string", Width = "60" },
         new() { Key = "HardnessMode",      Label = "硬度模式",   SortKey = "hardnessmode", FilterType = "string", Width = "60" },
         new() { Key = "SampleNo",          Label = "试样编号",   SortKey = "sampleno", Width = "60" },
-        new() { Key = "SampleSize",        Label = "试样尺寸",   SortKey = "samplesize", FilterType = "string", Width = "100" },
-        new() { Key = "HardnessValue",     Label = "硬度测定值", SortKey = "hardnessvalue", FilterType = "string", Width = "80" },
+        new() { Key = "SampleSize",        Label = "试样尺寸",   SortKey = "samplesize", FilterType = "string", Width = "60" },
+        new() { Key = "HardnessValue",     Label = "硬度测定值", SortKey = "hardnessvalue", FilterType = "string", Width = "60" },
         new() { Key = "Judgment",          Label = "判定",       SortKey = "judgment", FilterType = "string", Width = "60" },
-        new() { Key = "UpdatedTime",       Label = "更新日期",   SortKey = "updatedtime", Width = "120", Visible = false },
+        new() { Key = "UpdatedTime",       Label = "更新日期",   SortKey = "updatedtime", Width = "60", Visible = false },
     };
 
     private async Task<TableData<HardnessTestDto>> LoadDataFromServer(TableState state)

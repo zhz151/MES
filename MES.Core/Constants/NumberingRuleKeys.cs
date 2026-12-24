@@ -43,6 +43,7 @@ public sealed class NumberingRuleDefinition
 public static class NumberingRuleKeys
 {
     // ===== RuleKey 常量 =====
+    public const string SalesOrder = "SalesOrder";
     public const string PurchaseOrder = "PurchaseOrder";
     public const string SubcontractOrder = "SubcontractOrder";
     public const string SubcontractFinished = "SubcontractFinished";
@@ -61,30 +62,31 @@ public static class NumberingRuleKeys
     public const string OutsourceVendor = "OutsourceVendor";
 
     /// <summary>可选日期格式白名单（空串 = 无日期段）</summary>
-    public static readonly string[] AllowedDateFormats = ["", "yyMM", "yyMMdd", "yyyyMMdd"];
+    public static readonly string[] AllowedDateFormats = ["", "yy", "yyMM", "yyMMdd", "yyyyMMdd"];
 
     /// <summary>可选分隔符白名单（含空串）</summary>
     public static readonly string[] AllowedSeparators = ["", "-", "_", "/"];
 
-    /// <summary>16 条默认编号规则（新建表回填 / 无行兜底 / 种子统一数据源）</summary>
+    /// <summary>17 条默认编号规则（新建表回填 / 无行兜底 / 种子统一数据源）</summary>
     public static readonly IReadOnlyList<NumberingRuleDefinition> Defaults = new NumberingRuleDefinition[]
     {
-        new() { RuleKey = PurchaseOrder, DisplayName = "采购订单", Prefix = "CG", DateFormat = "yyMMdd", PrefixDateSeparator = "", SeqSeparator = "", SeqDigits = 3, DisplayOrder = 1, MaxLength = 20, Remark = "如 CG261221001" },
-        new() { RuleKey = SubcontractOrder, DisplayName = "委外订单", Prefix = "WW", DateFormat = "yyMMdd", PrefixDateSeparator = "", SeqSeparator = "", SeqDigits = 3, DisplayOrder = 2, MaxLength = 20, Remark = "如 WW261221001" },
-        new() { RuleKey = SubcontractFinished, DisplayName = "委外制成品单", Prefix = "WZ", DateFormat = "yyMMdd", PrefixDateSeparator = "", SeqSeparator = "", SeqDigits = 3, DisplayOrder = 3, MaxLength = 20, Remark = "如 WZ261221001" },
-        new() { RuleKey = EntrustedProcessing, DisplayName = "受托加工单", Prefix = "JG", DateFormat = "yyMMdd", PrefixDateSeparator = "", SeqSeparator = "", SeqDigits = 2, DisplayOrder = 4, MaxLength = 20, Remark = "如 JG26122101" },
-        new() { RuleKey = EntrustedInventory, DisplayName = "受托加工库入库号", Prefix = "DW", DateFormat = "yyMMdd", PrefixDateSeparator = "", SeqSeparator = "", SeqDigits = 3, DisplayOrder = 5, MaxLength = 50, Remark = "如 DW261221001" },
-        new() { RuleKey = WarehouseInbound, DisplayName = "仓库入库号", Prefix = "CK", DateFormat = "yyMMdd", PrefixDateSeparator = "", SeqSeparator = "", SeqDigits = 3, DisplayOrder = 6, MaxLength = 50, Remark = "如 CK261221001" },
-        new() { RuleKey = Equipment, DisplayName = "设备编号", Prefix = "EQ", DateFormat = "", PrefixDateSeparator = "", SeqSeparator = "-", SeqDigits = 3, DisplayOrder = 7, MaxLength = 50, Remark = "如 EQ-001" },
-        new() { RuleKey = EquipmentInspection, DisplayName = "设备点检单号", Prefix = "DJ", DateFormat = "yyyyMMdd", PrefixDateSeparator = "-", SeqSeparator = "-", SeqDigits = 3, DisplayOrder = 8, MaxLength = 50, Remark = "如 DJ-20261221-001" },
-        new() { RuleKey = EquipmentMaintenance, DisplayName = "设备保养单号", Prefix = "BY", DateFormat = "yyyyMMdd", PrefixDateSeparator = "-", SeqSeparator = "-", SeqDigits = 3, DisplayOrder = 9, MaxLength = 50, Remark = "如 BY-20261221-001" },
-        new() { RuleKey = EquipmentRepair, DisplayName = "设备维修单号", Prefix = "WX", DateFormat = "yyyyMMdd", PrefixDateSeparator = "-", SeqSeparator = "-", SeqDigits = 3, DisplayOrder = 10, MaxLength = 50, Remark = "如 WX-20261221-001" },
-        new() { RuleKey = BatchNo, DisplayName = "生产批号", Prefix = "", DateFormat = "yyMM", PrefixDateSeparator = "", SeqSeparator = "-", SeqDigits = 4, DisplayOrder = 11, MaxLength = 50, Remark = "如 2612-0011" },
-        new() { RuleKey = Certificate, DisplayName = "质量证明书", Prefix = "ZBS", DateFormat = "yyMM", PrefixDateSeparator = "-", SeqSeparator = "-", SeqDigits = 2, DisplayOrder = 12, MaxLength = 100, Remark = "如 ZBS-2612-01" },
-        new() { RuleKey = Packaging, DisplayName = "成品包装编号", Prefix = "P", DateFormat = "yyMMdd", PrefixDateSeparator = "", SeqSeparator = "-", SeqDigits = 3, DisplayOrder = 13, MaxLength = 20, Remark = "如 P261115-001" },
-        new() { RuleKey = Customer, DisplayName = "客户编码", Prefix = "KH", DateFormat = "", PrefixDateSeparator = "", SeqSeparator = "", SeqDigits = 4, DisplayOrder = 14, MaxLength = 50, Remark = "如 KH0001" },
-        new() { RuleKey = Supplier, DisplayName = "供应商编码", Prefix = "SU", DateFormat = "", PrefixDateSeparator = "", SeqSeparator = "", SeqDigits = 4, DisplayOrder = 15, MaxLength = 6, Remark = "如 SU0001" },
-        new() { RuleKey = OutsourceVendor, DisplayName = "委外单位编码", Prefix = "WV", DateFormat = "", PrefixDateSeparator = "", SeqSeparator = "", SeqDigits = 4, DisplayOrder = 16, MaxLength = 6, Remark = "如 WV0001" },
+        new() { RuleKey = SalesOrder, DisplayName = "销售订单", Prefix = "A", DateFormat = "yyMM", PrefixDateSeparator = "", SeqSeparator = "", SeqDigits = 3, DisplayOrder = 1, MaxLength = 20, Remark = "如 A2612001" },
+        new() { RuleKey = PurchaseOrder, DisplayName = "采购订单", Prefix = "CG", DateFormat = "yyMMdd", PrefixDateSeparator = "", SeqSeparator = "", SeqDigits = 3, DisplayOrder = 2, MaxLength = 20, Remark = "如 CG261221001" },
+        new() { RuleKey = SubcontractOrder, DisplayName = "委外订单", Prefix = "WW", DateFormat = "yyMMdd", PrefixDateSeparator = "", SeqSeparator = "", SeqDigits = 3, DisplayOrder = 3, MaxLength = 20, Remark = "如 WW261221001" },
+        new() { RuleKey = SubcontractFinished, DisplayName = "委外制成品单", Prefix = "WZ", DateFormat = "yyMMdd", PrefixDateSeparator = "", SeqSeparator = "", SeqDigits = 3, DisplayOrder = 4, MaxLength = 20, Remark = "如 WZ261221001" },
+        new() { RuleKey = EntrustedProcessing, DisplayName = "受托加工单", Prefix = "JG", DateFormat = "yyMMdd", PrefixDateSeparator = "", SeqSeparator = "", SeqDigits = 2, DisplayOrder = 5, MaxLength = 20, Remark = "如 JG26122101" },
+        new() { RuleKey = EntrustedInventory, DisplayName = "受托加工库入库号", Prefix = "DW", DateFormat = "yyMMdd", PrefixDateSeparator = "", SeqSeparator = "", SeqDigits = 3, DisplayOrder = 6, MaxLength = 20, Remark = "如 DW261221001" },
+        new() { RuleKey = WarehouseInbound, DisplayName = "仓库入库号", Prefix = "CK", DateFormat = "yyMMdd", PrefixDateSeparator = "", SeqSeparator = "", SeqDigits = 3, DisplayOrder = 7, MaxLength = 20, Remark = "如 CK261221001" },
+        new() { RuleKey = Equipment, DisplayName = "设备编号", Prefix = "EQ", DateFormat = "", PrefixDateSeparator = "", SeqSeparator = "-", SeqDigits = 3, DisplayOrder = 8, MaxLength = 20, Remark = "如 EQ-001" },
+        new() { RuleKey = EquipmentInspection, DisplayName = "设备点检单号", Prefix = "DJ", DateFormat = "yyyyMMdd", PrefixDateSeparator = "-", SeqSeparator = "-", SeqDigits = 3, DisplayOrder = 9, MaxLength = 20, Remark = "如 DJ-20261221-001" },
+        new() { RuleKey = EquipmentMaintenance, DisplayName = "设备保养单号", Prefix = "BY", DateFormat = "yyyyMMdd", PrefixDateSeparator = "-", SeqSeparator = "-", SeqDigits = 3, DisplayOrder = 10, MaxLength = 20, Remark = "如 BY-20261221-001" },
+        new() { RuleKey = EquipmentRepair, DisplayName = "设备维修单号", Prefix = "WX", DateFormat = "yyyyMMdd", PrefixDateSeparator = "-", SeqSeparator = "-", SeqDigits = 3, DisplayOrder = 11, MaxLength = 20, Remark = "如 WX-20261221-001" },
+        new() { RuleKey = BatchNo, DisplayName = "生产批号", Prefix = "", DateFormat = "yyMM", PrefixDateSeparator = "", SeqSeparator = "-", SeqDigits = 4, DisplayOrder = 12, MaxLength = 20, Remark = "如 2612-0011" },
+        new() { RuleKey = Certificate, DisplayName = "质量证明书", Prefix = "ZBS", DateFormat = "yyMM", PrefixDateSeparator = "-", SeqSeparator = "-", SeqDigits = 2, DisplayOrder = 13, MaxLength = 20, Remark = "如 ZBS-2612-01" },
+        new() { RuleKey = Packaging, DisplayName = "成品包装编号", Prefix = "P", DateFormat = "yyMMdd", PrefixDateSeparator = "", SeqSeparator = "-", SeqDigits = 3, DisplayOrder = 14, MaxLength = 20, Remark = "如 P261115-001" },
+        new() { RuleKey = Customer, DisplayName = "客户编码", Prefix = "KH", DateFormat = "", PrefixDateSeparator = "", SeqSeparator = "", SeqDigits = 4, DisplayOrder = 15, MaxLength = 20, Remark = "如 KH0001" },
+        new() { RuleKey = Supplier, DisplayName = "供应商编码", Prefix = "SU", DateFormat = "", PrefixDateSeparator = "", SeqSeparator = "", SeqDigits = 4, DisplayOrder = 16, MaxLength = 20, Remark = "如 SU0001" },
+        new() { RuleKey = OutsourceVendor, DisplayName = "委外单位编码", Prefix = "WV", DateFormat = "", PrefixDateSeparator = "", SeqSeparator = "", SeqDigits = 4, DisplayOrder = 17, MaxLength = 20, Remark = "如 WV0001" },
     };
 
     private static readonly Dictionary<string, NumberingRuleDefinition> DefaultMap =

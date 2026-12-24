@@ -56,22 +56,22 @@ public partial class TensileTests
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "InspectionDate",     Label = "检验日期",     SortKey = "inspectiondate", FilterType = "date", Width = "120" },
-        new() { Key = "Inspector",          Label = "检验员",       SortKey = "inspector", FilterType = "string", Width = "100" },
-        new() { Key = "ProductionBatchNo",          Label = "生产批号",     SortKey = "productionbatchno", FilterType = "string", Width = "70" },
+        new() { Key = "InspectionDate",     Label = "检验日期",     SortKey = "inspectiondate", FilterType = "date", Width = "60" },
+        new() { Key = "Inspector",          Label = "检验员",       SortKey = "inspector", FilterType = "string", Width = "60" },
+        new() { Key = "ProductionBatchNo",          Label = "生产批号",     SortKey = "productionbatchno", FilterType = "string", Width = "60" },
         new() { Key = "Grade",              Label = "牌号",         SortKey = "grade", FilterType = "string", Width = "60" },
-        new() { Key = "Specification",      Label = "规格",         SortKey = "specification", FilterType = "string", Width = "80" },
-        new() { Key = "InspectionStandard", Label = "检验标准",     SortKey = "inspectionstandard", FilterType = "string", Width = "80" },
+        new() { Key = "Specification",      Label = "规格",         SortKey = "specification", FilterType = "string", Width = "60" },
+        new() { Key = "InspectionStandard", Label = "检验标准",     SortKey = "inspectionstandard", FilterType = "string", Width = "60" },
         new() { Key = "SampleNo",           Label = "试样编号",     SortKey = "sampleno", Width = "60" },
-        new() { Key = "SampleSize",         Label = "试样尺寸(mm)", SortKey = "samplesize", FilterType = "string", Width = "100" },
+        new() { Key = "SampleSize",         Label = "试样尺寸(mm)", SortKey = "samplesize", FilterType = "string", Width = "60" },
         new() { Key = "OriginalGaugeLength",Label = "原始标距(mm)", SortKey = "originalgaugelength", Width = "60" },
         new() { Key = "FinalGaugeLength",   Label = "断后标距(mm)", SortKey = "finalgaugelength", Width = "60" },
-        new() { Key = "TensileStrength",    Label = "抗拉强度(MPa)", SortKey = "tensilestrength", Width = "90" },
+        new() { Key = "TensileStrength",    Label = "抗拉强度(MPa)", SortKey = "tensilestrength", Width = "60" },
         new() { Key = "YieldStrengthRp02",  Label = "屈服强度Rp0.2",SortKey = "yieldstrengthrp02", Width = "60" },
         new() { Key = "YieldStrengthRp1",   Label = "屈服强度Rp1",  SortKey = "yieldstrengthrp1", Width = "60" },
-        new() { Key = "Elongation",         Label = "延伸率(%)",    SortKey = "elongation", Width = "80" },
+        new() { Key = "Elongation",         Label = "延伸率(%)",    SortKey = "elongation", Width = "60" },
         new() { Key = "Judgment",           Label = "判定",         SortKey = "judgment", FilterType = "string", Width = "60" },
-        new() { Key = "UpdatedTime",        Label = "更新日期",     SortKey = "updatedtime", Width = "120", Visible = false },
+        new() { Key = "UpdatedTime",        Label = "更新日期",     SortKey = "updatedtime", Width = "60", Visible = false },
     };
 
     private async Task<TableData<TensileTestDto>> LoadDataFromServer(TableState state)

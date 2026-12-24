@@ -482,13 +482,22 @@ th.mud-table-cell.text-center > div {
     justify-content: center;
 }
 
-/* 生产模式录入表（工单用料 / 荒管 新建·编辑）整表居中：表头与数据格一并居中。
-   ⚠️ 选择器必须同时带 compact-table / mud-table 两个类（(0,4,0)），
-   否则被上方 `.compact-table.mud-table tbody .mud-table-cell`((0,3,1)) 的
-   text-align:left !important 压回左对齐 —— 表现为「表头居中、数据左对齐」。
-   同时把单元格内输入框/下拉框的取值一并居中（表单控件不继承单元格 text-align）。 */
-.compact-table.mud-table.pg-center-table .mud-table-cell,
-.compact-table.mud-table.pg-center-table .mud-table-cell input {
+/* 2026-12-24：取消 pg-center-table「整表居中」——文本左对齐、数值居中统一走：
+   - 数值输入框：下方 `.mud-numeric-field input { text-align: center !important; }`（全站生效）
+   - 数值单元格：数据格加 Class="text-center"（由 `.mud-table-cell.text-center input…` 居中）
+   - 工段竖排列表头/值仍由 `.pg-sec-th` / `.pg-sec-td` 自身规则居中
+   （保留 pg-center-table 类名不变，避免改动页面标记与 table-nav.js 观察者选择器） */
+
+/* 2026-12-24：全站数值输入框（MudNumericField）输入时居中 */
+.mud-numeric-field input {
+    text-align: center !important;
+}
+
+/* 2026-12-24：带 text-center 的单元格内，文本/数值输入框与多行文本输入也居中
+   （表单控件不继承单元格 text-align；排除勾选框/单选框/隐藏域；
+   同时覆盖 MudTd 与原生 <td class="text-center">，如 MudSimpleTable 内） */
+.text-center input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+.text-center textarea {
     text-align: center !important;
 }
 

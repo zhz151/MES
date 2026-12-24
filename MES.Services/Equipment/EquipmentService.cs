@@ -1,7 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using MES.Core.Constants;
 using MES.Core.Exceptions;
-using MES.Core.Helpers;
 using MES.Core.Models;
 using MES.Data;
 
@@ -408,38 +407,6 @@ public class EquipmentService : IEquipmentService
             .ToListAsync();
     }
 
-    /// <summary>
-    /// 取下一个可用的设备编码（按「系统-单据编号规则」中设备编号规则生成连续流水）。
-    /// 只解析「规则前缀 + 整数」形态，其它格式的手工编码忽略；返回 count 个连续编号。
-    /// 仅作新建页预填，并发撞号由 CreateAsync 的唯一性校验兜底。
-    /// </summary>
-    public async Task<List<string>> GetNextCodesAsync(int count)
-    {
-        if (count < 1) count = 1;
-        if (count > 200) count = 200;
-
-        var rule = await NumberingHelper.ResolveRuleAsync(_numberingRuleService, NumberingRuleKeys.Equipment);
-        var prefix = rule.BuildPrefix(DateTime.Now);
-        var seqDigits = rule.SeqDigits;
-
-        var codes = await _context.Equipment
-            .AsNoTracking()
-            .Where(e => e.EquipmentCode.StartsWith(prefix))
-            .Select(e => e.EquipmentCode)
-            .ToListAsync();
-
-        var maxSeq = 0;
-        foreach (var code in codes)
-        {
-            if (int.TryParse(code[prefix.Length..], out var seq) && seq > maxSeq)
-                maxSeq = seq;
-        }
-
-        return Enumerable.Range(maxSeq + 1, count)
-            .Select(seq => DocumentNumberHelper.FormatSequence(prefix, seq, seqDigits))
-            .ToList();
-    }
-
     public async Task<EquipmentDetailDto> GetByIdAsync(int id)
     {
         var entity = await _context.Equipment
@@ -461,13 +428,20 @@ public class EquipmentService : IEquipmentService
 
     public async Task<EquipmentDetailDto> CreateAsync(CreateEquipmentRequest request)
     {
+        // 编码为空时按「系统-单据编号规则」的设备编号规则自动生成（新建页不预填、只读显示「自动生成」）
+        var code = string.IsNullOrWhiteSpace(request.EquipmentCode)
+            ? await NumberingHelper.GenerateNextAsync(
+                _context.Equipment.Select(e => e.EquipmentCode), _numberingRuleService,
+                NumberingRuleKeys.Equipment, DateTime.Now)
+            : request.EquipmentCode.Trim();
+
         var exists = await _context.Equipment
-            .AnyAsync(e => e.EquipmentCode == request.EquipmentCode);
-        if (exists) throw new BusinessException($"设备编号 {request.EquipmentCode} 已存在");
+            .AnyAsync(e => e.EquipmentCode == code);
+        if (exists) throw new BusinessException($"设备编号 {code} 已存在");
 
         var entity = new MES.Data.Entities.Equipment.Equipment
         {
-            EquipmentCode = request.EquipmentCode,
+            EquipmentCode = code,
             EquipmentShortName = request.EquipmentShortName,
             EquipmentName = request.EquipmentName,
             ModelNumber = request.ModelNumber,

@@ -35,7 +35,7 @@ public partial class DailyOutputEstimates
     {
         new() { Key = "MinOuterDiameter", Width = "60", Label = "最小外径",   SortKey = "minouterdiameter", FilterType = null, IsRequired = true },
         new() { Key = "DailyOutputTons", Width = "60",  Label = "日产(吨/天)",SortKey = "dailyoutputtons",  FilterType = null, IsRequired = true },
-        new() { Key = "Remark", Width = "160",           Label = "备注",       SortKey = "remark",           FilterType = null },
+        new() { Key = "Remark", Width = "60",           Label = "备注",       SortKey = "remark",           FilterType = null },
     };
 
     // ========== 服务端数据加载 ==========

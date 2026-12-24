@@ -29,6 +29,7 @@ public partial class ColdRollPlans
     private bool _resetToFirstPage;
     private bool _isSimplifiedView = false;
     private int _pageSize = 10;
+    private string _searchKeyword = string.Empty;
 
     // ========== 排序状态 ==========
     private string sortColumn = "ShortDisplay";
@@ -220,6 +221,7 @@ public partial class ColdRollPlans
             sortColumn = savedState.SortBy ?? "ShortDisplay";
             sortDescending = savedState.IsDescending;
             _restoredPageIndex = savedState.PageIndex;
+            _searchKeyword = savedState.Keyword ?? string.Empty;
 
             if (savedState.Extras?.ContainsKey("columnVisibility") == true)
             {
@@ -1209,6 +1211,37 @@ public partial class ColdRollPlans
             await table.ReloadServerData();
     }
 
+    // ========== 模糊搜索 ==========
+    private async Task OnSearchChanged(string value)
+    {
+        _searchKeyword = value ?? string.Empty;
+        _resetToFirstPage = true;
+        await SavePageStateAsync();
+        if (table != null)
+            await table.ReloadServerData();
+    }
+
+    /// <summary>模糊搜索：对列表展示文本做不区分大小写包含匹配</summary>
+    private static bool MatchesKeyword(ColdRollPlanRowDto item, string keyword)
+    {
+        var texts = new[]
+        {
+            item.ProcessType,
+            ProcessDisplayHelper.GetProcessNameText(item.ProcessType),
+            item.BilletSpec,
+            item.RollingSpec,
+            item.ProductStatus,
+            GetProductStatusText(item.ProductStatus),
+            item.MergeDisplay,
+            item.ShortDisplay,
+            item.MachineNo,
+            item.SchedMachineNo,
+            item.ProdTierMatched ? GetCompletionTypeText(item.CompletionType) : "",
+            item.WaitTierMatched ? GetRollTypeText(item.RollType) : "",
+        };
+        return texts.Any(t => !string.IsNullOrEmpty(t) && t.Contains(keyword, StringComparison.OrdinalIgnoreCase));
+    }
+
     // ========== 筛选和排序 ==========
     private void ApplyFiltersAndSort()
     {
@@ -1221,6 +1254,11 @@ public partial class ColdRollPlans
             if (filterValues.Count == 0) continue;
             filtered = filtered.Where(x => filterValues.Contains(GetFilterValue(x, kvp.Key)));
         }
+
+        // 模糊搜索（匹配列表展示文本）
+        var keyword = _searchKeyword?.Trim();
+        if (!string.IsNullOrEmpty(keyword))
+            filtered = filtered.Where(x => MatchesKeyword(x, keyword));
 
         // 内存排序
         filtered = sortColumn switch
@@ -1393,14 +1431,14 @@ public partial class ColdRollPlans
             new() { Key = "ShortDisplay",  Label = "简化",       Width = "60", GroupKey = 1, GroupName = "规格信息" },
             new() { Key = "ProcessType",   Label = "冷轧类型",   Width = "60", GroupKey = 1, GroupName = "规格信息" },
             new() { Key = "BilletSpec",    Label = "轧坯规格",   Width = "60", GroupKey = 1, GroupName = "规格信息" },
-            new() { Key = "RollingSpec",   Label = "轧制规格",   Width = "80", GroupKey = 1, GroupName = "规格信息" },
+            new() { Key = "RollingSpec",   Label = "轧制规格",   Width = "60", GroupKey = 1, GroupName = "规格信息" },
             new() { Key = "ProductStatus", Label = "产类",       Width = "60", GroupKey = 1, GroupName = "规格信息" },
-            new() { Key = "MergeDisplay",  Label = "合并",       Width = "160", GroupKey = 1, GroupName = "规格信息" },
+            new() { Key = "MergeDisplay",  Label = "合并",       Width = "60", GroupKey = 1, GroupName = "规格信息" },
         };
 
         var g2 = new List<ColumnDef>
         {
-            new() { Key = "MachineNo",          Label = "在轧单位或设备",     Width = "90", GroupKey = 2, GroupName = "近日在轧" },
+            new() { Key = "MachineNo",          Label = "在轧单位或设备",     Width = "60", GroupKey = 2, GroupName = "近日在轧" },
             new() { Key = "WeightProd",         Label = "在轧",        Width = "60", GroupKey = 2, GroupName = "近日在轧" },
             new() { Key = "WeightProdUrgent",   Label = "在轧(优先急)", Width = "60", GroupKey = 2, GroupName = "近日在轧" },
             new() { Key = "WeightProdUrgentSub",  Label = "在轧(顺位急)", Width = "60", GroupKey = 2, GroupName = "近日在轧" },
@@ -1410,9 +1448,9 @@ public partial class ColdRollPlans
         var g3 = new List<ColumnDef>
         {
             new() { Key = "WeightWaitNear",          Label = "近日待轧",          Width = "60", GroupKey = 3, GroupName = "近日待轧" },
-            new() { Key = "WeightWaitNearUrgent",    Label = "近日待轧(优先急)", Width = "70", GroupKey = 3, GroupName = "近日待轧" },
-            new() { Key = "WeightWaitNearBackUrgent", Label = "近日待轧(顺位急)", Width = "70", GroupKey = 3, GroupName = "近日待轧" },
-            new() { Key = "WeightWaitNearOtherUrgent", Label = "近日待轧(待料急)", Width = "70", GroupKey = 3, GroupName = "近日待轧" },
+            new() { Key = "WeightWaitNearUrgent",    Label = "近日待轧(优先急)", Width = "60", GroupKey = 3, GroupName = "近日待轧" },
+            new() { Key = "WeightWaitNearBackUrgent", Label = "近日待轧(顺位急)", Width = "60", GroupKey = 3, GroupName = "近日待轧" },
+            new() { Key = "WeightWaitNearOtherUrgent", Label = "近日待轧(待料急)", Width = "60", GroupKey = 3, GroupName = "近日待轧" },
         };
 
         var g4 = new List<ColumnDef>
@@ -1433,10 +1471,10 @@ public partial class ColdRollPlans
 
         var g6 = new List<ColumnDef>
         {
-            new() { Key = "CompletionType", Label = "在轧要求", Width = "70",  GroupKey = 6, GroupName = "排程设置", FilterType = "enum", EnumOptions = DisplayHelper.GetCompletionTypeOptions() },
-            new() { Key = "RollType",       Label = "待轧要求", Width = "70",  GroupKey = 6, GroupName = "排程设置", FilterType = "enum", EnumOptions = DisplayHelper.GetRollTypeOptions() },
-            new() { Key = "SchedMachineNo", Label = "待轧单位或设备", Width = "90", GroupKey = 6, GroupName = "排程设置", FilterType = "string" },
-            new() { Key = "DailyOutput",    Label = "单机单日量(kg/天)", Width = "70", GroupKey = 6, GroupName = "排程设置" },
+            new() { Key = "CompletionType", Label = "在轧要求", Width = "60",  GroupKey = 6, GroupName = "排程设置", FilterType = "enum", EnumOptions = DisplayHelper.GetCompletionTypeOptions() },
+            new() { Key = "RollType",       Label = "待轧要求", Width = "60",  GroupKey = 6, GroupName = "排程设置", FilterType = "enum", EnumOptions = DisplayHelper.GetRollTypeOptions() },
+            new() { Key = "SchedMachineNo", Label = "待轧单位或设备", Width = "60", GroupKey = 6, GroupName = "排程设置", FilterType = "string" },
+            new() { Key = "DailyOutput",    Label = "单机日量kg/天", Width = "60", GroupKey = 6, GroupName = "排程设置" },
         };
 
         return g1.Concat(g2).Concat(g3).Concat(g4).Concat(g5).Concat(g6).ToList();
@@ -1453,7 +1491,7 @@ public partial class ColdRollPlans
 
         var g2 = new List<ColumnDef>
         {
-            new() { Key = "MachineNo",          Label = "在轧单位或设备",     Width = "90", GroupKey = 2, GroupName = "近日在轧" },
+            new() { Key = "MachineNo",          Label = "在轧单位或设备",     Width = "60", GroupKey = 2, GroupName = "近日在轧" },
             new() { Key = "WeightProd",         Label = "在轧",        Width = "60", GroupKey = 2, GroupName = "近日在轧" },
             new() { Key = "WeightProdUrgent",   Label = "在轧(优先急)", Width = "60", GroupKey = 2, GroupName = "近日在轧" },
             new() { Key = "WeightProdUrgentSub",  Label = "在轧(顺位急)", Width = "60", GroupKey = 2, GroupName = "近日在轧" },
@@ -1463,9 +1501,9 @@ public partial class ColdRollPlans
         var g3 = new List<ColumnDef>
         {
             new() { Key = "WeightWaitNear",          Label = "近日待轧",          Width = "60", GroupKey = 3, GroupName = "近日待轧" },
-            new() { Key = "WeightWaitNearUrgent",    Label = "近日待轧(优先急)", Width = "70", GroupKey = 3, GroupName = "近日待轧" },
-            new() { Key = "WeightWaitNearBackUrgent", Label = "近日待轧(顺位急)", Width = "70", GroupKey = 3, GroupName = "近日待轧" },
-            new() { Key = "WeightWaitNearOtherUrgent", Label = "近日待轧(待料急)", Width = "70", GroupKey = 3, GroupName = "近日待轧" },
+            new() { Key = "WeightWaitNearUrgent",    Label = "近日待轧(优先急)", Width = "60", GroupKey = 3, GroupName = "近日待轧" },
+            new() { Key = "WeightWaitNearBackUrgent", Label = "近日待轧(顺位急)", Width = "60", GroupKey = 3, GroupName = "近日待轧" },
+            new() { Key = "WeightWaitNearOtherUrgent", Label = "近日待轧(待料急)", Width = "60", GroupKey = 3, GroupName = "近日待轧" },
         };
 
         var g4 = new List<ColumnDef>
@@ -1486,10 +1524,10 @@ public partial class ColdRollPlans
 
         var g6 = new List<ColumnDef>
         {
-            new() { Key = "CompletionType", Label = "在轧要求", Width = "70",  GroupKey = 6, GroupName = "排程设置", FilterType = "enum", EnumOptions = DisplayHelper.GetCompletionTypeOptions() },
-            new() { Key = "RollType",       Label = "待轧要求", Width = "70",  GroupKey = 6, GroupName = "排程设置", FilterType = "enum", EnumOptions = DisplayHelper.GetRollTypeOptions() },
-            new() { Key = "SchedMachineNo", Label = "待轧单位或设备", Width = "90", GroupKey = 6, GroupName = "排程设置", FilterType = "string" },
-            new() { Key = "DailyOutput",    Label = "单机单日量(kg/天)", Width = "70", GroupKey = 6, GroupName = "排程设置" },
+            new() { Key = "CompletionType", Label = "在轧要求", Width = "60",  GroupKey = 6, GroupName = "排程设置", FilterType = "enum", EnumOptions = DisplayHelper.GetCompletionTypeOptions() },
+            new() { Key = "RollType",       Label = "待轧要求", Width = "60",  GroupKey = 6, GroupName = "排程设置", FilterType = "enum", EnumOptions = DisplayHelper.GetRollTypeOptions() },
+            new() { Key = "SchedMachineNo", Label = "待轧单位或设备", Width = "60", GroupKey = 6, GroupName = "排程设置", FilterType = "string" },
+            new() { Key = "DailyOutput",    Label = "单机日量kg/天", Width = "60", GroupKey = 6, GroupName = "排程设置" },
         };
 
         return g1.Concat(g2).Concat(g3).Concat(g4).Concat(g5).Concat(g6).ToList();
@@ -1583,7 +1621,7 @@ public partial class ColdRollPlans
         foreach (var col in _visibleColumns)
         {
             if (col.GroupKey == null) continue;
-            var colWidth = col.GetEffectiveWidthPx(100);
+            var colWidth = col.GetEffectiveWidthPx(60);
             var groupName = col.GroupName ?? "";
 
             if (groupName != currentGroup.Name)
@@ -1702,6 +1740,7 @@ public partial class ColdRollPlans
         {
             SortBy = sortColumn,
             IsDescending = sortDescending,
+            Keyword = string.IsNullOrWhiteSpace(_searchKeyword) ? null : _searchKeyword,
             PageIndex = _currentPageIndex,
             Extras = extras
         };

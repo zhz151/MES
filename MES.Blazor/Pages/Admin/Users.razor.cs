@@ -34,12 +34,12 @@ public partial class Users
     {
         new() { Key = "Seq", Width = "60",          Label = "序号",   },
         new() { Key = "UserName", Width = "60",     Label = "用户名",  SortKey = "username",     IsRequired = true },
-        new() { Key = "Email", Width = "100",        Label = "邮箱",    SortKey = "email" },
+        new() { Key = "Email", Width = "60",        Label = "邮箱",    SortKey = "email" },
         new() { Key = "FullName", Width = "60",     Label = "姓名",    SortKey = "fullname" },
-        new() { Key = "Remark", Width = "160",       Label = "用户备注", SortKey = "remark" },
+        new() { Key = "Remark", Width = "60",       Label = "用户备注", SortKey = "remark" },
         new() { Key = "Roles", Width = "60",        Label = "角色" },
         new() { Key = "IsActive", Width = "60",     Label = "状态",    SortKey = "isactive" },
-        new() { Key = "LastLoginAt", Width = "120",  Label = "最后登录", SortKey = "lastloginat" },
+        new() { Key = "LastLoginAt", Width = "60",  Label = "最后登录", SortKey = "lastloginat" },
     };
 
     // 版本化列偏好 key：列顺序/默认显隐调整后，已保存过 localStorage 的用户也能看到新默认

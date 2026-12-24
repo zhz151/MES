@@ -66,19 +66,19 @@ public partial class Certificates
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "certificateno", Width = "110",  Label = "质保书编号", SortKey = "certificateno",  FilterType = "string", IsRequired = true },
-        new() { Key = "orderno", Width = "90",        Label = "订单号",     SortKey = "orderno",        FilterType = "string" },
-        new() { Key = "workorderno", Width = "120",    Label = "工单号",     SortKey = "workorderno",    FilterType = "string" },
-        new() { Key = "issuedate", Width = "120",      Label = "签发日期",   SortKey = "issuedate",      FilterType = "string" },
-        new() { Key = "customername", Width = "80",   Label = "客户名称",   SortKey = "customername",   FilterType = "string" },
-        new() { Key = "productstandard", Width = "120",Label = "产品标准",   SortKey = "productstandard", FilterType = "string" },
-        new() { Key = "productname", Width = "160",    Label = "产品名称",   SortKey = "productname",    FilterType = "string" },
+        new() { Key = "certificateno", Width = "60",  Label = "质保书编号", SortKey = "certificateno",  FilterType = "string", IsRequired = true },
+        new() { Key = "orderno", Width = "60",        Label = "订单号",     SortKey = "orderno",        FilterType = "string" },
+        new() { Key = "workorderno", Width = "60",    Label = "工单号",     SortKey = "workorderno",    FilterType = "string" },
+        new() { Key = "issuedate", Width = "60",      Label = "签发日期",   SortKey = "issuedate",      FilterType = "string" },
+        new() { Key = "customername", Width = "60",   Label = "客户名称",   SortKey = "customername",   FilterType = "string" },
+        new() { Key = "productstandard", Width = "60",Label = "产品标准",   SortKey = "productstandard", FilterType = "string" },
+        new() { Key = "productname", Width = "60",    Label = "产品名称",   SortKey = "productname",    FilterType = "string" },
         new() { Key = "deliverystatus", Width = "60", Label = "交货状态",   SortKey = "deliverystatus", FilterType = "string" },
         new() { Key = "deliverystateappendix", Width = "60", Label = "交态附录", SortKey = "deliverystateappendix", FilterType = "string" },
-        new() { Key = "createdby",     Label = "创建人",     SortKey = "createdby",     FilterType = "string", Width = "100", Visible = false },
-        new() { Key = "createdtime",   Label = "创建时间",   SortKey = "createdtime",   FilterType = "string", Width = "120", Visible = false },
-        new() { Key = "updatedby",     Label = "更新人",     SortKey = "updatedby",     FilterType = "string", Width = "100", Visible = false },
-        new() { Key = "updatedtime",   Label = "更新时间",   SortKey = "updatedtime",   FilterType = "string", Width = "120", Visible = false },
+        new() { Key = "createdby",     Label = "创建人",     SortKey = "createdby",     FilterType = "string", Width = "60", Visible = false },
+        new() { Key = "createdtime",   Label = "创建时间",   SortKey = "createdtime",   FilterType = "string", Width = "60", Visible = false },
+        new() { Key = "updatedby",     Label = "更新人",     SortKey = "updatedby",     FilterType = "string", Width = "60", Visible = false },
+        new() { Key = "updatedtime",   Label = "更新时间",   SortKey = "updatedtime",   FilterType = "string", Width = "60", Visible = false },
     };
 
     // ========== 分页汇总 ==========

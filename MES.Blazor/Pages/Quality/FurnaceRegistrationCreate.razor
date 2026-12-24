@@ -56,7 +56,7 @@
                                              OnColumnToggle="OnColumnToggle"
                                              OnMoveUp="MoveColumnUp"
                                              OnMoveDown="MoveColumnDown"
-                                             FallbackWidthPx="90" />
+                                             FallbackWidthPx="60" />
                         <MudButton Variant="Variant.Text" Size="Size.Small"
                                    Color="Color.Default"
                                    StartIcon="@Icons.Material.Filled.RestartAlt"
@@ -157,15 +157,15 @@
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "IncomingDate", Width = "80",     Label = "来料日期", IsRequired = true },
+        new() { Key = "IncomingDate", Width = "60",     Label = "来料日期", IsRequired = true },
         new() { Key = "RawMaterialUnit", Width = "60",  Label = "原料单位", IsRequired = true },
         new() { Key = "RawMaterialType", Width = "60",  Label = "原料类型", IsRequired = true },
         new() { Key = "RegisteredGrade", Width = "60",  Label = "登记牌号", IsRequired = true },
-        new() { Key = "RelatedPlantGrade", Width = "80",Label = "关联工厂牌号" },
-        new() { Key = "FurnaceNumber", Width = "90",    Label = "炉号",     IsRequired = true },
-        new() { Key = "Specification", Width = "80",    Label = "规格" },
+        new() { Key = "RelatedPlantGrade", Width = "60",Label = "关联工厂牌号" },
+        new() { Key = "FurnaceNumber", Width = "60",    Label = "炉号",     IsRequired = true },
+        new() { Key = "Specification", Width = "60",    Label = "规格" },
         new() { Key = "Quantity", Width = "60",         Label = "支数" },
-        new() { Key = "Weight", Width = "80",           Label = "重量" },
+        new() { Key = "Weight", Width = "60",           Label = "重量" },
         new() { Key = "Carbon", Width = "60",           Label = "C" },
         new() { Key = "Silicon", Width = "60",          Label = "Si" },
         new() { Key = "Manganese", Width = "60",        Label = "Mn" },
@@ -182,8 +182,8 @@
         new() { Key = "Aluminum", Width = "60",         Label = "Al" },
         new() { Key = "Tungsten", Width = "60",         Label = "W" },
         new() { Key = "Vanadium", Width = "60",         Label = "V" },
-        new() { Key = "PREN", Width = "80",             Label = "PREN腐蚀当量" },
-        new() { Key = "Remark", Width = "160",           Label = "备注" },
+        new() { Key = "PREN", Width = "60",             Label = "PREN腐蚀当量" },
+        new() { Key = "Remark", Width = "60",           Label = "备注" },
     };
 
     private async Task OnColumnToggle(ColumnDef col)

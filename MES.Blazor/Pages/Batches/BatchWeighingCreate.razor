@@ -223,23 +223,23 @@
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
         // ========== A 组：记录填写 ==========
-        new() { Key = "WeighDate", Width = "120",         Label = "称重日期", IsRequired = true, GroupKey = 1, GroupName = "记录填写" },
-        new() { Key = "ProductionBatchNo", Width = "70", Label = "生产批号", IsRequired = true, GroupKey = 1, GroupName = "记录填写" },
+        new() { Key = "WeighDate", Width = "60",         Label = "称重日期", IsRequired = true, GroupKey = 1, GroupName = "记录填写" },
+        new() { Key = "ProductionBatchNo", Width = "60", Label = "生产批号", IsRequired = true, GroupKey = 1, GroupName = "记录填写" },
         new() { Key = "WeighProcessName", Width = "60",  Label = "生产模式", IsRequired = true, GroupKey = 1, GroupName = "记录填写" },
         new() { Key = "Quantity", Width = "60",          Label = "支数",     IsRequired = true, GroupKey = 1, GroupName = "记录填写" },
-        new() { Key = "Weight", Width = "80",            Label = "重量(kg)", IsRequired = true, GroupKey = 1, GroupName = "记录填写" },
-        new() { Key = "Remark", Width = "160",            Label = "备注",                       GroupKey = 1, GroupName = "记录填写" },
+        new() { Key = "Weight", Width = "60",            Label = "重量(kg)", IsRequired = true, GroupKey = 1, GroupName = "记录填写" },
+        new() { Key = "Remark", Width = "60",            Label = "备注",                       GroupKey = 1, GroupName = "记录填写" },
 
         // ========== B 组：填充数据（只读，随批号/生产模式自动带出） ==========
         new() { Key = "PlantGrade", Width = "60",          Label = "工厂牌号",   GroupKey = 2, GroupName = "填充数据" },
         new() { Key = "WeighProcessSpec", Width = "60",    Label = "规格",       GroupKey = 2, GroupName = "填充数据" },
         new() { Key = "UnitWeight", Width = "60",           Label = "理论单重", GroupKey = 2, GroupName = "填充数据" },
         new() { Key = "TagNo", Width = "60",               Label = "挂牌号",     GroupKey = 2, GroupName = "填充数据" },
-        new() { Key = "WorkOrderNo", Width = "120",         Label = "工单号",     GroupKey = 2, GroupName = "填充数据" },
+        new() { Key = "WorkOrderNo", Width = "60",         Label = "工单号",     GroupKey = 2, GroupName = "填充数据" },
         // 订单号默认隐藏（可在列选择器中手动打开）
-        new() { Key = "SalesOrderNo", Width = "90",        Label = "订单号",     GroupKey = 2, GroupName = "填充数据", Visible = false },
-        new() { Key = "ProcessName", Width = "80",         Label = "下生产模式", GroupKey = 2, GroupName = "填充数据" },
-        new() { Key = "ManufacturingSpec", Width = "80",   Label = "下模式规格", GroupKey = 2, GroupName = "填充数据" },
+        new() { Key = "SalesOrderNo", Width = "60",        Label = "订单号",     GroupKey = 2, GroupName = "填充数据", Visible = false },
+        new() { Key = "ProcessName", Width = "60",         Label = "下生产模式", GroupKey = 2, GroupName = "填充数据" },
+        new() { Key = "ManufacturingSpec", Width = "60",   Label = "下模式规格", GroupKey = 2, GroupName = "填充数据" },
     };
 
     private async Task OnColumnToggle(ColumnDef col) => await SaveColumnPrefs();
@@ -479,7 +479,7 @@
     private static string GetCellGroupCss(int? groupKey, bool isGroupStart) =>
         groupKey switch { 1 => "col-g1-cell", 2 => "col-g2-cell", _ => "" };
 
-    private static int GetColWidth(string key) => ColumnWidthDefaults.Resolve(key, 130);
+    private static int GetColWidth(string key) => ColumnWidthDefaults.Resolve(key, 60);
 
     // ========== 生命周期 ==========
 

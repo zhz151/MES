@@ -41,7 +41,6 @@ public class ProductRequirementServiceTests : TestBase
 
         var order = await orderSvc.CreateAsync(new CreateSalesOrderRequest
         {
-            OrderNumber = $"REQ-TEST-{Guid.NewGuid():N}"[..15],
             SignDate = DateTime.Today,
             CustomerId = cust.Id,
             Items = new List<CreateOrderItemRequest>

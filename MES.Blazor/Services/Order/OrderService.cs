@@ -88,6 +88,22 @@ public class OrderService
         }
     }
 
+    /// <summary>
+    /// 获取下一个订单号（按编号规则预览，不占号）
+    /// </summary>
+    public async Task<ApiResponse<string>> GetNextOrderNumberAsync()
+    {
+        try
+        {
+            var response = await _http.GetFromJsonAsync<ApiResponse<string>>($"{BaseUrl}/next-order-no");
+            return response ?? ApiResponse<string>.Fail("获取下一个订单号失败");
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<string>.Fail(ErrorMessageHelper.ToChinese(ex));
+        }
+    }
+
     public async Task<ApiResponse<SalesOrderListDto>> CreateAsync(CreateSalesOrderRequest request)
     {
         try

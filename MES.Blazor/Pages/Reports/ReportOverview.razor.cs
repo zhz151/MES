@@ -483,7 +483,7 @@ public partial class ReportOverview
     {
         "YearOrder" => CustomerTradeSignRangeMode ? "区间接单" : "本年接单",
         "ShippedDone" => CustomerTradeShipRangeMode ? "区间已发货(整单)" : "本年已发货(整单)",
-        "ShippedOther" => CustomerTradeShipRangeMode ? "区间已发货(非整单)" : "本年已发货(非整单)",
+        "ShippedOther" => CustomerTradeShipRangeMode ? "区间发货(非整单)" : "本年发货(非整单)",
         _ => col
     };
 
@@ -1077,7 +1077,7 @@ public partial class ReportOverview
     private string SupplierTradeHeader(string col) => col switch
     {
         "YearOrder" => SupplierTradeOrderRangeMode ? "区间出单" : "本年出单",
-        "Arrived" => SupplierTradeArrivalRangeMode ? "区间到货[扣除退货]" : "本年到货[扣除退货]",
+        "Arrived" => SupplierTradeArrivalRangeMode ? "区间净到货" : "本年净到货",
         "YearReturn" => SupplierTradeArrivalRangeMode ? "区间退货" : "本年退货",
         _ => col
     };

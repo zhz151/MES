@@ -59,7 +59,7 @@
                                              OnColumnToggle="OnColumnToggle"
                                              OnMoveUp="MoveColumnUp"
                                              OnMoveDown="MoveColumnDown"
-                                             FallbackWidthPx="90" />
+                                             FallbackWidthPx="60" />
                         <MudButton Variant="Variant.Text" Size="Size.Small"
                                    Color="Color.Default"
                                    StartIcon="@Icons.Material.Filled.RestartAlt"
@@ -160,16 +160,16 @@
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "Location", Width = "70",         Label = "区域车间", IsRequired = true },
-        new() { Key = "EquipmentName", Width = "70",    Label = "设备名称", IsRequired = true },
+        new() { Key = "Location", Width = "60",         Label = "区域车间", IsRequired = true },
+        new() { Key = "EquipmentName", Width = "60",    Label = "设备名称", IsRequired = true },
         new() { Key = "EquipmentCode", Width = "60",    Label = "设备编号" },
-        new() { Key = "FaultDescription", Width = "80", Label = "故障描述", IsRequired = true },
+        new() { Key = "FaultDescription", Width = "60", Label = "故障描述", IsRequired = true },
         new() { Key = "Photos", Width = "60",           Label = "照片" },
         new() { Key = "Priority", Width = "60",         Label = "优先级" },
-        new() { Key = "ReportPerson", Width = "160",     Label = "报修人", IsRequired = true },
-        new() { Key = "ReportTime", Width = "120",       Label = "报修时间", IsRequired = true },
-        new() { Key = "AcceptPerson", Width = "160",     Label = "接单人" },
-        new() { Key = "RepairPerson", Width = "160",     Label = "维修人（可多选）" },
+        new() { Key = "ReportPerson", Width = "60",     Label = "报修人", IsRequired = true },
+        new() { Key = "ReportTime", Width = "60",       Label = "报修时间", IsRequired = true },
+        new() { Key = "AcceptPerson", Width = "60",     Label = "接单人" },
+        new() { Key = "RepairPerson", Width = "60",     Label = "维修人（可多选）" },
     };
 
     private async Task OnColumnToggle(ColumnDef col)

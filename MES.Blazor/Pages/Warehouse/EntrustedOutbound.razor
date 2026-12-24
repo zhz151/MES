@@ -138,27 +138,27 @@
     {
         var cols = new List<ColumnDef>
         {
-            new() { Key = "EntrustedBatchNo", Label = "台账编号", Width = "90" },
-            new() { Key = "FullOrderNo",      Label = "加工单号", Width = "90" },
-            new() { Key = "CustomerName",     Label = "委托客户", Width = "80" },
+            new() { Key = "EntrustedBatchNo", Label = "台账编号", Width = "60" },
+            new() { Key = "FullOrderNo",      Label = "加工单号", Width = "60" },
+            new() { Key = "CustomerName",     Label = "委托客户", Width = "60" },
         };
         if (IsFinished)
         {
-            cols.Add(new() { Key = "InboundType", Label = "入库类型", Width = "80" });
-            cols.Add(new() { Key = "ProcessingBatchNo", Label = "生产批号", Width = "80" });
+            cols.Add(new() { Key = "InboundType", Label = "入库类型", Width = "60" });
+            cols.Add(new() { Key = "ProcessingBatchNo", Label = "生产批号", Width = "60" });
         }
         cols.Add(new() { Key = "MaterialForm",        Label = "来料形态", Width = "60" });
-        cols.Add(new() { Key = "StandardGrade",       Label = "标准牌号", Width = "80" });
+        cols.Add(new() { Key = "StandardGrade",       Label = "标准牌号", Width = "60" });
         cols.Add(new() { Key = "PlantGrade",          Label = "工厂牌号", Width = "60", Visible = false });
-        cols.Add(new() { Key = "Specification",       Label = "规格", Width = "80" });
+        cols.Add(new() { Key = "Specification",       Label = "规格", Width = "60" });
         cols.Add(new() { Key = "ManufacturingStatus", Label = "制造状态", Width = "60" });
         cols.Add(new() { Key = "RemainingQuantity", Label = "剩余支数", Width = "60" });
-        cols.Add(new() { Key = "RemainingWeight",   Label = "剩余重量(kg)", Width = "70" });
+        cols.Add(new() { Key = "RemainingWeight",   Label = "剩余重量(kg)", Width = "60" });
         cols.Add(new() { Key = "OutboundType", Label = "出库类型", Width = "60" });
-        cols.Add(new() { Key = "OutboundDate",     Label = "出库日期", IsRequired = true, Width = "120" });
+        cols.Add(new() { Key = "OutboundDate",     Label = "出库日期", IsRequired = true, Width = "60" });
         cols.Add(new() { Key = "OutboundQuantity", Label = "出库支数", IsRequired = true, Width = "60" });
         cols.Add(new() { Key = "OutboundWeight",   Label = "出库重量(kg)", IsRequired = true, Width = "60" });
-        cols.Add(new() { Key = "Remark",           Label = "备注", Width = "160" });
+        cols.Add(new() { Key = "Remark",           Label = "备注", Width = "60" });
         return cols;
     }
 

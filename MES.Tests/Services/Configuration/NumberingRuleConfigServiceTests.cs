@@ -12,7 +12,7 @@ namespace MES.Tests;
 
 /// <summary>
 /// 单据编号规则配置服务测试（2026-12-21 独立配置表 NumberingRuleConfigs）：
-/// 16 条默认规则回填/兜底、保存白名单与列宽校验、非法脏值逐项回落默认、默认规则全量合法。
+/// 17 条默认规则回填/兜底、保存白名单与列宽校验、非法脏值逐项回落默认、默认规则全量合法。
 /// </summary>
 public class NumberingRuleConfigServiceTests : TestBase
 {
@@ -33,16 +33,23 @@ public class NumberingRuleConfigServiceTests : TestBase
         };
 
     [Fact]
-    public async Task GetAllAsync_无数据行_返回16条默认规则且示例可拼装()
+    public async Task GetAllAsync_无数据行_返回17条默认规则且示例可拼装()
     {
         var ctx = CreateDbContext();
         var svc = CreateService(ctx);
 
         var rows = await svc.GetAllAsync();
 
-        rows.Should().HaveCount(16);
+        rows.Should().HaveCount(17);
         rows.Select(r => r.RuleKey).Should().Equal(NumberingRuleKeys.Defaults.Select(d => d.RuleKey));
         rows.Should().OnlyContain(r => !string.IsNullOrEmpty(r.DisplayName) && !string.IsNullOrEmpty(r.SampleText));
+        // 销售订单规则排第 1 行：前缀 A + yyMM + 3 位流水（如 A2612001），列宽上限统一 20
+        rows[0].RuleKey.Should().Be(NumberingRuleKeys.SalesOrder);
+        var so = rows[0];
+        so.SampleText.Should().StartWith("A").And.EndWith("001");
+        so.SampleText.Should().MatchRegex(@"^A\d{4}001$");
+        so.MaxLength.Should().Be(20);
+        rows.Should().OnlyContain(r => r.MaxLength == 20);
         var po = rows.Single(r => r.RuleKey == NumberingRuleKeys.PurchaseOrder);
         po.SampleText.Should().StartWith("CG").And.EndWith("001");
         po.MaxLength.Should().Be(20);
@@ -84,6 +91,32 @@ public class NumberingRuleConfigServiceTests : TestBase
         rule.BuildPrefix(new DateTime(2026, 12, 21)).Should().Be("EQ-");
     }
 
+    [Fact]
+    public async Task SaveAsync_日期格式yy_按2位计算最坏长度()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var dto = await svc.SaveAsync(Request(NumberingRuleKeys.Supplier, "SU",
+            dateFormat: "yy", seqDigits: 2));
+
+        dto.DateFormat.Should().Be("yy");
+        dto.SampleText.Should().MatchRegex(@"^SU\d{2}01$");
+
+        var rule = await svc.GetRuleAsync(NumberingRuleKeys.Supplier);
+        rule.BuildPrefix(new DateTime(2026, 12, 21)).Should().Be("SU26");
+
+        // 统一列宽上限 20：前缀 12 位 + yy(2) + 流水 6 = 20 刚好通过
+        var ok = await svc.SaveAsync(Request(NumberingRuleKeys.Supplier, new string('A', 12),
+            dateFormat: "yy", seqDigits: 6));
+        ok.SampleText.Should().MatchRegex(@"^A{12}\d{2}000001$");
+
+        // 流水加到 7 位 → 最坏长度 21 > 20，拒绝（若 yy 未计 2 位则 19 不会超限）
+        var act = async () => await svc.SaveAsync(Request(NumberingRuleKeys.Supplier, new string('A', 12),
+            dateFormat: "yy", seqDigits: 7));
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*列宽上限*");
+    }
+
     [Theory]
     [InlineData("!", "yyMMdd", "", "-", 3)]          // 前缀含非法字符
     [InlineData("AB-CD", "yyMMdd", "", "-", 3)]      // 前缀含分隔符
@@ -111,10 +144,24 @@ public class NumberingRuleConfigServiceTests : TestBase
         var ctx = CreateDbContext();
         var svc = CreateService(ctx);
 
-        // 供应商编码字段列宽 6：SU(2) + 流水 5 = 7 > 6
-        var act = async () => await svc.SaveAsync(Request(NumberingRuleKeys.Supplier, "SU", seqDigits: 5));
+        // 统一列宽上限 20：前缀 20 位 + 流水 1 位 = 21 > 20
+        var act = async () => await svc.SaveAsync(Request(NumberingRuleKeys.Supplier,
+            new string('A', 20), seqDigits: 1));
 
         await act.Should().ThrowAsync<BusinessException>().WithMessage("*列宽上限*");
+    }
+
+    [Fact]
+    public async Task SaveAsync_备注超长_抛业务异常()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var act = async () => await svc.SaveAsync(Request(NumberingRuleKeys.Customer, "KH",
+            seqDigits: 4, remark: new string('备', 201)));
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*备注*200*");
+        (await ctx.NumberingRuleConfigs.CountAsync()).Should().Be(0);
     }
 
     [Fact]
@@ -168,12 +215,12 @@ public class NumberingRuleConfigServiceTests : TestBase
     }
 
     [Fact]
-    public async Task Defaults_16条默认规则_全部通过保存校验且键唯一()
+    public async Task Defaults_17条默认规则_全部通过保存校验且键唯一()
     {
         var ctx = CreateDbContext();
         var svc = CreateService(ctx);
 
-        NumberingRuleKeys.Defaults.Should().HaveCount(16);
+        NumberingRuleKeys.Defaults.Should().HaveCount(17);
         NumberingRuleKeys.Defaults.Select(d => d.RuleKey).Should().OnlyHaveUniqueItems();
 
         foreach (var d in NumberingRuleKeys.Defaults)
@@ -184,6 +231,6 @@ public class NumberingRuleConfigServiceTests : TestBase
             dto.SampleText.Should().NotBeNullOrEmpty();
         }
 
-        (await ctx.NumberingRuleConfigs.CountAsync()).Should().Be(16);
+        (await ctx.NumberingRuleConfigs.CountAsync()).Should().Be(17);
     }
 }

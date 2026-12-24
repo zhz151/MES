@@ -27,7 +27,12 @@ public interface IOrderService
     Task<int?> GetIdByOrderNumberAsync(string orderNo);
 
     /// <summary>
-    /// 创建订单
+    /// 按编号规则（NumberingRuleConfigs 的 SalesOrder 规则）生成下一个订单号（仅预览，不占号）
+    /// </summary>
+    Task<string> GetNextOrderNumberAsync();
+
+    /// <summary>
+    /// 创建订单（订单号由后端按编号规则自动生成）
     /// </summary>
     Task<SalesOrderListDto> CreateAsync(CreateSalesOrderRequest request);
 

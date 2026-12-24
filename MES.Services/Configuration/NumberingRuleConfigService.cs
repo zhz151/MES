@@ -85,16 +85,18 @@ public class NumberingRuleConfigService : INumberingRuleConfigService
         if (prefix.Length > 20 || !prefix.All(char.IsAsciiLetterOrDigit))
             throw new BusinessException($"规则「{def.DisplayName}」的前缀只能包含字母或数字（最长 20 位）");
         if (!NumberingRuleKeys.AllowedDateFormats.Contains(dateFormat, StringComparer.Ordinal))
-            throw new BusinessException($"规则「{def.DisplayName}」的日期格式仅支持：无 / yyMM / yyMMdd / yyyyMMdd");
+            throw new BusinessException($"规则「{def.DisplayName}」的日期格式仅支持：无 / yy / yyMM / yyMMdd / yyyyMMdd");
         if (!NumberingRuleKeys.AllowedSeparators.Contains(prefixDateSep, StringComparer.Ordinal))
             throw new BusinessException($"规则「{def.DisplayName}」的前缀日期分隔符仅支持：空 / - / _ / /");
         if (!NumberingRuleKeys.AllowedSeparators.Contains(seqSep, StringComparer.Ordinal))
             throw new BusinessException($"规则「{def.DisplayName}」的流水分隔符仅支持：空 / - / _ / /");
         if (seqDigits < 1 || seqDigits > 9)
             throw new BusinessException($"规则「{def.DisplayName}」的流水号位数须在 1~9 之间");
+        if (remark != null && remark.Length > 200)
+            throw new BusinessException($"规则「{def.DisplayName}」的备注最长 200 字符");
 
         // 列宽校验（按最坏情况：日期段按格式满位长度）
-        var dateMaxLen = dateFormat switch { "yyMM" => 4, "yyMMdd" => 6, "yyyyMMdd" => 8, _ => 0 };
+        var dateMaxLen = dateFormat switch { "yy" => 2, "yyMM" => 4, "yyMMdd" => 6, "yyyyMMdd" => 8, _ => 0 };
         var maxLen = prefix.Length + (dateMaxLen > 0 ? prefixDateSep.Length + dateMaxLen : 0) + seqSep.Length + seqDigits;
         if (maxLen > def.MaxLength)
             throw new BusinessException($"规则「{def.DisplayName}」拼装后编号最大长度 {maxLen} 超过对应字段列宽上限 {def.MaxLength}，请缩短前缀/分隔符/位数");

@@ -55,9 +55,9 @@ public partial class ColdRollMachineConfigs
         new() { Key = "OwnedCount", Width = "60",         Label = "本厂数量",     SortKey = "ownedcount" },
         new() { Key = "MinMachines", Width = "60",        Label = "最小机台数",   SortKey = "minmachines" },
         new() { Key = "MaxMachines", Width = "60",        Label = "最大机台数",   SortKey = "maxmachines" },
-        new() { Key = "EstimatedDailyOutput", Width = "80", Label = "估算单机日产(kg/天)", SortKey = "estimateddailyoutput" },
-        new() { Key = "Remark", Width = "160",             Label = "备注",         SortKey = "remark" },
-        new() { Key = "UpdatedTime", Width = "120",        Label = "更新时间",     SortKey = "updatedtime" },
+        new() { Key = "EstimatedDailyOutput", Width = "60", Label = "单机日产kg/天", SortKey = "estimateddailyoutput" },
+        new() { Key = "Remark", Width = "60",             Label = "备注",         SortKey = "remark" },
+        new() { Key = "UpdatedTime", Width = "60",        Label = "更新时间",     SortKey = "updatedtime" },
     };
 
     // ========== 服务端数据加载 ==========

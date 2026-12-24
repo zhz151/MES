@@ -96,7 +96,7 @@
                                 <MudTd DataLabel="制造状态">@DisplayHelper.GetDeliveryStateText(context.ManufacturingStatus)</MudTd>
                                 <MudTd DataLabel="放置框架">@GetLocation(context)</MudTd>
                                 <MudTd DataLabel="实际规格">@(string.IsNullOrEmpty(context.ActualSpecification) ? "-" : context.ActualSpecification)</MudTd>
-                                <MudTd DataLabel="投料制成倍" Style="background-color: rgba(255, 152, 0, 0.08);">
+                                <MudTd DataLabel="投料制成倍" Class="text-center" Style="background-color: rgba(255, 152, 0, 0.08);">
                                     @if (GetSelection(context.Id))
                                     {
                                         <MudNumericField Dense="true" HideSpinButtons="true" Value="@GetInputMultiple(context.Id)"
@@ -107,7 +107,7 @@
                                                          Class="my-n2" Style="width:60px;" Format="G29" />
                                     }
                                 </MudTd>
-                                <MudTd DataLabel="计划出库支数" Style="background-color: rgba(255, 152, 0, 0.08);">
+                                <MudTd DataLabel="计划出库支数" Class="text-center" Style="background-color: rgba(255, 152, 0, 0.08);">
                                     @if (GetSelection(context.Id))
                                     {
                                         <MudNumericField Dense="true" HideSpinButtons="true" Value="@GetUsedQuantity(context.Id)"
@@ -118,7 +118,7 @@
                                                          Class="my-n2" Style="width:60px;" Format="G29" />
                                     }
                                 </MudTd>
-                                <MudTd DataLabel="计划出库重量" Style="background-color: rgba(255, 152, 0, 0.08);">
+                                <MudTd DataLabel="计划出库重量" Class="text-center" Style="background-color: rgba(255, 152, 0, 0.08);">
                                     @if (GetSelection(context.Id))
                                     {
                                         <MudNumericField Dense="true" HideSpinButtons="true" Value="@GetUsedWeight(context.Id)" Format="G29"

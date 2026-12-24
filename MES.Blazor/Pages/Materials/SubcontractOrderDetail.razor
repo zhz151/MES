@@ -289,22 +289,22 @@
     {
         _headerColumns = new List<ColumnDef>
         {
-            new() { Key = "orderno", Width = "90", Label = "委外单号", Visible = true, IsRequired = true },
-            new() { Key = "suppliername", Width = "80", Label = "供应商", Visible = true, IsRequired = true },
-            new() { Key = "orderdate", Width = "80", Label = "下单日期", Visible = true, IsRequired = true },
+            new() { Key = "orderno", Width = "60", Label = "委外单号", Visible = true, IsRequired = true },
+            new() { Key = "suppliername", Width = "60", Label = "供应商", Visible = true, IsRequired = true },
+            new() { Key = "orderdate", Width = "60", Label = "下单日期", Visible = true, IsRequired = true },
             new() { Key = "processtype", Width = "60", Label = "加工类型", Visible = true },
             new() { Key = "status", Width = "60", Label = "状态", Visible = true },
             new() { Key = "outmaterialcategory", Width = "60", Label = "物料分类", Visible = true },
             new() { Key = "outplantgrade", Width = "60", Label = "工厂牌号", Visible = true },
             new() { Key = "outspecification", Width = "60", Label = "圆钢规格", Visible = true },
             new() { Key = "outquantity", Width = "60", Label = "计划发出支数", Visible = true },
-            new() { Key = "outweight", Width = "70", Label = "计划发出重量", Visible = true },
-            new() { Key = "returndeadline", Width = "80", Label = "收回期限", Visible = true },
+            new() { Key = "outweight", Width = "60", Label = "计划发出重量", Visible = true },
+            new() { Key = "returndeadline", Width = "60", Label = "收回期限", Visible = true },
             new() { Key = "requiredrecoveryrate", Width = "60", Label = "要求回收率(%)", Visible = true },
             new() { Key = "inquantity", Width = "60", Label = "已收回支数", Visible = true },
             new() { Key = "inweight", Width = "60", Label = "已收回重量", Visible = true },
             new() { Key = "returnquantity", Width = "60", Label = "退货总量", Visible = true },
-            new() { Key = "remark", Width = "160", Label = "备注", Visible = false },
+            new() { Key = "remark", Width = "60", Label = "备注", Visible = false },
         };
     }
 
@@ -328,8 +328,8 @@
             new() { Key = "returnquantity", Width = "60", Label = "退货量", Visible = true, GroupKey = 1, GroupName = "加工要求" },
             new() { Key = "processstatus", Width = "60", Label = "加工状态", Visible = true, GroupKey = 1, GroupName = "加工要求" },
             new() { Key = "isforcecompleted", Width = "60", Label = "强制完成", Visible = true, GroupKey = 1, GroupName = "加工要求" },
-            new() { Key = "remark", Width = "160", Label = "备注", Visible = false, GroupKey = 1, GroupName = "加工要求" },
-            new() { Key = "sourceworkorderno", Width = "120", Label = "来源工单号", Visible = true, GroupKey = 1, GroupName = "加工要求" },
+            new() { Key = "remark", Width = "60", Label = "备注", Visible = false, GroupKey = 1, GroupName = "加工要求" },
+            new() { Key = "sourceworkorderno", Width = "60", Label = "来源工单号", Visible = true, GroupKey = 1, GroupName = "加工要求" },
             new() { Key = "pricingunit", Width = "60", Label = "计价单位", Visible = true, GroupKey = 1, GroupName = "加工要求" },
             new() { Key = "processunitprice", Width = "60", Label = "单价", Visible = true, GroupKey = 1, GroupName = "加工要求" },
             new() { Key = "processtotalamount", Width = "60", Label = "估算金额(元)", Visible = true, GroupKey = 1, GroupName = "加工要求" },

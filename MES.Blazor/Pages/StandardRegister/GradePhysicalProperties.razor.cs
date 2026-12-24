@@ -62,17 +62,17 @@ public partial class GradePhysicalProperties
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "StandardGrade", Width = "80",        Label = "标准牌号",            SortKey = "standardgrade",          FilterType = "string", IsRequired = true },
-        new() { Key = "StandardGradeCategory", Width = "80",Label = "标准牌号类别",        SortKey = "standardgradecategory",  FilterType = "string" },
-        new() { Key = "Density", Width = "80",              Label = "密度(g/cm³)",         SortKey = "density",                FilterType = "string", IsRequired = true },
-        new() { Key = "HeatTreatmentTemp", Width = "80",    Label = "热处理温度",          SortKey = "heattreatmenttemp",      FilterType = "string" },
-        new() { Key = "HardnessRockwell", Width = "90",     Label = "硬度(HRC/HRB)",       SortKey = "hardnessrockwell",       FilterType = "string" },
-        new() { Key = "HardnessVickers", Width = "70",      Label = "硬度(HV)",            SortKey = "hardnessvickers",        FilterType = "string" },
-        new() { Key = "HardnessBrinell", Width = "70",      Label = "硬度(HB)",            SortKey = "hardnessbrinell",        FilterType = "string" },
-        new() { Key = "TensileStrength", Width = "90",      Label = "抗拉强度(Rm)",        SortKey = "tensilestrength",        FilterType = "string" },
-        new() { Key = "YieldStrength02", Width = "90",      Label = "屈服强度(Rp0.2)",     SortKey = "yieldstrength02",        FilterType = "string" },
-        new() { Key = "YieldStrength10", Width = "90",      Label = "屈服强度(Rp1.0)",     SortKey = "yieldstrength10",        FilterType = "string" },
-        new() { Key = "Elongation", Width = "80",           Label = "延伸率(A%)",          SortKey = "elongation",             FilterType = "string" },
+        new() { Key = "StandardGrade", Width = "60",        Label = "标准牌号",            SortKey = "standardgrade",          FilterType = "string", IsRequired = true },
+        new() { Key = "StandardGradeCategory", Width = "60",Label = "标准牌号类别",        SortKey = "standardgradecategory",  FilterType = "string" },
+        new() { Key = "Density", Width = "60",              Label = "密度(g/cm³)",         SortKey = "density",                FilterType = "string", IsRequired = true },
+        new() { Key = "HeatTreatmentTemp", Width = "60",    Label = "热处理温度",          SortKey = "heattreatmenttemp",      FilterType = "string" },
+        new() { Key = "HardnessRockwell", Width = "60",     Label = "硬度HRC/HRB",       SortKey = "hardnessrockwell",       FilterType = "string" },
+        new() { Key = "HardnessVickers", Width = "60",      Label = "硬度(HV)",            SortKey = "hardnessvickers",        FilterType = "string" },
+        new() { Key = "HardnessBrinell", Width = "60",      Label = "硬度(HB)",            SortKey = "hardnessbrinell",        FilterType = "string" },
+        new() { Key = "TensileStrength", Width = "60",      Label = "抗拉强度(Rm)",        SortKey = "tensilestrength",        FilterType = "string" },
+        new() { Key = "YieldStrength02", Width = "60",      Label = "屈服强度Rp0.2",     SortKey = "yieldstrength02",        FilterType = "string" },
+        new() { Key = "YieldStrength10", Width = "60",      Label = "屈服强度Rp1.0",     SortKey = "yieldstrength10",        FilterType = "string" },
+        new() { Key = "Elongation", Width = "60",           Label = "延伸率(A%)",          SortKey = "elongation",             FilterType = "string" },
         new() { Key = "GrainSize", Width = "60",            Label = "晶粒度",              SortKey = "grainsize",              FilterType = "string" },
     };
 

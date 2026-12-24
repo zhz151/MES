@@ -660,61 +660,25 @@ public class EquipmentServiceTests : TestBase
             kvp.Value.Should().BeEmpty($"字段 {kvp.Key} 应返回空列表");
     }
 
-    // ========== 自动设备编码 ==========
+    // ========== 自动设备编码（服务端按编号规则生成） ==========
 
     [Fact]
-    public async Task GetNextCodesAsync_无数据_从EQ001开始()
+    public async Task CreateAsync_编码为空_按编号规则自动生成()
     {
         var ctx = CreateDbContext();
-        var svc = CreateService(ctx);
-
-        var codes = await svc.GetNextCodesAsync(2);
-
-        codes.Should().Equal("EQ-001", "EQ-002");
-    }
-
-    [Fact]
-    public async Task GetNextCodesAsync_已有流水_取最大序号加一()
-    {
-        var ctx = CreateDbContext();
-        ctx.Equipment.AddRange(
-            new EquipmentEntity { EquipmentCode = "EQ-001", EquipmentName = "车床", Location = "A区" },
-            new EquipmentEntity { EquipmentCode = "EQ-009", EquipmentName = "铣床", Location = "B区" }
-        );
+        ctx.Equipment.Add(new EquipmentEntity { EquipmentCode = "EQ-005", EquipmentName = "现有设备", Location = "A区" });
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
 
-        var codes = await svc.GetNextCodesAsync(3);
+        var result = await svc.CreateAsync(new CreateEquipmentRequest
+        {
+            EquipmentCode = "",
+            EquipmentName = "新设备",
+            Location = "B区",
+            LifecycleStatus = LifecycleStatus.Active,
+            UsageType = UsageType.Primary
+        });
 
-        codes.Should().Equal("EQ-010", "EQ-011", "EQ-012");
-    }
-
-    [Fact]
-    public async Task GetNextCodesAsync_忽略非EQ格式编码_不影响流水()
-    {
-        var ctx = CreateDbContext();
-        ctx.Equipment.AddRange(
-            new EquipmentEntity { EquipmentCode = "EQ-005", EquipmentName = "车床", Location = "A区" },
-            new EquipmentEntity { EquipmentCode = "A-100", EquipmentName = "手工编码设备", Location = "B区" },
-            new EquipmentEntity { EquipmentCode = "EQ-ABC", EquipmentName = "非数字后缀", Location = "C区" }
-        );
-        await ctx.SaveChangesAsync();
-        var svc = CreateService(ctx);
-
-        var codes = await svc.GetNextCodesAsync(1);
-
-        codes.Should().Equal("EQ-006");
-    }
-
-    [Fact]
-    public async Task GetNextCodesAsync_数量非法_至少返回一条()
-    {
-        var ctx = CreateDbContext();
-        var svc = CreateService(ctx);
-
-        var codes = await svc.GetNextCodesAsync(0);
-
-        codes.Should().HaveCount(1);
-        codes[0].Should().Be("EQ-001");
+        result.EquipmentCode.Should().Be("EQ-006");
     }
 }

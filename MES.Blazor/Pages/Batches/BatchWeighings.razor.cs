@@ -147,30 +147,30 @@ public partial class BatchWeighings
     /// </summary>
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "WeighDate",           Label = "称重日期",   SortKey = "weighdate",            FilterType = "date",   Width = "120" },
+        new() { Key = "WeighDate",           Label = "称重日期",   SortKey = "weighdate",            FilterType = "date",   Width = "60" },
         new() { Key = "WeighMan",            Label = "称重人",     SortKey = "weighman",             FilterType = "string", Width = "60" },
-        new() { Key = "ProductionBatchNo",   Label = "生产批号",   SortKey = "productionbatchno",    FilterType = "string", Width = "70" },
+        new() { Key = "ProductionBatchNo",   Label = "生产批号",   SortKey = "productionbatchno",    FilterType = "string", Width = "60" },
         new() { Key = "TagNo",               Label = "挂牌号",     SortKey = "tagno",                FilterType = "string", Width = "60" },
-        new() { Key = "WorkOrderNo",         Label = "工单号",     SortKey = "workorderno",          FilterType = "string", Width = "120" },
+        new() { Key = "WorkOrderNo",         Label = "工单号",     SortKey = "workorderno",          FilterType = "string", Width = "60" },
         // 订单号默认隐藏（可在列选择器中手动打开）
-        new() { Key = "SalesOrderNo",        Label = "订单号",     SortKey = "salesorderno",         FilterType = "string", Width = "90", Visible = false },
+        new() { Key = "SalesOrderNo",        Label = "订单号",     SortKey = "salesorderno",         FilterType = "string", Width = "60", Visible = false },
         new() { Key = "WeighProcessName",    Label = "生产模式",   SortKey = "weighprocessname",     FilterType = "string", Width = "60" },
         new() { Key = "PlantGrade",          Label = "工厂牌号",   SortKey = "plantgrade",           FilterType = "string", Width = "60" },
         new() { Key = "WeighProcessSpec",    Label = "规格",       SortKey = "weighprocessspec",     FilterType = "string", Width = "60" },
         new() { Key = "Quantity",            Label = "支数",       SortKey = "quantity",                                   Width = "60" },
-        new() { Key = "Weight",              Label = "重量(kg)",   SortKey = "weight",                                     Width = "80" },
+        new() { Key = "Weight",              Label = "重量(kg)",   SortKey = "weight",                                     Width = "60" },
         // 派生列（= Weight ÷ Quantity，实体无属性）→ 仅可排序，不提供列筛选
         new() { Key = "UnitWeight",           Label = "理论单重",   SortKey = "unitweight",                                 Width = "60" },
-        new() { Key = "Remark",              Label = "备注",       SortKey = "remark",               FilterType = "string", Width = "160" },
+        new() { Key = "Remark",              Label = "备注",       SortKey = "remark",               FilterType = "string", Width = "60" },
         new() { Key = "AttachmentCount",     Label = "附加照片",                                                    Width = "60" },
-        new() { Key = "ProcessName",         Label = "下生产模式", SortKey = "processname",          FilterType = "string", Width = "80" },
-        new() { Key = "ManufacturingSpec",   Label = "下模式规格", SortKey = "manufacturingspec",    FilterType = "string", Width = "80" },
+        new() { Key = "ProcessName",         Label = "下生产模式", SortKey = "processname",          FilterType = "string", Width = "60" },
+        new() { Key = "ManufacturingSpec",   Label = "下模式规格", SortKey = "manufacturingspec",    FilterType = "string", Width = "60" },
         // ===== 可选（默认隐藏） =====
         new() { Key = "DeformationSections", Label = "下模式变形工段",                                             Width = "60", Visible = false },
         new() { Key = "SequenceNumber",      Label = "下模式序号", SortKey = "sequencenumber",                     Width = "60", Visible = false },
         new() { Key = "DataSource",          Label = "数据来源",   SortKey = "datasource",          FilterType = "enum", Width = "60", Visible = false,
             EnumOptions = DisplayHelper.GetDataSourceOptions() },
-        new() { Key = "UpdatedTime",         Label = "更新时间",   SortKey = "updatedtime",                        Width = "120", Visible = false },
+        new() { Key = "UpdatedTime",         Label = "更新时间",   SortKey = "updatedtime",                        Width = "60", Visible = false },
     };
 
     // ========== 分页汇总计算 ==========
@@ -765,7 +765,7 @@ public partial class BatchWeighings
             }
             groupKey = gk;
             groupName = col.GroupName ?? "";
-            totalWidth += col.GetEffectiveWidthPx(100);
+            totalWidth += col.GetEffectiveWidthPx(60);
             count++;
             lastKey = gk;
         }

@@ -128,8 +128,8 @@
                         <td><MudSelect T="MaterialForm" @bind-Value="outMaterialCategory" Dense="true" Variant="Variant.Outlined" Size="Size.Small" Margin="Margin.Dense">@foreach (var opt in DisplayHelper.GetEnumOptions<MaterialForm>()) { <MudSelectItem Value="@(Enum.Parse<MaterialForm>(opt.Value))">@opt.Display</MudSelectItem> }</MudSelect></td>
                         <td><MudTextField T="string" @bind-Value="outPlantGrade" Dense="true" Variant="Variant.Outlined" Size="Size.Small"Margin="Margin.Dense" /></td>
                         <td><MudTextField T="string" @bind-Value="outSpecification" Dense="true" Variant="Variant.Outlined" Size="Size.Small"Margin="Margin.Dense" /></td>
-                        <td><MudTextField T="string" @bind-Value="outQuantityStr" Dense="true" Variant="Variant.Outlined" Size="Size.Small"Margin="Margin.Dense" /></td>
-                        <td><MudTextField T="string" @bind-Value="outWeightStr" Dense="true" Variant="Variant.Outlined" Size="Size.Small"Margin="Margin.Dense" /></td>
+                        <td class="text-center"><MudTextField T="string" @bind-Value="outQuantityStr" Dense="true" Variant="Variant.Outlined" Size="Size.Small"Margin="Margin.Dense" /></td>
+                        <td class="text-center"><MudTextField T="string" @bind-Value="outWeightStr" Dense="true" Variant="Variant.Outlined" Size="Size.Small"Margin="Margin.Dense" /></td>
                         <td>
                             <MudAutocomplete T="SupplierProfileDto"
                                              Value="@selectedSupplier"
@@ -142,7 +142,7 @@
                                            Margin="Margin.Dense" />
                         </td>
                         <td><MudTextField T="string" @bind-Value="returnDeadlineText" Dense="true" Variant="Variant.Outlined" Size="Size.Small"Placeholder="yyyy-MM-dd" Margin="Margin.Dense" /></td>
-                        <td><MudTextField T="string" @bind-Value="requiredRecoveryRateStr" Dense="true" Variant="Variant.Outlined" Size="Size.Small"Placeholder="如 96.5" Margin="Margin.Dense" /></td>
+                        <td class="text-center"><MudTextField T="string" @bind-Value="requiredRecoveryRateStr" Dense="true" Variant="Variant.Outlined" Size="Size.Small"Placeholder="如 96.5" Margin="Margin.Dense" /></td>
                         <td><MudTextField T="string" @bind-Value="remark" Dense="true" Variant="Variant.Outlined" Size="Size.Small"Multiline="true" Lines="1" Margin="Margin.Dense" /></td>
                     </tr>
                 </tbody>
@@ -211,10 +211,10 @@
                             <MudTd><MudSelect T="MaterialForm" @bind-Value="item.MaterialCategory" Dense="true" Variant="Variant.Outlined" Size="Size.Small">@foreach (var opt in DisplayHelper.GetEnumOptions<MaterialForm>()) { <MudSelectItem Value="@(Enum.Parse<MaterialForm>(opt.Value))">@opt.Display</MudSelectItem> }</MudSelect></MudTd>
                             <MudTd><MudTextField T="string" @bind-Value="item.PlantGrade" Dense="true" Variant="Variant.Outlined" Size="Size.Small"/></MudTd>
                             <MudTd><MudTextField T="string" @bind-Value="item.ProcessSpecification" Dense="true" Variant="Variant.Outlined" Size="Size.Small"/></MudTd>
-                            <MudTd><MudTextField T="string" @bind-Value="item.UnitWeightStr" Dense="true" Variant="Variant.Outlined" Size="Size.Small" Style="width: 60px;"/></MudTd>
-                            <MudTd><MudTextField T="string" @bind-Value="item.RequiredQuantityStr" Dense="true" Variant="Variant.Outlined" Size="Size.Small" Style="width: 60px;"/></MudTd>
-                            <MudTd><MudTextField T="string" Value="@item.RequiredWeightStr" ValueChanged="@(v => { item.RequiredWeightStr = v; item.AutoFillTotalAmount(); })" Dense="true" Variant="Variant.Outlined" Size="Size.Small" Style="width: 70px;"/></MudTd>
-                            <MudTd><MudTextField T="string" @bind-Value="item.InputMultipleStr" Dense="true" Variant="Variant.Outlined" Size="Size.Small" Style="width: 60px;"/></MudTd>
+                            <MudTd Class="text-center"><MudTextField T="string" @bind-Value="item.UnitWeightStr" Dense="true" Variant="Variant.Outlined" Size="Size.Small" Style="width: 60px;"/></MudTd>
+                            <MudTd Class="text-center"><MudTextField T="string" @bind-Value="item.RequiredQuantityStr" Dense="true" Variant="Variant.Outlined" Size="Size.Small" Style="width: 60px;"/></MudTd>
+                            <MudTd Class="text-center"><MudTextField T="string" Value="@item.RequiredWeightStr" ValueChanged="@(v => { item.RequiredWeightStr = v; item.AutoFillTotalAmount(); })" Dense="true" Variant="Variant.Outlined" Size="Size.Small" Style="width: 70px;"/></MudTd>
+                            <MudTd Class="text-center"><MudTextField T="string" @bind-Value="item.InputMultipleStr" Dense="true" Variant="Variant.Outlined" Size="Size.Small" Style="width: 60px;"/></MudTd>
                             <MudTd><MudTextField T="string" @bind-Value="item.ProcessStatusRemark" Dense="true" Variant="Variant.Outlined" Size="Size.Small"/></MudTd>
                             <MudTd><MudTextField T="string" @bind-Value="item.Remark" Dense="true" Variant="Variant.Outlined" Size="Size.Small"/></MudTd>
                             <MudTd>
@@ -225,8 +225,8 @@
                                     }
                                 </MudSelect>
                             </MudTd>
-                            <MudTd><MudTextField T="string" Value="@item.UnitPriceStr" ValueChanged="@(v => { item.UnitPriceStr = v; item.AutoFillTotalAmount(); })" Dense="true" Variant="Variant.Outlined" Size="Size.Small" Style="width: 60px;"/></MudTd>
-                            <MudTd><MudTextField T="string" Value="@item.TotalAmountStr" ValueChanged="@(v => { item.TotalAmountStr = v; item.AmountEdited = true; })" Dense="true" Variant="Variant.Outlined" Size="Size.Small" Style="width: 70px;"/></MudTd>
+                            <MudTd Class="text-center"><MudTextField T="string" Value="@item.UnitPriceStr" ValueChanged="@(v => { item.UnitPriceStr = v; item.AutoFillTotalAmount(); })" Dense="true" Variant="Variant.Outlined" Size="Size.Small" Style="width: 60px;"/></MudTd>
+                            <MudTd Class="text-center"><MudTextField T="string" Value="@item.TotalAmountStr" ValueChanged="@(v => { item.TotalAmountStr = v; item.AmountEdited = true; })" Dense="true" Variant="Variant.Outlined" Size="Size.Small" Style="width: 70px;"/></MudTd>
                             <MudTd><MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" Title="删除" OnClick="() => RemoveReturnItem(item)" /></MudTd>
                         </RowTemplate>
                     </MudTable>

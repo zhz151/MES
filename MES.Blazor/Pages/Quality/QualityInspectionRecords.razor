@@ -251,23 +251,27 @@
                                   Adornment="Adornment.End"
                                   AdornmentIcon="@Icons.Material.Filled.Search" />
                 </MudItem>
-                <MudItem xs="12" md="3">
-                    <MudTextField T="string"
-                                  Label="日期从"
-                                  Value="_dateFrom"
-                                  ValueChanged="@OnDateFromChanged"
-                                  Immediate="true"
-                                  DebounceInterval="500"
-                                  Placeholder="yyyy-MM-dd" />
-                </MudItem>
-                <MudItem xs="12" md="3">
-                    <MudTextField T="string"
-                                  Label="日期至"
-                                  Value="_dateTo"
-                                  ValueChanged="@OnDateToChanged"
-                                  Immediate="true"
-                                  DebounceInterval="500"
-                                  Placeholder="yyyy-MM-dd" />
+                <MudItem xs="12" md="6">
+                    <div style="display:flex; gap:8px;">
+                        <MudTextField T="string"
+                                      Label="日期从"
+                                      Value="_dateFrom"
+                                      ValueChanged="@OnDateFromChanged"
+                                      Immediate="true"
+                                      DebounceInterval="500"
+                                      Placeholder="yyyy-MM-dd"
+                                      Style="flex:1;min-width:0"
+                                      />
+                        <MudTextField T="string"
+                                      Label="日期至"
+                                      Value="_dateTo"
+                                      ValueChanged="@OnDateToChanged"
+                                      Immediate="true"
+                                      DebounceInterval="500"
+                                      Placeholder="yyyy-MM-dd"
+                                      Style="flex:1;min-width:0"
+                                      />
+                    </div>
                 </MudItem>
             </MudGrid>
 

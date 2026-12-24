@@ -62,7 +62,7 @@ public partial class Suppliers
     // ========== 列定义 ==========
 
     // 列偏好版本键：每次默认显隐/列名变化递增，强制老用户按新默认重新加载（col_prefs_suppliers_v6）
-    // v3：默认隐藏 编码/联系人/联系电话/地址 四列；「已到货」改口径为本年到货[扣除退货]、「本年累计退货」更名「本年退货」
+    // v3：默认隐藏 编码/联系人/联系电话/地址 四列；「已到货」改口径为本年净到货、「本年累计退货」更名「本年退货」
     // v4：新增「简称」列（位于供应商名称之后，默认显示）
     // v5：列名逆袭 —— 全称列显式标注「供应商全称」、简称列回归「供应商」
     // v6：属性名对齐 —— DTO 全称列 Key=>SupplierFullName、简称列 Key=>SupplierName（与单据快照同名同义）
@@ -77,7 +77,7 @@ public partial class Suppliers
     // ========== ② 往来信息 分组列标题栏（仿客户管理/订单列表 B23） ==========
     // 选择列 40px + 可见列宽和 + 操作列 100px（供应商操作列含编辑/删除，宽于客户 90px）
     private int _totalTableWidth =>
-        40 + _visibleColumns.Sum(c => c.GetEffectiveWidthPx(100)) + 100;
+        40 + _visibleColumns.Sum(c => c.GetEffectiveWidthPx(60)) + 100;
 
     private List<GroupHeaderInfo> _groupHeaders => GetGroupHeaders();
 
@@ -113,7 +113,7 @@ public partial class Suppliers
                 totalWidth = 0; count = 0;
             }
             groupKey = gk; groupName = col.GroupName ?? "";
-            totalWidth += col.GetEffectiveWidthPx(100);
+            totalWidth += col.GetEffectiveWidthPx(60);
             count++; lastKey = gk;
         }
         if (count > 0)
@@ -171,21 +171,21 @@ public partial class Suppliers
     {
         // ========== ① 基本信息（实体列，可排序/筛选/内联编辑） ==========
         // v8：全字段默认显示 +「状态」移到「联系人」之前
-        new() { Key = "SupplierCode",     Label = "供应商编码", SortKey = "suppliercode",     FilterType = "string",  Width = "80", GroupKey = 1, GroupName = "① 基本信息" },
-        new() { Key = "SupplierName",     Label = "供应商简称", SortKey = "suppliername",     FilterType = "string",  Width = "80", GroupKey = 1, GroupName = "① 基本信息" },
-        new() { Key = "SupplierFullName", Label = "供应商全称", SortKey = "supplierfullname", FilterType = "string",  Width = "160", GroupKey = 1, GroupName = "① 基本信息" },
+        new() { Key = "SupplierCode",     Label = "供应商编码", SortKey = "suppliercode",     FilterType = "string",  Width = "60", GroupKey = 1, GroupName = "① 基本信息" },
+        new() { Key = "SupplierName",     Label = "供应商简称", SortKey = "suppliername",     FilterType = "string",  Width = "60", GroupKey = 1, GroupName = "① 基本信息" },
+        new() { Key = "SupplierFullName", Label = "供应商全称", SortKey = "supplierfullname", FilterType = "string",  Width = "60", GroupKey = 1, GroupName = "① 基本信息" },
         new() { Key = "MaterialCategory", Label = "外购物料",   SortKey = "materialcategory", FilterType = "enum",    Width = "60", GroupKey = 1, GroupName = "① 基本信息", EnumOptions = DisplayHelper.GetEnumFilterOptions<MaterialForm>() },
         new() { Key = "IsOutsourcePiercing", Label = "圆棒穿孔",   SortKey = "isoutsourcepiercing", FilterType = "boolean", Width = "60", GroupKey = 1, GroupName = "① 基本信息", BoolTrueLabel = "是", BoolFalseLabel = "否" },
-        new() { Key = "IsOutsourceFinished", Label = "委外制成品", SortKey = "isoutsourcefinished", FilterType = "boolean", Width = "80", GroupKey = 1, GroupName = "① 基本信息", BoolTrueLabel = "是", BoolFalseLabel = "否" },
+        new() { Key = "IsOutsourceFinished", Label = "委外制成品", SortKey = "isoutsourcefinished", FilterType = "boolean", Width = "60", GroupKey = 1, GroupName = "① 基本信息", BoolTrueLabel = "是", BoolFalseLabel = "否" },
         new() { Key = "IsActive",         Label = "状态",       SortKey = "isactive",         FilterType = "boolean", Width = "60",  GroupKey = 1, GroupName = "① 基本信息", BoolTrueLabel = "启用", BoolFalseLabel = "停用" },
         new() { Key = "ContactPerson",    Label = "联系人",     SortKey = "contactperson",    FilterType = "string",  Width = "60", GroupKey = 1, GroupName = "① 基本信息" },
         new() { Key = "ContactPhone",     Label = "联系电话",   SortKey = "contactphone",     FilterType = "string",  Width = "60", GroupKey = 1, GroupName = "① 基本信息" },
         new() { Key = "Address",          Label = "地址",       SortKey = "address",          FilterType = "string",  Width = "60", GroupKey = 1, GroupName = "① 基本信息" },
-        new() { Key = "Remark",           Label = "备注",       SortKey = "remark",           FilterType = "string",  Width = "160", GroupKey = 1, GroupName = "① 基本信息" },
+        new() { Key = "Remark",           Label = "备注",       SortKey = "remark",           FilterType = "string",  Width = "60", GroupKey = 1, GroupName = "① 基本信息" },
         // ========== ② 往来信息（只读聚合数值列：采购+委外合并；出单列 单数+吨+万、到货/待收 吨+万、退货 仅吨；不可排序/筛选——SortKey=null 即只读标记；2026-12-24 整组默认隐藏） ==========
         new() { Key = "TotalOrdering", Label = "累计出单",          SortKey = null, FilterType = null, Width = "60", GroupKey = 2, GroupName = "② 往来信息", Visible = false },
         new() { Key = "YearOrdering",  Label = "本年出单",          SortKey = null, FilterType = null, Width = "60", GroupKey = 2, GroupName = "② 往来信息", Visible = false },
-        new() { Key = "Arrived",       Label = "本年到货[扣除退货]", SortKey = null, FilterType = null, Width = "70", GroupKey = 2, GroupName = "② 往来信息", Visible = false },
+        new() { Key = "Arrived",       Label = "本年净到货", SortKey = null, FilterType = null, Width = "60", GroupKey = 2, GroupName = "② 往来信息", Visible = false },
         new() { Key = "Pending",       Label = "待收货",            SortKey = null, FilterType = null, Width = "60", GroupKey = 2, GroupName = "② 往来信息", Visible = false },
         new() { Key = "YearReturn",    Label = "本年退货",          SortKey = null, FilterType = null, Width = "60", GroupKey = 2, GroupName = "② 往来信息", Visible = false },
     };

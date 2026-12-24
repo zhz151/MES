@@ -66,25 +66,27 @@
                                   Adornment="Adornment.End"
                                   AdornmentIcon="@Icons.Material.Filled.Search" />
                 </MudItem>
-                <MudItem xs="12" md="3">
-                    <MudTextField T="string"
-                                  Value="_dateFrom"
-                                  ValueChanged="@OnDateFromChanged"
-                                  Placeholder="yyyy-MM-dd"
-                                  Label="出库日期从"
-                                  Immediate="true"
-                                  DebounceInterval="500"
-                                 />
-                </MudItem>
-                <MudItem xs="12" md="3">
-                    <MudTextField T="string"
-                                  Value="_dateTo"
-                                  ValueChanged="@OnDateToChanged"
-                                  Placeholder="yyyy-MM-dd"
-                                  Label="出库日期至"
-                                  Immediate="true"
-                                  DebounceInterval="500"
-                                 />
+                <MudItem xs="12" md="6">
+                    <div style="display:flex; gap:8px;">
+                        <MudTextField T="string"
+                                      Value="_dateFrom"
+                                      ValueChanged="@OnDateFromChanged"
+                                      Placeholder="yyyy-MM-dd"
+                                      Label="出库日期从"
+                                      Immediate="true"
+                                      DebounceInterval="500"
+                                      Style="flex:1;min-width:0"
+                                      />
+                        <MudTextField T="string"
+                                      Value="_dateTo"
+                                      ValueChanged="@OnDateToChanged"
+                                      Placeholder="yyyy-MM-dd"
+                                      Label="出库日期至"
+                                      Immediate="true"
+                                      DebounceInterval="500"
+                                      Style="flex:1;min-width:0"
+                                      />
+                    </div>
                 </MudItem>
             </MudGrid>
 

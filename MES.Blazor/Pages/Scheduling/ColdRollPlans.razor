@@ -77,6 +77,20 @@
             </div>
         </div>
 
+        <!-- 模糊搜索 -->
+        <MudGrid Class="mb-2 crp-print-hide">
+            <MudItem xs="12" md="6">
+                <MudTextField T="string"
+                              Label="模糊搜索 - 冷轧类型/轧坯规格/轧制规格/产类/设备号"
+                              Value="_searchKeyword" ValueExpression="@(() => _searchKeyword)"
+                              ValueChanged="@OnSearchChanged"
+                              Immediate="true"
+                              DebounceInterval="500"
+                              Adornment="Adornment.End"
+                              AdornmentIcon="@Icons.Material.Filled.Search" />
+            </MudItem>
+        </MudGrid>
+
         <!-- 工段筛选 Tab -->
         <div class="d-flex flex-wrap align-center gap-2 mb-2 crp-print-hide" style="gap: 4px;">
             @foreach (var sec in _sectionTabs)
@@ -196,7 +210,7 @@
                                 <th>本厂数量</th>
                                 <th>最小机台数</th>
                                 <th>最大机台数</th>
-                                <th>估算单机日产(kg/天)</th>
+                                <th>单机日产kg/天</th>
                                 <th>备注</th>
                                 <th style="width: 110px;">操作</th>
                             </tr>
@@ -525,7 +539,7 @@
         <MudCardContent>
             @{
                 var _groupHeaders = GetGroupHeaders();
-                var _totalTableWidth = _visibleColumns.Sum(c => c.GetEffectiveWidthPx(100)) + 40;
+                var _totalTableWidth = _visibleColumns.Sum(c => c.GetEffectiveWidthPx(60)) + 40;
             }
 
             @* 工具栏：列显隐 + 重置（左），与其它列表页风格统一 *@

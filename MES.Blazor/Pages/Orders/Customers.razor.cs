@@ -107,7 +107,7 @@ public partial class Customers
     // ========== ② 往来信息 分组列标题栏（仿订单列表 B23） ==========
     // 选择列 40px + 可见列宽和 + 操作列 90px
     private int _totalTableWidth =>
-        40 + _visibleColumns.Sum(c => c.GetEffectiveWidthPx(100)) + 90;
+        40 + _visibleColumns.Sum(c => c.GetEffectiveWidthPx(60)) + 90;
 
     private List<GroupHeaderInfo> _groupHeaders => GetGroupHeaders();
 
@@ -145,7 +145,7 @@ public partial class Customers
                 totalWidth = 0; count = 0;
             }
             groupKey = gk; groupName = col.GroupName ?? "";
-            totalWidth += col.GetEffectiveWidthPx(100);
+            totalWidth += col.GetEffectiveWidthPx(60);
             count++; lastKey = gk;
         }
         if (count > 0)
@@ -210,22 +210,22 @@ public partial class Customers
         new() { Key = "Salesman",      Label = "业务员",   SortKey = "salesman",      FilterType = "string", IsRequired = true, Width = "60", GroupKey = 1, GroupName = "① 基本信息" },
         new() { Key = "BusinessType",  Label = "业务类型", SortKey = "businesstype",  FilterType = "enum",   EnumOptions = DisplayHelper.GetEnumFilterOptions<CustomerBusinessType>(), Width = "60", GroupKey = 1, GroupName = "① 基本信息" },
         new() { Key = "CustomerShortName", Label = "客户简称", SortKey = "customershortname", FilterType = "string", IsRequired = true, Width = "60", GroupKey = 1, GroupName = "① 基本信息" },
-        new() { Key = "CustomerUnit",  Label = "客户单位", SortKey = "customerunit",  FilterType = "string", IsRequired = true, Width = "160", GroupKey = 1, GroupName = "① 基本信息" },
-        new() { Key = "EndCustomer",   Label = "最终用户", SortKey = "endcustomer",   FilterType = "string", Width = "160", GroupKey = 1, GroupName = "① 基本信息" },
+        new() { Key = "CustomerUnit",  Label = "客户单位", SortKey = "customerunit",  FilterType = "string", IsRequired = true, Width = "60", GroupKey = 1, GroupName = "① 基本信息" },
+        new() { Key = "EndCustomer",   Label = "最终用户", SortKey = "endcustomer",   FilterType = "string", Width = "60", GroupKey = 1, GroupName = "① 基本信息" },
         new() { Key = "Status",        Label = "状态",     SortKey = "status",        FilterType = "enum",   EnumOptions = DisplayHelper.GetEnumFilterOptions<CustomerStatus>(), Width = "60", GroupKey = 1, GroupName = "① 基本信息" },
         new() { Key = "ContactPerson", Label = "联系人",     SortKey = "contactperson", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "① 基本信息" },
         new() { Key = "ContactPhone",  Label = "联系电话",   SortKey = "contactphone",  FilterType = "string", Width = "60", GroupKey = 1, GroupName = "① 基本信息" },
         new() { Key = "Address",       Label = "联系地址",   SortKey = "address",       FilterType = "string", Width = "60", GroupKey = 1, GroupName = "① 基本信息" },
-        new() { Key = "Remark",        Label = "备注",       SortKey = "remark",        FilterType = "string", Width = "160", GroupKey = 1, GroupName = "① 基本信息" },
+        new() { Key = "Remark",        Label = "备注",       SortKey = "remark",        FilterType = "string", Width = "60", GroupKey = 1, GroupName = "① 基本信息" },
         // ========== ② 往来信息（只读聚合数值列：重量按吨、金额按万保留 1 位小数；不可排序/筛选——SortKey=null 即只读标记；2026-12-24 整组默认隐藏） ==========
         new() { Key = "TotalOrdering", Label = "累计接单",            SortKey = null, FilterType = null, Width = "60", GroupKey = 2, GroupName = "② 往来信息", Visible = false },
         new() { Key = "YearOrdering",  Label = "本年接单",            SortKey = null, FilterType = null, Width = "60", GroupKey = 2, GroupName = "② 往来信息", Visible = false },
-        new() { Key = "ShippedDone",   Label = "本年已发货(整单)",    SortKey = null, FilterType = null, Width = "70", GroupKey = 2, GroupName = "② 往来信息", Visible = false },
-        new() { Key = "ShippedOther",  Label = "本年已发货(非整单)",  SortKey = null, FilterType = null, Width = "80", GroupKey = 2, GroupName = "② 往来信息", Visible = false },
+        new() { Key = "ShippedDone",   Label = "本年已发货(整单)",    SortKey = null, FilterType = null, Width = "60", GroupKey = 2, GroupName = "② 往来信息", Visible = false },
+        new() { Key = "ShippedOther",  Label = "本年发货(非整单)",  SortKey = null, FilterType = null, Width = "60", GroupKey = 2, GroupName = "② 往来信息", Visible = false },
         new() { Key = "StockDone",     Label = "待发货(整单)",        SortKey = null, FilterType = null, Width = "60", GroupKey = 2, GroupName = "② 往来信息", Visible = false },
         new() { Key = "StockOther",    Label = "待发货(非整单)",      SortKey = null, FilterType = null, Width = "60", GroupKey = 2, GroupName = "② 往来信息", Visible = false },
-        new() { Key = "WipNone",       Label = "待在产(整单未入库)",  SortKey = null, FilterType = null, Width = "70", GroupKey = 2, GroupName = "② 往来信息", Visible = false },
-        new() { Key = "WipPartial",    Label = "待在产(扣除部分入库)", SortKey = null, FilterType = null, Width = "80", GroupKey = 2, GroupName = "② 往来信息", Visible = false },
+        new() { Key = "WipNone",       Label = "待在产(整单未入)",  SortKey = null, FilterType = null, Width = "60", GroupKey = 2, GroupName = "② 往来信息", Visible = false },
+        new() { Key = "WipPartial",    Label = "待在产(已扣入库)", SortKey = null, FilterType = null, Width = "60", GroupKey = 2, GroupName = "② 往来信息", Visible = false },
     };
 
     // ========== 分页汇总（仿订单列表：仅对 ② 往来信息 数值列做页内合计） ==========

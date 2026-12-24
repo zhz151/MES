@@ -35,7 +35,7 @@ public class MaterialCalculateResult
     /// <summary>成品单重(kg/支)</summary>
     public decimal? UnitWeight { get; set; }
 
-    /// <summary>原料单重(kg/支) —— 页面显示为「需求单重(kg/支)」，四舍五入保留 1 位小数</summary>
+    /// <summary>原料单重(kg/支) —— 页面显示为「需求单重kg/支」，四舍五入保留 1 位小数</summary>
     public decimal? RawUnitWeight { get; set; }
 
     /// <summary>原料支数</summary>
