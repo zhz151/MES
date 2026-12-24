@@ -537,7 +537,12 @@ public partial class NdtInspectionReports
             case "Quantity": RenderIntField(builder, isEditing, cache?.Quantity, v => { if (cache != null) cache.Quantity = v; }, item.Quantity); break;
             case "QualifiedQuantity": RenderIntField(builder, isEditing, cache?.QualifiedQuantity, v => { if (cache != null) cache.QualifiedQuantity = v; }, item.QualifiedQuantity); break;
             case "DefectTotalQuantity": RenderIntField(builder, isEditing, cache?.DefectTotalQuantity, v => { if (cache != null) cache.DefectTotalQuantity = v; }, item.DefectTotalQuantity); break;
-            case "DefectDescription": RenderStr(builder, isEditing, cache?.DefectDescription, v => { if (cache != null) cache.DefectDescription = v; }, item.DefectDescription); break;
+            case "DefectDescription":
+                if (isEditing && cache != null)
+                    RenderStr(builder, true, cache.DefectDescription, v => { if (cache != null) cache.DefectDescription = v; }, item.DefectDescription);
+                else
+                    CellClampHelper.AddClampedText(builder, item.DefectDescription);
+                break;
             case "QualificationLevel": RenderStr(builder, isEditing, cache?.QualificationLevel, v => { if (cache != null) cache.QualificationLevel = v; }, item.QualificationLevel); break;
             case "InspectionStandard": RenderStr(builder, isEditing, cache?.InspectionStandard, v => { if (cache != null) cache.InspectionStandard = v; }, item.InspectionStandard); break;
             case "InspectionGrade": RenderStr(builder, isEditing, cache?.InspectionGrade, v => { if (cache != null) cache.InspectionGrade = v; }, item.InspectionGrade); break;

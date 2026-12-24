@@ -200,7 +200,6 @@
                                         {
                                             @col.Label
                                         }
-                                        @if (col.IsRequired) { <span class="required-star">*</span> }
                                         @if (sortColumn == col.Key) {@(sortDescending ? " ▼" : " ▲")}
                                     </span>
                                     @if (col.FilterType != null)

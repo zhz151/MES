@@ -515,7 +515,10 @@ public partial class FinishedPackagings
                 break;
             // 主生产批号不可改；点击弹「批次执行进度」（数据缺失时自动降级为纯文本）
             case "ProductionBatchNo": ProgressLinkHelper.RenderBatch(builder, item.ProductionBatchId, item.ProductionBatchNo); break;
-            case "AdditionalBatchNos": RenderStr(builder, isEditing, cache?.AdditionalBatchNos, v => { if (cache != null) cache.AdditionalBatchNos = v; }, DisplayAdditionalBatchNos(item)); break;
+            case "AdditionalBatchNos":
+                if (isEditing) RenderStr(builder, true, cache?.AdditionalBatchNos, v => { if (cache != null) cache.AdditionalBatchNos = v; }, DisplayAdditionalBatchNos(item));
+                else CellClampHelper.AddClampedText(builder, DisplayAdditionalBatchNos(item));
+                break;
             case "PackagingDestination":
                 if (isEditing && cache != null) RenderDestination(builder, cache, item);
                 else builder.AddContent(0, DisplayHelper.GetPackagingDestinationText(item.PackagingDestination));
@@ -539,7 +542,12 @@ public partial class FinishedPackagings
                 }
                 else builder.AddContent(0, DisplayHelper.FormatWeight1(item.Weight));
                 break;
-            case "PackageRemark": RenderStr(builder, isEditing, cache?.PackageRemark, v => { if (cache != null) cache.PackageRemark = v; }, item.PackageRemark); break;
+            case "PackageRemark":
+                if (isEditing && cache != null)
+                    RenderStr(builder, true, cache.PackageRemark, v => { if (cache != null) cache.PackageRemark = v; }, item.PackageRemark);
+                else
+                    CellClampHelper.AddClampedText(builder, item.PackageRemark);
+                break;
             // 填充组：成品库仅炉号/实际规格可改（其余由生产批次覆写），备料库均可改
             case "HeatNo": RenderStr(builder, isEditing, cache?.HeatNo, v => { if (cache != null) cache.HeatNo = v; }, item.HeatNo); break;
             // 工单号 → 弹「工单进度树」（缺订单号时自动降级为纯文本）

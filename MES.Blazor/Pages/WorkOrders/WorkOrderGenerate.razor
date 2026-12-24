@@ -118,18 +118,20 @@
                     <div style="max-height: 400px; overflow-y: auto; border-radius: 4px;">
                         <MudTable
                                   T="OrderItemForWorkOrderDto"
-                                  Items="@orderItems"
+                                  Items="@SortedOrderItems"
                                   Dense="true"
                                   Hover="true"
                                   Elevation="0"
                                   Class="auto-table"
-                                  RowsPerPage="0"
-                                  SortLabel="点击表头排序">
+                                  RowsPerPage="0">
                             <HeaderContent>
                                 @foreach (var col in _allColumns.Where(c => c.Visible))
                                 {
-                                    var sortBy = GetSortBy(col);
-                                    <MudTh SortBy="@sortBy" Style="@col.GetWidthStyle()">@col.Label</MudTh>
+                                    <MudTh Style="@col.GetWidthStyle()">
+                                        <div style="display:inline-flex; align-items:center; gap:4px;">
+                                            <span @onclick='() => ToggleSort(col.Key)' style="cursor:pointer" class="th-label">@col.Label @if (sortColumn == col.Key) {@(sortDescending ? " ▼" : " ▲")}</span>
+                                        </div>
+                                    </MudTh>
                                 }
                                 <MudTh Class="editable-col-th" Style="width:150px;">
                                     <MudIcon Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Class="mr-1" />
@@ -238,6 +240,10 @@
         new ColumnDef { Key = "RequirementType", Label = "技术要求类型", Width = "100px", Visible = false },
     };
 
+    // 排序状态（2026-12-24：由 MudBlazor 原生 SortBy 统一为全站 ToggleSort 体系）
+    private string? sortColumn;
+    private bool sortDescending;
+
     private static readonly Dictionary<string, Func<OrderItemForWorkOrderDto, object>> SortSelectors = new()
     {
         ["Sequence"] = x => x.Sequence,
@@ -266,8 +272,27 @@
         ["RequirementType"] = x => x.RequirementType,
     };
 
-    private static Func<OrderItemForWorkOrderDto, object> GetSortBy(ColumnDef col)
-        => SortSelectors.TryGetValue(col.Key, out var selector) ? selector : (x => x.Sequence);
+    private IEnumerable<OrderItemForWorkOrderDto> SortedOrderItems
+    {
+        get
+        {
+            if (orderItems == null) return Enumerable.Empty<OrderItemForWorkOrderDto>();
+            if (string.IsNullOrEmpty(sortColumn) || !SortSelectors.TryGetValue(sortColumn, out var selector))
+                return orderItems;
+            return sortDescending ? orderItems.OrderByDescending(selector) : orderItems.OrderBy(selector);
+        }
+    }
+
+    private void ToggleSort(string column)
+    {
+        if (sortColumn == column)
+            sortDescending = !sortDescending;
+        else
+        {
+            sortColumn = column;
+            sortDescending = false;
+        }
+    }
 
     private static string GetCellClass(ColumnDef col)
         => col.IsNumericColumn() ? "text-center" : "";

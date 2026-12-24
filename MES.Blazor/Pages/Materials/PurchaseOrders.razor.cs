@@ -704,7 +704,7 @@ public partial class PurchaseOrders : IAsyncDisposable
                 builder.AddContent(0, item.InputMultiple?.ToString() ?? "-");
                 break;
             case "Remark":
-                builder.AddContent(0, item.Remark ?? "-");
+                CellClampHelper.AddClampedText(builder, item.Remark ?? "-");
                 break;
             case "Weight":
                 builder.AddContent(0, ((int)item.Weight).ToString());

@@ -114,11 +114,10 @@ public partial class WarehouseInventory
                 builder.AddContent(0, DisplayHelper.GetInboundSourceText(item.InboundSource));
                 break;
             case "SourceName":
-                builder.AddContent(0, TruncateSourceName(item.SourceName));
+                CellClampHelper.AddClampedText(builder, item.SourceName);
                 break;
             case "SourceRemark":
-                if (!string.IsNullOrEmpty(item.SourceRemark))
-                    builder.AddContent(0, item.SourceRemark);
+                CellClampHelper.AddClampedText(builder, item.SourceRemark);
                 break;
             case "ProductionType":
                 if (!string.IsNullOrEmpty(item.ProductionType))
@@ -193,13 +192,13 @@ public partial class WarehouseInventory
                     builder.AddContent(0, item.ManufacturingStatusAppendix);
                 break;
             case "LocationArea":
-                builder.AddContent(0, TruncateSourceName(item.LocationArea));
+                CellClampHelper.AddClampedText(builder, item.LocationArea);
                 break;
             case "LocationRack":
                 builder.AddContent(0, item.LocationRack);
                 break;
             case "Remark":
-                builder.AddContent(0, item.Remark);
+                CellClampHelper.AddClampedText(builder, item.Remark);
                 break;
             case "ProductionBatchNo":
                 builder.AddContent(0, item.ProductionBatchNo);
@@ -244,13 +243,6 @@ public partial class WarehouseInventory
                 break;
         }
     };
-
-    // ========== 来料单位截断 ==========
-    private static string TruncateSourceName(string? name)
-    {
-        if (string.IsNullOrEmpty(name)) return "";
-        return name.Length > 4 ? name[..4] + "\u2026" : name;
-    }
 
     // ========== 服务端数据加载 ==========
 
@@ -607,17 +599,22 @@ public partial class WarehouseInventory
             return;
         }
 
-        builder.AddContent(0, FormatAdditionalBatchEntries(item.AdditionalBatchEntries));
+        builder.OpenElement(0, "div");
+        builder.AddAttribute(1, "class", "d-flex align-center");
+        var text = FormatAdditionalBatchEntries(item.AdditionalBatchEntries);
+        if (!string.IsNullOrEmpty(text))
+            CellClampHelper.AddClampedText(builder, text, 2);
 
         if (_canEditAdditional)
         {
-            builder.OpenComponent<MudIconButton>(1);
-            builder.AddAttribute(2, "Icon", Icons.Material.Filled.Edit);
-            builder.AddAttribute(3, "Size", Size.Small);
-            builder.AddAttribute(4, "Class", "ml-1");
-            builder.AddAttribute(5, "OnClick", EventCallback.Factory.Create<MouseEventArgs>(this, () => StartAdditionalEdit(item)));
+            builder.OpenComponent<MudIconButton>(6);
+            builder.AddAttribute(7, "Icon", Icons.Material.Filled.Edit);
+            builder.AddAttribute(8, "Size", Size.Small);
+            builder.AddAttribute(9, "Class", "ml-1");
+            builder.AddAttribute(10, "OnClick", EventCallback.Factory.Create<MouseEventArgs>(this, () => StartAdditionalEdit(item)));
             builder.CloseComponent();
         }
+        builder.CloseElement();
     }
 
     private void OnAdditionalEditTextChanged(string? value) => _additionalEditText = value;

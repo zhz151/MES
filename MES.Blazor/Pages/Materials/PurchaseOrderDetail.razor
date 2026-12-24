@@ -57,8 +57,7 @@
                             @foreach (var col in _visibleColumns)
                             {
                                 <MudTh>
-                                    @col.Label
-                                    @if (col.IsRequired) { <span class="required-star">*</span> }
+                                    <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">@col.Label</div>
                                 </MudTh>
                             }
                         </HeaderContent>

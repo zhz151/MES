@@ -1209,12 +1209,6 @@ public partial class ColdRollPlans
             await table.ReloadServerData();
     }
 
-    private string GetSortIcon(string key)
-    {
-        if (sortColumn != key) return "";
-        return sortDescending ? " ▼" : " ▲";
-    }
-
     // ========== 筛选和排序 ==========
     private void ApplyFiltersAndSort()
     {

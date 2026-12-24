@@ -1484,7 +1484,7 @@ public partial class QualityInspectionRecords
                 ProgressLinkHelper.RenderSalesOrder(builder, item.SalesOrderNo);
                 break;
             case "SourceUnit":
-                builder.AddContent(0, item.SourceUnit);
+                CellClampHelper.AddClampedText(builder, item.SourceUnit);
                 break;
             case "FurnaceNo":
                 builder.AddContent(0, item.FurnaceNo);
@@ -1738,7 +1738,7 @@ public partial class QualityInspectionRecords
                 }
                 else
                 {
-                    builder.AddContent(0, item.ConcessionDescription);
+                    CellClampHelper.AddClampedText(builder, item.ConcessionDescription);
                 }
                 break;
             case "DefectTotalQuantity":
@@ -1767,7 +1767,7 @@ public partial class QualityInspectionRecords
                 }
                 else
                 {
-                    builder.AddContent(0, item.Remark);
+                    CellClampHelper.AddClampedText(builder, item.Remark);
                 }
                 break;
             case "DefectDescription":
@@ -1781,7 +1781,7 @@ public partial class QualityInspectionRecords
                 }
                 else
                 {
-                    builder.AddContent(0, item.DefectDescription);
+                    CellClampHelper.AddClampedText(builder, item.DefectDescription);
                 }
                 break;
             case "OuterDiameterRange":

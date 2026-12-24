@@ -12,6 +12,7 @@ using MES.Core.DTOs.Shared;
 using System.Text.Json;
 using MES.Core.Enums;
 using MES.Shared.Constants;
+using MES.Blazor.Helpers;
 
 namespace MES.Blazor.Pages.Quality;
 
@@ -338,7 +339,10 @@ public partial class FlatteningTests
             case "SampleSize": RenderStr(builder, isEditing, cache?.SampleSize, v => { if (cache != null) cache.SampleSize = v; }, item.SampleSize); break;
             case "InspectionStandard": RenderStr(builder, isEditing, cache?.InspectionStandard, v => { if (cache != null) cache.InspectionStandard = v; }, item.InspectionStandard); break;
             case "FlatteningGap": RenderDecimal(builder, isEditing, cache?.FlatteningGap, v => { if (cache != null) cache.FlatteningGap = v; }, item.FlatteningGap); break;
-            case "Observation": RenderStr(builder, isEditing, cache?.Observation, v => { if (cache != null) cache.Observation = v; }, item.Observation); break;
+            case "Observation":
+                if (isEditing) RenderStr(builder, true, cache?.Observation, v => { if (cache != null) cache.Observation = v; }, item.Observation);
+                else CellClampHelper.AddClampedText(builder, item.Observation);
+                break;
             case "Judgment": RenderStr(builder, isEditing, cache?.Judgment, v => { if (cache != null) cache.Judgment = v; }, item.Judgment); break;
             case "UpdatedTime": builder.AddContent(0, item.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")); break;
             default: builder.AddContent(0, ""); break;

@@ -143,7 +143,7 @@
                         _prevGk = col.GroupKey;
                         var _headerClass = GetHeaderGroupCss(col.GroupKey, _isGroupStart) + col.LevelCssClass;
                         <MudTh Class="@_headerClass">
-                            <div class="col-header-cell" style="@col.GetWidthStyle()">
+                            <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">
                                 <span @onclick='() => ToggleSort(col.Key)' style="cursor:pointer" class="th-label">@col.Label @if (sortColumn == col.Key) {@(sortDescending ? " ▼" : " ▲")}</span>
                                 @if (col.FilterType != null)
                                 {

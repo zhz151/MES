@@ -1069,7 +1069,7 @@ public partial class WorkOrderSchedules
                 AppendBoolWithBlueBg(builder, item.IsPaused);
                 break;
             case "AdjustmentRemark":
-                builder.AddContent(0, item.AdjustmentRemark ?? "-");
+                CellClampHelper.AddClampedText(builder, item.AdjustmentRemark ?? "-");
                 break;
 
             // G14: 在产节点待量（16 个生产模式，含成检，属性名 = 列 Key）

@@ -87,7 +87,7 @@
                         <MudTh Class="@GetHeaderGroupCss(col.GroupKey, _isGroupStart)"
                                data-group-key="@(col.GroupKey ?? 0)">
                             <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">
-                                <span @onclick='() => ToggleSort(col.Key)' style="@(string.IsNullOrWhiteSpace(col.SortKey) ? "" : "cursor:pointer")" class="th-label">
+                                <span @onclick='() => ToggleSort(col.Key)' style="cursor:pointer" class="th-label">
                                     @if (col.HeaderLines is { Length: > 0 })
                                     {
                                         <span class="th-two-line">
@@ -102,7 +102,6 @@
                                     {
                                         @col.Label
                                     }
-                                    @if (col.IsRequired) { <span class="required-star">*</span> }
                                     @if (sortColumn == col.Key) {@(sortDescending ? " ▼" : " ▲")}
                                 </span>
                                 @if (col.FilterType != null)

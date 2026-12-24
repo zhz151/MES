@@ -454,7 +454,7 @@ public partial class EntrustedProcessings
                 builder.AddContent(0, string.IsNullOrWhiteSpace(item.IncomingManufacturingStatusAppendix) ? "-" : item.IncomingManufacturingStatusAppendix);
                 break;
             case "ProcessContent":
-                builder.AddContent(0, string.IsNullOrWhiteSpace(item.ProcessContent) ? "-" : item.ProcessContent);
+                CellClampHelper.AddClampedText(builder, string.IsNullOrWhiteSpace(item.ProcessContent) ? "-" : item.ProcessContent);
                 break;
             case "DeliveryMaterialForm":
                 builder.AddContent(0, DisplayHelper.GetMaterialFormText(item.DeliveryMaterialForm));
@@ -481,7 +481,7 @@ public partial class EntrustedProcessings
                 builder.AddContent(0, item.TotalAmount.HasValue ? item.TotalAmount.Value.ToString("G29") : "-");
                 break;
             case "Remark":
-                builder.AddContent(0, string.IsNullOrWhiteSpace(item.Remark) ? "-" : item.Remark);
+                CellClampHelper.AddClampedText(builder, string.IsNullOrWhiteSpace(item.Remark) ? "-" : item.Remark);
                 break;
             case "ReceivedIncomingSummary":
                 builder.AddContent(0, $"{item.ReceivedIncomingQuantity}支 / {DisplayHelper.FormatWeight1(item.ReceivedIncomingWeight)}kg");

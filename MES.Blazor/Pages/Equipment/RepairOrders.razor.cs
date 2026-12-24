@@ -484,7 +484,7 @@ public partial class RepairOrders
                 builder.AddContent(0, item.EquipmentCode);
                 break;
             case "FaultDescription":
-                builder.AddContent(0, item.FaultDescription);
+                CellClampHelper.AddClampedText(builder, item.FaultDescription);
                 break;
             case "Priority":
                 builder.OpenComponent<MudChip>(0);
@@ -519,7 +519,7 @@ public partial class RepairOrders
                 builder.AddContent(0, item.RepairEndTime?.ToString("yyyy-MM-dd HH:mm"));
                 break;
             case "RepairContent":
-                builder.AddContent(0, item.RepairContent);
+                CellClampHelper.AddClampedText(builder, item.RepairContent);
                 break;
             case "Photos":
                 RenderPhotoCell(item)(builder);

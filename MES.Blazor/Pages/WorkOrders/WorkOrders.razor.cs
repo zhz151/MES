@@ -497,7 +497,7 @@ public partial class WorkOrders : IAsyncDisposable
                 }
                 break;
             case "CombinedItemNos":
-                builder.AddContent(0, string.IsNullOrEmpty(item.CombinedItemNos) ? "-" : item.CombinedItemNos);
+                CellClampHelper.AddClampedText(builder, string.IsNullOrEmpty(item.CombinedItemNos) ? "-" : item.CombinedItemNos);
                 break;
             case "SignDate":
                 builder.AddContent(0, item.SignDate.ToString("yyyy-MM-dd"));

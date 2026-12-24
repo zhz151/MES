@@ -796,7 +796,7 @@ public partial class SubcontractReturnItems : IAsyncDisposable
                 builder.AddContent(0, item.RequiredArrivalDate?.ToString("yyyy-MM-dd"));
                 break;
             case "Remark":
-                builder.AddContent(0, item.Remark ?? "-");
+                CellClampHelper.AddClampedText(builder, item.Remark ?? "-");
                 break;
             case "ReturnDeadline":
                 builder.AddContent(0, item.ReturnDeadline?.ToString("yyyy-MM-dd"));

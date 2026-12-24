@@ -548,12 +548,19 @@ window.syncTableHeaderAlign = function () {
             var el = node.parentElement;
             if (!el || result.indexOf(el) !== -1) continue;
             var hasEl = false;
+            var nonEmptyTexts = 0;
             for (var c = el.firstChild; c; c = c.nextSibling) {
-                if (c.nodeType !== 1) continue;
-                hasEl = true; // 含 <br> / 图标 / 子元素一律跳过
-                break;
+                if (c.nodeType === 1) {
+                    hasEl = true; // 含 <br> / 图标 / 子元素一律跳过
+                    break;
+                }
+                if (c.nodeType === 3 && c.nodeValue && c.nodeValue.trim()) nonEmptyTexts++;
             }
             if (hasEl) continue;
+            // 多文本节点（2026-12-24）：Blazor 把列标题与排序箭头（" ▲"/" ▼"）渲染为各自的文本节点。
+            // setTextNodes 会把后续节点清空、文本并入首个节点，而 Blazor 下次排序更新仍写回原箭头节点
+            // → 箭头反复累积（"列标题 ▲ ▼ ▲"）。多节点容器一律跳过，退回 CSS 折行兜底。
+            if (nonEmptyTexts > 1) continue;
             result.push(el);
         }
         return result;

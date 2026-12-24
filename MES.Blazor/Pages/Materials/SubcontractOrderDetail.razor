@@ -56,7 +56,9 @@
                         <HeaderContent>
                             @foreach (var col in _visibleHeaderColumns)
                             {
-                                <MudTh>@col.Label</MudTh>
+                                <MudTh>
+                                    <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">@col.Label</div>
+                                </MudTh>
                             }
                         </HeaderContent>
                         <RowTemplate Context="item">
@@ -113,8 +115,10 @@
                                 _prevGk = col.GroupKey;
                                 var _headerClass = GetDetailGroupCss(col.GroupKey, _isGroupStart);
                                 <MudTh Class="@_headerClass">
-                                    @col.Label
-                                    @if (col.IsRequired) { <span class="required-star">*</span> }
+                                    <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">
+                                        @col.Label
+                                        @if (_isEditMode && col.IsRequired) { <span class="required-star">*</span> }
+                                    </div>
                                 </MudTh>
                             }
                             @if (_isEditMode) { <MudTh>操作</MudTh> }
@@ -978,7 +982,7 @@
                     builder.AddAttribute(5, "Size", Size.Small);
                     builder.CloseComponent();
                 }
-                else { builder.AddContent(0, item.ProcessStatusRemark); }
+                else { CellClampHelper.AddClampedText(builder, item.ProcessStatusRemark); }
                 break;
             case "returnedquantity":
                 builder.AddContent(0, item.ReturnedQuantity > 0 ? item.ReturnedQuantity.ToString() : "-");

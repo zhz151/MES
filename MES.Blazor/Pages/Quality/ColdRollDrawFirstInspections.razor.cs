@@ -266,9 +266,9 @@ public partial class ColdRollDrawFirstInspections
             case "OuterDiameterRange": builder.AddContent(0, item.OuterDiameterRange ?? ""); break;
             case "WallThicknessRange": builder.AddContent(0, item.WallThicknessRange ?? ""); break;
             case "LengthRange": builder.AddContent(0, item.LengthRange ?? ""); break;
-            case "AdditionalProblemDescription": builder.AddContent(0, item.AdditionalProblemDescription ?? ""); break;
+            case "AdditionalProblemDescription": CellClampHelper.AddClampedText(builder, item.AdditionalProblemDescription ?? ""); break;
             case "MeetsRequirement": builder.AddContent(0, item.MeetsRequirement ? "是" : "否"); break;
-            case "OnSiteAction": builder.AddContent(0, item.OnSiteAction ?? ""); break;
+            case "OnSiteAction": CellClampHelper.AddClampedText(builder, item.OnSiteAction ?? ""); break;
             case "AttachmentCount":
                 if (item.AttachmentCount > 0)
                 {

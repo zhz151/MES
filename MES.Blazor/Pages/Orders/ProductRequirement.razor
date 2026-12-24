@@ -1160,7 +1160,7 @@
                     builder.AddAttribute(6, "FullWidth", true);
                     builder.CloseComponent();
                 }
-                else { builder.AddContent(0, StrText(GetStr(item, col.Key))); }
+                else { CellClampHelper.AddClampedText(builder, StrText(GetStr(item, col.Key))); }
                 break;
             case "otherrequirement":
                 if (_isEditMode && _orderStatus != SalesOrderStatus.Cancelled)
@@ -1174,7 +1174,7 @@
                     builder.AddAttribute(6, "FullWidth", true);
                     builder.CloseComponent();
                 }
-                else { builder.AddContent(0, item.OtherRequirement); }
+                else { CellClampHelper.AddClampedText(builder, item.OtherRequirement); }
                 break;
             case "createdby":
                 builder.AddContent(0, string.IsNullOrEmpty(item.CreatedBy) ? "-" : item.CreatedBy);

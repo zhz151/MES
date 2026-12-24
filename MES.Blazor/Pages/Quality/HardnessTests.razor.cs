@@ -12,6 +12,7 @@ using MES.Core.DTOs.Shared;
 using System.Text.Json;
 using MES.Core.Enums;
 using MES.Shared.Constants;
+using MES.Blazor.Helpers;
 
 namespace MES.Blazor.Pages.Quality;
 
@@ -338,7 +339,10 @@ public partial class HardnessTests
             case "SampleSize": RenderStr(builder, isEditing, cache?.SampleSize, v => { if (cache != null) cache.SampleSize = v; }, item.SampleSize); break;
             case "InspectionStandard": RenderStr(builder, isEditing, cache?.InspectionStandard, v => { if (cache != null) cache.InspectionStandard = v; }, item.InspectionStandard); break;
             case "HardnessMode": RenderStr(builder, isEditing, cache?.HardnessMode, v => { if (cache != null) cache.HardnessMode = v; }, item.HardnessMode); break;
-            case "HardnessValue": RenderStr(builder, isEditing, cache?.HardnessValue, v => { if (cache != null) cache.HardnessValue = v; }, item.HardnessValue); break;
+            case "HardnessValue":
+                if (isEditing) RenderStr(builder, true, cache?.HardnessValue, v => { if (cache != null) cache.HardnessValue = v; }, item.HardnessValue);
+                else CellClampHelper.AddClampedText(builder, item.HardnessValue);
+                break;
             case "Judgment": RenderStr(builder, isEditing, cache?.Judgment, v => { if (cache != null) cache.Judgment = v; }, item.Judgment); break;
             case "UpdatedTime": builder.AddContent(0, item.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")); break;
             default: builder.AddContent(0, ""); break;

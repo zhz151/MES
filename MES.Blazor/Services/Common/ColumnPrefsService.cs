@@ -44,7 +44,7 @@ public class ColumnDef
     public bool IsCommon { get; set; }
 
     /// <summary>
-    /// 是否为必填字段（表头显示红色星号，不序列化到 localStorage）
+    /// 是否为必填字段（数据保留；方案 A 后展示层列表页不渲染红色星号，双态页仅编辑态渲染，新建/编辑页/弹窗硬编码星号；不序列化到 localStorage）
     /// </summary>
     [JsonIgnore]
     public bool IsRequired { get; set; }

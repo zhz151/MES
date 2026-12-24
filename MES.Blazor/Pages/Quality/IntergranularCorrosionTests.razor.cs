@@ -12,6 +12,7 @@ using MES.Core.DTOs.Shared;
 using System.Text.Json;
 using MES.Core.Enums;
 using MES.Shared.Constants;
+using MES.Blazor.Helpers;
 
 namespace MES.Blazor.Pages.Quality;
 
@@ -367,7 +368,10 @@ public partial class IntergranularCorrosionTests
             case "CorrosionTime": RenderStr(builder, isEditing, cache?.CorrosionTime, v => { if (cache != null) cache.CorrosionTime = v; }, item.CorrosionTime); break;
             case "BendDegree": RenderStr(builder, isEditing, cache?.BendDegree, v => { if (cache != null) cache.BendDegree = v; }, item.BendDegree); break;
             case "Magnification": RenderStr(builder, isEditing, cache?.Magnification, v => { if (cache != null) cache.Magnification = v; }, item.Magnification); break;
-            case "ObservationResult": RenderStr(builder, isEditing, cache?.ObservationResult, v => { if (cache != null) cache.ObservationResult = v; }, item.ObservationResult); break;
+            case "ObservationResult":
+                if (isEditing) RenderStr(builder, true, cache?.ObservationResult, v => { if (cache != null) cache.ObservationResult = v; }, item.ObservationResult);
+                else CellClampHelper.AddClampedText(builder, item.ObservationResult);
+                break;
             case "Judgment": RenderStr(builder, isEditing, cache?.Judgment, v => { if (cache != null) cache.Judgment = v; }, item.Judgment); break;
             case "UpdatedTime": builder.AddContent(0, item.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")); break;
             default: builder.AddContent(0, ""); break;

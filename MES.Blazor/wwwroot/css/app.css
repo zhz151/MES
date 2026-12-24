@@ -586,30 +586,6 @@ th.mud-table-cell.text-center > div {
 }
 
 /* ============================================================
-   可排序列头样式 - 简洁美观，不遮蔽字段文字
-   ============================================================ */
-
-.sortable-header {
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    user-select: none;
-    white-space: nowrap;
-}
-
-.sortable-header:hover {
-    color: var(--mud-palette-primary);
-}
-
-.sort-arrow {
-    font-size: 9px;
-    line-height: 1;
-    color: var(--mud-palette-primary);
-    flex-shrink: 0;
-}
-
-/* ============================================================
    统一表格行高 - 查看模式与编辑模式行高一致
    编辑模式下输入框 height:32px + padding:2px*2 = 36px，设为 38px 留有余地
    查看模式下仅有文本，通过 height 拉伸至与编辑模式一致
@@ -697,9 +673,21 @@ th.mud-table-cell.text-center > div {
     text-overflow: ellipsis;
 }
 
+/* 列表长文本单元格截断（2026-12-24 方案 A）：
+   table-layout:auto 下 td 设 max-width 无效，须在 td 内包一层设 max-width；
+   上限 240px（2026-12-24 由 300 收窄），单行省略，配合元素 title 属性悬停显示全文。
+   独立类不限定父表 class（MudTable 的 .auto-table 与 .summary-flow-table 等原生表均适用） */
+.cell-clamp {
+    display: block;
+    max-width: 240px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 /* ============================================================
    全局表头自动换行（2026-12-23 列宽配置 A+B）
-   表头文字允许换行（th 及内层 .th-label / .sortable-header 一并放宽）：
+   表头文字允许换行（th 及内层 .th-label 一并放宽）：
    列宽收窄时表头自动折行，可自然进入竖排 / 两行等形态；
    数据格 td 保持 nowrap 不截断（列由内容撑开）。
    不排除 .pg-sec-th / .th-two-line / .pg-detail-process-table 等既有例外，
@@ -726,11 +714,6 @@ th.mud-table-cell.text-center > div {
     white-space: normal;
     overflow: visible;
     text-overflow: clip;
-    text-wrap: balance;
-}
-.mud-table th .sortable-header,
-.auto-table th .sortable-header {
-    white-space: normal;
     text-wrap: balance;
 }
 /* HeaderLines 显式 <br/> 折行：关闭均衡折行，保留用户指定行 */
@@ -803,10 +786,6 @@ th.mud-table-cell.text-center > div {
 /* 数据居中 */
 #workorder-execution-list-table .mud-table-cell {
     text-align: center !important;
-}
-
-#workorder-execution-list-table .col-header-cell {
-    justify-content: center !important;
 }
 
 /* 分组列通用 - 居左排列，允许折行（与全局表头折行口径一致，均衡折行） */
@@ -1028,9 +1007,6 @@ th.th-accent-wip { background: #F3E5F5 !important; color: #6A1B9A !important; bo
 /* 工单执行状况 - 全部数据居中显示 */
 #workorder-execution-list-table .mud-table-cell {
     text-align: center !important;
-}
-#workorder-execution-list-table .col-header-cell {
-    justify-content: center;
 }
 
 /* ============================================================

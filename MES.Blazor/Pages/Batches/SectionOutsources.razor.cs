@@ -961,14 +961,14 @@ public partial class SectionOutsources
                 break;
 
             case "RecoveryRemark":
-                builder.AddContent(0, item.RecoveryRemark ?? "");
+                CellClampHelper.AddClampedText(builder, item.RecoveryRemark);
                 break;
 
             case "Remark":
                 if (isEditing && cache != null)
                     RenderEditTextField(builder, cache.Remark ?? "", v => cache.Remark = v);
                 else
-                    builder.AddContent(0, item.Remark ?? "");
+                    CellClampHelper.AddClampedText(builder, item.Remark);
                 break;
 
             case "DataSource":

@@ -988,7 +988,7 @@ public partial class Equipments
                 builder.AddContent(0, item.ModelNumber);
                 break;
             case "TechnicalParams":
-                builder.AddContent(0, item.TechnicalParams);
+                CellClampHelper.AddClampedText(builder, item.TechnicalParams);
                 break;
             case "Manufacturer":
                 builder.AddContent(0, item.Manufacturer);
@@ -1064,7 +1064,7 @@ public partial class Equipments
                 builder.AddContent(0, item.LastRepairDate?.ToString("yyyy-MM-dd"));
                 break;
             case "Remark":
-                builder.AddContent(0, item.Remark);
+                CellClampHelper.AddClampedText(builder, item.Remark);
                 break;
             default:
                 builder.AddContent(0, "");

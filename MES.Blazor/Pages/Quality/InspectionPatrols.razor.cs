@@ -261,7 +261,7 @@ public partial class InspectionPatrols
             case "PlantGrade": builder.AddContent(0, item.PlantGrade ?? ""); break;
             case "ManufacturingSpec": builder.AddContent(0, item.ManufacturingSpec ?? ""); break;
             case "ProductionUnit": builder.AddContent(0, item.ProductionUnit ?? ""); break;
-            case "InspectionContent": builder.AddContent(0, item.InspectionContent); break;
+            case "InspectionContent": CellClampHelper.AddClampedText(builder, item.InspectionContent); break;
             case "ResultJudgment":
                 {
                     var isFail = item.ResultJudgment == InspectionResultJudgment.Fail;
@@ -272,7 +272,7 @@ public partial class InspectionPatrols
                     builder.CloseComponent();
                 }
                 break;
-            case "OnSiteAction": builder.AddContent(0, item.OnSiteAction ?? ""); break;
+            case "OnSiteAction": CellClampHelper.AddClampedText(builder, item.OnSiteAction ?? ""); break;
             case "NeedReportToNcr":
                 {
                     var reported = item.ResultJudgment == InspectionResultJudgment.Fail && item.NeedReportToNcr;

@@ -313,7 +313,7 @@
                         _prevGk = col.GroupKey;
                         <MudTh Class="@GetHeaderGroupCss(col.GroupKey, _isGroupStart)">
                             <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">
-                                <span @onclick='() => ToggleSort(col.Key)' style="cursor:pointer" class="th-label">@col.Label@if (col.IsRequired) {<span class="required-star">*</span>} @if (sortColumn == col.Key) {@(sortDescending ? " ▼" : " ▲")}</span>
+                                <span @onclick='() => ToggleSort(col.Key)' style="cursor:pointer" class="th-label">@col.Label @if (sortColumn == col.Key) {@(sortDescending ? " ▼" : " ▲")}</span>
                                 @if (col.FilterType != null)
                                 {
                                     <ExcelFilter T="EquipmentListDto"

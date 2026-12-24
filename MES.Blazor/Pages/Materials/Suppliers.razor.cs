@@ -869,7 +869,7 @@ public partial class Suppliers
                 }
                 else
                 {
-                    builder.AddContent(0, item.Address);
+                    CellClampHelper.AddClampedText(builder, item.Address);
                 }
                 break;
 
@@ -886,7 +886,7 @@ public partial class Suppliers
                 }
                 else
                 {
-                    builder.AddContent(0, item.Remark);
+                    CellClampHelper.AddClampedText(builder, item.Remark);
                 }
                 break;
 

@@ -922,7 +922,7 @@ public partial class OutsourceVendors
                 }
                 else
                 {
-                    builder.AddContent(0, item.Remark);
+                    CellClampHelper.AddClampedText(builder, item.Remark);
                 }
                 break;
 

@@ -760,18 +760,17 @@ public partial class InboundHistory
                 builder.AddContent(0, item.Specification);
                 break;
             case "SourceName":
-                builder.AddContent(0, TruncateText(item.SourceName));
+                CellClampHelper.AddClampedText(builder, item.SourceName);
                 break;
             case "SourceRemark":
-                if (!string.IsNullOrEmpty(item.SourceRemark))
-                    builder.AddContent(0, item.SourceRemark);
+                CellClampHelper.AddClampedText(builder, item.SourceRemark);
                 break;
             case "ProductionType":
                 if (!string.IsNullOrEmpty(item.ProductionType))
                     builder.AddContent(0, DisplayHelper.GetProductionTypeText(item.ProductionType));
                 break;
             case "LocationArea":
-                builder.AddContent(0, TruncateText(item.LocationArea));
+                CellClampHelper.AddClampedText(builder, item.LocationArea);
                 break;
             case "InitialQuantity":
                 builder.AddContent(0, item.InitialQuantity);
@@ -819,7 +818,7 @@ public partial class InboundHistory
                 {
                     var entries = BatchEntryHelper.Parse(item.AdditionalBatchEntries);
                     if (entries.Count > 0)
-                        builder.AddContent(0, string.Join("；", entries.Select(e => e.Quantity.HasValue ? $"{e.ProductionBatchNo}:{e.Quantity.Value}" : e.ProductionBatchNo)));
+                        CellClampHelper.AddClampedText(builder, string.Join("；", entries.Select(e => e.Quantity.HasValue ? $"{e.ProductionBatchNo}:{e.Quantity.Value}" : e.ProductionBatchNo)));
                     break;
                 }
             case "OrderMatch":
@@ -875,12 +874,6 @@ public partial class InboundHistory
     }
 
     // ========== 辅助方法 ==========
-
-    private static string TruncateText(string? text)
-    {
-        if (string.IsNullOrEmpty(text)) return "";
-        return text.Length > 4 ? text[..4] + "…" : text;
-    }
 
     // ========== Getter/Setter 辅助 ==========
 

@@ -475,7 +475,7 @@ public partial class OutboundHistory
                     builder.AddContent(0, ((int)item.OutboundMeters.Value).ToString());
                 break;
             case "Remark":
-                builder.AddContent(0, item.Remark);
+                CellClampHelper.AddClampedText(builder, item.Remark);
                 break;
             case "CreatedBy":
                 builder.AddContent(0, item.CreatedBy);

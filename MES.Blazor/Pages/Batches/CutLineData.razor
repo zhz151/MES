@@ -147,7 +147,7 @@
                         var _headerClass = GetHeaderGroupCss(col.GroupKey, _isGroupStart);
                         <MudTh Class="@_headerClass">
                             <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">
-                                <span @onclick='() => ToggleSort(col.Key)' style="cursor:pointer">@col.Label @if (sortColumn == col.Key) {@(sortDescending ? " ▼" : " ▲")}</span>
+                                <span @onclick='() => ToggleSort(col.Key)' style="cursor:pointer" class="th-label">@col.Label @if (sortColumn == col.Key) {@(sortDescending ? " ▼" : " ▲")}</span>
                                 @if (col.FilterType != null)
                                 {
                                     <ExcelFilter T="ProductionRecordCutLineListDto"

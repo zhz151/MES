@@ -784,7 +784,10 @@ public partial class FurnaceRegistrations
                 RenderDecimalCell(builder, isEditing, cache, item, col.Key);
                 break;
             case "Remark":
-                RenderEditField(builder, isEditing, cache?.Remark, v => { if (cache != null) cache.Remark = v; }, item.Remark);
+                if (isEditing && cache != null)
+                    RenderEditField(builder, true, cache.Remark, v => { if (cache != null) cache.Remark = v; }, item.Remark);
+                else
+                    CellClampHelper.AddClampedText(builder, item.Remark);
                 break;
             case "UpdatedTime":
                 builder.AddContent(0, item.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm"));

@@ -489,10 +489,10 @@ public partial class InspectionRecords
                 builder.AddContent(0, MES.Core.Helpers.OperatorNameHelper.ToNamesOnly(item.Inspector));
                 break;
             case "ExecutionSummary":
-                builder.AddContent(0, item.ExecutionSummary);
+                CellClampHelper.AddClampedText(builder, item.ExecutionSummary);
                 break;
             case "Remark":
-                builder.AddContent(0, item.Remark);
+                CellClampHelper.AddClampedText(builder, item.Remark);
                 break;
             default:
                 builder.AddContent(0, "");

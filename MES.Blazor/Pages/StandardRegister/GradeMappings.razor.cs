@@ -623,7 +623,7 @@ public partial class GradeMappings
                 }
                 else
                 {
-                    builder.AddContent(0, item.SpecialNote);
+                    CellClampHelper.AddClampedText(builder, item.SpecialNote);
                 }
                 break;
             case "SteelProperty":
@@ -642,7 +642,7 @@ public partial class GradeMappings
                 }
                 else
                 {
-                    builder.AddContent(0, item.Remark);
+                    CellClampHelper.AddClampedText(builder, item.Remark);
                 }
                 break;
             default:

@@ -1866,7 +1866,7 @@ public partial class BatchPlans
                 }
                 break;
             case "AdjustmentRemark":
-                builder.AddContent(0, item.AdjustmentRemark ?? "-");
+                CellClampHelper.AddClampedText(builder, item.AdjustmentRemark ?? "-");
                 break;
 
             // G11: 关联冷轧排程
@@ -2230,7 +2230,7 @@ public partial class BatchPlans
             case "PlanRemark":
                 if (!_canEdit)
                 {
-                    builder.AddContent(0, string.IsNullOrEmpty(item.PlanRemark) ? "-" : item.PlanRemark);
+                    CellClampHelper.AddClampedText(builder, string.IsNullOrEmpty(item.PlanRemark) ? "-" : item.PlanRemark);
                     break;
                 }
                 builder.OpenComponent<MudTextField<string>>(0);

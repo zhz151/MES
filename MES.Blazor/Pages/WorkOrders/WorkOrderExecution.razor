@@ -159,8 +159,8 @@
                         _prevGk = col.GroupKey;
                         var _headerClass = GetHeaderGroupCss(col.GroupKey, _isGroupStart) + col.LevelCssClass + col.HighlightCssClass;
                         <MudTh Class="@_headerClass">
-                            <div class="col-header-cell" style="@col.GetWidthStyle()">
-                                <span @onclick='() => ToggleSort(col.Key)' style="@(col.SortKey != null ? "cursor:pointer" : "cursor:default")" class="th-label">
+                            <div style="display:inline-flex; align-items:center; gap:4px; justify-content:center; @(col.GetWidthStyle())">
+                                <span @onclick='() => ToggleSort(col.Key)' style="cursor:pointer" class="th-label">
                                     @if (col.HeaderLines is { Length: > 0 })
                                     {
                                         <span class="th-two-line">

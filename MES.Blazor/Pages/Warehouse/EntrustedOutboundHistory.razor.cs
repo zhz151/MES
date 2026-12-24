@@ -428,7 +428,7 @@ public partial class EntrustedOutboundHistory
                 builder.AddContent(0, item.OutboundDate == default ? "-" : item.OutboundDate.ToString("yyyy-MM-dd"));
                 break;
             case "Remark":
-                builder.AddContent(0, string.IsNullOrWhiteSpace(item.Remark) ? "-" : item.Remark);
+                CellClampHelper.AddClampedText(builder, string.IsNullOrWhiteSpace(item.Remark) ? "-" : item.Remark);
                 break;
             case "CreatedBy":
                 builder.AddContent(0, string.IsNullOrEmpty(item.CreatedBy) ? "-" : item.CreatedBy);

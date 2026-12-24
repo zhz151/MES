@@ -409,13 +409,17 @@ public partial class StandardRegisters
                 break;
             case "standardname":
                 builder.OpenElement(0, "div");
-                builder.AddAttribute(1, "class", "table-cell-clamp-1");
+                builder.AddAttribute(1, "class", "cell-clamp");
                 builder.AddAttribute(2, "title", item.StandardName);
                 builder.AddContent(3, item.StandardName);
                 builder.CloseElement();
                 break;
             case "refspecification":
-                builder.AddContent(0, item.RefSpecification);
+                builder.OpenElement(0, "div");
+                builder.AddAttribute(1, "class", "cell-clamp");
+                builder.AddAttribute(2, "title", item.RefSpecification);
+                builder.AddContent(3, item.RefSpecification);
+                builder.CloseElement();
                 break;
             case "standardlevel":
                 builder.AddContent(0, item.StandardLevel);

@@ -153,8 +153,8 @@
                                     </MudTd>
                                     <MudTd><ProgressLink Kind="ProgressLinkKind.WorkOrder" Text="@item.WorkOrderNo" SalesOrderNo="@item.SalesOrderNo" /></MudTd>
                                     <MudTd>@GetPendingSectionText(item)</MudTd>
-                                    <MudTd>@(item.DefectDescription ?? "")</MudTd>
-                                    <MudTd>@(string.IsNullOrWhiteSpace(item.OnSiteAction) ? "-" : item.OnSiteAction)</MudTd>
+                                    <MudTd><div class="cell-clamp" title="@(item.DefectDescription ?? "")">@(item.DefectDescription ?? "")</div></MudTd>
+                                    <MudTd><div class="cell-clamp" title="@(string.IsNullOrWhiteSpace(item.OnSiteAction) ? "-" : item.OnSiteAction)">@(string.IsNullOrWhiteSpace(item.OnSiteAction) ? "-" : item.OnSiteAction)</div></MudTd>
                                     <MudTd>
                                         <AuthorizeView Roles="@Roles.Policies.QualityEdit">
                                             <MudIconButton Icon="@Icons.Material.Filled.AddCircle"
@@ -207,7 +207,7 @@
                                     </MudTd>
                                     <MudTd><ProgressLink Kind="ProgressLinkKind.WorkOrder" Text="@item.WorkOrderNo" SalesOrderNo="@item.SalesOrderNo" /></MudTd>
                                     <MudTd>@GetPendingSectionText(item)</MudTd>
-                                    <MudTd>@(item.DefectDescription ?? "")</MudTd>
+                                    <MudTd><div class="cell-clamp" title="@(item.DefectDescription ?? "")">@(item.DefectDescription ?? "")</div></MudTd>
                                     <MudTd>@item.DefectQuantity / @item.TotalQuantity</MudTd>
                                     <MudTd>
                                         <AuthorizeView Roles="@Roles.Policies.QualityEdit">
@@ -325,9 +325,9 @@
                         _prevGk = col.GroupKey;
                         var _headerClass = GetHeaderGroupCss(col.GroupKey, _isGroupStart);
                         <MudTh Class="@_headerClass">
-                            <div class="col-header-cell" style="@col.GetWidthStyle()">
+                            <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">
                                 <span @onclick='() => ToggleSort(col.Key)'
-                                      style="cursor: pointer; user-select: none;"
+                                      style="cursor:pointer"
                                       class="th-label">
                                     @col.Label
                                     @if (sortColumn == col.Key)

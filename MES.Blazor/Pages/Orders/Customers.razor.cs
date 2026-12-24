@@ -890,7 +890,7 @@ public partial class Customers
                 }
                 else
                 {
-                    builder.AddContent(0, item.Address);
+                    CellClampHelper.AddClampedText(builder, item.Address);
                 }
                 break;
             case "Remark":
@@ -906,7 +906,7 @@ public partial class Customers
                 }
                 else
                 {
-                    builder.AddContent(0, item.Remark);
+                    CellClampHelper.AddClampedText(builder, item.Remark);
                 }
                 break;
             default:

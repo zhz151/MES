@@ -102,7 +102,6 @@
                                 <MudTh>
                                     <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">
                                         @col.Label
-                                        @if (col.IsRequired) { <span class="required-star">*</span> }
                                     </div>
                                 </MudTh>
                             }
@@ -163,7 +162,7 @@
                                 <MudTh>
                                     <div style="display:inline-flex; align-items:center; gap:4px; @col.GetWidthStyle()">
                                         @col.Label
-                                        @if (col.IsRequired) { <span class="required-star">*</span> }
+                                        @if (_isEditMode && col.IsRequired) { <span class="required-star">*</span> }
                                     </div>
                                 </MudTh>
                             }

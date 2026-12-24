@@ -1246,7 +1246,7 @@ public partial class ProductionRecords
                 }
                 else
                 {
-                    builder.AddContent(0, item.Remark);
+                    CellClampHelper.AddClampedText(builder, item.Remark);
                 }
                 break;
             case "UncutRemainderRemark":
@@ -1262,7 +1262,7 @@ public partial class ProductionRecords
                 }
                 else if (item.SectionName == SectionKeys.CutToLength)
                 {
-                    builder.AddContent(0, item.UncutRemainderRemark);
+                    CellClampHelper.AddClampedText(builder, item.UncutRemainderRemark);
                 }
                 else
                 {
@@ -1308,7 +1308,7 @@ public partial class ProductionRecords
                 builder.AddContent(0, OperatorNameHelper.ToNamesOnly(item.CompletedOperator));
                 break;
             case "CompletedRemark":
-                builder.AddContent(0, item.CompletedRemark);
+                CellClampHelper.AddClampedText(builder, item.CompletedRemark);
                 break;
             // ===== 数据来源（记录/完工两环节各自独立）+ 系统更新时间 =====
             case "DataSource":

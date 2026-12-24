@@ -472,7 +472,7 @@ public partial class SubcontractFinishedOrders
                     : "-");
                 break;
             case "ProcessContent":
-                builder.AddContent(0, item.ProcessContent);
+                CellClampHelper.AddClampedText(builder, item.ProcessContent);
                 break;
             case "TargetSpecification":
                 builder.AddContent(0, string.IsNullOrWhiteSpace(item.TargetSpecification) ? "-" : item.TargetSpecification);
@@ -516,7 +516,7 @@ public partial class SubcontractFinishedOrders
                 builder.CloseComponent();
                 break;
             case "Remark":
-                builder.AddContent(0, item.Remark);
+                CellClampHelper.AddClampedText(builder, item.Remark);
                 break;
             case "TargetForm":
                 builder.AddContent(0, string.IsNullOrWhiteSpace(item.TargetForm) ? "-" : item.TargetForm);

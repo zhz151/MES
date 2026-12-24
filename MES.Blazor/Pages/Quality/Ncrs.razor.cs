@@ -1162,6 +1162,24 @@ public partial class Ncrs
             case "UpdatedTime":
                 builder.AddContent(0, item.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm"));
                 break;
+            case "ProblemDescription":
+                CellClampHelper.AddClampedText(builder, item.ProblemDescription);
+                break;
+            case "OnSiteAction":
+                CellClampHelper.AddClampedText(builder, item.OnSiteAction);
+                break;
+            case "DisposalRemark":
+                CellClampHelper.AddClampedText(builder, item.DisposalRemark);
+                break;
+            case "RootCauseAnalysis":
+                CellClampHelper.AddClampedText(builder, item.RootCauseAnalysis);
+                break;
+            case "PersonDisposition":
+                CellClampHelper.AddClampedText(builder, item.PersonDisposition);
+                break;
+            case "CorrectiveAction":
+                CellClampHelper.AddClampedText(builder, item.CorrectiveAction);
+                break;
             default:
                 var val = GetPropertyValue(item, col.Key);
                 builder.AddContent(0, val ?? "");

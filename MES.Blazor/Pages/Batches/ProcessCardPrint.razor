@@ -248,7 +248,7 @@
                         var _headerClass = GetHeaderGroupCss(col.GroupKey, _isGroupStart);
                         <MudTh Class="@_headerClass">
                             <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">
-                                <span @onclick='() => ToggleSort(col.Key)' style="cursor:pointer">
+                                <span @onclick='() => ToggleSort(col.Key)' style="cursor:pointer" class="th-label">
                                     @col.Label
                                     @if (sortColumn == col.Key)
                                     {

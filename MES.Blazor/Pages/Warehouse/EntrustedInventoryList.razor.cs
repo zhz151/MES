@@ -551,7 +551,7 @@ public partial class EntrustedInventoryList
                 builder.AddContent(0, DisplayHelper.FormatWeight1(item.RemainingWeight));
                 break;
             case "Remark":
-                builder.AddContent(0, string.IsNullOrWhiteSpace(item.Remark) ? "-" : item.Remark);
+                CellClampHelper.AddClampedText(builder, string.IsNullOrWhiteSpace(item.Remark) ? "-" : item.Remark);
                 break;
             case "CreatedBy":
                 builder.AddContent(0, string.IsNullOrEmpty(item.CreatedBy) ? "-" : item.CreatedBy);

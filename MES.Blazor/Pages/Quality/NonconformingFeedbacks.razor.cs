@@ -243,8 +243,8 @@ public partial class NonconformingFeedbacks
             case "SectionName": builder.AddContent(0, SectionDisplayHelper.GetSectionNameText(item.SectionName)); break;
             case "PlantGrade": builder.AddContent(0, item.PlantGrade ?? ""); break;
             case "ManufacturingSpec": builder.AddContent(0, item.ManufacturingSpec ?? ""); break;
-            case "ProblemDescription": builder.AddContent(0, item.ProblemDescription ?? ""); break;
-            case "OnSiteAction": builder.AddContent(0, item.OnSiteAction ?? ""); break;
+            case "ProblemDescription": CellClampHelper.AddClampedText(builder, item.ProblemDescription ?? ""); break;
+            case "OnSiteAction": CellClampHelper.AddClampedText(builder, item.OnSiteAction ?? ""); break;
             case "AttachmentCount":
                 if (item.AttachmentCount > 0)
                 {

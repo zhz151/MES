@@ -1548,7 +1548,7 @@ public partial class WorkOrderExecution
                 builder.AddContent(0, item.IsForceCompleted ? "是" : "否");
                 break;
             case "AdjustmentRemark":
-                builder.AddContent(0, item.AdjustmentRemark ?? "-");
+                CellClampHelper.AddClampedText(builder, item.AdjustmentRemark ?? "-");
                 break;
 
             // ========== 生产流转性 ==========

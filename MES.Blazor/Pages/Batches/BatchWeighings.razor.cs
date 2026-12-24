@@ -713,7 +713,7 @@ public partial class BatchWeighings
                 builder.AddContent(0, MES.Core.Helpers.OperatorNameHelper.ToNamesOnly(item.WeighMan));
                 break;
             case "Remark":
-                builder.AddContent(0, item.Remark ?? "");
+                CellClampHelper.AddClampedText(builder, item.Remark);
                 break;
             case "DataSource":
                 builder.AddContent(0, DisplayHelper.GetDataSourceText(item.DataSource));

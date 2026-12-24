@@ -175,8 +175,8 @@
                                     @foreach (var col in _visibleColumns)
                                     {
                                         <MudTh>
-                                            <div style="display:inline-flex; align-items:center; gap:4px;">
-                                                <span @onclick="@(() => ToggleSortAsync(col.SortKey ?? col.Key))" style="cursor:pointer">@col.Label@SortIndicator(col.SortKey)</span>
+                                            <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">
+                                                <span @onclick="@(() => ToggleSortAsync(col.SortKey ?? col.Key))" style="cursor:pointer" class="th-label">@col.Label@SortIndicator(col.SortKey)</span>
                                                 @if (col.FilterType != null)
                                                 {
                                                     <ExcelFilter T="CertificateInventoryCandidateDto"
@@ -225,8 +225,8 @@
                                     @foreach (var col in _visibleColumns)
                                     {
                                         <MudTh>
-                                            <div style="display:inline-flex; align-items:center; gap:4px;">
-                                                <span @onclick="@(() => ToggleSortAsync(col.SortKey ?? col.Key))" style="cursor:pointer">@col.Label@SortIndicator(col.SortKey)</span>
+                                            <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">
+                                                <span @onclick="@(() => ToggleSortAsync(col.SortKey ?? col.Key))" style="cursor:pointer" class="th-label">@col.Label@SortIndicator(col.SortKey)</span>
                                                 @if (col.FilterType != null)
                                                 {
                                                     <ExcelFilter T="CertificateOutboundCandidateDto"

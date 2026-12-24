@@ -528,7 +528,7 @@ public partial class CutLineData
                 builder.AddContent(0, item.IsPreCut.HasValue ? (item.IsPreCut.Value ? "是" : "否") : "");
                 break;
             case "Remark":
-                builder.AddContent(0, item.Remark ?? "");
+                CellClampHelper.AddClampedText(builder, item.Remark);
                 break;
             case "SortOrder":
                 builder.AddContent(0, item.SortOrder);

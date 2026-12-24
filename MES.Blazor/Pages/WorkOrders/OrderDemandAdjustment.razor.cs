@@ -843,7 +843,7 @@ public partial class OrderDemandAdjustment
             case "AdjustmentRemark":
                 if (!_canEdit)
                 {
-                    builder.AddContent(0, item.AdjustmentRemark ?? "-");
+                    CellClampHelper.AddClampedText(builder, item.AdjustmentRemark ?? "-");
                     break;
                 }
                 // 内联编辑：文本框

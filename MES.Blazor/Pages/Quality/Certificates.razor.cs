@@ -422,21 +422,13 @@ public partial class Certificates
                 builder.AddContent(0, item.IssueDate.ToString("yyyy-MM-dd"));
                 break;
             case "customername":
-                builder.OpenElement(0, "div");
-                builder.AddAttribute(1, "class", "table-cell-clamp-1");
-                builder.AddAttribute(2, "title", item.CustomerName);
-                builder.AddContent(3, item.CustomerName);
-                builder.CloseElement();
+                CellClampHelper.AddClampedText(builder, item.CustomerName);
                 break;
             case "productstandard":
                 builder.AddContent(0, item.ProductStandard);
                 break;
             case "productname":
-                builder.OpenElement(0, "div");
-                builder.AddAttribute(1, "class", "table-cell-clamp-1");
-                builder.AddAttribute(2, "title", item.ProductName);
-                builder.AddContent(3, item.ProductName);
-                builder.CloseElement();
+                CellClampHelper.AddClampedText(builder, item.ProductName);
                 break;
             case "deliverystatus":
                 builder.AddContent(0, DisplayHelper.GetDeliveryStateText(item.DeliveryStatus));

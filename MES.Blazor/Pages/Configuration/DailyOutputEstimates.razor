@@ -81,8 +81,8 @@
                     @foreach (var col in _visibleColumns)
                     {
                         <MudTh>
-                            <div style="display:inline-flex; align-items:center; gap:4px;">
-                                <span @onclick='() => ToggleSort(col.Key)' style="cursor:pointer" class="th-label">@col.Label@if (col.IsRequired) {<span class="required-star">*</span>} @if (sortColumn == col.Key) {@(sortDescending ? " ▼" : " ▲")}</span>
+                            <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">
+                                <span @onclick='() => ToggleSort(col.Key)' style="cursor:pointer" class="th-label">@col.Label @if (sortColumn == col.Key) {@(sortDescending ? " ▼" : " ▲")}</span>
                             </div>
                         </MudTh>
                     }
@@ -147,7 +147,7 @@
                             }
                             else
                             {
-                                @item.Remark
+                                <div class="cell-clamp" title="@item.Remark">@item.Remark</div>
                             }
                         }
                         else

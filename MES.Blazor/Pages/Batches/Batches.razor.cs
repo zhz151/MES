@@ -1004,7 +1004,16 @@ public partial class Batches
                 break;
             case "UncutRemainderRemark":
                 // 纯展示文本（不参与任何判定），空值显示「—」
-                builder.AddContent(0, string.IsNullOrWhiteSpace(item.UncutRemainderRemark) ? "—" : item.UncutRemainderRemark);
+                CellClampHelper.AddClampedText(builder, string.IsNullOrWhiteSpace(item.UncutRemainderRemark) ? "—" : item.UncutRemainderRemark);
+                break;
+            case "Remark":
+                CellClampHelper.AddClampedText(builder, item.Remark);
+                break;
+            case "Remark2":
+                CellClampHelper.AddClampedText(builder, item.Remark2);
+                break;
+            case "Remark3":
+                CellClampHelper.AddClampedText(builder, item.Remark3);
                 break;
             case "CutDoubt":
                 if (item.CutDoubt.HasValue)

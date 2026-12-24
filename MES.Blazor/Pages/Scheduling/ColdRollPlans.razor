@@ -285,7 +285,7 @@
                                         }
                                         else
                                         {
-                                            @item.Remark
+                                            <div class="cell-clamp" title="@item.Remark">@item.Remark</div>
                                         }
                                     </td>
                                     <td style="white-space: nowrap;">
@@ -589,19 +589,18 @@
                         _prevGk = col.GroupKey;
                         var _headerClass = GetHeaderGroupCss(col.GroupKey, _isGroupStart);
                         <MudTh Class="@_headerClass">
-                            <div class="col-header-cell sortable-header" @onclick="@(() => ToggleSort(col.Key))" style="cursor: pointer; user-select: none; @(col.GetWidthStyle())">
-                                <span class="th-label">@col.Label</span>
-                                <span class="sort-indicator" style="font-size: 0.7rem; color: #666;">@GetSortIcon(col.Key)</span>
+                            <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">
+                                <span @onclick='() => ToggleSort(col.Key)' style="cursor:pointer" class="th-label">@col.Label @if (sortColumn == col.Key) {@(sortDescending ? " ▼" : " ▲")}</span>
+                                @if (col.FilterType != null)
+                                {
+                                    <ExcelFilter T="ColdRollPlanRowDto"
+                                                 Label="@col.Label"
+                                                 FieldKey="@col.Key"
+                                                 FilterOptions="@(_filterContextOptions.GetValueOrDefault(col.Key))"
+                                                 ActiveFilterValues="@(_columnFilters.GetValueOrDefault(col.Key))"
+                                                 FilterChanged="@(args => OnColumnFilterChanged(args.fieldKey, args.selectedValues))" />
+                                }
                             </div>
-                            @if (col.FilterType != null)
-                            {
-                                <ExcelFilter T="ColdRollPlanRowDto"
-                                             Label="@col.Label"
-                                             FieldKey="@col.Key"
-                                             FilterOptions="@(_filterContextOptions.GetValueOrDefault(col.Key))"
-                                             ActiveFilterValues="@(_columnFilters.GetValueOrDefault(col.Key))"
-                                             FilterChanged="@(args => OnColumnFilterChanged(args.fieldKey, args.selectedValues))" />
-                            }
                         </MudTh>
                     }
                 </HeaderContent>

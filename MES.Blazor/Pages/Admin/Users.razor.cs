@@ -32,7 +32,7 @@ public partial class Users
     // 默认列顺序 = 用户定稿：用户名 邮箱 姓名 备注 角色 状态 最后登录（序号固定最前）
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "Seq", Width = "60",          Label = "序号",   IsRequired = true },
+        new() { Key = "Seq", Width = "60",          Label = "序号",   },
         new() { Key = "UserName", Width = "60",     Label = "用户名",  SortKey = "username",     IsRequired = true },
         new() { Key = "Email", Width = "100",        Label = "邮箱",    SortKey = "email" },
         new() { Key = "FullName", Width = "60",     Label = "姓名",    SortKey = "fullname" },
