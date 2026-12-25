@@ -6,7 +6,7 @@ using MES.Core.DTOs.Configuration;
 namespace MES.Blazor.Services;
 
 /// <summary>
-/// 区域车间（本厂车间/区域）前端服务。字典底层由后端专用接口封装。
+/// 区域车间（本厂车间/区域）前端服务。后端存储为实体表 WorkshopArea（2026-12-25 自字典迁出）。
 /// </summary>
 public class WorkshopAreaService
 {

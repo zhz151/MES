@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using MES.Core.Constants;
 using MES.Core.Exceptions;
 using MES.Core.Models;
 using MES.Data;
@@ -10,8 +9,8 @@ namespace MES.Services.Configuration;
 
 /// <summary>
 /// 区域车间（本厂车间/区域）服务。
-/// 存储复用通用字典 DictValueDefinition（DictKey = WorkshopAreaKeys.DictKey）：
-/// Value = 内部英文键（新建自动生成 WAxxx）、DisplayName = 名称、Remark = 备注。
+/// 2026-12-25 自通用字典迁出为实体表 WorkshopArea：
+/// Name = 车间/区域名称（唯一）、Remark = 备注、IsEnabled = 启用、DisplayOrder = 显示顺序。
 /// </summary>
 public class WorkshopAreaService : IWorkshopAreaService
 {
@@ -21,9 +20,7 @@ public class WorkshopAreaService : IWorkshopAreaService
 
     public async Task<PagedResult<WorkshopAreaDto>> GetPagedAsync(QueryParams query)
     {
-        var queryable = _context.DictValueDefinitions
-            .AsNoTracking()
-            .Where(d => d.DictKey == WorkshopAreaKeys.DictKey);
+        var queryable = _context.WorkshopAreas.AsNoTracking();
 
         // 关键字模糊搜索：名称 + 备注，多词 AND
         if (!string.IsNullOrWhiteSpace(query.Keyword))
@@ -33,19 +30,19 @@ public class WorkshopAreaService : IWorkshopAreaService
             {
                 var keyword = kw;
                 queryable = queryable.Where(d =>
-                    d.DisplayName.Contains(keyword) ||
+                    d.Name.Contains(keyword) ||
                     (d.Remark != null && d.Remark.Contains(keyword)));
             }
         }
 
-        queryable = queryable.ApplyFilters(MapFilters(query.Filters));
+        queryable = queryable.ApplyFilters(query.Filters);
         queryable = queryable.ApplySort(MapSortKey(query.SortBy), query.IsDescending);
 
         var totalCount = await queryable.CountAsync();
         var rows = await queryable
             .Skip(query.Skip)
             .Take(query.PageSize)
-            .Select(d => new { d.Id, d.DisplayName, d.Remark, d.IsEnabled, d.DisplayOrder })
+            .Select(d => new { d.Id, d.Name, d.Remark, d.IsEnabled, d.DisplayOrder })
             .ToListAsync();
 
         return new PagedResult<WorkshopAreaDto>
@@ -53,7 +50,7 @@ public class WorkshopAreaService : IWorkshopAreaService
             Items = rows.Select(d => new WorkshopAreaDto
             {
                 Id = d.Id,
-                Name = d.DisplayName,
+                Name = d.Name,
                 Remark = d.Remark,
                 IsEnabled = d.IsEnabled,
                 DisplayOrder = d.DisplayOrder
@@ -66,12 +63,12 @@ public class WorkshopAreaService : IWorkshopAreaService
 
     public async Task<List<string>> GetOptionsAsync()
     {
-        return await _context.DictValueDefinitions
+        return await _context.WorkshopAreas
             .AsNoTracking()
-            .Where(d => d.DictKey == WorkshopAreaKeys.DictKey && d.IsEnabled)
+            .Where(d => d.IsEnabled)
             .OrderBy(d => d.DisplayOrder)
-            .ThenBy(d => d.DisplayName)
-            .Select(d => d.DisplayName)
+            .ThenBy(d => d.Name)
+            .Select(d => d.Name)
             .Distinct()
             .ToListAsync();
     }
@@ -88,36 +85,31 @@ public class WorkshopAreaService : IWorkshopAreaService
         if (remark != null && remark.Length > 200)
             throw new BusinessException("备注不能超过 200 个字符");
 
-        // 同字典键下名称唯一（SQL Server 排序规则不区分大小写）
-        var duplicated = await _context.DictValueDefinitions.AnyAsync(d =>
-            d.DictKey == WorkshopAreaKeys.DictKey && d.Id != dto.Id && d.DisplayName == name);
+        // 名称唯一（SQL Server 排序规则不区分大小写）
+        var duplicated = await _context.WorkshopAreas.AnyAsync(d =>
+            d.Id != dto.Id && d.Name == name);
         if (duplicated)
             throw new BusinessException($"区域车间「{name}」已存在");
 
         if (dto.Id > 0)
         {
-            var entity = await _context.DictValueDefinitions
-                .FirstOrDefaultAsync(d => d.Id == dto.Id && d.DictKey == WorkshopAreaKeys.DictKey);
+            var entity = await _context.WorkshopAreas.FirstOrDefaultAsync(d => d.Id == dto.Id);
             if (entity == null)
                 throw new BusinessException("车间/区域不存在");
 
-            // DictKey / Value 为存储锚点，不允许修改
-            entity.DisplayName = name;
+            entity.Name = name;
             entity.Remark = remark;
             entity.IsEnabled = dto.IsEnabled;
         }
         else
         {
-            var maxOrder = await _context.DictValueDefinitions
-                .Where(d => d.DictKey == WorkshopAreaKeys.DictKey)
+            var maxOrder = await _context.WorkshopAreas
                 .Select(d => (int?)d.DisplayOrder)
                 .MaxAsync() ?? 0;
 
-            _context.DictValueDefinitions.Add(new DictValueDefinition
+            _context.WorkshopAreas.Add(new WorkshopArea
             {
-                DictKey = WorkshopAreaKeys.DictKey,
-                Value = await GenerateValueAsync(),
-                DisplayName = name,
+                Name = name,
                 Remark = remark,
                 IsEnabled = dto.IsEnabled,
                 DisplayOrder = maxOrder + 1
@@ -130,27 +122,25 @@ public class WorkshopAreaService : IWorkshopAreaService
 
     public async Task<bool> DeleteAsync(int id)
     {
-        var entity = await _context.DictValueDefinitions
-            .FirstOrDefaultAsync(d => d.Id == id && d.DictKey == WorkshopAreaKeys.DictKey);
+        var entity = await _context.WorkshopAreas.FirstOrDefaultAsync(d => d.Id == id);
         if (entity == null)
             throw new BusinessException("车间/区域不存在");
 
-        _context.DictValueDefinitions.Remove(entity);
+        _context.WorkshopAreas.Remove(entity);
         await _context.SaveChangesAsync();
         return true;
     }
 
     public async Task<Dictionary<string, List<string>>> GetFilterContextsAsync()
     {
-        var rows = await _context.DictValueDefinitions
+        var rows = await _context.WorkshopAreas
             .AsNoTracking()
-            .Where(d => d.DictKey == WorkshopAreaKeys.DictKey)
-            .Select(d => new { d.DisplayName, d.Remark })
+            .Select(d => new { d.Name, d.Remark })
             .ToListAsync();
 
         return new Dictionary<string, List<string>>
         {
-            ["Name"] = rows.Select(r => r.DisplayName).Distinct(StringComparer.Ordinal).OrderBy(v => v).ToList(),
+            ["Name"] = rows.Select(r => r.Name).Distinct(StringComparer.Ordinal).OrderBy(v => v).ToList(),
             ["Remark"] = rows.Select(r => r.Remark)
                 .Where(v => !string.IsNullOrEmpty(v))
                 .Select(v => v!)
@@ -168,10 +158,10 @@ public class WorkshopAreaService : IWorkshopAreaService
         if (ids.Length == 0)
             throw new BusinessException("请先选择要打印的区域车间");
 
-        var entities = await _context.DictValueDefinitions
+        var entities = await _context.WorkshopAreas
             .AsNoTracking()
-            .Where(d => d.DictKey == WorkshopAreaKeys.DictKey && ids.Contains(d.Id))
-            .OrderBy(d => d.DisplayOrder).ThenBy(d => d.DisplayName)
+            .Where(d => ids.Contains(d.Id))
+            .OrderBy(d => d.DisplayOrder).ThenBy(d => d.Name)
             .ToListAsync();
 
         if (entities.Count == 0)
@@ -179,7 +169,7 @@ public class WorkshopAreaService : IWorkshopAreaService
 
         var rows = entities.Select(d => new Dictionary<string, object>
         {
-            ["Name"] = d.DisplayName ?? "",
+            ["Name"] = d.Name ?? "",
             ["Remark"] = d.Remark ?? "",
             ["IsEnabled"] = d.IsEnabled ? "启用" : "停用"
         }).ToList();
@@ -196,54 +186,11 @@ public class WorkshopAreaService : IWorkshopAreaService
         return TablePrintHelper.GeneratePdf("区域车间", rows, columns ?? []);
     }
 
-    /// <summary>生成内部英文键：WA001、WA002 …</summary>
-    private async Task<string> GenerateValueAsync()
-    {
-        var values = await _context.DictValueDefinitions
-            .Where(d => d.DictKey == WorkshopAreaKeys.DictKey)
-            .Select(d => d.Value)
-            .ToListAsync();
-
-        var max = 0;
-        foreach (var value in values)
-        {
-            if (value != null
-                && value.StartsWith("WA", StringComparison.OrdinalIgnoreCase)
-                && int.TryParse(value[2..], out var n)
-                && n > max)
-                max = n;
-        }
-
-        return $"WA{max + 1:D3}";
-    }
-
-    /// <summary>DTO 字段名 → 实体属性名（Name ↔ DisplayName）</summary>
-    private static List<FilterDescriptor>? MapFilters(List<FilterDescriptor>? filters)
-    {
-        if (filters == null || filters.Count == 0)
-            return filters;
-
-        return filters.Select(f => new FilterDescriptor
-        {
-            Field = string.Equals(f.Field, "Name", StringComparison.OrdinalIgnoreCase)
-                ? nameof(DictValueDefinition.DisplayName)
-                : f.Field,
-            Operator = f.Operator,
-            Value = f.Value,
-            Values = f.Values,
-            From = f.From,
-            To = f.To,
-            IncludeNull = f.IncludeNull
-        }).ToList();
-    }
-
     /// <summary>DTO 排序键 → 实体属性名（默认按显示顺序）</summary>
     private static string MapSortKey(string? sortBy)
     {
         if (string.IsNullOrWhiteSpace(sortBy) || string.Equals(sortBy, "CreatedTime", StringComparison.OrdinalIgnoreCase))
-            return nameof(DictValueDefinition.DisplayOrder);
-        if (string.Equals(sortBy, "Name", StringComparison.OrdinalIgnoreCase))
-            return nameof(DictValueDefinition.DisplayName);
+            return nameof(WorkshopArea.DisplayOrder);
         return sortBy;
     }
 }

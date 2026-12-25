@@ -338,4 +338,21 @@ public partial class AppDbContext
                 .HasDatabaseName("UK_WS_Code");
         });
     }
+
+    /// <summary>区域车间（2026-12-25 自通用字典 DictKey=WorkshopArea 迁出为实体表）</summary>
+    private static void ConfigureWorkshopArea(ModelBuilder builder)
+    {
+        builder.Entity<WorkshopArea>(entity =>
+        {
+            entity.ToTable("WorkshopAreas");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Name).IsRequired().HasMaxLength(50);
+            entity.Property(e => e.Remark).HasMaxLength(200);
+            entity.Property(e => e.IsEnabled).IsRequired();
+            entity.Property(e => e.DisplayOrder).IsRequired();
+            entity.HasIndex(e => e.Name)
+                .IsUnique()
+                .HasDatabaseName("UK_WA_Name");
+        });
+    }
 }

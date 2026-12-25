@@ -184,6 +184,8 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<DailyOutputEstimate> DailyOutputEstimates { get; set; } = null!;
     public DbSet<Workstation> Workstations { get; set; } = null!;
     public DbSet<Employee> Employees { get; set; } = null!;
+    /// <summary>区域车间（2026-12-25 自通用字典 DictKey=WorkshopArea 迁出为实体表）</summary>
+    public DbSet<WorkshopArea> WorkshopAreas { get; set; } = null!;
     public DbSet<SectionParagraphConfig> SectionParagraphConfigs { get; set; } = null!;
 
     // ========== StandardRegister 上下文 ==========
@@ -321,6 +323,7 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
         ConfigureDailyOutputEstimate(builder);
         ConfigureEmployee(builder);
         ConfigureWorkstation(builder);
+        ConfigureWorkshopArea(builder);
 
         // ========== StandardRegister 上下文 ==========
         ConfigureStandardGradeMapping(builder);

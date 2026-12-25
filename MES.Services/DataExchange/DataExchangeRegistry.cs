@@ -1342,6 +1342,15 @@ public static class DataExchangeRegistry
             new("是否启用", "IsActive", typeof(bool), valueConverter: v => v == "是" || v == "true" || v == "True"),
         }),
 
+        // 区域车间（2026-12-25 自通用字典 DictKey=WorkshopArea 迁出为实体表，与工位/员工同构）
+        ["WorkshopArea"] = new EntityDef("基础资料-区域车间", "基础资料-区域车间", typeof(MES.Data.Entities.Configuration.WorkshopArea), 1, "Name", new List<ColumnDef>
+        {
+            new("区域车间", "Name"),
+            new("备注", "Remark", typeof(string), isRequired: false),
+            new("是否启用", "IsEnabled", typeof(bool), valueConverter: v => v == "是" || v == "true" || v == "True"),
+            new("显示顺序", "DisplayOrder", typeof(int)),
+        }),
+
         // === 系统参数(全局参数)（独立配置表） ===
         // ⚠️ DisplayName 原「系统-系统参数(全局参数)」→ 2026-09-16「系统-全局参数」：
         //    一级菜单「参数表」更名「系统参数」后，组内同名叶子去重名改「全局参数」，显示名同步去重名。
@@ -2017,7 +2026,7 @@ public static class DataExchangeRegistry
         "Equipment", "RepairOrder", "MaintenanceOrder", "InspectionRecord",
         "PurchaseSemiPlan", "PurchaseFinishedPlan", "RoundBarPiercingPlan",
         "SemiPlanProcessGroup", "PiercingPlanProcessGroup",
-        "Workstation", "Employee",
+        "Workstation", "Employee", "WorkshopArea",
         "ConfigParameter",
         "StandardRegister", "StandardRegisterItem",
         "GradeChemicalComposition", "GradePhysicalProperty", "StandardInspectionRequirement", "FactoryInspectionRequirement", "SubStandardQuickView",

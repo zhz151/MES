@@ -2,7 +2,7 @@ namespace MES.Core.Constants;
 
 /// <summary>
 /// 字典值默认显示映射聚合：DictKey → Value → DisplayName。
-/// 覆盖 string 字典 Keys 常量类（紧急度/产类/流转/关注目标/责任类别/NCR责任类别/原锁类型/岗位/岗位类别/NCR处置方式/交态附录/入库来源），
+/// 覆盖 string 字典 Keys 常量类（紧急度/产类/流转/关注目标/NCR责任类别/原锁类型/NCR处置方式/交态附录/入库来源/报工职责），
 /// 供 DictValueDefinitionService 的 GetDisplayMapAsync 兜底与 RestoreDefaultsAsync 恢复默认行使用。
 /// DictKey 为该字典在 DictValueDefinition 表中的稳定标识（配置页按此分组管理）。
 /// 注意：工段/生产模式由各自专门配置表（StandardWorkDays/ProcessDefinitions）管理，其映射保留在 All 中

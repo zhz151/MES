@@ -69,7 +69,7 @@
                                 {
                                     @if (row.IsWorkshop)
                                     {
-                                        @* 本厂模式：单位为「区域车间」字典候选，允许手填字典外值 *@
+                                        @* 本厂模式：单位为「区域车间」档案候选，允许手填档案外值 *@
                                         <MudAutocomplete T="string"
                                                          Value="row.VendorName"
                                                          ValueChanged="(string v) => row.VendorName = v ?? string.Empty"

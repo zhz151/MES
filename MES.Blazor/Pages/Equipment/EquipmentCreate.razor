@@ -508,7 +508,7 @@
     {
         try
         {
-            // 候选 = 区域车间字典启用项 ∪ 设备台账现有值（允许手填档案外值）
+            // 候选 = 区域车间档案启用项 ∪ 设备台账现有值（允许手填档案外值）
             var result = await EquipmentService.GetLocationOptionsAsync();
             if (result.Success && result.Data != null)
                 _workshopAreaOptions = result.Data;
@@ -705,7 +705,7 @@
                 builder.CloseComponent();
                 break;
             case "Location":
-                // 所在区域：区域车间字典候选，允许手填字典外值
+                // 所在区域：区域车间档案候选，允许手填档案外值
                 builder.OpenComponent<MudAutocomplete<string>>(0);
                 builder.AddAttribute(1, "Dense", true);
                 builder.AddAttribute(2, "Variant", Variant.Outlined);

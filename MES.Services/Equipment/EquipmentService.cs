@@ -590,17 +590,17 @@ public class EquipmentService : IEquipmentService
     }
 
     /// <summary>
-    /// 区域车间候选 = 区域车间字典（启用项，按配置顺序）∪ 设备台账现有 Location 值。
+    /// 区域车间候选 = 区域车间档案（启用项，按显示顺序）∪ 设备台账现有 Location 值。
     /// 供新建页/列表页行内下拉；仍允许手填档案外值。
     /// </summary>
     public async Task<List<string>> GetLocationOptionsAsync()
     {
-        var dictNames = await _context.DictValueDefinitions
+        var areaNames = await _context.WorkshopAreas
             .AsNoTracking()
-            .Where(d => d.DictKey == WorkshopAreaKeys.DictKey && d.IsEnabled)
+            .Where(d => d.IsEnabled)
             .OrderBy(d => d.DisplayOrder)
-            .ThenBy(d => d.DisplayName)
-            .Select(d => d.DisplayName)
+            .ThenBy(d => d.Name)
+            .Select(d => d.Name)
             .ToListAsync();
 
         var equipmentNames = await _context.Equipment
@@ -610,7 +610,7 @@ public class EquipmentService : IEquipmentService
             .Distinct()
             .ToListAsync();
 
-        var result = dictNames.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var result = areaNames.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var extras = equipmentNames
             .Where(v => !string.IsNullOrWhiteSpace(v)
                 && !result.Contains(v.Trim(), StringComparer.OrdinalIgnoreCase))

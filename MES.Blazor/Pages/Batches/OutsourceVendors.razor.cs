@@ -766,7 +766,7 @@ public partial class OutsourceVendors
                 {
                     if (cache.IsWorkshop)
                     {
-                        // 本厂模式：单位为「区域车间」字典候选，允许手填字典外值
+                        // 本厂模式：单位为「区域车间」档案候选，允许手填档案外值
                         builder.OpenComponent<MudAutocomplete<string>>(0);
                         builder.AddAttribute(1, "Dense", true);
                         builder.AddAttribute(2, "Variant", Variant.Outlined);

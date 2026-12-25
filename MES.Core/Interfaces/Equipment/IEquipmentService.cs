@@ -13,7 +13,7 @@ public interface IEquipmentService
     /// <summary>设备下拉选项（精简字段，供维修工单建单等「仅需登录」页面使用）</summary>
     Task<List<EquipmentOptionDto>> GetOptionsAsync();
 
-    /// <summary>区域车间候选 = 区域车间字典（启用项）∪ 设备台账现有 Location 值</summary>
+    /// <summary>区域车间候选 = 区域车间档案（启用项）∪ 设备台账现有 Location 值</summary>
     Task<List<string>> GetLocationOptionsAsync();
     Task<EquipmentDetailDto> CreateAsync(CreateEquipmentRequest request);
     Task<EquipmentDetailDto> UpdateAsync(int id, UpdateEquipmentRequest request);

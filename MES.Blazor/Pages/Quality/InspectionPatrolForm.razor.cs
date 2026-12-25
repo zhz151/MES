@@ -38,7 +38,7 @@ public partial class InspectionPatrolForm : IAsyncDisposable
     private List<string> _specOptions = new();
     private List<string> _sectionOptions = new();
 
-    /// <summary>在产单位/车间 候选（区域车间字典 ∪ 委外单位档案，允许手填）</summary>
+    /// <summary>在产单位/车间 候选（区域车间档案 ∪ 委外单位档案，允许手填）</summary>
     private InspectionPatrolPositionOptionsDto? _positionOptions;
 
     // ========== 照片 ==========

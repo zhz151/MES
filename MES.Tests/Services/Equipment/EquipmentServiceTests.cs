@@ -577,19 +577,17 @@ public class EquipmentServiceTests : TestBase
     // ========== 区域车间候选 ==========
 
     [Fact]
-    public async Task GetLocationOptionsAsync_字典项与台账值并集去重()
+    public async Task GetLocationOptionsAsync_区域车间档案项与台账值并集去重()
     {
         var ctx = CreateDbContext();
-        ctx.DictValueDefinitions.AddRange(
-            new MES.Data.Entities.Configuration.DictValueDefinition
+        ctx.WorkshopAreas.AddRange(
+            new MES.Data.Entities.Configuration.WorkshopArea
             {
-                DictKey = WorkshopAreaKeys.DictKey, Value = "WA001", DisplayName = "一车间",
-                DisplayOrder = 1, IsEnabled = true
+                Name = "一车间", DisplayOrder = 1, IsEnabled = true
             },
-            new MES.Data.Entities.Configuration.DictValueDefinition
+            new MES.Data.Entities.Configuration.WorkshopArea
             {
-                DictKey = WorkshopAreaKeys.DictKey, Value = "WA002", DisplayName = "二车间",
-                DisplayOrder = 2, IsEnabled = false
+                Name = "二车间", DisplayOrder = 2, IsEnabled = false
             });
         ctx.Equipment.AddRange(
             new EquipmentEntity { EquipmentCode = "EQ-001", EquipmentName = "车床", Location = "一车间" },
@@ -599,7 +597,7 @@ public class EquipmentServiceTests : TestBase
 
         var result = await svc.GetLocationOptionsAsync();
 
-        // 启用字典项「一车间」+ 台账独有值「三车间」；停用项「二车间」不出现
+        // 启用档案项「一车间」+ 台账独有值「三车间」；停用项「二车间」不出现
         result.Should().Contain("一车间").And.Contain("三车间").And.NotContain("二车间");
         result.Should().OnlyHaveUniqueItems();
     }

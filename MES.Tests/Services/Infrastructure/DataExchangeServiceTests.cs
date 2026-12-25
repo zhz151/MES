@@ -78,7 +78,8 @@ public class DataExchangeServiceTests : TestBase
         // 2026-12-25：新增「用户管理-登录日志」（LoginLog），原「其它-操作日志」更名「用户管理-操作日志」→ 92 → 93
         // 2026-12-25：删除「产品标准-工厂牌号化学成分」（ChemicalComposition）→ 93 → 92
         // 2026-12-25：删除「产品标准-工厂牌号化分验证规则」（ChemicalValidationRule）→ 92 → 91
-        DataExchangeRegistry.Registry.Should().HaveCount(91);
+        // 2026-12-25：新增「基础资料-区域车间」（WorkshopArea，自字典迁出为实体表）→ 91 → 92
+        DataExchangeRegistry.Registry.Should().HaveCount(92);
     }
 
     [Fact]
@@ -131,7 +132,7 @@ public class DataExchangeServiceTests : TestBase
     public void GetEntities_按上下文顺序排序()
     {
         var entities = DataExchangeRegistry.GetEntities();
-        entities.Should().HaveCount(91); // 2026-12-25：删除「产品标准-工厂牌号化学成分」（ChemicalComposition）→ 93 → 92；删除「化分验证规则」（ChemicalValidationRule）→ 92 → 91
+        entities.Should().HaveCount(92); // 2026-12-25：删除「产品标准-工厂牌号化学成分」（ChemicalComposition）→ 93 → 92；删除「化分验证规则」（ChemicalValidationRule）→ 92 → 91；新增「基础资料-区域车间」（WorkshopArea）→ 91 → 92
 
         // 上下文分组出现顺序须与 ContextOrder 完全一致（组内按名称升序）
         var actual = entities.Select(e => e.Context).ToList();

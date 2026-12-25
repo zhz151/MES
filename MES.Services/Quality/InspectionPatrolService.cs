@@ -394,13 +394,13 @@ public class InspectionPatrolService : IInspectionPatrolService
 
     public async Task<InspectionPatrolPositionOptionsDto> GetPositionOptionsAsync()
     {
-        // 在产单位候选 = 区域车间字典（启用） ∪ 委外单位档案（启用），去重保序：车间在前、档案在后
-        var workshopAreas = await _context.DictValueDefinitions
+        // 在产单位候选 = 区域车间档案（启用） ∪ 委外单位档案（启用），去重保序：车间在前、档案在后
+        var workshopAreas = await _context.WorkshopAreas
             .AsNoTracking()
-            .Where(d => d.DictKey == WorkshopAreaKeys.DictKey && d.IsEnabled)
+            .Where(d => d.IsEnabled)
             .OrderBy(d => d.DisplayOrder)
-            .ThenBy(d => d.DisplayName)
-            .Select(d => d.DisplayName)
+            .ThenBy(d => d.Name)
+            .Select(d => d.Name)
             .ToListAsync();
 
         var vendors = await _context.OutsourceVendorProfiles

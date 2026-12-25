@@ -451,7 +451,7 @@ public partial class Equipments
 
     private async Task LoadWorkshopAreaOptionsAsync()
     {
-        // 候选 = 区域车间字典启用项 ∪ 设备台账现有值（允许手填档案外值）
+        // 候选 = 区域车间档案启用项 ∪ 设备台账现有值（允许手填档案外值）
         var result = await EquipmentService.GetLocationOptionsAsync();
         _workshopAreaOptions = result.Success && result.Data != null ? result.Data : new List<string>();
     }

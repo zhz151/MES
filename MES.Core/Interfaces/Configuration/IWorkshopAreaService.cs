@@ -5,7 +5,8 @@ using MES.Core.Models;
 namespace MES.Core.Interfaces.Configuration;
 
 /// <summary>
-/// 区域车间（本厂车间/区域）服务接口。底层复用通用字典 DictValueDefinition。
+/// 区域车间（本厂车间/区域）服务接口。
+/// 2026-12-25 起存储为独立实体表 WorkshopArea（原通用字典 DictKey=WorkshopArea 已迁出并删除）。
 /// </summary>
 public interface IWorkshopAreaService
 {

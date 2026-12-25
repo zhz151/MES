@@ -101,7 +101,7 @@ public class EquipmentController : ControllerBase
     }
 
     /// <summary>
-    /// 区域车间候选（区域车间字典 ∪ 设备台账现有值），供新建页/列表页行内下拉。
+    /// 区域车间候选（区域车间档案启用项 ∪ 设备台账现有值），供新建页/列表页行内下拉。
     /// </summary>
     [HttpGet("location-options")]
     [Authorize(Roles = Roles.Policies.EquipmentView)]

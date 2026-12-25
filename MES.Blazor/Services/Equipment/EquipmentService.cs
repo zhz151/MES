@@ -75,7 +75,7 @@ public class EquipmentService
         catch (Exception ex) { return ApiResponse<List<EquipmentOptionDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
-    /// <summary>区域车间候选（字典启用项 ∪ 设备台账现有值），允许手填档案外值</summary>
+    /// <summary>区域车间候选（区域车间档案启用项 ∪ 设备台账现有值），允许手填档案外值</summary>
     public async Task<ApiResponse<List<string>>> GetLocationOptionsAsync()
     {
         try

@@ -30,7 +30,7 @@ public interface IInspectionPatrolService
     /// <summary>按生产批号查询批次信息（前端自动带出工单号/牌号/规格/生产模式）</summary>
     Task<InspectionPatrolLookupResultDto?> LookupBatchAsync(string batchNo);
 
-    /// <summary>在产单位·车间候选（区域车间字典 ∪ 委外单位档案，允许手填档案外值）</summary>
+    /// <summary>在产单位·车间候选（区域车间档案 ∪ 委外单位档案，允许手填档案外值）</summary>
     Task<InspectionPatrolPositionOptionsDto> GetPositionOptionsAsync();
 
     // ---------- 附件 ----------
@@ -111,6 +111,6 @@ public class InspectionPatrolProcessGroupOption
 /// </summary>
 public class InspectionPatrolPositionOptionsDto
 {
-    /// <summary>在产单位/车间候选（区域车间字典 ∪ 委外单位档案，去重保序，允许手填档案外值）</summary>
+    /// <summary>在产单位/车间候选（区域车间档案 ∪ 委外单位档案，去重保序，允许手填档案外值）</summary>
     public List<string> ProductionUnits { get; set; } = new();
 }

@@ -482,7 +482,7 @@ public static class DbInitializer
 
         // ========== 8f. Initialize Dict Value Definitions（字典显示配置）——幂等 ==========
         // 仅含无专门配置表的 10 个字典（紧急度/产类/流转/关注目标/NCR责任类别/原锁类型/NCR处置方式/交态附录/入库来源/报工职责）；
-        // 工段/生产模式/区域车间由各自专门配置表管理（StandardWorkDays/ProcessDefinitions/字典专用页+迁移），不在此重复 seed，避免双入口。
+        // 工段/生产模式/区域车间由各自专门配置表管理（StandardWorkDays/ProcessDefinitions/WorkshopAreas 实体表），不在此重复 seed，避免双入口。
         if (!context.DictValueDefinitions.Any())
         {
             var dictRows = new List<DictValueDefinition>();

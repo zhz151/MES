@@ -102,7 +102,7 @@
                 </MudItem>
 
                 <MudItem xs="12" sm="6" md="3">
-                    @* 在产单位/车间：区域车间字典 ∪ 委外单位档案候选，允许手填 *@
+                    @* 在产单位/车间：区域车间档案 ∪ 委外单位档案候选，允许手填 *@
                     <MudAutocomplete T="string" Label="在产单位/车间" Value="_form.ProductionUnit"
                                      ValueChanged="OnProductionUnitChanged"
                                      SearchFunc="@(kw => SearchOptionAsync(_positionOptions?.ProductionUnits, kw))"
