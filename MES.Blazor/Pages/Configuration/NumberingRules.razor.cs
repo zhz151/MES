@@ -44,8 +44,81 @@ public partial class NumberingRules
             .Split(',')
             .Any(user.IsInRole);
 
+        await InitColumnsAsync();
         await LoadAsync();
     }
+
+    // ========== 列显示管理 ==========
+
+    private const string ColumnPrefsKey = "numbering_rules";
+
+    private List<ColumnDef> _allColumns = new();
+    private List<ColumnDef> _visibleColumns => _allColumns.Where(c => c.Visible).ToList();
+
+    private static List<ColumnDef> GetAllColumnDefs() => new()
+    {
+        new() { Key = "DisplayOrder",        Width = "60", Label = "显示顺序",     SortKey = "displayorder" },
+        new() { Key = "DisplayName",         Width = "60", Label = "规则名称",     SortKey = "displayname" },
+        new() { Key = "RuleKey",             Width = "60", Label = "规则Key",      SortKey = "rulekey" },
+        new() { Key = "Prefix",              Width = "60", Label = "编号前缀",     SortKey = "prefix" },
+        new() { Key = "DateFormat",          Width = "60", Label = "日期格式",     SortKey = "dateformat" },
+        new() { Key = "PrefixDateSeparator", Width = "60", Label = "前缀日期分隔符", SortKey = "prefixdateseparator" },
+        new() { Key = "SeqSeparator",        Width = "60", Label = "流水分隔符",   SortKey = "seqseparator" },
+        new() { Key = "SeqDigits",           Width = "60", Label = "流水位数",     SortKey = "seqdigits" },
+        new() { Key = "SampleText",          Width = "60", Label = "示例编号",     SortKey = "sampletext" },
+        new() { Key = "MaxLength",           Width = "60", Label = "最大长度",     SortKey = "maxlength" },
+        new() { Key = "Remark",              Width = "60", Label = "备注",         SortKey = "remark" },
+    };
+
+    private async Task InitColumnsAsync()
+    {
+        _allColumns = GetAllColumnDefs();
+        var saved = await ColumnPrefs.LoadAsync(ColumnPrefsKey, null);
+        if (saved.Count > 0)
+        {
+            foreach (var s in saved)
+            {
+                var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (match != null)
+                {
+                    match.Visible = s.Visible;
+                    match.UserWidth = s.UserWidth;
+                }
+            }
+            var reordered = new List<ColumnDef>();
+            foreach (var s in saved)
+            {
+                var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (match != null && !reordered.Contains(match))
+                    reordered.Add(match);
+            }
+            foreach (var c in _allColumns)
+            {
+                if (!reordered.Contains(c))
+                    reordered.Add(c);
+            }
+            _allColumns = reordered;
+        }
+    }
+
+    private async Task OnColumnToggle(ColumnDef col) => await SaveColumnPrefs();
+
+    private async Task SaveColumnPrefs()
+    {
+        await ColumnPrefs.SaveAsync(ColumnPrefsKey, null, _allColumns);
+    }
+
+    private async Task ResetColumnDisplay()
+    {
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
+        await SaveColumnPrefs();
+    }
+
+    private async Task MoveColumnUp(ColumnDef col) => await SaveColumnPrefs();
+
+    private async Task MoveColumnDown(ColumnDef col) => await SaveColumnPrefs();
 
     private async Task LoadAsync()
     {

@@ -101,7 +101,7 @@ public class GradePhysicalPropertyService : IGradePhysicalPropertyService
             .AsNoTracking()
             .FirstOrDefaultAsync(g => g.Id == id);
         if (entity == null)
-            throw new BusinessException("牌号物理性能不存在");
+            throw new BusinessException("标准牌号物理性能不存在");
         return ToPhysicalPropertyDto(entity);
     }
 
@@ -138,7 +138,7 @@ public class GradePhysicalPropertyService : IGradePhysicalPropertyService
         var entity = await _context.GradePhysicalProperties
             .FirstOrDefaultAsync(g => g.Id == id);
         if (entity == null)
-            throw new BusinessException("牌号物理性能不存在");
+            throw new BusinessException("标准牌号物理性能不存在");
 
         var gradeChanged = request.StandardGrade != entity.StandardGrade ||
             request.StandardGradeCategory != entity.StandardGradeCategory;
@@ -172,7 +172,7 @@ public class GradePhysicalPropertyService : IGradePhysicalPropertyService
         var entity = await _context.GradePhysicalProperties
             .FirstOrDefaultAsync(g => g.Id == id);
         if (entity == null)
-            throw new BusinessException("牌号物理性能不存在");
+            throw new BusinessException("标准牌号物理性能不存在");
         _context.GradePhysicalProperties.Remove(entity);
         await _context.SaveChangesAsync();
     }

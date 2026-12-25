@@ -245,9 +245,33 @@ input[type="number"]::-webkit-outer-spin-button {
     overflow: hidden !important;
 }
 
-.mud-select-item {
-    white-space: normal !important;
-    word-break: break-word !important;
+/* ============================================================
+   全局字体/字号统一（2026-12-25）
+   - 字体族沿用 html,body（Helvetica Neue / Arial / 仿宋…），弹层/警示/消息条统一 inherit
+   - 字号统一 0.875rem（root 17px 下 ≈14.9px）：与输入框 .mud-input-text、表格单元格 .mud-table-cell 一致
+     · 下拉/自动完成/多选弹层选项（MudPopover 内 MudListItem，原继承 body 17px）
+     · MudAlert 警示条（原继承 body 17px）
+     · MudSnackbar 消息条（原继承 body 17px）
+   - 表单校验提示 .mud-input-helper-text 保持 MudBlazor 默认 0.75rem（root 17px 下 ≈12.8px）
+   ============================================================ */
+
+.mud-popover .mud-list-item,
+.mud-popover .mud-list-item-text,
+.mud-popover .mud-list-item-icon {
+    font-family: inherit !important;
+    font-size: 0.875rem !important;
+}
+
+.mud-alert,
+.mud-alert .mud-alert-message {
+    font-family: inherit !important;
+    font-size: 0.875rem !important;
+}
+
+.mud-snackbar,
+.mud-snackbar .mud-snackbar-content-message {
+    font-family: inherit !important;
+    font-size: 0.875rem !important;
 }
 
 /* 操作工/检验员多选下拉：表格内单元格空间有限，弹层加宽避免人员名被截断 */
@@ -301,6 +325,8 @@ input[type="number"]::-webkit-outer-spin-button {
 .cell-enum-select-popover .mud-list-item-text {
     white-space: nowrap !important;
 }
+
+/* 原先的 .near-grade-select-popover 字号覆写已由上方「全局字体/字号统一」段统一生效 */
 
 /* 操作工/检验员多选输入框：突破 compact-input 130px 上限，加宽让多人姓名可见；压缩姓名与边框/箭头间距 */
 .operator-input.compact-input {

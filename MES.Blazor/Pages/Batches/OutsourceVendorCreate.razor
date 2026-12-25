@@ -4,6 +4,7 @@
 @inject WorkshopAreaService WorkshopAreaSvc
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
+@inject ColumnPrefsService ColumnPrefs
 @attribute [Authorize(Roles = Roles.Policies.BatchEdit)]
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4">
@@ -27,108 +28,137 @@
             </div>
             <MudText Typo="Typo.caption" Class="ml-1 mb-3 d-block">委外工段可多选；勾选「全工段」表示该单位可承接全部工段（与具体工段、与「本厂」互斥）。保存时按「单位 × 工段」逐条建档。</MudText>
 
+            <div class="list-toolbar mb-2"><div class="d-flex align-center">
+                <ColumnDisplaySelect Columns="_allColumns"
+                                     OnColumnToggle="OnColumnToggle"
+                                     OnMoveUp="MoveColumnUp"
+                                     OnMoveDown="MoveColumnDown" />
+                <MudButton Variant="Variant.Text" Size="Size.Small"
+                           Color="Color.Default"
+                           StartIcon="@Icons.Material.Filled.RestartAlt"
+                           OnClick="ResetColumnDisplay" Class="ml-2">
+                    重置
+                </MudButton>
+            </div></div>
+
             <div id="outsource-vendor-create-table" style="overflow-x: auto;">
-                <MudTable T="VendorRow" Items="@rows" Dense="true" Hover="true" Elevation="0" Class="auto-table">
+                <MudTable T="VendorRow" Items="@rows" Dense="true" Hover="true" Elevation="0" Class="mt-0 auto-table">
                     <HeaderContent>
-                        <MudTh Style="width:50px;">行号</MudTh>
-                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">委外单位<span class="required-star">*</span></div></MudTh>
-                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:160px;">委外单位全称</div></MudTh>
-                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:240px;">委外工段<span class="required-star">*</span></div></MudTh>
-                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">本厂</div></MudTh>
-                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">联系人</div></MudTh>
-                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">联系电话</div></MudTh>
-                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">启用</div></MudTh>
-                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:240px;">备注</div></MudTh>
-                        <MudTh Style="width:60px;">操作</MudTh>
+                        @foreach (var col in _visibleColumns)
+                        {
+                            <MudTh>
+                                <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">@col.Label
+                                @if (col.IsRequired)
+                                {
+                                    <span class="required-star">*</span>
+                                }
+                                </div>
+                            </MudTh>
+                        }
+                        <MudTh Style="width:100px;">操作</MudTh>
                     </HeaderContent>
                     <RowTemplate Context="row">
-                        <MudTd Class="text-center">
-                            <MudText Typo="Typo.body2">@row.Sequence</MudText>
-                        </MudTd>
-                        <MudTd>
-                            @if (row.IsWorkshop)
-                            {
-                                @* 本厂模式：单位为「区域车间」字典候选，允许手填字典外值 *@
-                                <MudAutocomplete T="string"
-                                                 Value="row.VendorName"
-                                                 ValueChanged="(string v) => row.VendorName = v ?? string.Empty"
-                                                 SearchFunc="@SearchWorkshopAreaAsync"
-                                                 Dense="true"
-                                                 Variant="Variant.Outlined"
-                                                 Size="Size.Small"
-                                                 CoerceValue="true"
-                                                 ResetValueOnEmptyText="false"
-                                                 MaxItems="@int.MaxValue" />
-                            }
-                            else
-                            {
-                                <MudTextField T="string"
-                                              @bind-Value="row.VendorName"
-                                              Dense="true"
-                                              Variant="Variant.Outlined"
-                                              Size="Size.Small"
-                                              MaxLength="100" />
-                            }
-                        </MudTd>
-                        <MudTd>
-                            <MudTextField T="string"
-                                          @bind-Value="row.VendorFullName"
-                                          Dense="true"
-                                          Variant="Variant.Outlined"
-                                          Size="Size.Small"
-                                          Placeholder="留空自动生成"
-                                          MaxLength="150" />
-                        </MudTd>
-                        <MudTd>
-                            <MudSelect T="string"
-                                       MultiSelection="true"
-                                       SelectedValues="row.SectionNames"
-                                       SelectedValuesChanged="(IEnumerable<string?> v) => OnSectionsChanged(row, v)"
-                                       ToStringFunc="@SectionText"
-                                       Delimiter="，"
-                                       Dense="true"
-                                       Variant="Variant.Outlined"
-                                       Placeholder="选择委外工段（可多选）">
-                                @* MudSelectItem 无 Text 参数，显示文本必须走 ChildContent；闭合框文本由 ToStringFunc 转中文 *@
-                                <MudSelectItem Value="@OutsourceVendorSections.All">全工段</MudSelectItem>
-                                @foreach (var k in SectionKeys.All)
+                        @foreach (var col in _visibleColumns)
+                        {
+                            <MudTd Class="@(col.Key == "Sequence" ? "text-center" : col.GetAlignClass())">
+                                @if (col.Key == "Sequence")
                                 {
-                                    <MudSelectItem Value="@k">@SectionDisplayHelper.GetSectionNameText(k)</MudSelectItem>
+                                    <MudText Typo="Typo.body2">@row.Sequence</MudText>
                                 }
-                            </MudSelect>
-                        </MudTd>
-                        <MudTd>
-                            <MudCheckBox T="bool"
-                                         Value="row.IsWorkshop"
-                                         ValueChanged="(bool v) => OnWorkshopChanged(row, v)" />
-                        </MudTd>
-                        <MudTd>
-                            <MudTextField T="string"
-                                          @bind-Value="row.ContactPerson"
-                                          Dense="true"
-                                          Variant="Variant.Outlined"
-                                          Size="Size.Small"
-                                          MaxLength="50" />
-                        </MudTd>
-                        <MudTd>
-                            <MudTextField T="string"
-                                          @bind-Value="row.ContactPhone"
-                                          Dense="true"
-                                          Variant="Variant.Outlined"
-                                          Size="Size.Small"
-                                          MaxLength="50" />
-                        </MudTd>
-                        <MudTd>
-                            <MudCheckBox T="bool" Value="row.IsActive" ValueChanged="(bool v) => row.IsActive = v" />
-                        </MudTd>
-                        <MudTd>
-                            <MudTextField T="string"
-                                          @bind-Value="row.Remark"
-                                          Dense="true"
-                                          Variant="Variant.Outlined"
-                                          Size="Size.Small"
-                                          MaxLength="500" />
-                        </MudTd>
+                                else if (col.Key == "VendorName")
+                                {
+                                    @if (row.IsWorkshop)
+                                    {
+                                        @* 本厂模式：单位为「区域车间」字典候选，允许手填字典外值 *@
+                                        <MudAutocomplete T="string"
+                                                         Value="row.VendorName"
+                                                         ValueChanged="(string v) => row.VendorName = v ?? string.Empty"
+                                                         SearchFunc="@SearchWorkshopAreaAsync"
+                                                         Dense="true"
+                                                         Variant="Variant.Outlined"
+                                                         Size="Size.Small"
+                                                         CoerceValue="true"
+                                                         ResetValueOnEmptyText="false"
+                                                         MaxItems="@int.MaxValue" />
+                                    }
+                                    else
+                                    {
+                                        <MudTextField T="string"
+                                                      @bind-Value="row.VendorName"
+                                                      Dense="true"
+                                                      Variant="Variant.Outlined"
+                                                      Size="Size.Small"
+                                                      MaxLength="100" />
+                                    }
+                                }
+                                else if (col.Key == "VendorFullName")
+                                {
+                                    <MudTextField T="string"
+                                                  @bind-Value="row.VendorFullName"
+                                                  Dense="true"
+                                                  Variant="Variant.Outlined"
+                                                  Size="Size.Small"
+                                                  Placeholder="留空自动生成"
+                                                  MaxLength="150" />
+                                }
+                                else if (col.Key == "SectionNames")
+                                {
+                                    <MudSelect T="string"
+                                               MultiSelection="true"
+                                               SelectedValues="row.SectionNames"
+                                               SelectedValuesChanged="(IEnumerable<string?> v) => OnSectionsChanged(row, v)"
+                                               ToStringFunc="@SectionText"
+                                               Delimiter="，"
+                                               Dense="true"
+                                               Variant="Variant.Outlined"
+                                               Placeholder="选择委外工段（可多选）">
+                                        @* MudSelectItem 无 Text 参数，显示文本必须走 ChildContent；闭合框文本由 ToStringFunc 转中文 *@
+                                        <MudSelectItem Value="@OutsourceVendorSections.All">全工段</MudSelectItem>
+                                        @foreach (var k in SectionKeys.All)
+                                        {
+                                            <MudSelectItem Value="@k">@SectionDisplayHelper.GetSectionNameText(k)</MudSelectItem>
+                                        }
+                                    </MudSelect>
+                                }
+                                else if (col.Key == "IsWorkshop")
+                                {
+                                    <MudCheckBox T="bool"
+                                                 Value="row.IsWorkshop"
+                                                 ValueChanged="(bool v) => OnWorkshopChanged(row, v)" />
+                                }
+                                else if (col.Key == "ContactPerson")
+                                {
+                                    <MudTextField T="string"
+                                                  @bind-Value="row.ContactPerson"
+                                                  Dense="true"
+                                                  Variant="Variant.Outlined"
+                                                  Size="Size.Small"
+                                                  MaxLength="50" />
+                                }
+                                else if (col.Key == "ContactPhone")
+                                {
+                                    <MudTextField T="string"
+                                                  @bind-Value="row.ContactPhone"
+                                                  Dense="true"
+                                                  Variant="Variant.Outlined"
+                                                  Size="Size.Small"
+                                                  MaxLength="50" />
+                                }
+                                else if (col.Key == "IsActive")
+                                {
+                                    <MudCheckBox T="bool" Value="row.IsActive" ValueChanged="(bool v) => row.IsActive = v" />
+                                }
+                                else if (col.Key == "Remark")
+                                {
+                                    <MudTextField T="string"
+                                                  @bind-Value="row.Remark"
+                                                  Dense="true"
+                                                  Variant="Variant.Outlined"
+                                                  Size="Size.Small"
+                                                  MaxLength="500" />
+                                }
+                            </MudTd>
+                        }
                         <MudTd>
                             @if (rows.Count > 1)
                             {
@@ -149,6 +179,75 @@
     private List<VendorRow> rows = new();
     private bool isSubmitting;
 
+    // ========== 列显示管理 ==========
+
+    private const string ColumnPrefsKey = "outsource_vendor_create";
+    private List<ColumnDef> _allColumns = new();
+    private List<ColumnDef> _visibleColumns => _allColumns.Where(c => c.Visible).ToList();
+
+    private static List<ColumnDef> GetAllColumnDefs() => new()
+    {
+        new() { Key = "Sequence",        Width = "60", Label = "行号" },
+        new() { Key = "VendorName",      Width = "60", Label = "委外单位",       IsRequired = true },
+        new() { Key = "VendorFullName",  Width = "60", Label = "委外单位全称" },
+        new() { Key = "SectionNames",    Width = "60", Label = "委外工段",       IsRequired = true },
+        new() { Key = "IsWorkshop",      Width = "60", Label = "本厂" },
+        new() { Key = "ContactPerson",   Width = "60", Label = "联系人" },
+        new() { Key = "ContactPhone",    Width = "60", Label = "联系电话" },
+        new() { Key = "IsActive",        Width = "60", Label = "启用" },
+        new() { Key = "Remark",          Width = "60", Label = "备注" },
+    };
+
+    private async Task InitColumnsAsync()
+    {
+        _allColumns = GetAllColumnDefs();
+        var saved = await ColumnPrefs.LoadAsync(ColumnPrefsKey, null);
+        if (saved.Count > 0)
+        {
+            foreach (var s in saved)
+            {
+                var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (match != null)
+                {
+                    match.Visible = s.Visible;
+                    match.UserWidth = s.UserWidth;
+                }
+            }
+            var reordered = new List<ColumnDef>();
+            foreach (var s in saved)
+            {
+                var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (match != null && !reordered.Contains(match))
+                    reordered.Add(match);
+            }
+            foreach (var c in _allColumns)
+            {
+                if (!reordered.Contains(c))
+                    reordered.Add(c);
+            }
+            _allColumns = reordered;
+        }
+    }
+
+    private async Task OnColumnToggle(ColumnDef col) => await SaveColumnPrefs();
+
+    private async Task SaveColumnPrefs()
+    {
+        await ColumnPrefs.SaveAsync(ColumnPrefsKey, null, _allColumns);
+    }
+
+    private async Task ResetColumnDisplay()
+    {
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
+        await SaveColumnPrefs();
+    }
+
+    private async Task MoveColumnUp(ColumnDef col) => await SaveColumnPrefs();
+
+    private async Task MoveColumnDown(ColumnDef col) => await SaveColumnPrefs();
+
     private class VendorRow
     {
         public int Sequence { get; set; }
@@ -168,6 +267,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        await InitColumnsAsync();
         await LoadWorkshopAreaOptionsAsync();
         AddRow();
     }

@@ -30,8 +30,158 @@ public partial class EntrustedInbound
     private List<PackagingInboundOptionDto> _packagingOptions = new();
     private bool _saving;
 
+    // ========== 列显示管理（成品区） ==========
+
+    private const string FinishedColumnPrefsKey = "entrusted_inbound_finished";
+    private List<ColumnDef> _finishedColumns = new();
+    private List<ColumnDef> _visibleFinishedColumns => _finishedColumns.Where(c => c.Visible).ToList();
+
+    private static List<ColumnDef> GetFinishedColumnDefs() => new()
+    {
+        new() { Key = "InboundDate",               Width = "60", Label = "入库日期", IsRequired = true },
+        new() { Key = "InboundType",               Width = "60", Label = "入库类型" },
+        new() { Key = "PackagingNo",               Width = "60", Label = "包装编号" },
+        new() { Key = "ProcessingBatchNo",         Width = "60", Label = "生产批号" },
+        new() { Key = "OrderLineNo",               Width = "60", Label = "加工单号", IsRequired = true },
+        new() { Key = "CustomerName",              Width = "60", Label = "委托客户" },
+        new() { Key = "MaterialForm",              Width = "60", Label = "来料形态" },
+        new() { Key = "StandardGrade",             Width = "60", Label = "标准牌号" },
+        new() { Key = "PlantGrade",                Width = "60", Label = "工厂牌号" },
+        new() { Key = "Specification",             Width = "60", Label = "规格" },
+        new() { Key = "ManufacturingStatus",       Width = "60", Label = "制造状态" },
+        new() { Key = "ManufacturingStatusAppendix", Width = "60", Label = "制态附录" },
+        new() { Key = "InitialQuantity",           Width = "60", Label = "支数", IsRequired = true },
+        new() { Key = "InitialWeight",             Width = "60", Label = "重量(kg)", IsRequired = true },
+        new() { Key = "Remark",                    Width = "60", Label = "备注" },
+    };
+
+    private async Task InitFinishedColumnsAsync()
+    {
+        _finishedColumns = GetFinishedColumnDefs();
+        var saved = await ColumnPrefs.LoadAsync(FinishedColumnPrefsKey, null);
+        if (saved.Count > 0)
+        {
+            foreach (var s in saved)
+            {
+                var match = _finishedColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (match != null)
+                {
+                    match.Visible = s.Visible;
+                    match.UserWidth = s.UserWidth;
+                }
+            }
+            var reordered = new List<ColumnDef>();
+            foreach (var s in saved)
+            {
+                var match = _finishedColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (match != null && !reordered.Contains(match))
+                    reordered.Add(match);
+            }
+            foreach (var c in _finishedColumns)
+            {
+                if (!reordered.Contains(c))
+                    reordered.Add(c);
+            }
+            _finishedColumns = reordered;
+        }
+    }
+
+    private async Task OnFinishedColumnToggle(ColumnDef col) => await SaveFinishedColumnPrefs();
+
+    private async Task SaveFinishedColumnPrefs()
+    {
+        await ColumnPrefs.SaveAsync(FinishedColumnPrefsKey, null, _finishedColumns);
+    }
+
+    private async Task ResetFinishedColumnDisplay()
+    {
+        var defaults = GetFinishedColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _finishedColumns);
+        _finishedColumns = defaults;
+        await SaveFinishedColumnPrefs();
+    }
+
+    private async Task MoveFinishedColumnUp(ColumnDef col) => await SaveFinishedColumnPrefs();
+
+    private async Task MoveFinishedColumnDown(ColumnDef col) => await SaveFinishedColumnPrefs();
+
+    // ========== 列显示管理（来料区） ==========
+
+    private const string RawColumnPrefsKey = "entrusted_inbound_raw";
+    private List<ColumnDef> _rawColumns = new();
+    private List<ColumnDef> _visibleRawColumns => _rawColumns.Where(c => c.Visible).ToList();
+
+    private static List<ColumnDef> GetRawColumnDefs() => new()
+    {
+        new() { Key = "OrderLineNo",               Width = "60", Label = "加工单号", IsRequired = true },
+        new() { Key = "InboundType",               Width = "60", Label = "入库类型" },
+        new() { Key = "CustomerName",              Width = "60", Label = "委托客户" },
+        new() { Key = "MaterialForm",              Width = "60", Label = "来料形态" },
+        new() { Key = "StandardGrade",             Width = "60", Label = "标准牌号" },
+        new() { Key = "PlantGrade",                Width = "60", Label = "工厂牌号" },
+        new() { Key = "Specification",             Width = "60", Label = "规格" },
+        new() { Key = "ManufacturingStatus",       Width = "60", Label = "制造状态" },
+        new() { Key = "ManufacturingStatusAppendix", Width = "60", Label = "制态附录" },
+        new() { Key = "InitialQuantity",           Width = "60", Label = "支数", IsRequired = true },
+        new() { Key = "InitialWeight",             Width = "60", Label = "重量(kg)", IsRequired = true },
+        new() { Key = "InboundDate",               Width = "60", Label = "入库日期", IsRequired = true },
+        new() { Key = "Remark",                    Width = "60", Label = "备注" },
+    };
+
+    private async Task InitRawColumnsAsync()
+    {
+        _rawColumns = GetRawColumnDefs();
+        var saved = await ColumnPrefs.LoadAsync(RawColumnPrefsKey, null);
+        if (saved.Count > 0)
+        {
+            foreach (var s in saved)
+            {
+                var match = _rawColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (match != null)
+                {
+                    match.Visible = s.Visible;
+                    match.UserWidth = s.UserWidth;
+                }
+            }
+            var reordered = new List<ColumnDef>();
+            foreach (var s in saved)
+            {
+                var match = _rawColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (match != null && !reordered.Contains(match))
+                    reordered.Add(match);
+            }
+            foreach (var c in _rawColumns)
+            {
+                if (!reordered.Contains(c))
+                    reordered.Add(c);
+            }
+            _rawColumns = reordered;
+        }
+    }
+
+    private async Task OnRawColumnToggle(ColumnDef col) => await SaveRawColumnPrefs();
+
+    private async Task SaveRawColumnPrefs()
+    {
+        await ColumnPrefs.SaveAsync(RawColumnPrefsKey, null, _rawColumns);
+    }
+
+    private async Task ResetRawColumnDisplay()
+    {
+        var defaults = GetRawColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _rawColumns);
+        _rawColumns = defaults;
+        await SaveRawColumnPrefs();
+    }
+
+    private async Task MoveRawColumnUp(ColumnDef col) => await SaveRawColumnPrefs();
+
+    private async Task MoveRawColumnDown(ColumnDef col) => await SaveRawColumnPrefs();
+
     protected override async Task OnInitializedAsync()
     {
+        await InitFinishedColumnsAsync();
+        await InitRawColumnsAsync();
         _rows.Add(NewRow());
         if (IsFinished)
         {

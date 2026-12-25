@@ -6,6 +6,7 @@
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
+@inject ColumnPrefsService ColumnPrefs
 @attribute [Authorize(Roles = Roles.Policies.QualityEdit)]
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4">
@@ -62,37 +63,55 @@
                     </div>
                     @if (_showPendingRecords)
                     {
+                        <div class="list-toolbar mb-2">
+                            <div class="d-flex align-center">
+                                <ColumnDisplaySelect Columns="_allPendingColumns"
+                                                     OnColumnToggle="OnPendingColumnToggle"
+                                                     OnMoveUp="MovePendingColumnUp"
+                                                     OnMoveDown="MovePendingColumnDown" />
+                                <MudButton Variant="Variant.Text" Size="Size.Small"
+                                           Color="Color.Default"
+                                           StartIcon="@Icons.Material.Filled.RestartAlt"
+                                           OnClick="ResetPendingColumnDisplay" Class="ml-2">
+                                    重置
+                                </MudButton>
+                            </div>
+                        </div>
                         <div style="overflow-x: auto; overflow-y: auto; margin-top: 8px; max-height: 25vh;">
                             <MudTable T="PendingNdtInspectionRecordDto" Items="@_pendingRecords"
-                                      Dense="true" Hover="true" Elevation="0" Class="auto-table">
+                                      Dense="true" Hover="true" Elevation="0" Class="mt-0 auto-table">
                                 <HeaderContent>
-                                    <MudTh>检验日期</MudTh>
-                                    <MudTh>检验项目</MudTh>
-                                    <MudTh>生产批号</MudTh>
-                                    <MudTh>关联工单号</MudTh>
-                                    <MudTh>检验员</MudTh>
-                                    <MudTh>制造规格</MudTh>
-                                    <MudTh>产类</MudTh>
-                                    <MudTh>检验支数</MudTh>
-                                    <MudTh>合格支数</MudTh>
-                                    <MudTh>次品支数</MudTh>
-                                    <MudTh>定尺</MudTh>
-                                    <MudTh>定尺长度</MudTh>
-                                    <MudTh>操作</MudTh>
+                                    @foreach (var col in _visiblePendingColumns)
+                                    {
+                                        <MudTh>
+                                            <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">@col.Label
+                                            @if (col.IsRequired)
+                                            {
+                                                <span class="required-star">*</span>
+                                            }
+                                            </div>
+                                        </MudTh>
+                                    }
+                                    <MudTh Style="width:100px;">操作</MudTh>
                                 </HeaderContent>
                                 <RowTemplate>
-                                    <MudTd>@context.InspectionDate.ToString("yyyy-MM-dd")</MudTd>
-                                    <MudTd>@GetInspectionTypeText(context.InspectionType)</MudTd>
-                                    <MudTd>@context.ProductionBatchNo</MudTd>
-                                    <MudTd>@(string.IsNullOrWhiteSpace(context.WorkOrderNo) ? "-" : context.WorkOrderNo)</MudTd>
-                                    <MudTd>@(string.IsNullOrWhiteSpace(context.Inspector) ? "-" : context.Inspector)</MudTd>
-                                    <MudTd>@(string.IsNullOrWhiteSpace(context.ManufacturingSpec) ? "-" : context.ManufacturingSpec)</MudTd>
-                                    <MudTd>@(ProductStatuses.ToChinese(context.ProductStatus) ?? "-")</MudTd>
-                                    <MudTd Class="text-center">@(context.Quantity?.ToString() ?? "-")</MudTd>
-                                    <MudTd Class="text-center">@(context.QualifiedQuantity?.ToString() ?? "-")</MudTd>
-                                    <MudTd Class="text-center">@(context.DefectTotalQuantity?.ToString() ?? "-")</MudTd>
-                                    <MudTd>@(context.IsFixedLength ? "是" : "否")</MudTd>
-                                    <MudTd>@(string.IsNullOrWhiteSpace(context.FixedLength) ? "-" : context.FixedLength)</MudTd>
+                                    @foreach (var col in _visiblePendingColumns)
+                                    {
+                                        <MudTd Class="@(col.Key == "Quantity" || col.Key == "QualifiedQuantity" || col.Key == "DefectTotalQuantity" ? "text-center" : col.GetAlignClass())">
+                                            @if (col.Key == "InspectionDate") { @context.InspectionDate.ToString("yyyy-MM-dd") }
+                                            else if (col.Key == "InspectionType") { @GetInspectionTypeText(context.InspectionType) }
+                                            else if (col.Key == "ProductionBatchNo") { @context.ProductionBatchNo }
+                                            else if (col.Key == "WorkOrderNo") { @(string.IsNullOrWhiteSpace(context.WorkOrderNo) ? "-" : context.WorkOrderNo) }
+                                            else if (col.Key == "Inspector") { @(string.IsNullOrWhiteSpace(context.Inspector) ? "-" : context.Inspector) }
+                                            else if (col.Key == "ManufacturingSpec") { @(string.IsNullOrWhiteSpace(context.ManufacturingSpec) ? "-" : context.ManufacturingSpec) }
+                                            else if (col.Key == "ProductStatus") { @(ProductStatuses.ToChinese(context.ProductStatus) ?? "-") }
+                                            else if (col.Key == "Quantity") { @(context.Quantity?.ToString() ?? "-") }
+                                            else if (col.Key == "QualifiedQuantity") { @(context.QualifiedQuantity?.ToString() ?? "-") }
+                                            else if (col.Key == "DefectTotalQuantity") { @(context.DefectTotalQuantity?.ToString() ?? "-") }
+                                            else if (col.Key == "IsFixedLength") { @(context.IsFixedLength ? "是" : "否") }
+                                            else if (col.Key == "FixedLength") { @(string.IsNullOrWhiteSpace(context.FixedLength) ? "-" : context.FixedLength) }
+                                        </MudTd>
+                                    }
                                     <MudTd>
                                         <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small"
                                                    StartIcon="@Icons.Material.Filled.Add"
@@ -112,6 +131,16 @@
                 @if (_rows.Any())
                 {
                     <div class="d-flex align-center mb-2">
+                        <ColumnDisplaySelect Columns="_allEntryColumns"
+                                             OnColumnToggle="OnEntryColumnToggle"
+                                             OnMoveUp="MoveEntryColumnUp"
+                                             OnMoveDown="MoveEntryColumnDown" />
+                        <MudButton Variant="Variant.Text" Size="Size.Small"
+                                   Color="Color.Default"
+                                   StartIcon="@Icons.Material.Filled.RestartAlt"
+                                   OnClick="ResetEntryColumnDisplay" Class="ml-2">
+                            重置
+                        </MudButton>
                         <MudSpacer />
                         <MudText Typo="Typo.body2">共 @_rows.Count 行</MudText>
                         <MudButton Variant="Variant.Text" Size="Size.Small"
@@ -124,7 +153,7 @@
                     <div class="table-scroll">
                         @{
                             var _groupHeaders = GetGroupHeaders();
-                            var _totalTableWidth = _columns.Sum(c => c.GetEffectiveWidthPx(60)) + 60;
+                            var _totalTableWidth = _visibleEntryColumns.Sum(c => c.GetEffectiveWidthPx(60)) + 60;
                         }
                         <div class="col-group-header-scroll">
                             <div class="col-group-header-bar" style="width: @(_totalTableWidth)px">
@@ -137,18 +166,18 @@
                             </div>
                         </div>
                         <MudTable Items="@_rows" Dense="true" Hover="true" Elevation="0"
-                                  Class="edit-table auto-table" SortMode="SortMode.None">
+                                  Class="mt-0 edit-table auto-table" SortMode="SortMode.None">
                             <HeaderContent>
                                 @{
                                     int? _prevGk = null;
                                 }
-                                @foreach (var col in _columns)
+                                @foreach (var col in _visibleEntryColumns)
                                 {
                                     var _isGroupStart = col.GroupKey.HasValue && col.GroupKey != _prevGk;
                                     _prevGk = col.GroupKey;
                                     var _headerClass = GetHeaderGroupCss(col.GroupKey, _isGroupStart);
                                     <MudTh Class="@_headerClass">
-                                        <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle(90))">@col.Label
+                                        <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">@col.Label
                                         @if (col.IsRequired)
                                         {
                                             <span class="required-star">*</span>
@@ -162,7 +191,7 @@
                                 @{
                                     int? _prevGk2 = null;
                                 }
-                                @foreach (var col in _columns)
+                                @foreach (var col in _visibleEntryColumns)
                                 {
                                     var _isGroupStart2 = col.GroupKey.HasValue && col.GroupKey != _prevGk2;
                                     _prevGk2 = col.GroupKey;
@@ -177,7 +206,7 @@
                                 </MudTd>
                             </RowTemplate>
                             <FooterContent>
-                                <MudTd colspan="@(_columns.Count + 1)">
+                                <MudTd colspan="@(_visibleEntryColumns.Count + 1)">
                                     <MudIconButton Icon="@Icons.Material.Filled.AddCircleOutline"
                                                    Color="Color.Primary" Size="Size.Small"
                                                    OnClick="AddRow" />
@@ -230,9 +259,87 @@
     /// <summary>资格等级可选值</summary>
     private static readonly string[] QualificationLevels = { "Ⅰ", "Ⅱ", "Ⅲ" };
 
-    // ========== 列定义（三组：基础信息 / 批次及检验结果 / 参数信息） ==========
+    // ========== 列显示管理（待检选择表 / 录入表 各一套） ==========
 
-    private static readonly List<ColumnDef> _columns = new()
+    private const string PendingColumnPrefsKey = "ndt_inspection_report_create_pending";
+    private const string EntryColumnPrefsKey = "ndt_inspection_report_create_entry";
+
+    private List<ColumnDef> _allPendingColumns = new();
+    private List<ColumnDef> _visiblePendingColumns => _allPendingColumns.Where(c => c.Visible).ToList();
+    private List<ColumnDef> _allEntryColumns = new();
+    private List<ColumnDef> _visibleEntryColumns => _allEntryColumns.Where(c => c.Visible).ToList();
+
+    // ========== 待检选择表列定义 ==========
+
+    private static List<ColumnDef> GetAllPendingColumnDefs() => new()
+    {
+        new() { Key = "InspectionDate",      Width = "60", Label = "检验日期" },
+        new() { Key = "InspectionType",      Width = "60", Label = "检验项目" },
+        new() { Key = "ProductionBatchNo",   Width = "60", Label = "生产批号" },
+        new() { Key = "WorkOrderNo",         Width = "60", Label = "关联工单号" },
+        new() { Key = "Inspector",           Width = "60", Label = "检验员" },
+        new() { Key = "ManufacturingSpec",   Width = "60", Label = "制造规格" },
+        new() { Key = "ProductStatus",       Width = "60", Label = "产类" },
+        new() { Key = "Quantity",            Width = "60", Label = "检验支数" },
+        new() { Key = "QualifiedQuantity",   Width = "60", Label = "合格支数" },
+        new() { Key = "DefectTotalQuantity", Width = "60", Label = "次品支数" },
+        new() { Key = "IsFixedLength",       Width = "60", Label = "定尺" },
+        new() { Key = "FixedLength",         Width = "60", Label = "定尺长度" },
+    };
+
+    private async Task InitPendingColumnsAsync()
+    {
+        _allPendingColumns = GetAllPendingColumnDefs();
+        var saved = await ColumnPrefs.LoadAsync(PendingColumnPrefsKey, null);
+        if (saved.Count > 0)
+        {
+            foreach (var s in saved)
+            {
+                var match = _allPendingColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (match != null)
+                {
+                    match.Visible = s.Visible;
+                    match.UserWidth = s.UserWidth;
+                }
+            }
+            var reordered = new List<ColumnDef>();
+            foreach (var s in saved)
+            {
+                var match = _allPendingColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (match != null && !reordered.Contains(match))
+                    reordered.Add(match);
+            }
+            foreach (var c in _allPendingColumns)
+            {
+                if (!reordered.Contains(c))
+                    reordered.Add(c);
+            }
+            _allPendingColumns = reordered;
+        }
+    }
+
+    private async Task OnPendingColumnToggle(ColumnDef col) => await SavePendingColumnPrefs();
+
+    private async Task SavePendingColumnPrefs()
+    {
+        await ColumnPrefs.SaveAsync(PendingColumnPrefsKey, null, _allPendingColumns);
+    }
+
+    private async Task ResetPendingColumnDisplay()
+    {
+        var defaults = GetAllPendingColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allPendingColumns);
+        _allPendingColumns = defaults;
+        await SavePendingColumnPrefs();
+    }
+
+    private async Task MovePendingColumnUp(ColumnDef col) => await SavePendingColumnPrefs();
+
+    private async Task MovePendingColumnDown(ColumnDef col) => await SavePendingColumnPrefs();
+
+    // ========== 录入表列定义（三组：基础信息 / 批次及检验结果 / 参数信息） ==========
+
+    private static List<ColumnDef> GetAllEntryColumnDefs() => new()
     {
         // ===== 组1：基础信息 =====
         new() { Key = "InspectionDate",        Label = "检验日期",         IsRequired = true, Width = "60", GroupKey = 1, GroupName = "基础信息" },
@@ -270,6 +377,56 @@
         new() { Key = "DetectionSpeed",        Label = "检测速度",         Width = "60", GroupKey = 3, GroupName = "参数信息" },
     };
 
+    private async Task InitEntryColumnsAsync()
+    {
+        _allEntryColumns = GetAllEntryColumnDefs();
+        var saved = await ColumnPrefs.LoadAsync(EntryColumnPrefsKey, null);
+        if (saved.Count > 0)
+        {
+            foreach (var s in saved)
+            {
+                var match = _allEntryColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (match != null)
+                {
+                    match.Visible = s.Visible;
+                    match.UserWidth = s.UserWidth;
+                }
+            }
+            var reordered = new List<ColumnDef>();
+            foreach (var s in saved)
+            {
+                var match = _allEntryColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (match != null && !reordered.Contains(match))
+                    reordered.Add(match);
+            }
+            foreach (var c in _allEntryColumns)
+            {
+                if (!reordered.Contains(c))
+                    reordered.Add(c);
+            }
+            _allEntryColumns = reordered;
+        }
+    }
+
+    private async Task OnEntryColumnToggle(ColumnDef col) => await SaveEntryColumnPrefs();
+
+    private async Task SaveEntryColumnPrefs()
+    {
+        await ColumnPrefs.SaveAsync(EntryColumnPrefsKey, null, _allEntryColumns);
+    }
+
+    private async Task ResetEntryColumnDisplay()
+    {
+        var defaults = GetAllEntryColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allEntryColumns);
+        _allEntryColumns = defaults;
+        await SaveEntryColumnPrefs();
+    }
+
+    private async Task MoveEntryColumnUp(ColumnDef col) => await SaveEntryColumnPrefs();
+
+    private async Task MoveEntryColumnDown(ColumnDef col) => await SaveEntryColumnPrefs();
+
     // ========== 分组标题栏 ==========
 
     private class GroupHeaderInfo
@@ -289,7 +446,7 @@
         var groupName = "";
         var count = 0;
 
-        foreach (var col in _columns)
+        foreach (var col in _visibleEntryColumns)
         {
             var gk = col.GroupKey ?? 0;
             if (gk != lastKey && lastKey.HasValue)
@@ -393,6 +550,8 @@
 
     protected override async Task OnInitializedAsync()
     {
+        await InitPendingColumnsAsync();
+        await InitEntryColumnsAsync();
         await LoadParamConfigsAsync(notifyOnError: true);
         await LoadPendingRecordsAsync();
         if (!_rows.Any())

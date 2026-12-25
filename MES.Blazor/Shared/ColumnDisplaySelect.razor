@@ -10,7 +10,7 @@
     {
         <MudOverlay Visible="true" OnClick="@(() => _menuOpen = false)" />
         <MudPaper Class="pa-4 column-selector-panel" Elevation="8"
-                  Style="position:fixed; z-index:2000; right:16px; top:120px; min-width:360px; max-height:calc(100vh - 160px); overflow-y:auto;">
+                  Style="position:absolute; z-index:2000; left:0; top:calc(100% + 4px); min-width:360px; max-width:calc(100vw - 32px); max-height:calc(100vh - 160px); overflow-y:auto;">
             <MudText Typo="Typo.body2" Class="font-weight-bold mb-2" Color="Color.Primary">字段</MudText>
             @{
                 var grouped = _groupedApplicableColumns;

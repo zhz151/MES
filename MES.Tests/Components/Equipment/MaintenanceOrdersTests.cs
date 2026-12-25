@@ -16,7 +16,7 @@ public class MaintenanceOrdersTests : TestBase
     public void Render_HasTitle()
     {
         var cut = RenderPage<MaintenanceOrders>();
-        cut.Markup.Should().Contain("保养工单");
+        cut.Markup.Should().Contain("保养记录");
     }
 
     [Fact]

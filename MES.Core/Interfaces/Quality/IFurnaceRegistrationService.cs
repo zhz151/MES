@@ -49,4 +49,9 @@ public interface IFurnaceRegistrationService
 
     /// <summary>批量打印选中记录</summary>
     Task<byte[]> PrintBatchAsync(int[] ids, List<PrintColumnDef> columns);
+
+    /// <summary>
+    /// 化学成分符合性检查（提交前确认用，仅返回提示消息，不阻断提交）
+    /// </summary>
+    Task<List<FurnaceCompositionCheckResult>> CheckCompositionAsync(List<FurnaceCompositionCheckRow> rows);
 }

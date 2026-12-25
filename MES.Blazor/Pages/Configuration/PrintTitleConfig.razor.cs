@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.JSInterop;
 using MudBlazor;
 using MES.Blazor.Helpers;
+using MES.Blazor.Services;
 using MES.Core.Constants;
 using MES.Core.DTOs.Configuration;
 using MES.Shared.Constants;
@@ -44,7 +45,93 @@ public partial class PrintTitleConfig
             .Split(',')
             .Any(user.IsInRole);
 
+        await InitColumnsAsync();
         await LoadAsync();
+    }
+
+    // ========== 列显示管理（标题配置表 + 其它标题表 各一套） ==========
+
+    private const string TitleColumnPrefsKey = "print_title_config_titles";
+    private const string OtherColumnPrefsKey = "print_title_config_others";
+
+    private List<ColumnDef> _titleColumns = new();
+    private List<ColumnDef> _visibleTitleColumns => _titleColumns.Where(c => c.Visible).ToList();
+    private List<ColumnDef> _otherColumns = new();
+    private List<ColumnDef> _visibleOtherColumns => _otherColumns.Where(c => c.Visible).ToList();
+
+    private static List<ColumnDef> GetTitleColumnDefs() => new()
+    {
+        new() { Key = "DisplayName",  Width = "60", Label = "细类", SortKey = "displayname" },
+        new() { Key = "DefaultTitle", Width = "60", Label = "默认标题", SortKey = "defaulttitle" },
+        new() { Key = "Title",        Width = "60", Label = "配置标题", SortKey = "title" },
+    };
+
+    private static List<ColumnDef> GetOtherColumnDefs() => new()
+    {
+        new() { Key = "Title",  Width = "60", Label = "标题", SortKey = "title" },
+        new() { Key = "Source", Width = "60", Label = "维护入口", SortKey = "source" },
+    };
+
+    private async Task InitColumnsAsync()
+    {
+        _titleColumns = await LoadColumnsAsync(TitleColumnPrefsKey, GetTitleColumnDefs());
+        _otherColumns = await LoadColumnsAsync(OtherColumnPrefsKey, GetOtherColumnDefs());
+    }
+
+    private async Task<List<ColumnDef>> LoadColumnsAsync(string key, List<ColumnDef> columnDefs)
+    {
+        var saved = await ColumnPrefs.LoadAsync(key, null);
+        if (saved.Count == 0) return columnDefs;
+        foreach (var s in saved)
+        {
+            var match = columnDefs.FirstOrDefault(c => c.Key == s.Key);
+            if (match != null)
+            {
+                match.Visible = s.Visible;
+                match.UserWidth = s.UserWidth;
+            }
+        }
+        var reordered = new List<ColumnDef>();
+        foreach (var s in saved)
+        {
+            var match = columnDefs.FirstOrDefault(c => c.Key == s.Key);
+            if (match != null && !reordered.Contains(match))
+                reordered.Add(match);
+        }
+        foreach (var c in columnDefs)
+        {
+            if (!reordered.Contains(c))
+                reordered.Add(c);
+        }
+        return reordered;
+    }
+
+    private async Task OnTitleColumnToggle(ColumnDef col) => await ColumnPrefs.SaveAsync(TitleColumnPrefsKey, null, _titleColumns);
+
+    private async Task OnTitleColumnMoveUp(ColumnDef col) => await ColumnPrefs.SaveAsync(TitleColumnPrefsKey, null, _titleColumns);
+
+    private async Task OnTitleColumnMoveDown(ColumnDef col) => await ColumnPrefs.SaveAsync(TitleColumnPrefsKey, null, _titleColumns);
+
+    private async Task ResetTitleColumns()
+    {
+        var defaults = GetTitleColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _titleColumns);
+        _titleColumns = defaults;
+        await ColumnPrefs.SaveAsync(TitleColumnPrefsKey, null, _titleColumns);
+    }
+
+    private async Task OnOtherColumnToggle(ColumnDef col) => await ColumnPrefs.SaveAsync(OtherColumnPrefsKey, null, _otherColumns);
+
+    private async Task OnOtherColumnMoveUp(ColumnDef col) => await ColumnPrefs.SaveAsync(OtherColumnPrefsKey, null, _otherColumns);
+
+    private async Task OnOtherColumnMoveDown(ColumnDef col) => await ColumnPrefs.SaveAsync(OtherColumnPrefsKey, null, _otherColumns);
+
+    private async Task ResetOtherColumns()
+    {
+        var defaults = GetOtherColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _otherColumns);
+        _otherColumns = defaults;
+        await ColumnPrefs.SaveAsync(OtherColumnPrefsKey, null, _otherColumns);
     }
 
     private IEnumerable<PrintTitleItemDto> GetItemsByMode(string mode) =>

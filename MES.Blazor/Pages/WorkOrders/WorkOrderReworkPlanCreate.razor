@@ -5,6 +5,7 @@
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
+@inject ColumnPrefsService ColumnPrefs
 @attribute [Authorize(Roles = Roles.Policies.WorkOrderEdit)]
 
 <style>
@@ -92,79 +93,44 @@
                         </MudButton>
                     </div>
 
+                    <div class="list-toolbar mb-2">
+                        <div class="d-flex align-center">
+                            <ColumnDisplaySelect Columns="_allColumns"
+                                                 OnColumnToggle="OnColumnToggle"
+                                                 OnMoveUp="MoveColumnUp"
+                                                 OnMoveDown="MoveColumnDown" />
+                            <MudButton Variant="Variant.Text" Size="Size.Small"
+                                       Color="Color.Default"
+                                       StartIcon="@Icons.Material.Filled.RestartAlt"
+                                       OnClick="ResetColumnDisplay" Class="ml-2">
+                                重置
+                            </MudButton>
+                        </div>
+                    </div>
+
                     <div Style="border:1px solid var(--mud-palette-lines-default); border-radius:8px;" Class="mb-3">
-                        <MudTable Items="@filteredBatches" Class="rework-inventory-table auto-table" Dense="true" Hover="true" Elevation="0" RowsPerPage="5" RowsPerPageLabel="每页行数:">
+                        <MudTable Items="@filteredBatches" Class="rework-inventory-table mt-0 auto-table" Dense="true" Hover="true" Elevation="0" RowsPerPage="5" RowsPerPageLabel="每页行数:">
                             <HeaderContent>
                                 <MudTh Style="width:32px;">选择</MudTh>
-                                <MudTh>
-                                    <div style="display:inline-flex; align-items:center; gap:4px; width:110px;"><span @onclick="() => SortBy(nameof(AvailableInventoryBatchDto.MaterialForm))" style="cursor:pointer" class="th-label">
-                                        物料形态/质量@SortIcon("MaterialForm")
-                                    </span>
-                                    </div>
-                                </MudTh>
-                                <MudTh>
-                                    <div style="display:inline-flex; align-items:center; gap:4px; width:120px;"><span @onclick="() => SortBy(nameof(AvailableInventoryBatchDto.PlantGrade))" style="cursor:pointer" class="th-label">
-                                        工厂牌号@SortIcon("PlantGrade")
-                                    </span>
-                                    </div>
-                                </MudTh>
-                                <MudTh>
-                                    <div style="display:inline-flex; align-items:center; gap:4px; width:120px;"><span @onclick="() => SortBy(nameof(AvailableInventoryBatchDto.Specification))" style="cursor:pointer" class="th-label">
-                                        名义规格@SortIcon("Specification")
-                                    </span>
-                                    </div>
-                                </MudTh>
-                                <MudTh>
-                                    <div style="display:inline-flex; align-items:center; gap:4px; width:120px;"><span @onclick="() => SortBy(nameof(AvailableInventoryBatchDto.LengthStatus))" style="cursor:pointer" class="th-label">
-                                        长度状态@SortIcon("LengthStatus")
-                                    </span>
-                                    </div>
-                                </MudTh>
-                                <MudTh>
-                                    <div style="display:inline-flex; align-items:center; gap:4px; width:110px;"><span @onclick="() => SortBy(nameof(AvailableInventoryBatchDto.MinLength))" style="cursor:pointer" class="th-label">
-                                        最小长度@SortIcon("MinLength")
-                                    </span>
-                                    </div>
-                                </MudTh>
-                                <MudTh>
-                                    <div style="display:inline-flex; align-items:center; gap:4px; width:110px;"><span @onclick="() => SortBy(nameof(AvailableInventoryBatchDto.MaxLength))" style="cursor:pointer" class="th-label">
-                                        最大长度@SortIcon("MaxLength")
-                                    </span>
-                                    </div>
-                                </MudTh>
-                                <MudTh>
-                                    <div style="display:inline-flex; align-items:center; gap:4px; width:110px;"><span @onclick="() => SortBy(nameof(AvailableInventoryBatchDto.RemainingQuantity))" style="cursor:pointer" class="th-label">
-                                        可用支数@SortIcon("RemainingQuantity")
-                                    </span>
-                                    </div>
-                                </MudTh>
-                                <MudTh>
-                                    <div style="display:inline-flex; align-items:center; gap:4px; width:110px;"><span @onclick="() => SortBy(nameof(AvailableInventoryBatchDto.RemainingWeight))" style="cursor:pointer" class="th-label">
-                                        可用重量@SortIcon("RemainingWeight")
-                                    </span>
-                                    </div>
-                                </MudTh>
-                                <MudTh>
-                                    <div style="display:inline-flex; align-items:center; gap:4px; width:110px;"><span @onclick="() => SortBy(nameof(AvailableInventoryBatchDto.UnitWeight))" style="cursor:pointer" class="th-label">
-                                        理论单支重@SortIcon("UnitWeight")
-                                    </span>
-                                    </div>
-                                </MudTh>
-                                <MudTh>
-                                    <div style="display:inline-flex; align-items:center; gap:4px; width:120px;"><span @onclick="() => SortBy(nameof(AvailableInventoryBatchDto.ManufacturingStatus))" style="cursor:pointer" class="th-label">
-                                        制造状态@SortIcon("ManufacturingStatus")
-                                    </span>
-                                    </div>
-                                </MudTh>
-                                <MudTh>
-                                    <div style="display:inline-flex; align-items:center; gap:4px; width:100px;"><span @onclick="() => SortBy(nameof(AvailableInventoryBatchDto.LocationArea))" style="cursor:pointer" class="th-label">
-                                        放置框架@SortIcon("LocationArea")
-                                    </span>
-                                    </div>
-                                </MudTh>
-                                <MudTh Style="background-color: rgba(255, 152, 0, 0.08);"><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">投料制成倍</div></MudTh>
-                                <MudTh Style="background-color: rgba(255, 152, 0, 0.08);"><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">计划出库支数</div></MudTh>
-                                <MudTh Style="background-color: rgba(255, 152, 0, 0.08);"><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">计划出库重量</div></MudTh>
+                                @foreach (var col in _visibleColumns)
+                                {
+                                    <MudTh Style="@(col.Key == "InputMultiple" || col.Key == "UsedQuantity" || col.Key == "UsedWeight" ? "background-color: rgba(255, 152, 0, 0.08);" : null)">
+                                        <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">
+                                            @if (col.Key == "InputMultiple" || col.Key == "UsedQuantity" || col.Key == "UsedWeight")
+                                            {
+                                                @col.Label
+                                            }
+                                            else
+                                            {
+                                                <span @onclick="() => SortBy(col.Key)" style="cursor:pointer" class="th-label">@col.Label@SortIcon(col.Key)</span>
+                                            }
+                                            @if (col.IsRequired)
+                                            {
+                                                <span class="required-star">*</span>
+                                            }
+                                        </div>
+                                    </MudTh>
+                                }
                             </HeaderContent>
                             <RowTemplate>
                                 <MudTd>
@@ -172,50 +138,91 @@
                                                  ValueChanged="@((bool v) => OnSelectionChanged(context.Id, v))"
                                                  Color="Color.Primary" />
                                 </MudTd>
-                                <MudTd DataLabel="物料形态/质量">@FormatMaterialDimensions(context.MaterialFormDisplay, context.QualityStatusDisplay)</MudTd>
-                                <MudTd DataLabel="工厂牌号">@context.PlantGrade</MudTd>
-                                <MudTd DataLabel="名义规格">@context.Specification</MudTd>
-                                <MudTd DataLabel="长度状态">@DisplayHelper.GetLengthStatusText(context.LengthStatus?.ToString())</MudTd>
-                                <MudTd DataLabel="最小长度" Class="text-center">@DisplayHelper.FormatNullableDecimal(context.MinLength)</MudTd>
-                                <MudTd DataLabel="最大长度" Class="text-center">@DisplayHelper.FormatNullableDecimal(context.MaxLength)</MudTd>
-                                <MudTd DataLabel="可用支数" Class="text-center">@context.RemainingQuantity</MudTd>
-                                <MudTd DataLabel="可用重量" Class="text-center">@DisplayHelper.FormatWeight1(context.RemainingWeight)</MudTd>
-                                <MudTd DataLabel="理论单支重" Class="text-center">@DisplayHelper.FormatWeight1(context.UnitWeight)</MudTd>
-                                <MudTd DataLabel="制造状态">@DisplayHelper.GetDeliveryStateText(context.ManufacturingStatus)</MudTd>
-                                <MudTd DataLabel="放置框架">@GetLocation(context)</MudTd>
-                                <MudTd DataLabel="投料制成倍" Class="text-center" Style="background-color: rgba(255, 152, 0, 0.08);">
-                                    @if (GetSelection(context.Id))
-                                    {
-                                        <MudNumericField HideSpinButtons="true" Value="@GetInputMultiple(context.Id)"
-                                                         ValueChanged="@((int v) => OnInputMultipleChanged(context.Id, v))"
-                                                         Size="Size.Small"
-                                                         Variant="Variant.Outlined"
-                                                         Min="1" Max="99"
-                                                         Class="my-n2" Style="width:42px;" Format="G29" />
-                                    }
-                                </MudTd>
-                                <MudTd DataLabel="计划出库支数" Class="text-center" Style="background-color: rgba(255, 152, 0, 0.08);">
-                                    @if (GetSelection(context.Id))
-                                    {
-                                        <MudNumericField HideSpinButtons="true" Value="@GetUsedQuantity(context.Id)"
-                                                         ValueChanged="@((int? v) => OnUsedQuantityChanged(context.Id, v))"
-                                                         Size="Size.Small"
-                                                         Variant="Variant.Outlined"
-                                                         Min="1" Max="@context.RemainingQuantity"
-                                                         Class="my-n2" Style="width:42px;" Format="G29" />
-                                    }
-                                </MudTd>
-                                <MudTd DataLabel="计划出库重量" Class="text-center" Style="background-color: rgba(255, 152, 0, 0.08);">
-                                    @if (GetSelection(context.Id))
-                                    {
-                                        <MudNumericField HideSpinButtons="true" Value="@GetUsedWeight(context.Id)" Format="G29"
-                                                         ValueChanged="@((decimal? v) => OnUsedWeightChanged(context.Id, v))"
-                                                         Size="Size.Small"
-                                                         Variant="Variant.Outlined"
-                                                         Min="0"
-                                                         Class="my-n2" Style="width:48px;" />
-                                    }
-                                </MudTd>
+                                @foreach (var col in _visibleColumns)
+                                {
+                                    <MudTd DataLabel="@col.Label" Class="@(col.Key == "MinLength" || col.Key == "MaxLength" || col.Key == "RemainingQuantity" || col.Key == "RemainingWeight" || col.Key == "UnitWeight" || col.Key == "InputMultiple" || col.Key == "UsedQuantity" || col.Key == "UsedWeight" ? "text-center" : col.GetAlignClass())" Style="@(col.Key == "InputMultiple" || col.Key == "UsedQuantity" || col.Key == "UsedWeight" ? "background-color: rgba(255, 152, 0, 0.08);" : null)">
+                                        @if (col.Key == "MaterialForm")
+                                        {
+                                            @FormatMaterialDimensions(context.MaterialFormDisplay, context.QualityStatusDisplay)
+                                        }
+                                        else if (col.Key == "PlantGrade")
+                                        {
+                                            @context.PlantGrade
+                                        }
+                                        else if (col.Key == "Specification")
+                                        {
+                                            @context.Specification
+                                        }
+                                        else if (col.Key == "LengthStatus")
+                                        {
+                                            @DisplayHelper.GetLengthStatusText(context.LengthStatus?.ToString())
+                                        }
+                                        else if (col.Key == "MinLength")
+                                        {
+                                            @DisplayHelper.FormatNullableDecimal(context.MinLength)
+                                        }
+                                        else if (col.Key == "MaxLength")
+                                        {
+                                            @DisplayHelper.FormatNullableDecimal(context.MaxLength)
+                                        }
+                                        else if (col.Key == "RemainingQuantity")
+                                        {
+                                            @context.RemainingQuantity
+                                        }
+                                        else if (col.Key == "RemainingWeight")
+                                        {
+                                            @DisplayHelper.FormatWeight1(context.RemainingWeight)
+                                        }
+                                        else if (col.Key == "UnitWeight")
+                                        {
+                                            @DisplayHelper.FormatWeight1(context.UnitWeight)
+                                        }
+                                        else if (col.Key == "ManufacturingStatus")
+                                        {
+                                            @DisplayHelper.GetDeliveryStateText(context.ManufacturingStatus)
+                                        }
+                                        else if (col.Key == "LocationArea")
+                                        {
+                                            @GetLocation(context)
+                                        }
+                                        else if (col.Key == "InputMultiple")
+                                        {
+                                            @if (GetSelection(context.Id))
+                                            {
+                                                <MudNumericField HideSpinButtons="true" Value="@GetInputMultiple(context.Id)"
+                                                                 ValueChanged="@((int v) => OnInputMultipleChanged(context.Id, v))"
+                                                                 Size="Size.Small"
+                                                                 Variant="Variant.Outlined"
+                                                                 Min="1" Max="99"
+                                                                 Class="my-n2" Style="width:42px;" Format="G29" />
+                                            }
+                                        }
+                                        else if (col.Key == "UsedQuantity")
+                                        {
+                                            @if (GetSelection(context.Id))
+                                            {
+                                                <MudNumericField HideSpinButtons="true" Value="@GetUsedQuantity(context.Id)"
+                                                                 ValueChanged="@((int? v) => OnUsedQuantityChanged(context.Id, v))"
+                                                                 Size="Size.Small"
+                                                                 Variant="Variant.Outlined"
+                                                                 Min="1" Max="@context.RemainingQuantity"
+                                                                 Class="my-n2" Style="width:42px;" Format="G29" />
+                                            }
+                                        }
+                                        else if (col.Key == "UsedWeight")
+                                        {
+                                            @if (GetSelection(context.Id))
+                                            {
+                                                <MudNumericField HideSpinButtons="true" Value="@GetUsedWeight(context.Id)" Format="G29"
+                                                                 ValueChanged="@((decimal? v) => OnUsedWeightChanged(context.Id, v))"
+                                                                 Size="Size.Small"
+                                                                 Variant="Variant.Outlined"
+                                                                 Min="0"
+                                                                 Class="my-n2" Style="width:48px;" />
+                                            }
+                                        }
+                                    </MudTd>
+                                }
                             </RowTemplate>
                         </MudTable>
                     </div>
@@ -243,6 +250,79 @@
     private bool sortDescending = true;
 
     private bool _isArrowNavSetup;
+
+    // ========== 列显示管理 ==========
+    private const string ColumnPrefsKey = "workorder_rework_plan_create";
+    private List<ColumnDef> _allColumns = new();
+    private List<ColumnDef> _visibleColumns => _allColumns.Where(c => c.Visible).ToList();
+
+    private static List<ColumnDef> GetAllColumnDefs() => new()
+    {
+        new() { Key = "MaterialForm",        Width = "60", Label = "物料形态/质量" },
+        new() { Key = "PlantGrade",          Width = "60", Label = "工厂牌号" },
+        new() { Key = "Specification",       Width = "60", Label = "名义规格" },
+        new() { Key = "LengthStatus",        Width = "60", Label = "长度状态" },
+        new() { Key = "MinLength",           Width = "60", Label = "最小长度" },
+        new() { Key = "MaxLength",           Width = "60", Label = "最大长度" },
+        new() { Key = "RemainingQuantity",   Width = "60", Label = "可用支数" },
+        new() { Key = "RemainingWeight",     Width = "60", Label = "可用重量" },
+        new() { Key = "UnitWeight",          Width = "60", Label = "理论单支重" },
+        new() { Key = "ManufacturingStatus", Width = "60", Label = "制造状态" },
+        new() { Key = "LocationArea",        Width = "60", Label = "放置框架" },
+        new() { Key = "InputMultiple",       Width = "60", Label = "投料制成倍" },
+        new() { Key = "UsedQuantity",        Width = "60", Label = "计划出库支数" },
+        new() { Key = "UsedWeight",          Width = "60", Label = "计划出库重量" },
+    };
+
+    private async Task InitColumnsAsync()
+    {
+        _allColumns = GetAllColumnDefs();
+        var saved = await ColumnPrefs.LoadAsync(ColumnPrefsKey, null);
+        if (saved.Count > 0)
+        {
+            foreach (var s in saved)
+            {
+                var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (match != null)
+                {
+                    match.Visible = s.Visible;
+                    match.UserWidth = s.UserWidth;
+                }
+            }
+            var reordered = new List<ColumnDef>();
+            foreach (var s in saved)
+            {
+                var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (match != null && !reordered.Contains(match))
+                    reordered.Add(match);
+            }
+            foreach (var c in _allColumns)
+            {
+                if (!reordered.Contains(c))
+                    reordered.Add(c);
+            }
+            _allColumns = reordered;
+        }
+    }
+
+    private async Task OnColumnToggle(ColumnDef col) => await SaveColumnPrefs();
+
+    private async Task SaveColumnPrefs()
+    {
+        await ColumnPrefs.SaveAsync(ColumnPrefsKey, null, _allColumns);
+    }
+
+    private async Task ResetColumnDisplay()
+    {
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
+        await SaveColumnPrefs();
+    }
+
+    private async Task MoveColumnUp(ColumnDef col) => await SaveColumnPrefs();
+
+    private async Task MoveColumnDown(ColumnDef col) => await SaveColumnPrefs();
 
     private List<AvailableInventoryBatchDto> filteredBatches
     {
@@ -311,6 +391,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        await InitColumnsAsync();
         try
         {
             var result = await WorkOrderService.GetByIdAsync(WorkOrderId);

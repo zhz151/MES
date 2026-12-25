@@ -547,6 +547,46 @@ public class GradeMappingServiceTests : TestBase
     }
 
     [Fact]
+    public async Task CreateAsync_手工输入钢性与建议固溶温度_以手工值为准()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var result = await svc.CreateAsync(new CreateGradeMappingRequest
+        {
+            StandardGrade = "S30408",
+            PlantGrade = "30400",
+            Density = 7.93m,
+            HeatTreatment = "1010~1150",
+            SteelProperty = "铁素体",
+            SuggestedSolutionTemp = 1100m
+        });
+
+        result.SteelProperty.Should().Be("铁素体");
+        result.SuggestedSolutionTemp.Should().Be(1100m);
+        var saved = await ctx.StandardGradeMappings.FirstAsync(g => g.StandardGrade == "S30408");
+        saved.SteelProperty.Should().Be("铁素体");
+        saved.SuggestedSolutionTemp.Should().Be(1100m);
+    }
+
+    [Fact]
+    public async Task CreateAsync_钢性留空_回退按工厂牌号首字自动推导()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var result = await svc.CreateAsync(new CreateGradeMappingRequest
+        {
+            StandardGrade = "S30408",
+            PlantGrade = "30400",
+            Density = 7.93m,
+            SteelProperty = "  "
+        });
+
+        result.SteelProperty.Should().Be("奥氏体");
+    }
+
+    [Fact]
     public async Task UpdateAsync_热处理温度变更_建议固溶温度按新区间重算()
     {
         var ctx = CreateDbContext();

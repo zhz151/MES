@@ -390,6 +390,10 @@ public partial class FurnaceRegistrations
             return;
         }
 
+        // 保存前化学成分符合性检查（仅提示确认，不阻止保存）
+        if (!await ConfirmCompositionAsync(cache))
+            return;
+
         _isSaving = true;
         StateHasChanged();
 
@@ -477,6 +481,78 @@ public partial class FurnaceRegistrations
             _isSaving = false;
             StateHasChanged();
         }
+    }
+
+    /// <summary>登记牌号变更：按工厂牌号对照管理匹配标准牌号，带出关联工厂牌号（查不到则清空）</summary>
+    private async Task LookupPlantGradeAsync(EditCache cache)
+    {
+        if (string.IsNullOrWhiteSpace(cache.RegisteredGrade))
+        {
+            cache.RelatedPlantGrade = null;
+            StateHasChanged();
+            return;
+        }
+        var result = await FurnaceRegistrationService.LookupPlantGradeAsync(cache.RegisteredGrade);
+        cache.RelatedPlantGrade = result.Success && !string.IsNullOrWhiteSpace(result.Data)
+            ? result.Data
+            : null;
+        StateHasChanged();
+    }
+
+    /// <summary>PREN 腐蚀当量自动计算：Cr + 3.3*Mo + 16*N（Cr 为空则为空）</summary>
+    private static void RecalculatePREN(EditCache cache)
+    {
+        cache.PREN = cache.Chromium.HasValue
+            ? cache.Chromium.Value + 3.3m * (cache.Molybdenum ?? 0m) + 16m * (cache.Nitrogen ?? 0m)
+            : null;
+    }
+
+    /// <summary>化学成分符合性检查；有提示时弹确认框，用户确认则继续保存，否则取消</summary>
+    private async Task<bool> ConfirmCompositionAsync(EditCache cache)
+    {
+        var checkRows = new List<FurnaceCompositionCheckRow>
+        {
+            new()
+            {
+                RowIndex = 1,
+                RegisteredGrade = cache.RegisteredGrade,
+                Carbon = cache.Carbon,
+                Silicon = cache.Silicon,
+                Manganese = cache.Manganese,
+                Phosphorus = cache.Phosphorus,
+                Sulfur = cache.Sulfur,
+                Nickel = cache.Nickel,
+                Chromium = cache.Chromium,
+                Molybdenum = cache.Molybdenum,
+                Copper = cache.Copper,
+                Nitrogen = cache.Nitrogen,
+                Niobium = cache.Niobium,
+                Titanium = cache.Titanium,
+                Iron = cache.Iron,
+                Aluminum = cache.Aluminum,
+                Tungsten = cache.Tungsten,
+                Vanadium = cache.Vanadium,
+            }
+        };
+
+        var checkResult = await FurnaceRegistrationService.CheckCompositionAsync(checkRows);
+        if (!checkResult.Success || checkResult.Data == null) return true;
+
+        var messages = checkResult.Data
+            .Where(c => c.Messages.Count > 0)
+            .SelectMany(c => c.Messages)
+            .ToList();
+        if (messages.Count == 0) return true;
+
+        var dialog = DialogService.Show<ConfirmDialog>("化学成分符合性提示", new DialogParameters
+        {
+            ["Title"] = "化学成分符合性提示",
+            ["ContentText"] = string.Join("；", messages),
+            ["ConfirmText"] = "仍然保存",
+            ["Color"] = Color.Warning
+        });
+        var dialogResult = await dialog.Result;
+        return !dialogResult.Canceled;
     }
 
     // ========== 列选择操作 ==========
@@ -744,13 +820,65 @@ public partial class FurnaceRegistrations
                 RenderEditField(builder, isEditing, cache?.RawMaterialUnit, v => { if (cache != null) cache.RawMaterialUnit = v ?? ""; }, item.RawMaterialUnit);
                 break;
             case "RawMaterialType":
-                RenderEditField(builder, isEditing, cache?.RawMaterialType, v => { if (cache != null) cache.RawMaterialType = v ?? ""; }, DisplayHelper.GetMaterialFormText(item.RawMaterialType));
+                if (isEditing && cache != null)
+                {
+                    builder.OpenComponent<MudSelect<string>>(0);
+                    builder.AddAttribute(1, "Dense", true);
+                    builder.AddAttribute(2, "Variant", Variant.Outlined);
+                    builder.AddAttribute(3, "Size", Size.Small);
+                    builder.AddAttribute(4, "Class", "compact-input");
+                    builder.AddAttribute(5, "Value", cache.RawMaterialType);
+                    builder.AddAttribute(6, "ValueChanged", EventCallback.Factory.Create<string>(this, v =>
+                    {
+                        if (cache != null) cache.RawMaterialType = v ?? "";
+                    }));
+                    builder.AddAttribute(7, "ChildContent", (RenderFragment)(b2 =>
+                    {
+                        b2.OpenComponent<MudSelectItem<string>>(0);
+                        b2.AddAttribute(1, "Value", (string)null!);
+                        b2.AddAttribute(2, "ChildContent", (RenderFragment)(b3 => b3.AddContent(0, "请选择")));
+                        b2.CloseComponent();
+                        foreach (var opt in DisplayHelper.GetEnumOptions<MaterialForm>())
+                        {
+                            b2.OpenComponent<MudSelectItem<string>>(0);
+                            b2.AddAttribute(1, "Value", opt.Value);
+                            b2.AddAttribute(2, "Text", opt.Display);
+                            b2.AddAttribute(3, "ChildContent", (RenderFragment)(b3 => b3.AddContent(0, opt.Display)));
+                            b2.CloseComponent();
+                        }
+                    }));
+                    builder.CloseComponent();
+                }
+                else
+                {
+                    builder.AddContent(0, DisplayHelper.GetMaterialFormText(item.RawMaterialType));
+                }
                 break;
             case "RegisteredGrade":
-                RenderEditField(builder, isEditing, cache?.RegisteredGrade, v => { if (cache != null) cache.RegisteredGrade = v ?? ""; }, item.RegisteredGrade);
+                if (isEditing && cache != null)
+                {
+                    builder.OpenComponent<MudTextField<string>>(0);
+                    builder.AddAttribute(1, "Dense", true);
+                    builder.AddAttribute(2, "Variant", Variant.Outlined);
+                    builder.AddAttribute(3, "Size", Size.Small);
+                    builder.AddAttribute(4, "Class", "compact-input");
+                    builder.AddAttribute(5, "Value", cache.RegisteredGrade);
+                    builder.AddAttribute(6, "ValueChanged", EventCallback.Factory.Create<string?>(this, async v =>
+                    {
+                        if (cache == null) return;
+                        cache.RegisteredGrade = v ?? "";
+                        await LookupPlantGradeAsync(cache);
+                    }));
+                    builder.CloseComponent();
+                }
+                else
+                {
+                    builder.AddContent(0, item.RegisteredGrade);
+                }
                 break;
             case "RelatedPlantGrade":
-                RenderEditField(builder, isEditing, cache?.RelatedPlantGrade, v => { if (cache != null) cache.RelatedPlantGrade = v; }, item.RelatedPlantGrade);
+                // 自动计算只读显示
+                builder.AddContent(0, isEditing && cache != null ? cache.RelatedPlantGrade : item.RelatedPlantGrade);
                 break;
             case "FurnaceNumber":
                 RenderEditField(builder, isEditing, cache?.FurnaceNumber, v => { if (cache != null) cache.FurnaceNumber = v ?? ""; }, item.FurnaceNumber);
@@ -841,6 +969,14 @@ public partial class FurnaceRegistrations
 
     private void RenderDecimalCell(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder, bool isEditing, EditCache? cache, FurnaceRegistrationDto item, string key)
     {
+        // PREN 自动计算，只读显示
+        if (key == "PREN")
+        {
+            var pren = isEditing && cache != null ? cache.PREN : item.PREN;
+            builder.AddContent(0, pren?.ToString("G29"));
+            return;
+        }
+
         decimal? editValue = key switch
         {
             "Carbon" => cache?.Carbon,
@@ -859,7 +995,6 @@ public partial class FurnaceRegistrations
             "Aluminum" => cache?.Aluminum,
             "Tungsten" => cache?.Tungsten,
             "Vanadium" => cache?.Vanadium,
-            "PREN" => cache?.PREN,
             _ => null
         };
 
@@ -884,17 +1019,16 @@ public partial class FurnaceRegistrations
                     case "Phosphorus": cache.Phosphorus = v; break;
                     case "Sulfur": cache.Sulfur = v; break;
                     case "Nickel": cache.Nickel = v; break;
-                    case "Chromium": cache.Chromium = v; break;
-                    case "Molybdenum": cache.Molybdenum = v; break;
+                    case "Chromium": cache.Chromium = v; RecalculatePREN(cache); break;
+                    case "Molybdenum": cache.Molybdenum = v; RecalculatePREN(cache); break;
                     case "Copper": cache.Copper = v; break;
-                    case "Nitrogen": cache.Nitrogen = v; break;
+                    case "Nitrogen": cache.Nitrogen = v; RecalculatePREN(cache); break;
                     case "Niobium": cache.Niobium = v; break;
                     case "Titanium": cache.Titanium = v; break;
                     case "Iron": cache.Iron = v; break;
                     case "Aluminum": cache.Aluminum = v; break;
                     case "Tungsten": cache.Tungsten = v; break;
                     case "Vanadium": cache.Vanadium = v; break;
-                    case "PREN": cache.PREN = v; break;
                 }
             }));
             builder.CloseComponent();
@@ -919,7 +1053,6 @@ public partial class FurnaceRegistrations
                 "Aluminum" => item.Aluminum?.ToString("G29"),
                 "Tungsten" => item.Tungsten?.ToString("G29"),
                 "Vanadium" => item.Vanadium?.ToString("G29"),
-                "PREN" => item.PREN?.ToString("G29"),
                 _ => null
             };
             builder.AddContent(0, display);

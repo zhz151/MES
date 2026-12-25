@@ -179,11 +179,11 @@ public class GradeMappingService : IGradeMappingService
             PlantGrade = request.PlantGrade,
             Density = request.Density,
             HeatTreatment = request.HeatTreatment,
-            // 派生值：按热处理温度区间自动取中值（新增入口不接收入参，服务端为唯一出口）
-            SuggestedSolutionTemp = SolutionTemperatureHelper.GetMidpoint(request.HeatTreatment),
+            // 手工输入优先；留空时沿用原自动推导逻辑（建议固溶温度=热处理温度区间中值，钢性=工厂牌号首字）
+            SuggestedSolutionTemp = request.SuggestedSolutionTemp ?? SolutionTemperatureHelper.GetMidpoint(request.HeatTreatment),
             SpecialMaterial = request.SpecialMaterial,
             SpecialNote = request.SpecialNote,
-            SteelProperty = ComputeSteelProperty(request.PlantGrade),
+            SteelProperty = !string.IsNullOrWhiteSpace(request.SteelProperty) ? request.SteelProperty.Trim() : ComputeSteelProperty(request.PlantGrade),
             Remark = request.Remark
         };
 
@@ -307,7 +307,7 @@ public class GradeMappingService : IGradeMappingService
         }
         // TablePrintHelper 对强类型 DTO 反射取值（FormatValue 自动处理枚举中文/日期/数值 G29），
         // 仅对口径异于通用格式的列配 resolver，避免手写逐 key 白名单（加列漏同步即静默空白）。
-        return TablePrintHelper.GeneratePdf("工厂牌号对照", result, columns ?? [],
+        return TablePrintHelper.GeneratePdf("工厂牌号", result, columns ?? [],
             new Dictionary<string, Func<object?, string>>
             {
                 ["Density"] = v => v is decimal d ? d.ToString("F4") : "",

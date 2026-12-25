@@ -17,7 +17,7 @@ public class PurchaseOrdersTests : TestBase
     public PurchaseOrdersTests()
     {
         // 注册服务
-        RegisterServices(typeof(PurchaseOrderService), typeof(SupplierService));
+        RegisterServices(typeof(PurchaseOrderService), typeof(SupplierService), typeof(OrderProgressService));
 
         // 配置 OnInitializedAsync 中调用的端点
         ConfigureResponse("/api/purchase-order/sync-all", new ApiResponse<object> { Success = true, Code = 200, Message = "OK", Data = new { } }, "POST");

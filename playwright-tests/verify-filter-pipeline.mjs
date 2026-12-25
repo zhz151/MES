@@ -42,7 +42,7 @@ const APPLYFILTER_SERVICES = new Set([
   // ※ 2026-10-15：RawMaterialLockPlanAndExecutionService 列表页已删除（仅余待投料量汇总两端点、不走筛选管道）
   'BatchPlanService', 'WorkOrderScheduleService',
   // StandardRegister
-  'ChemicalCompositionService', 'ChemicalValidationRuleService', 'GradeChemicalCompositionService',
+  'GradeChemicalCompositionService',
   'GradeMappingService', 'GradePhysicalPropertyService', 'StandardInspectionRequirementService',
   'StandardRegisterService', 'SubStandardQuickViewService',
   // Warehouse
@@ -104,8 +104,6 @@ const PAGE_SERVICE_MAP = {
   // ※ 2026-10-15：RawMaterialLockPlanAndExecution 页面已删除
   'WorkOrderSchedules': 'WorkOrderScheduleService',
   // StandardRegister
-  'ChemicalCompositions': 'ChemicalCompositionService',
-  'ChemicalValidationRules': 'ChemicalValidationRuleService',
   'GradeChemicalCompositions': 'GradeChemicalCompositionService',
   'GradeMappings': 'GradeMappingService',
   'GradePhysicalProperties': 'GradePhysicalPropertyService',

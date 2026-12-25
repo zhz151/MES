@@ -63,6 +63,20 @@
                         <MudIcon Icon="@Icons.Material.Filled.Inventory" Class="mr-1" Size="Size.Small" />
                         待投料-仓库出库
                     </MudText>
+                    <div class="list-toolbar mb-2">
+                        <div class="d-flex align-center">
+                            <ColumnDisplaySelect Columns="availableCols"
+                                                 OnColumnToggle="OnAvailableColumnToggle"
+                                                 OnMoveUp="OnAvailableColumnMove"
+                                                 OnMoveDown="OnAvailableColumnMove" />
+                            <MudButton Variant="Variant.Text" Size="Size.Small"
+                                       Color="Color.Default"
+                                       StartIcon="@Icons.Material.Filled.RestartAlt"
+                                       OnClick="ResetAvailableColumns" Class="ml-2">
+                                重置
+                            </MudButton>
+                        </div>
+                    </div>
                     <MudGrid>
                         <MudItem xs="12" md="6">
                             <MudTextField T="string" @bind-Value="searchText" Label="筛选" Dense="true" Variant="Variant.Outlined" Size="Size.Small" Immediate="true" DebounceInterval="500" />
@@ -80,129 +94,84 @@
                         <div style="overflow-x:auto; max-height:250px; overflow-y:auto;">
                             <MudTable T="AvailableBatchDto" Items="@sortedAvailableBatches" RowsPerPage="5" RowsPerPageLabel="每页行数:" Dense="true" Hover="true" Elevation="0" Class="auto-table" Style="cursor:pointer;">
                                 <HeaderContent>
-                                    <MudTh>
-                                        <div style="display:inline-flex; align-items:center; gap:4px; width:130px;"><span style="cursor:pointer" class="th-label" @onclick="@(() => ToggleSort("InventoryBatchNo"))">
-                                            入库号
-                                            @if (sortColumn == "InventoryBatchNo") { @(sortAscending ? " ▲" : " ▼") }
-                                        </span>
-                                        </div>
-                                    </MudTh>
-                                    <MudTh>
-                                        <div style="display:inline-flex; align-items:center; gap:4px; width:190px;"><span style="cursor:pointer" class="th-label" @onclick="@(() => ToggleSort("MaterialType"))">
-                                            原料类型
-                                            @if (sortColumn == "MaterialType") { @(sortAscending ? " ▲" : " ▼") }
-                                        </span>
-                                        </div>
-                                    </MudTh>
-                                    <MudTh>
-                                        <div style="display:inline-flex; align-items:center; gap:4px; width:240px;"><span style="cursor:pointer" class="th-label" @onclick="@(() => ToggleSort("InboundSource"))">
-                                            入库来源
-                                            @if (sortColumn == "InboundSource") { @(sortAscending ? " ▲" : " ▼") }
-                                        </span>
-                                        </div>
-                                    </MudTh>
-                                    <MudTh>
-                                        <div style="display:inline-flex; align-items:center; gap:4px; width:140px;"><span style="cursor:pointer" class="th-label" @onclick="@(() => ToggleSort("SourceName"))">
-                                            来料单位
-                                            @if (sortColumn == "SourceName") { @(sortAscending ? " ▲" : " ▼") }
-                                        </span>
-                                        </div>
-                                    </MudTh>
-                                    <MudTh>
-                                        <div style="display:inline-flex; align-items:center; gap:4px; width:120px;"><span style="cursor:pointer" class="th-label" @onclick="@(() => ToggleSort("InboundDate"))">
-                                            入库日期
-                                            @if (sortColumn == "InboundDate") { @(sortAscending ? " ▲" : " ▼") }
-                                        </span>
-                                        </div>
-                                    </MudTh>
-                                    <MudTh>
-                                        <div style="display:inline-flex; align-items:center; gap:4px; width:130px;"><span style="cursor:pointer" class="th-label" @onclick="@(() => ToggleSort("HeatNo"))">
-                                            炉号
-                                            @if (sortColumn == "HeatNo") { @(sortAscending ? " ▲" : " ▼") }
-                                        </span>
-                                        </div>
-                                    </MudTh>
-                                    <MudTh>
-                                        <div style="display:inline-flex; align-items:center; gap:4px; width:120px;"><span style="cursor:pointer" class="th-label" @onclick="@(() => ToggleSort("PlantGrade"))">
-                                            工厂牌号
-                                            @if (sortColumn == "PlantGrade") { @(sortAscending ? " ▲" : " ▼") }
-                                        </span>
-                                        </div>
-                                    </MudTh>
-                                    <MudTh>
-                                        <div style="display:inline-flex; align-items:center; gap:4px; width:120px;"><span style="cursor:pointer" class="th-label" @onclick="@(() => ToggleSort("Specification"))">
-                                            名义规格
-                                            @if (sortColumn == "Specification") { @(sortAscending ? " ▲" : " ▼") }
-                                        </span>
-                                        </div>
-                                    </MudTh>
-                                    <MudTh>
-                                        <div style="display:inline-flex; align-items:center; gap:4px; width:120px;"><span style="cursor:pointer" class="th-label" @onclick="@(() => ToggleSort("LengthStatus"))">
-                                            长度状态
-                                            @if (sortColumn == "LengthStatus") { @(sortAscending ? " ▲" : " ▼") }
-                                        </span>
-                                        </div>
-                                    </MudTh>
-                                    <MudTh>
-                                        <div style="display:inline-flex; align-items:center; gap:4px; width:70px;"><span style="cursor:pointer" class="th-label" @onclick="@(() => ToggleSort("UnitWeight"))">
-                                            单支重
-                                            @if (sortColumn == "UnitWeight") { @(sortAscending ? " ▲" : " ▼") }
-                                        </span>
-                                        </div>
-                                    </MudTh>
-                                    <MudTh>
-                                        <div style="display:inline-flex; align-items:center; gap:4px; width:210px;"><span style="cursor:pointer" class="th-label" @onclick="@(() => ToggleSort("WorkOrderNo"))">
-                                            关联工单号
-                                            @if (sortColumn == "WorkOrderNo") { @(sortAscending ? " ▲" : " ▼") }
-                                        </span>
-                                        </div>
-                                    </MudTh>
-                                    <MudTh>
-                                        <div style="display:inline-flex; align-items:center; gap:4px; width:90px;"><span style="cursor:pointer" class="th-label" @onclick="@(() => ToggleSort("OutboundDate"))">
-                                            出库日期
-                                            @if (sortColumn == "OutboundDate") { @(sortAscending ? " ▲" : " ▼") }
-                                        </span>
-                                        </div>
-                                    </MudTh>
-                                    <MudTh>
-                                        <div style="display:inline-flex; align-items:center; gap:4px; width:60px;"><span style="cursor:pointer" class="th-label" @onclick="@(() => ToggleSort("OutboundQuantity"))">
-                                            支数
-                                            @if (sortColumn == "OutboundQuantity") { @(sortAscending ? " ▲" : " ▼") }
-                                        </span>
-                                        </div>
-                                    </MudTh>
-                                    <MudTh>
-                                        <div style="display:inline-flex; align-items:center; gap:4px; width:80px;"><span style="cursor:pointer" class="th-label" @onclick="@(() => ToggleSort("OutboundWeight"))">
-                                            重量(kg)
-                                            @if (sortColumn == "OutboundWeight") { @(sortAscending ? " ▲" : " ▼") }
-                                        </span>
-                                        </div>
-                                    </MudTh>
-                                    <MudTh>
-                                        <div style="display:inline-flex; align-items:center; gap:4px; width:240px;"><span style="cursor:pointer" class="th-label" @onclick="@(() => ToggleSort("OutboundRemark"))">
-                                            出库备注
-                                            @if (sortColumn == "OutboundRemark") { @(sortAscending ? " ▲" : " ▼") }
-                                        </span>
-                                        </div>
-                                    </MudTh>
+                                    @foreach (var col in availableCols.Where(c => c.Visible))
+                                    {
+                                        <MudTh>
+                                            <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())"><span style="cursor:pointer" class="th-label" @onclick="@(() => ToggleSort(col.Key))">
+                                                @col.Label
+                                                @if (sortColumn == col.Key) { @(sortAscending ? " ▲" : " ▼") }
+                                            </span>
+                                            </div>
+                                        </MudTh>
+                                    }
                                     <MudTh Style="width:60px;">操作</MudTh>
                                 </HeaderContent>
                                 <RowTemplate Context="batch">
-                                    <MudTd><b>@batch.InventoryBatchNo</b></MudTd>
-                                    <MudTd>@DisplayHelper.GetMaterialFormText(batch.MaterialType)</MudTd>
-                                    <MudTd>@DisplayHelper.GetInboundSourceText(batch.InboundSource?.ToString())</MudTd>
-                                    <MudTd>@batch.SourceName</MudTd>
-                                    <MudTd>@batch.InboundDate?.ToString("yyyy-MM-dd")</MudTd>
-                                    <MudTd>@batch.HeatNo</MudTd>
-                                    <MudTd>@batch.PlantGrade</MudTd>
-                                    <MudTd>@batch.Specification</MudTd>
-                                    <MudTd>@DisplayHelper.GetLengthStatusText(batch.LengthStatus?.ToString())</MudTd>
-                                    <MudTd Class="text-center">@DisplayHelper.FormatWeight1(batch.UnitWeight)</MudTd>
-                                    <MudTd>@batch.WorkOrderNo</MudTd>
-                                    <MudTd>@batch.OutboundDate?.ToString("yyyy-MM-dd")</MudTd>
-                                    <MudTd Class="text-center">@batch.OutboundQuantity</MudTd>
-                                    <MudTd Class="text-center">@DisplayHelper.FormatWeight1(batch.OutboundWeight)</MudTd>
-                                    <MudTd><div class="cell-clamp" title="@(batch.OutboundRemark ?? "-")">@(batch.OutboundRemark ?? "-")</div></MudTd>
+                                    @foreach (var col in availableCols.Where(c => c.Visible))
+                                    {
+                                        <MudTd Class="@col.GetAlignClass()">
+                                            @if (col.Key == "InventoryBatchNo")
+                                            {
+                                                <b>@batch.InventoryBatchNo</b>
+                                            }
+                                            else if (col.Key == "MaterialType")
+                                            {
+                                                @DisplayHelper.GetMaterialFormText(batch.MaterialType)
+                                            }
+                                            else if (col.Key == "InboundSource")
+                                            {
+                                                @DisplayHelper.GetInboundSourceText(batch.InboundSource?.ToString())
+                                            }
+                                            else if (col.Key == "SourceName")
+                                            {
+                                                @batch.SourceName
+                                            }
+                                            else if (col.Key == "InboundDate")
+                                            {
+                                                @batch.InboundDate?.ToString("yyyy-MM-dd")
+                                            }
+                                            else if (col.Key == "HeatNo")
+                                            {
+                                                @batch.HeatNo
+                                            }
+                                            else if (col.Key == "PlantGrade")
+                                            {
+                                                @batch.PlantGrade
+                                            }
+                                            else if (col.Key == "Specification")
+                                            {
+                                                @batch.Specification
+                                            }
+                                            else if (col.Key == "LengthStatus")
+                                            {
+                                                @DisplayHelper.GetLengthStatusText(batch.LengthStatus?.ToString())
+                                            }
+                                            else if (col.Key == "UnitWeight")
+                                            {
+                                                @DisplayHelper.FormatWeight1(batch.UnitWeight)
+                                            }
+                                            else if (col.Key == "WorkOrderNo")
+                                            {
+                                                @batch.WorkOrderNo
+                                            }
+                                            else if (col.Key == "OutboundDate")
+                                            {
+                                                @batch.OutboundDate?.ToString("yyyy-MM-dd")
+                                            }
+                                            else if (col.Key == "OutboundQuantity")
+                                            {
+                                                @batch.OutboundQuantity
+                                            }
+                                            else if (col.Key == "OutboundWeight")
+                                            {
+                                                @DisplayHelper.FormatWeight1(batch.OutboundWeight)
+                                            }
+                                            else if (col.Key == "OutboundRemark")
+                                            {
+                                                <div class="cell-clamp" title="@(batch.OutboundRemark ?? "-")">@(batch.OutboundRemark ?? "-")</div>
+                                            }
+                                        </MudTd>
+                                    }
                                     <MudTd><MudIconButton Icon="@Icons.Material.Filled.AddCircle" Color="Color.Primary" Size="Size.Small" Title="添加" OnClick="@(() => AddSourceItem(batch))" /></MudTd>
                                 </RowTemplate>
                                 <PagerContent>
@@ -222,6 +191,20 @@
                         <MudIcon Icon="@Icons.Material.Filled.SwapHoriz" Class="mr-1" Size="Size.Small" />
                         待投料-对外加工来料（来料区）
                     </MudText>
+                    <div class="list-toolbar mb-2">
+                        <div class="d-flex align-center">
+                            <ColumnDisplaySelect Columns="entrustedCols"
+                                                 OnColumnToggle="OnEntrustedColumnToggle"
+                                                 OnMoveUp="OnEntrustedColumnMove"
+                                                 OnMoveDown="OnEntrustedColumnMove" />
+                            <MudButton Variant="Variant.Text" Size="Size.Small"
+                                       Color="Color.Default"
+                                       StartIcon="@Icons.Material.Filled.RestartAlt"
+                                       OnClick="ResetEntrustedColumns" Class="ml-2">
+                                重置
+                            </MudButton>
+                        </div>
+                    </div>
                     <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
                         <MudTextField T="string" @bind-Value="entrustedSearchText" Label="筛选" Dense="true" Variant="Variant.Outlined" Size="Size.Small" Immediate="true" DebounceInterval="500" Style="max-width:320px;" />
                     </div>
@@ -240,27 +223,56 @@
                         <div style="overflow-x:auto; max-height:250px; overflow-y:auto;">
                             <MudTable T="AvailableEntrustedRawIssueDto" Items="@sortedEntrustedBatches" RowsPerPage="5" RowsPerPageLabel="每页行数:" Dense="true" Hover="true" Elevation="0" Class="auto-table" Style="cursor:pointer;">
                                 <HeaderContent>
-                                    <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:130px;">台账编号</div></MudTh>
-                                    <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">加工单号</div></MudTh>
-                                    <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:210px;">委托客户</div></MudTh>
-                                    <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">来料形态</div></MudTh>
-                                    <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">工厂牌号</div></MudTh>
-                                    <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">名义规格</div></MudTh>
-                                    <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:90px;">出库日期</div></MudTh>
-                                    <MudTh Class="text-center"><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">出库支数</div></MudTh>
-                                    <MudTh Class="text-center"><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">出库重量(kg)</div></MudTh>
+                                    @foreach (var col in entrustedCols.Where(c => c.Visible))
+                                    {
+                                        <MudTh>
+                                            <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">@col.Label</div>
+                                        </MudTh>
+                                    }
                                     <MudTh Style="width:90px;">操作</MudTh>
                                 </HeaderContent>
                                 <RowTemplate Context="eb">
-                                    <MudTd><b>@eb.EntrustedBatchNo</b></MudTd>
-                                    <MudTd>@eb.FullOrderNo</MudTd>
-                                    <MudTd>@eb.CustomerName</MudTd>
-                                    <MudTd>@DisplayHelper.GetMaterialFormText(eb.MaterialForm)</MudTd>
-                                    <MudTd>@eb.PlantGrade</MudTd>
-                                    <MudTd>@eb.Specification</MudTd>
-                                    <MudTd>@eb.OutboundDate.ToString("yyyy-MM-dd")</MudTd>
-                                    <MudTd Class="text-center">@eb.OutboundQuantity</MudTd>
-                                    <MudTd Class="text-center">@DisplayHelper.FormatWeight1(eb.OutboundWeight)</MudTd>
+                                    @foreach (var col in entrustedCols.Where(c => c.Visible))
+                                    {
+                                        <MudTd Class="@col.GetAlignClass()">
+                                            @if (col.Key == "EntrustedBatchNo")
+                                            {
+                                                <b>@eb.EntrustedBatchNo</b>
+                                            }
+                                            else if (col.Key == "FullOrderNo")
+                                            {
+                                                @eb.FullOrderNo
+                                            }
+                                            else if (col.Key == "CustomerName")
+                                            {
+                                                @eb.CustomerName
+                                            }
+                                            else if (col.Key == "MaterialForm")
+                                            {
+                                                @DisplayHelper.GetMaterialFormText(eb.MaterialForm)
+                                            }
+                                            else if (col.Key == "PlantGrade")
+                                            {
+                                                @eb.PlantGrade
+                                            }
+                                            else if (col.Key == "Specification")
+                                            {
+                                                @eb.Specification
+                                            }
+                                            else if (col.Key == "OutboundDate")
+                                            {
+                                                @eb.OutboundDate.ToString("yyyy-MM-dd")
+                                            }
+                                            else if (col.Key == "OutboundQuantity")
+                                            {
+                                                @eb.OutboundQuantity
+                                            }
+                                            else if (col.Key == "OutboundWeight")
+                                            {
+                                                @DisplayHelper.FormatWeight1(eb.OutboundWeight)
+                                            }
+                                        </MudTd>
+                                    }
                                     <MudTd>
                                         <MudIconButton Icon="@Icons.Material.Filled.AddCircle" Color="Color.Tertiary" Size="Size.Small" Title="添加" OnClick="@(async () => await AddEntrustedSourceItem(eb))" />
                                     </MudTd>
@@ -281,46 +293,97 @@
             }
             else
             {
+                <div class="list-toolbar mb-2">
+                    <div class="d-flex align-center">
+                        <ColumnDisplaySelect Columns="selectedSourceCols"
+                                             OnColumnToggle="OnSelectedSourceColumnToggle"
+                                             OnMoveUp="OnSelectedSourceColumnMove"
+                                             OnMoveDown="OnSelectedSourceColumnMove" />
+                        <MudButton Variant="Variant.Text" Size="Size.Small"
+                                   Color="Color.Default"
+                                   StartIcon="@Icons.Material.Filled.RestartAlt"
+                                   OnClick="ResetSelectedSourceColumns" Class="ml-2">
+                            重置
+                        </MudButton>
+                    </div>
+                </div>
                 <div style="overflow-x:auto;">
                     <MudTable T="SelectedSourceItem" Items="@_selectedSources" Dense="true" Hover="true" Elevation="0" Class="auto-table compact-table">
                         <HeaderContent>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:240px;">来源类型</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">来源批号</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:190px;">原料类型</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">入库来源</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:140px;">来料单位</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">入库日期</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:130px;">炉号</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">工厂牌号</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">名义规格</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">长度状态</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">单支重(kg)</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:70px;">领料支数</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">领料重量(kg)</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">仓库名称</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:200px;">来源工单号</div></MudTh>
+                            @foreach (var col in selectedSourceCols.Where(c => c.Visible))
+                            {
+                                <MudTh>
+                                    <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">@col.Label</div>
+                                </MudTh>
+                            }
                             <MudTh Style="width:60px;">操作</MudTh>
                         </HeaderContent>
                         <RowTemplate Context="item">
-                            <MudTd>@DisplayHelper.GetInputTypeText(item.SourceType)</MudTd>
-                            <MudTd><b>@item.InventoryBatchNo</b></MudTd>
-                            <MudTd>@DisplayHelper.GetMaterialFormText(item.MaterialType)</MudTd>
-                            <MudTd>@DisplayHelper.GetInboundSourceText(item.InboundSource?.ToString())</MudTd>
-                            <MudTd>@item.SourceName</MudTd>
-                            <MudTd>@item.InboundDate?.ToString("yyyy-MM-dd")</MudTd>
-                            <MudTd>@item.HeatNo</MudTd>
-                            <MudTd>@item.PlantGrade</MudTd>
-                            <MudTd>@item.Specification</MudTd>
-                            <MudTd>@DisplayHelper.GetLengthStatusText(item.LengthStatus)</MudTd>
-                            <MudTd Class="text-center">@DisplayHelper.FormatWeight1(item.UnitWeight)</MudTd>
-                            <MudTd Class="text-center">
-                                @item.InputQuantity
-                            </MudTd>
-                            <MudTd Class="text-center">
-                                @DisplayHelper.FormatWeight1(item.InputWeight)
-                            </MudTd>
-                            <MudTd>@item.WarehouseName</MudTd>
-                            <MudTd>@item.WorkOrderNo</MudTd>
+                            @foreach (var col in selectedSourceCols.Where(c => c.Visible))
+                            {
+                                <MudTd Class="@col.GetAlignClass()">
+                                    @if (col.Key == "SourceType")
+                                    {
+                                        @DisplayHelper.GetInputTypeText(item.SourceType)
+                                    }
+                                    else if (col.Key == "InventoryBatchNo")
+                                    {
+                                        <b>@item.InventoryBatchNo</b>
+                                    }
+                                    else if (col.Key == "MaterialType")
+                                    {
+                                        @DisplayHelper.GetMaterialFormText(item.MaterialType)
+                                    }
+                                    else if (col.Key == "InboundSource")
+                                    {
+                                        @DisplayHelper.GetInboundSourceText(item.InboundSource?.ToString())
+                                    }
+                                    else if (col.Key == "SourceName")
+                                    {
+                                        @item.SourceName
+                                    }
+                                    else if (col.Key == "InboundDate")
+                                    {
+                                        @item.InboundDate?.ToString("yyyy-MM-dd")
+                                    }
+                                    else if (col.Key == "HeatNo")
+                                    {
+                                        @item.HeatNo
+                                    }
+                                    else if (col.Key == "PlantGrade")
+                                    {
+                                        @item.PlantGrade
+                                    }
+                                    else if (col.Key == "Specification")
+                                    {
+                                        @item.Specification
+                                    }
+                                    else if (col.Key == "LengthStatus")
+                                    {
+                                        @DisplayHelper.GetLengthStatusText(item.LengthStatus)
+                                    }
+                                    else if (col.Key == "UnitWeight")
+                                    {
+                                        @DisplayHelper.FormatWeight1(item.UnitWeight)
+                                    }
+                                    else if (col.Key == "InputQuantity")
+                                    {
+                                        @item.InputQuantity
+                                    }
+                                    else if (col.Key == "InputWeight")
+                                    {
+                                        @DisplayHelper.FormatWeight1(item.InputWeight)
+                                    }
+                                    else if (col.Key == "WarehouseName")
+                                    {
+                                        @item.WarehouseName
+                                    }
+                                    else if (col.Key == "WorkOrderNo")
+                                    {
+                                        @item.WorkOrderNo
+                                    }
+                                </MudTd>
+                            }
                             <MudTd><MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" Title="删除" OnClick="@(() => RemoveSourceItem(item))" /></MudTd>
                         </RowTemplate>
                     </MudTable>
@@ -1459,6 +1522,9 @@
         await Task.WhenAll(
             InitWorkOrderColumnsAsync(),
             InitTechReqColumnsAsync(),
+            InitAvailableColumnsAsync(),
+            InitEntrustedColumnsAsync(),
+            InitSelectedSourceColumnsAsync(),
             InitProcessGroupColumnsAsync(),
             LoadNextBatchNoAsync(),
             LoadAppendixOptionsAsync(),
@@ -1930,6 +1996,195 @@
 
     private async Task OnTechReqColumnMove(ColumnDef col) =>
         await ColumnPrefs.SaveAsync(TechReqColPrefsKey, null, techReqCols);
+
+    // ========== 待投料-仓库出库列显示 ==========
+
+    private List<ColumnDef> availableCols = new();
+    private const string AvailableColPrefsKey = "batch_create_available";
+
+    private static List<ColumnDef> BuildAvailableColumns() => new()
+    {
+        new() { Key = "InventoryBatchNo", Width = "60", Label = "入库号", Visible = true },
+        new() { Key = "MaterialType", Width = "60", Label = "原料类型", Visible = true },
+        new() { Key = "InboundSource", Width = "60", Label = "入库来源", Visible = true },
+        new() { Key = "SourceName", Width = "60", Label = "来料单位", Visible = true },
+        new() { Key = "InboundDate", Width = "60", Label = "入库日期", Visible = true },
+        new() { Key = "HeatNo", Width = "60", Label = "炉号", Visible = true },
+        new() { Key = "PlantGrade", Width = "60", Label = "工厂牌号", Visible = true },
+        new() { Key = "Specification", Width = "60", Label = "名义规格", Visible = true },
+        new() { Key = "LengthStatus", Width = "60", Label = "长度状态", Visible = true },
+        new() { Key = "UnitWeight", Width = "60", Label = "单支重", Visible = true, FilterType = "number" },
+        new() { Key = "WorkOrderNo", Width = "60", Label = "关联工单号", Visible = true },
+        new() { Key = "OutboundDate", Width = "60", Label = "出库日期", Visible = true },
+        new() { Key = "OutboundQuantity", Width = "60", Label = "支数", Visible = true, FilterType = "number" },
+        new() { Key = "OutboundWeight", Width = "60", Label = "重量(kg)", Visible = true, FilterType = "number" },
+        new() { Key = "OutboundRemark", Width = "60", Label = "出库备注", Visible = true },
+    };
+
+    private async Task InitAvailableColumnsAsync()
+    {
+        availableCols = BuildAvailableColumns();
+
+        var saved = await ColumnPrefs.LoadAsync(AvailableColPrefsKey, null);
+        if (saved.Count > 0)
+        {
+            foreach (var savedCol in saved)
+            {
+                var match = availableCols.FirstOrDefault(c => c.Key == savedCol.Key);
+                if (match != null) { match.Visible = savedCol.Visible; match.UserWidth = savedCol.UserWidth; }
+            }
+            var ordered = new List<ColumnDef>();
+            foreach (var savedCol in saved)
+            {
+                var match = availableCols.FirstOrDefault(c => c.Key == savedCol.Key);
+                if (match != null) ordered.Add(match);
+            }
+            foreach (var col in availableCols)
+            {
+                if (!ordered.Contains(col)) ordered.Add(col);
+            }
+            availableCols = ordered;
+        }
+    }
+
+    private async Task ResetAvailableColumns()
+    {
+        var defaults = BuildAvailableColumns();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, availableCols);
+        availableCols = defaults;
+        await ColumnPrefs.SaveAsync(AvailableColPrefsKey, null, availableCols);
+        Snackbar.Add("已重置列显示", Severity.Normal);
+    }
+
+    private async Task OnAvailableColumnToggle(ColumnDef col) =>
+        await ColumnPrefs.SaveAsync(AvailableColPrefsKey, null, availableCols);
+
+    private async Task OnAvailableColumnMove(ColumnDef col) =>
+        await ColumnPrefs.SaveAsync(AvailableColPrefsKey, null, availableCols);
+
+    // ========== 待投料-对外加工来料列显示 ==========
+
+    private List<ColumnDef> entrustedCols = new();
+    private const string EntrustedColPrefsKey = "batch_create_entrusted";
+
+    private static List<ColumnDef> BuildEntrustedColumns() => new()
+    {
+        new() { Key = "EntrustedBatchNo", Width = "60", Label = "台账编号", Visible = true },
+        new() { Key = "FullOrderNo", Width = "60", Label = "加工单号", Visible = true },
+        new() { Key = "CustomerName", Width = "60", Label = "委托客户", Visible = true },
+        new() { Key = "MaterialForm", Width = "60", Label = "来料形态", Visible = true },
+        new() { Key = "PlantGrade", Width = "60", Label = "工厂牌号", Visible = true },
+        new() { Key = "Specification", Width = "60", Label = "名义规格", Visible = true },
+        new() { Key = "OutboundDate", Width = "60", Label = "出库日期", Visible = true },
+        new() { Key = "OutboundQuantity", Width = "60", Label = "出库支数", Visible = true, FilterType = "number" },
+        new() { Key = "OutboundWeight", Width = "60", Label = "出库重量(kg)", Visible = true, FilterType = "number" },
+    };
+
+    private async Task InitEntrustedColumnsAsync()
+    {
+        entrustedCols = BuildEntrustedColumns();
+
+        var saved = await ColumnPrefs.LoadAsync(EntrustedColPrefsKey, null);
+        if (saved.Count > 0)
+        {
+            foreach (var savedCol in saved)
+            {
+                var match = entrustedCols.FirstOrDefault(c => c.Key == savedCol.Key);
+                if (match != null) { match.Visible = savedCol.Visible; match.UserWidth = savedCol.UserWidth; }
+            }
+            var ordered = new List<ColumnDef>();
+            foreach (var savedCol in saved)
+            {
+                var match = entrustedCols.FirstOrDefault(c => c.Key == savedCol.Key);
+                if (match != null) ordered.Add(match);
+            }
+            foreach (var col in entrustedCols)
+            {
+                if (!ordered.Contains(col)) ordered.Add(col);
+            }
+            entrustedCols = ordered;
+        }
+    }
+
+    private async Task ResetEntrustedColumns()
+    {
+        var defaults = BuildEntrustedColumns();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, entrustedCols);
+        entrustedCols = defaults;
+        await ColumnPrefs.SaveAsync(EntrustedColPrefsKey, null, entrustedCols);
+        Snackbar.Add("已重置列显示", Severity.Normal);
+    }
+
+    private async Task OnEntrustedColumnToggle(ColumnDef col) =>
+        await ColumnPrefs.SaveAsync(EntrustedColPrefsKey, null, entrustedCols);
+
+    private async Task OnEntrustedColumnMove(ColumnDef col) =>
+        await ColumnPrefs.SaveAsync(EntrustedColPrefsKey, null, entrustedCols);
+
+    // ========== 已选来源批次列显示 ==========
+
+    private List<ColumnDef> selectedSourceCols = new();
+    private const string SelectedSourceColPrefsKey = "batch_create_selected_sources";
+
+    private static List<ColumnDef> BuildSelectedSourceColumns() => new()
+    {
+        new() { Key = "SourceType", Width = "60", Label = "来源类型", Visible = true },
+        new() { Key = "InventoryBatchNo", Width = "60", Label = "来源批号", Visible = true },
+        new() { Key = "MaterialType", Width = "60", Label = "原料类型", Visible = true },
+        new() { Key = "InboundSource", Width = "60", Label = "入库来源", Visible = true },
+        new() { Key = "SourceName", Width = "60", Label = "来料单位", Visible = true },
+        new() { Key = "InboundDate", Width = "60", Label = "入库日期", Visible = true },
+        new() { Key = "HeatNo", Width = "60", Label = "炉号", Visible = true },
+        new() { Key = "PlantGrade", Width = "60", Label = "工厂牌号", Visible = true },
+        new() { Key = "Specification", Width = "60", Label = "名义规格", Visible = true },
+        new() { Key = "LengthStatus", Width = "60", Label = "长度状态", Visible = true },
+        new() { Key = "UnitWeight", Width = "60", Label = "单支重(kg)", Visible = true, FilterType = "number" },
+        new() { Key = "InputQuantity", Width = "60", Label = "领料支数", Visible = true, FilterType = "number" },
+        new() { Key = "InputWeight", Width = "60", Label = "领料重量(kg)", Visible = true, FilterType = "number" },
+        new() { Key = "WarehouseName", Width = "60", Label = "仓库名称", Visible = true },
+        new() { Key = "WorkOrderNo", Width = "60", Label = "来源工单号", Visible = true },
+    };
+
+    private async Task InitSelectedSourceColumnsAsync()
+    {
+        selectedSourceCols = BuildSelectedSourceColumns();
+
+        var saved = await ColumnPrefs.LoadAsync(SelectedSourceColPrefsKey, null);
+        if (saved.Count > 0)
+        {
+            foreach (var savedCol in saved)
+            {
+                var match = selectedSourceCols.FirstOrDefault(c => c.Key == savedCol.Key);
+                if (match != null) { match.Visible = savedCol.Visible; match.UserWidth = savedCol.UserWidth; }
+            }
+            var ordered = new List<ColumnDef>();
+            foreach (var savedCol in saved)
+            {
+                var match = selectedSourceCols.FirstOrDefault(c => c.Key == savedCol.Key);
+                if (match != null) ordered.Add(match);
+            }
+            foreach (var col in selectedSourceCols)
+            {
+                if (!ordered.Contains(col)) ordered.Add(col);
+            }
+            selectedSourceCols = ordered;
+        }
+    }
+
+    private async Task ResetSelectedSourceColumns()
+    {
+        var defaults = BuildSelectedSourceColumns();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, selectedSourceCols);
+        selectedSourceCols = defaults;
+        await ColumnPrefs.SaveAsync(SelectedSourceColPrefsKey, null, selectedSourceCols);
+        Snackbar.Add("已重置列显示", Severity.Normal);
+    }
+
+    private async Task OnSelectedSourceColumnToggle(ColumnDef col) =>
+        await ColumnPrefs.SaveAsync(SelectedSourceColPrefsKey, null, selectedSourceCols);
+
+    private async Task OnSelectedSourceColumnMove(ColumnDef col) =>
+        await ColumnPrefs.SaveAsync(SelectedSourceColPrefsKey, null, selectedSourceCols);
 
     // ========== 生产模式列显示 ==========
 

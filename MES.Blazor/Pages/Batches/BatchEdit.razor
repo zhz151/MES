@@ -154,60 +154,107 @@
                         <MudIcon Icon="@Icons.Material.Filled.Inventory" Class="mr-1" Size="Size.Small" />
                         来源库存批次
                     </MudText>
+                    <div class="list-toolbar mb-2">
+                        <div class="d-flex align-center">
+                            <ColumnDisplaySelect Columns="selectedSourceCols" ShowCommonFields="false"
+                                                 OnColumnToggle="OnSelectedSourceColumnToggle"
+                                                 OnMoveUp="OnSelectedSourceColumnMove"
+                                                 OnMoveDown="OnSelectedSourceColumnMove" />
+                            <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Warning"
+                                       StartIcon="@Icons.Material.Filled.Refresh" OnClick="ResetSelectedSourceColumns">重置</MudButton>
+                        </div>
+                    </div>
                     <div style="overflow-x:auto;">
                         <MudTable T="SelectedSourceItem" Items="@_selectedSources" Dense="true" Hover="true" Elevation="0" Class="auto-table compact-table">
                             <HeaderContent>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:240px;">来源类型</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">来源入库号/批号</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:190px;">原料类型</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">入库来源</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:140px;">来料单位</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">入库日期</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:130px;">炉号</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">工厂牌号</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">名义规格</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">长度状态</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">单支重(kg)</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:70px;">领料支数</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">领料重量(kg)</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">仓库名称</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:200px;">来源工单号</div></MudTh>
-                                <MudTh Style="width:100px;">操作</MudTh>
+                                @foreach (var col in selectedSourceCols.Where(c => c.Visible))
+                                {
+                                    <MudTh>
+                                        <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">@col.Label</div>
+                                    </MudTh>
+                                }
+                                <MudTh Style="width:60px;">操作</MudTh>
                             </HeaderContent>
                             <RowTemplate Context="item">
-                                <MudTd>@DisplayHelper.GetInputTypeText(item.SourceType)</MudTd>
-                                <MudTd><b>@item.InventoryBatchNo</b></MudTd>
-                                <MudTd>@DisplayHelper.GetMaterialFormText(item.MaterialType)</MudTd>
-                                <MudTd>@DisplayHelper.GetInboundSourceText(item.InboundSource?.ToString())</MudTd>
-                                <MudTd>@item.SourceName</MudTd>
-                                <MudTd>@item.InboundDate?.ToString("yyyy-MM-dd")</MudTd>
-                                <MudTd>@item.HeatNo</MudTd>
-                                <MudTd>@item.PlantGrade</MudTd>
-                                <MudTd>@item.Specification</MudTd>
-                                <MudTd>@DisplayHelper.GetLengthStatusText(item.LengthStatus)</MudTd>
-                                <MudTd Class="text-center">@DisplayHelper.FormatWeight1(item.UnitWeight)</MudTd>
-                                <MudTd Class="text-center">
-                                    @if (item.SourceType == BatchInputType.SplitFromNumber)
-                                    {
-                                        <MudNumericField T="int" @bind-Value="item.InputQuantity" Dense="true" Variant="Variant.Outlined" Size="Size.Small" HideSpinButtons="true" FullWidth="true" Min="0" @bind-Value:after="() => SyncRequestFromSources()" />
-                                    }
-                                    else
-                                    {
-                                        @item.InputQuantity
-                                    }
-                                </MudTd>
-                                <MudTd Class="text-center">
-                                    @if (item.SourceType == BatchInputType.SplitFromNumber)
-                                    {
-                                        <MudNumericField T="decimal" @bind-Value="item.InputWeight" Dense="true" Variant="Variant.Outlined" Size="Size.Small" Format="G29" HideSpinButtons="true" FullWidth="true" Min="0" @bind-Value:after="() => SyncRequestFromSources()" />
-                                    }
-                                    else
-                                    {
-                                        @DisplayHelper.FormatWeight1(item.InputWeight)
-                                    }
-                                </MudTd>
-                                <MudTd>@item.WarehouseName</MudTd>
-                                <MudTd>@item.WorkOrderNo</MudTd>
+                                @foreach (var col in selectedSourceCols.Where(c => c.Visible))
+                                {
+                                    <MudTd Class="@col.GetAlignClass()">
+                                        @if (col.Key == "SourceType")
+                                        {
+                                            @DisplayHelper.GetInputTypeText(item.SourceType)
+                                        }
+                                        else if (col.Key == "InventoryBatchNo")
+                                        {
+                                            <b>@item.InventoryBatchNo</b>
+                                        }
+                                        else if (col.Key == "MaterialType")
+                                        {
+                                            @DisplayHelper.GetMaterialFormText(item.MaterialType)
+                                        }
+                                        else if (col.Key == "InboundSource")
+                                        {
+                                            @DisplayHelper.GetInboundSourceText(item.InboundSource?.ToString())
+                                        }
+                                        else if (col.Key == "SourceName")
+                                        {
+                                            @item.SourceName
+                                        }
+                                        else if (col.Key == "InboundDate")
+                                        {
+                                            @item.InboundDate?.ToString("yyyy-MM-dd")
+                                        }
+                                        else if (col.Key == "HeatNo")
+                                        {
+                                            @item.HeatNo
+                                        }
+                                        else if (col.Key == "PlantGrade")
+                                        {
+                                            @item.PlantGrade
+                                        }
+                                        else if (col.Key == "Specification")
+                                        {
+                                            @item.Specification
+                                        }
+                                        else if (col.Key == "LengthStatus")
+                                        {
+                                            @DisplayHelper.GetLengthStatusText(item.LengthStatus)
+                                        }
+                                        else if (col.Key == "UnitWeight")
+                                        {
+                                            @DisplayHelper.FormatWeight1(item.UnitWeight)
+                                        }
+                                        else if (col.Key == "InputQuantity")
+                                        {
+                                            if (item.SourceType == BatchInputType.SplitFromNumber)
+                                            {
+                                                <MudNumericField T="int" @bind-Value="item.InputQuantity" Dense="true" Variant="Variant.Outlined" Size="Size.Small" HideSpinButtons="true" FullWidth="true" Min="0" @bind-Value:after="() => SyncRequestFromSources()" />
+                                            }
+                                            else
+                                            {
+                                                @item.InputQuantity
+                                            }
+                                        }
+                                        else if (col.Key == "InputWeight")
+                                        {
+                                            if (item.SourceType == BatchInputType.SplitFromNumber)
+                                            {
+                                                <MudNumericField T="decimal" @bind-Value="item.InputWeight" Dense="true" Variant="Variant.Outlined" Size="Size.Small" Format="G29" HideSpinButtons="true" FullWidth="true" Min="0" @bind-Value:after="() => SyncRequestFromSources()" />
+                                            }
+                                            else
+                                            {
+                                                @DisplayHelper.FormatWeight1(item.InputWeight)
+                                            }
+                                        }
+                                        else if (col.Key == "WarehouseName")
+                                        {
+                                            @item.WarehouseName
+                                        }
+                                        else if (col.Key == "WorkOrderNo")
+                                        {
+                                            @item.WorkOrderNo
+                                        }
+                                    </MudTd>
+                                }
                                 <MudTd>
                                     @if (item.SourceType == BatchInputType.Warehouse)
                                     {
@@ -233,23 +280,48 @@
                         <MudIcon Icon="@Icons.Material.Filled.CallSplit" Class="mr-1" Size="Size.Small" />
                         来源（来自原批次）
                     </MudText>
+                    <div class="list-toolbar mb-2">
+                        <div class="d-flex align-center">
+                            <ColumnDisplaySelect Columns="splitSourceCols" ShowCommonFields="false"
+                                                 OnColumnToggle="OnSplitSourceColumnToggle"
+                                                 OnMoveUp="OnSplitSourceColumnMove"
+                                                 OnMoveDown="OnSplitSourceColumnMove" />
+                            <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Warning"
+                                       StartIcon="@Icons.Material.Filled.Refresh" OnClick="ResetSplitSourceColumns">重置</MudButton>
+                        </div>
+                    </div>
                     <div style="overflow-x:auto;">
                         <MudTable T="string" Items="@(new[] { originalBatch.ProductionBatchNo })" Dense="true" Hover="true" Elevation="0" Class="auto-table compact-table">
                             <HeaderContent>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:240px;">来源类型</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">来源入库号/批号</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:70px;">领料支数</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">领料重量(kg)</div></MudTh>
+                                @foreach (var col in splitSourceCols.Where(c => c.Visible))
+                                {
+                                    <MudTh>
+                                        <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">@col.Label</div>
+                                    </MudTh>
+                                }
                             </HeaderContent>
                             <RowTemplate Context="srcNo">
-                                <MudTd>@DisplayHelper.GetInputTypeText(BatchInputType.SplitFromNumber)</MudTd>
-                                <MudTd><b>@srcNo</b></MudTd>
-                                <MudTd Class="text-center">
-                                    <MudNumericField T="int?" @bind-Value="request.InputQuantity" Dense="true" Variant="Variant.Outlined" Size="Size.Small" HideSpinButtons="true" FullWidth="true" Min="0" />
-                                </MudTd>
-                                <MudTd Class="text-center">
-                                    <MudNumericField T="decimal?" @bind-Value="request.InputWeight" Dense="true" Variant="Variant.Outlined" Size="Size.Small" Format="G29" HideSpinButtons="true" FullWidth="true" Min="0" />
-                                </MudTd>
+                                @foreach (var col in splitSourceCols.Where(c => c.Visible))
+                                {
+                                    <MudTd Class="@col.GetAlignClass()">
+                                        @if (col.Key == "SourceType")
+                                        {
+                                            @DisplayHelper.GetInputTypeText(BatchInputType.SplitFromNumber)
+                                        }
+                                        else if (col.Key == "SourceNo")
+                                        {
+                                            <b>@srcNo</b>
+                                        }
+                                        else if (col.Key == "InputQuantity")
+                                        {
+                                            <MudNumericField T="int?" @bind-Value="request.InputQuantity" Dense="true" Variant="Variant.Outlined" Size="Size.Small" HideSpinButtons="true" FullWidth="true" Min="0" />
+                                        }
+                                        else if (col.Key == "InputWeight")
+                                        {
+                                            <MudNumericField T="decimal?" @bind-Value="request.InputWeight" Dense="true" Variant="Variant.Outlined" Size="Size.Small" Format="G29" HideSpinButtons="true" FullWidth="true" Min="0" />
+                                        }
+                                    </MudTd>
+                                }
                             </RowTemplate>
                         </MudTable>
                         <div class="d-flex justify-end mt-2" Style="gap:16px;">
@@ -1153,6 +1225,8 @@
             InitWorkOrderColumnsAsync(),
             InitTechReqColumnsAsync(),
             InitProcessGroupColumnsAsync(),
+            InitSelectedSourceColumnsAsync(),
+            InitSplitSourceColumnsAsync(),
             LoadWeightConfigsAsync());
     }
 
@@ -2076,6 +2150,123 @@
 
     private async Task OnPgColumnMove(ColumnDef col) =>
         await ColumnPrefs.SaveAsync(PgColPrefsKey, null, pgCols);
+
+    // ========== 来源库存批次列显示 ==========
+    private List<ColumnDef> selectedSourceCols = new();
+    private const string SelectedSourceColPrefsKey = "batch_edit_selected_sources";
+
+    private static List<ColumnDef> BuildSelectedSourceColumns() => new()
+    {
+        new() { Key = "SourceType", Width = "60", Label = "来源类型", Visible = true },
+        new() { Key = "InventoryBatchNo", Width = "60", Label = "来源入库号/批号", Visible = true },
+        new() { Key = "MaterialType", Width = "60", Label = "原料类型", Visible = true },
+        new() { Key = "InboundSource", Width = "60", Label = "入库来源", Visible = true },
+        new() { Key = "SourceName", Width = "60", Label = "来料单位", Visible = true },
+        new() { Key = "InboundDate", Width = "60", Label = "入库日期", Visible = true },
+        new() { Key = "HeatNo", Width = "60", Label = "炉号", Visible = true },
+        new() { Key = "PlantGrade", Width = "60", Label = "工厂牌号", Visible = true },
+        new() { Key = "Specification", Width = "60", Label = "名义规格", Visible = true },
+        new() { Key = "LengthStatus", Width = "60", Label = "长度状态", Visible = true },
+        new() { Key = "UnitWeight", Width = "60", Label = "单支重(kg)", Visible = true, FilterType = "number" },
+        new() { Key = "InputQuantity", Width = "60", Label = "领料支数", Visible = true, FilterType = "number" },
+        new() { Key = "InputWeight", Width = "60", Label = "领料重量(kg)", Visible = true, FilterType = "number" },
+        new() { Key = "WarehouseName", Width = "60", Label = "仓库名称", Visible = true },
+        new() { Key = "WorkOrderNo", Width = "60", Label = "来源工单号", Visible = true },
+    };
+
+    private async Task InitSelectedSourceColumnsAsync()
+    {
+        selectedSourceCols = BuildSelectedSourceColumns();
+
+        var saved = await ColumnPrefs.LoadAsync(SelectedSourceColPrefsKey, null);
+        if (saved.Count > 0)
+        {
+            foreach (var savedCol in saved)
+            {
+                var match = selectedSourceCols.FirstOrDefault(c => c.Key == savedCol.Key);
+                if (match != null) { match.Visible = savedCol.Visible; match.UserWidth = savedCol.UserWidth; }
+            }
+            var ordered = new List<ColumnDef>();
+            foreach (var savedCol in saved)
+            {
+                var match = selectedSourceCols.FirstOrDefault(c => c.Key == savedCol.Key);
+                if (match != null) ordered.Add(match);
+            }
+            foreach (var col in selectedSourceCols)
+            {
+                if (!ordered.Contains(col)) ordered.Add(col);
+            }
+            selectedSourceCols = ordered;
+        }
+    }
+
+    private async Task ResetSelectedSourceColumns()
+    {
+        var defaults = BuildSelectedSourceColumns();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, selectedSourceCols);
+        selectedSourceCols = defaults;
+        await ColumnPrefs.SaveAsync(SelectedSourceColPrefsKey, null, selectedSourceCols);
+        Snackbar.Add("已重置已选来源列显示", Severity.Normal);
+    }
+
+    private async Task OnSelectedSourceColumnToggle(ColumnDef col) =>
+        await ColumnPrefs.SaveAsync(SelectedSourceColPrefsKey, null, selectedSourceCols);
+
+    private async Task OnSelectedSourceColumnMove(ColumnDef col) =>
+        await ColumnPrefs.SaveAsync(SelectedSourceColPrefsKey, null, selectedSourceCols);
+
+    // ========== 拆分模式来源列显示 ==========
+    private List<ColumnDef> splitSourceCols = new();
+    private const string SplitSourceColPrefsKey = "batch_edit_split_sources";
+
+    private static List<ColumnDef> BuildSplitSourceColumns() => new()
+    {
+        new() { Key = "SourceType", Width = "60", Label = "来源类型", Visible = true },
+        new() { Key = "SourceNo", Width = "60", Label = "来源入库号/批号", Visible = true },
+        new() { Key = "InputQuantity", Width = "60", Label = "领料支数", Visible = true, FilterType = "number" },
+        new() { Key = "InputWeight", Width = "60", Label = "领料重量(kg)", Visible = true, FilterType = "number" },
+    };
+
+    private async Task InitSplitSourceColumnsAsync()
+    {
+        splitSourceCols = BuildSplitSourceColumns();
+
+        var saved = await ColumnPrefs.LoadAsync(SplitSourceColPrefsKey, null);
+        if (saved.Count > 0)
+        {
+            foreach (var savedCol in saved)
+            {
+                var match = splitSourceCols.FirstOrDefault(c => c.Key == savedCol.Key);
+                if (match != null) { match.Visible = savedCol.Visible; match.UserWidth = savedCol.UserWidth; }
+            }
+            var ordered = new List<ColumnDef>();
+            foreach (var savedCol in saved)
+            {
+                var match = splitSourceCols.FirstOrDefault(c => c.Key == savedCol.Key);
+                if (match != null) ordered.Add(match);
+            }
+            foreach (var col in splitSourceCols)
+            {
+                if (!ordered.Contains(col)) ordered.Add(col);
+            }
+            splitSourceCols = ordered;
+        }
+    }
+
+    private async Task ResetSplitSourceColumns()
+    {
+        var defaults = BuildSplitSourceColumns();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, splitSourceCols);
+        splitSourceCols = defaults;
+        await ColumnPrefs.SaveAsync(SplitSourceColPrefsKey, null, splitSourceCols);
+        Snackbar.Add("已重置拆分来源列显示", Severity.Normal);
+    }
+
+    private async Task OnSplitSourceColumnToggle(ColumnDef col) =>
+        await ColumnPrefs.SaveAsync(SplitSourceColPrefsKey, null, splitSourceCols);
+
+    private async Task OnSplitSourceColumnMove(ColumnDef col) =>
+        await ColumnPrefs.SaveAsync(SplitSourceColPrefsKey, null, splitSourceCols);
 
     // ========== 生产模式操作 ==========
 

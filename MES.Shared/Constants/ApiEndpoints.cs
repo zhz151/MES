@@ -136,8 +136,6 @@ public static class ApiEndpoints
     public const string SubStandardQuickView = "api/sub-standard-quick-view";
     public const string StandardInspectionRequirement = "api/standard-inspection-requirement";
     public const string FactoryInspectionRequirement = "api/factory-inspection-requirement";
-    public const string ChemicalComposition = "api/chemical-composition";
-    public const string ChemicalValidationRule = "api/chemical-validation-rule";
     public const string GradeMapping = "api/grade-mapping";
 
     // ===== 通用默认排序字段 =====

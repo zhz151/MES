@@ -82,6 +82,7 @@ public partial class CertificateCreate
     {
         await LoadAppendixOptionsAsync();
         await LoadColumnsAsync();
+        await LoadContentColumnsAsync();
         await LoadFilterContextsAsync();
         await LoadCandidatesAsync();
     }
@@ -924,6 +925,202 @@ public partial class CertificateCreate
             IntergranularResult = i.IntergranularResult,
             PittingResult = i.PittingResult
         };
+    }
+
+    // ========== Step 3~4：证书内容表列显示 ==========
+
+    private const string ContentBasicColumnPrefsKey = "certificate_create_basic";
+    private const string ContentInventoryColumnPrefsKey = "certificate_create_inventory";
+    private const string ContentChemColumnPrefsKey = "certificate_create_chem";
+    private const string ContentInspectionColumnPrefsKey = "certificate_create_inspection";
+    private const string ContentPhysicalColumnPrefsKey = "certificate_create_physical";
+
+    private List<ColumnDef> _cBasicColumns = new();
+    private List<ColumnDef> _cInvColumns = new();
+    private List<ColumnDef> _cChemColumns = new();
+    private List<ColumnDef> _cInspColumns = new();
+    private List<ColumnDef> _cPhysColumns = new();
+
+    private List<ColumnDef> _cBasicVisibleColumns => _cBasicColumns.Where(c => c.Visible).ToList();
+    private List<ColumnDef> _cInvVisibleColumns => _cInvColumns.Where(c => c.Visible).ToList();
+    private List<ColumnDef> _cChemVisibleColumns => _cChemColumns.Where(c => c.Visible).ToList();
+    private List<ColumnDef> _cInspVisibleColumns => _cInspColumns.Where(c => c.Visible).ToList();
+    private List<ColumnDef> _cPhysVisibleColumns => _cPhysColumns.Where(c => c.Visible).ToList();
+
+    private static List<ColumnDef> GetAllContentBasicColumnDefs() => new()
+    {
+        new() { Key = "OrderNo",              Width = "60", Label = "订单号" },
+        new() { Key = "WorkOrderNo",          Width = "60", Label = "工单号" },
+        new() { Key = "CustomerName",         Width = "60", Label = "客户名称" },
+        new() { Key = "ProductStandard",      Width = "60", Label = "产品标准" },
+        new() { Key = "ProductName",          Width = "60", Label = "产品名称" },
+        new() { Key = "DeliveryStatus",       Width = "60", Label = "交货状态" },
+        new() { Key = "DeliveryStateAppendix",Width = "60", Label = "交态附录" },
+    };
+
+    private static List<ColumnDef> GetAllContentInventoryColumnDefs() => new()
+    {
+        new() { Key = "InventoryBatchNo",  Width = "60", Label = "入库号" },
+        new() { Key = "ProductionBatchNo", Width = "60", Label = "生产批号" },
+        new() { Key = "HeatNo",            Width = "60", Label = "炉号" },
+        new() { Key = "SteelGrade",        Width = "60", Label = "牌号" },
+        new() { Key = "Specification",     Width = "60", Label = "规格" },
+        new() { Key = "LengthDesc",        Width = "60", Label = "长度" },
+        new() { Key = "Quantity",          Width = "60", Label = "支数", FilterType = "number" },
+        new() { Key = "Meters",            Width = "60", Label = "米数", FilterType = "number" },
+        new() { Key = "Weight",            Width = "60", Label = "重量", FilterType = "number" },
+    };
+
+    private static List<ColumnDef> GetAllContentChemColumnDefs() => new()
+    {
+        new() { Key = "ChemC",    Width = "60", Label = "C",    FilterType = "number" },
+        new() { Key = "ChemSi",   Width = "60", Label = "Si",   FilterType = "number" },
+        new() { Key = "ChemMn",   Width = "60", Label = "Mn",   FilterType = "number" },
+        new() { Key = "ChemP",    Width = "60", Label = "P",    FilterType = "number" },
+        new() { Key = "ChemS",    Width = "60", Label = "S",    FilterType = "number" },
+        new() { Key = "ChemNi",   Width = "60", Label = "Ni",   FilterType = "number" },
+        new() { Key = "ChemCr",   Width = "60", Label = "Cr",   FilterType = "number" },
+        new() { Key = "ChemMo",   Width = "60", Label = "Mo",   FilterType = "number" },
+        new() { Key = "ChemCu",   Width = "60", Label = "Cu",   FilterType = "number" },
+        new() { Key = "ChemN",    Width = "60", Label = "N",    FilterType = "number" },
+        new() { Key = "ChemNb",   Width = "60", Label = "Nb",   FilterType = "number" },
+        new() { Key = "ChemTi",   Width = "60", Label = "Ti",   FilterType = "number" },
+        new() { Key = "ChemFe",   Width = "60", Label = "Fe",   FilterType = "number" },
+        new() { Key = "ChemAl",   Width = "60", Label = "Al",   FilterType = "number" },
+        new() { Key = "ChemW",    Width = "60", Label = "W",    FilterType = "number" },
+        new() { Key = "ChemV",    Width = "60", Label = "V",    FilterType = "number" },
+        new() { Key = "ChemPREN", Width = "60", Label = "PREN", FilterType = "number" },
+    };
+
+    private static List<ColumnDef> GetAllContentInspectionColumnDefs() => new()
+    {
+        new() { Key = "InspPMI",                 Width = "60", Label = "PMI" },
+        new() { Key = "InspVisual",              Width = "60", Label = "表检" },
+        new() { Key = "InspDimension",           Width = "60", Label = "尺寸" },
+        new() { Key = "InspEndoscopy",           Width = "60", Label = "内窥" },
+        new() { Key = "InspHydro",               Width = "60", Label = "水压" },
+        new() { Key = "InspUnderwaterPneumatic", Width = "60", Label = "水下气压" },
+        new() { Key = "InspEddyCurrent",         Width = "60", Label = "涡流" },
+        new() { Key = "InspUltrasonic",          Width = "60", Label = "超声波" },
+        new() { Key = "InspPortDye",             Width = "60", Label = "渗透" },
+    };
+
+    private static List<ColumnDef> GetAllContentPhysicalColumnDefs() => new()
+    {
+        new() { Key = "TensileStrength_1",  Width = "60", Label = "抗拉强度₁", FilterType = "number" },
+        new() { Key = "TensileStrength_2",  Width = "60", Label = "抗拉强度₂", FilterType = "number" },
+        new() { Key = "YieldRp02_1",        Width = "60", Label = "屈服Rp0.2₁", FilterType = "number" },
+        new() { Key = "YieldRp02_2",        Width = "60", Label = "屈服Rp0.2₂", FilterType = "number" },
+        new() { Key = "YieldRp10_1",        Width = "60", Label = "屈服Rp1.0₁", FilterType = "number" },
+        new() { Key = "YieldRp10_2",        Width = "60", Label = "屈服Rp1.0₂", FilterType = "number" },
+        new() { Key = "Elongation_1",       Width = "60", Label = "伸长率₁", FilterType = "number" },
+        new() { Key = "Elongation_2",       Width = "60", Label = "伸长率₂", FilterType = "number" },
+        new() { Key = "Hardness_1",         Width = "60", Label = "硬度₁", FilterType = "number" },
+        new() { Key = "Hardness_2",         Width = "60", Label = "硬度₂", FilterType = "number" },
+        new() { Key = "GrainSize_1",        Width = "60", Label = "晶粒度₁", FilterType = "number" },
+        new() { Key = "GrainSize_2",        Width = "60", Label = "晶粒度₂", FilterType = "number" },
+        new() { Key = "FerriteContent_1",   Width = "60", Label = "铁素体₁", FilterType = "number" },
+        new() { Key = "FerriteContent_2",   Width = "60", Label = "铁素体₂", FilterType = "number" },
+        new() { Key = "FlaringResult",      Width = "60", Label = "扩口" },
+        new() { Key = "FlatteningResult",   Width = "60", Label = "压扁" },
+        new() { Key = "IntergranularResult",Width = "60", Label = "晶间腐蚀" },
+        new() { Key = "PittingResult",      Width = "60", Label = "点蚀" },
+    };
+
+    private async Task LoadContentColumnsAsync()
+    {
+        _cBasicColumns = await LoadContentColumnsWithPrefsAsync(ContentBasicColumnPrefsKey, GetAllContentBasicColumnDefs());
+        _cInvColumns = await LoadContentColumnsWithPrefsAsync(ContentInventoryColumnPrefsKey, GetAllContentInventoryColumnDefs());
+        _cChemColumns = await LoadContentColumnsWithPrefsAsync(ContentChemColumnPrefsKey, GetAllContentChemColumnDefs());
+        _cInspColumns = await LoadContentColumnsWithPrefsAsync(ContentInspectionColumnPrefsKey, GetAllContentInspectionColumnDefs());
+        _cPhysColumns = await LoadContentColumnsWithPrefsAsync(ContentPhysicalColumnPrefsKey, GetAllContentPhysicalColumnDefs());
+    }
+
+    private async Task<List<ColumnDef>> LoadContentColumnsWithPrefsAsync(string key, List<ColumnDef> cols)
+    {
+        try
+        {
+            var saved = await ColumnPrefs.LoadAsync(key, null);
+            if (saved.Count > 0)
+            {
+                foreach (var s in saved)
+                {
+                    var match = cols.FirstOrDefault(c => c.Key == s.Key);
+                    if (match != null) { match.Visible = s.Visible; match.UserWidth = s.UserWidth; }
+                }
+                var reordered = new List<ColumnDef>();
+                foreach (var s in saved)
+                {
+                    var match = cols.FirstOrDefault(c => c.Key == s.Key);
+                    if (match != null && !reordered.Contains(match)) reordered.Add(match);
+                }
+                foreach (var c in cols)
+                {
+                    if (!reordered.Contains(c)) reordered.Add(c);
+                }
+                cols = reordered;
+            }
+        }
+        catch { }
+        return cols;
+    }
+
+    private async Task OnContentColumnToggle(ColumnDef col) => await SaveContentColumnsContainingAsync(col);
+    private async Task MoveContentColumnUp(ColumnDef col) => await SaveContentColumnsContainingAsync(col);
+    private async Task MoveContentColumnDown(ColumnDef col) => await SaveContentColumnsContainingAsync(col);
+
+    private async Task SaveContentColumnsContainingAsync(ColumnDef col)
+    {
+        if (_cBasicColumns.Contains(col))
+            await ColumnPrefs.SaveAsync(ContentBasicColumnPrefsKey, null, _cBasicColumns);
+        else if (_cInvColumns.Contains(col))
+            await ColumnPrefs.SaveAsync(ContentInventoryColumnPrefsKey, null, _cInvColumns);
+        else if (_cChemColumns.Contains(col))
+            await ColumnPrefs.SaveAsync(ContentChemColumnPrefsKey, null, _cChemColumns);
+        else if (_cInspColumns.Contains(col))
+            await ColumnPrefs.SaveAsync(ContentInspectionColumnPrefsKey, null, _cInspColumns);
+        else if (_cPhysColumns.Contains(col))
+            await ColumnPrefs.SaveAsync(ContentPhysicalColumnPrefsKey, null, _cPhysColumns);
+    }
+
+    private async Task ResetContentBasicColumns()
+    {
+        var defaults = GetAllContentBasicColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _cBasicColumns);
+        _cBasicColumns = defaults;
+        await ColumnPrefs.SaveAsync(ContentBasicColumnPrefsKey, null, _cBasicColumns);
+    }
+
+    private async Task ResetContentInventoryColumns()
+    {
+        var defaults = GetAllContentInventoryColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _cInvColumns);
+        _cInvColumns = defaults;
+        await ColumnPrefs.SaveAsync(ContentInventoryColumnPrefsKey, null, _cInvColumns);
+    }
+
+    private async Task ResetContentChemColumns()
+    {
+        var defaults = GetAllContentChemColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _cChemColumns);
+        _cChemColumns = defaults;
+        await ColumnPrefs.SaveAsync(ContentChemColumnPrefsKey, null, _cChemColumns);
+    }
+
+    private async Task ResetContentInspectionColumns()
+    {
+        var defaults = GetAllContentInspectionColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _cInspColumns);
+        _cInspColumns = defaults;
+        await ColumnPrefs.SaveAsync(ContentInspectionColumnPrefsKey, null, _cInspColumns);
+    }
+
+    private async Task ResetContentPhysicalColumns()
+    {
+        var defaults = GetAllContentPhysicalColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _cPhysColumns);
+        _cPhysColumns = defaults;
+        await ColumnPrefs.SaveAsync(ContentPhysicalColumnPrefsKey, null, _cPhysColumns);
     }
 
     private void GoBack() => Navigation.NavigateTo("/quality/certificates");

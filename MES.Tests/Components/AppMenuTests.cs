@@ -16,7 +16,7 @@ public class AppMenuTests
         AppMenu.Root.Single(n => n.Label == label);
 
     [Fact]
-    public void 订单组_三个子项_含受托加工登记_不含订单在库成品与工厂牌号对照()
+    public void 订单组_三个子项_含受托加工登记_不含订单在库成品与工厂牌号()
     {
         // 2026-11-27：新增「受托加工登记」，置于「订单列表」与「客户管理」之间。
         // 2026-12-17：「订单在库成品」页面连同「待定」临时区整链路删除。
@@ -26,30 +26,34 @@ public class AppMenuTests
         order.Children.Select(c => c.Href).Should().Equal("/orders", "/orders/entrusted-processing", "/customers");
         order.Children.Should().NotContain(n => n.Label == "订单在库成品"
             || n.Href == "/orders/pending-delivery"
-            || n.Label == "工厂牌号对照" || n.Href == "/grade-mappings");
+            || n.Label == "工厂牌号" || n.Href == "/grade-mappings");
         AppMenu.Find("待定").Should().BeNull();
         AppMenu.AllLeaves().Should().NotContain(n => n.Href == "/orders/pending-delivery");
     }
 
     [Fact]
-    public void 工厂牌号对照_仅存在于产品标准组_且位于工厂检验项要求之前()
+    public void 工厂牌号_仅存在于产品标准组_且位于工厂检验项要求之前()
     {
         // 2026-09-15 用户决策：一级菜单「生产标准」更名「产品标准」（组内 9 项均为产品标准数据）；
         // 角色代码 StandardViewer/Editor/Full 未改。
         // 2026-11-04 用户决策：菜单「牌号对照」更名「工厂牌号对照」并前移至「工厂检验项要求」之前
-        //（纯显示名 + 菜单位置；路由 /grade-mappings、角色代码 Standard*、表名 StandardGradeMapping 均不动）。
+        // 2026-12-25 用户决策：菜单「工厂牌号对照」简化「工厂牌号」、「牌号物理性能」更名「标准牌号物理性能」
+        //（纯显示名 + 菜单位置；路由 /grade-mappings、/grade-physical-properties、角色代码 Standard*、表名均不动）。
         var standard = Node("产品标准");
         standard.Policy.Should().Be(Roles.Policies.StandardView);
-        standard.Children.Should().ContainSingle(n => n.Label == "工厂牌号对照" && n.Href == "/grade-mappings");
+        standard.Children.Should().ContainSingle(n => n.Label == "工厂牌号" && n.Href == "/grade-mappings");
+        standard.Children.Should().ContainSingle(n => n.Label == "标准牌号物理性能" && n.Href == "/grade-physical-properties");
 
-        // 位置：紧随「牌号物理性能」之后、「工厂检验项要求」之前
+        // 位置：紧随「标准牌号物理性能」之后、「工厂检验项要求」之前
         var labels = standard.Children.Select(c => c.Label).ToList();
-        labels.IndexOf("工厂牌号对照").Should().BeGreaterThan(labels.IndexOf("牌号物理性能"));
-        labels.IndexOf("工厂牌号对照").Should().Be(labels.IndexOf("工厂检验项要求") - 1);
+        labels.IndexOf("工厂牌号").Should().BeGreaterThan(labels.IndexOf("标准牌号物理性能"));
+        labels.IndexOf("工厂牌号").Should().Be(labels.IndexOf("工厂检验项要求") - 1);
 
-        // 全树「工厂牌号对照」只能出现这一次；旧名「牌号对照」不得残留
-        AppMenu.AllLeaves().Count(n => n.Label == "工厂牌号对照").Should().Be(1);
+        // 全树「工厂牌号」只能出现这一次；旧名「牌号对照」「工厂牌号对照」「牌号物理性能」不得残留
+        AppMenu.AllLeaves().Count(n => n.Label == "工厂牌号").Should().Be(1);
         AppMenu.AllLeaves().Should().NotContain(n => n.Label == "牌号对照");
+        AppMenu.AllLeaves().Should().NotContain(n => n.Label == "工厂牌号对照");
+        AppMenu.AllLeaves().Should().NotContain(n => n.Label == "牌号物理性能");
 
         // 旧一级菜单名「生产标准」全树（含非叶节点）不得残留；角色代码/Policy 仍 Standard*
         AppMenu.Find("生产标准").Should().BeNull();

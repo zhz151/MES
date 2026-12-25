@@ -172,11 +172,9 @@ public static class AppMenu
             new() { Label = "标准号检验项要求", Href = "/standard-inspection-requirements" },
             new() { Label = "子标准速览", Href = "/sub-standard-quick-views" },
             new() { Label = "标准牌号化学成分", Href = "/grade-chemical-compositions" },
-            new() { Label = "牌号物理性能", Href = "/grade-physical-properties" },
-            new() { Label = "工厂牌号对照", Href = "/grade-mappings" },
+            new() { Label = "标准牌号物理性能", Href = "/grade-physical-properties" },
+            new() { Label = "工厂牌号", Href = "/grade-mappings" },
             new() { Label = "工厂检验项要求", Href = "/factory-inspection-requirements" },
-            new() { Label = "工厂牌号化学成分", Href = "/chemical-composition" },
-            new() { Label = "工厂牌号化分验证", Href = "/chemical-validate" },
         ] },
 
         // ─── 基础资料（2026-09-16 新增：日常可维护的主数据档案；

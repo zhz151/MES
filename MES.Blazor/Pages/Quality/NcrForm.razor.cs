@@ -116,8 +116,78 @@ public partial class NcrForm
     private string _actionVerifyDate = "";
     private string _personCompleteDate = "";
 
+    // ========== 列显示管理 ==========
+
+    private const string ColumnPrefsKey = "ncr_form";
+    private List<ColumnDef> _allColumns = new();
+    private List<ColumnDef> _visibleColumns => _allColumns.Where(c => c.Visible).ToList();
+
+    private static List<ColumnDef> GetAllColumnDefs() => new()
+    {
+        new() { Key = "ProductionBatchNo", Width = "60", Label = "生产批号" },
+        new() { Key = "WorkOrderNo",       Width = "60", Label = "工单号" },
+        new() { Key = "SourceType",        Width = "60", Label = "来源" },
+        new() { Key = "InspectionItem",    Width = "60", Label = "检验项目" },
+        new() { Key = "ReportDate",        Width = "60", Label = "检验日期" },
+        new() { Key = "FlowDetail",        Width = "60", Label = "流向明细" },
+        new() { Key = "DefectQuantity",    Width = "60", Label = "不合格/总检" },
+        new() { Key = "Percentage",        Width = "60", Label = "占比" },
+    };
+
+    private async Task InitColumnsAsync()
+    {
+        _allColumns = GetAllColumnDefs();
+        var saved = await ColumnPrefs.LoadAsync(ColumnPrefsKey, null);
+        if (saved.Count > 0)
+        {
+            foreach (var s in saved)
+            {
+                var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (match != null)
+                {
+                    match.Visible = s.Visible;
+                    match.UserWidth = s.UserWidth;
+                }
+            }
+            var reordered = new List<ColumnDef>();
+            foreach (var s in saved)
+            {
+                var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (match != null && !reordered.Contains(match))
+                    reordered.Add(match);
+            }
+            foreach (var c in _allColumns)
+            {
+                if (!reordered.Contains(c))
+                    reordered.Add(c);
+            }
+            _allColumns = reordered;
+        }
+    }
+
+    private async Task OnColumnToggle(ColumnDef col) => await SaveColumnPrefs();
+
+    private async Task SaveColumnPrefs()
+    {
+        await ColumnPrefs.SaveAsync(ColumnPrefsKey, null, _allColumns);
+    }
+
+    private async Task ResetColumnDisplay()
+    {
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
+        await SaveColumnPrefs();
+    }
+
+    private async Task MoveColumnUp(ColumnDef col) => await SaveColumnPrefs();
+
+    private async Task MoveColumnDown(ColumnDef col) => await SaveColumnPrefs();
+
     protected override async Task OnInitializedAsync()
     {
+        await InitColumnsAsync();
+
         _isEditMode = Id > 0;
 
         var authState = await AuthProvider.GetAuthenticationStateAsync();

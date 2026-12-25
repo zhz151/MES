@@ -286,9 +286,7 @@ builder.Services.AddScoped<IProductionSummaryQueryService, ProductionSummaryQuer
 builder.Services.AddScoped<IQualityInspectionRecordService, QualityInspectionRecordService>();
 // 理化检验 / 炉号登记通用照片附件（一张通用表覆盖 10 类记录）
 builder.Services.AddScoped<IQualityTestAttachmentService, QualityTestAttachmentService>();
-builder.Services.AddScoped<IChemicalCompositionService, ChemicalCompositionService>();
 builder.Services.AddScoped<IFurnaceRegistrationService, FurnaceRegistrationService>();
-builder.Services.AddScoped<IChemicalValidationRuleService, ChemicalValidationRuleService>();
 builder.Services.AddScoped<IChemicalAnalysisService, ChemicalAnalysisService>();
 builder.Services.AddScoped<IHardnessTestService, HardnessTestService>();
 builder.Services.AddScoped<IFinishedPackagingService, FinishedPackagingService>();

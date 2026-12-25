@@ -80,6 +80,7 @@ public partial class GradeChemicalCompositions
         new() { Key = "Aluminum", Width = "60",             Label = "Al",            SortKey = "aluminum",               FilterType = "string" },
         new() { Key = "Tungsten", Width = "60",             Label = "W",             SortKey = "tungsten",               FilterType = "string" },
         new() { Key = "Vanadium", Width = "60",             Label = "V",             SortKey = "vanadium",               FilterType = "string" },
+        new() { Key = "PREN", Width = "60",                 Label = "PREN腐蚀当量",  SortKey = "pren",                   FilterType = "string" },
     };
 
     // ========== 服务端数据加载 ==========
@@ -235,7 +236,7 @@ public partial class GradeChemicalCompositions
 
     private async Task SaveColumnPrefs()
     {
-        await ColumnPrefs.SaveAsync("grade_chemical_compositions", "v2", _allColumns);
+        await ColumnPrefs.SaveAsync("grade_chemical_compositions", "v3", _allColumns);
     }
 
     private async Task ResetColumnDisplay()
@@ -262,7 +263,7 @@ public partial class GradeChemicalCompositions
     protected override async Task OnInitializedAsync()
     {
         _allColumns = GetAllColumnDefs();
-        var saved = await ColumnPrefs.LoadAsync("grade_chemical_compositions", "v2");
+        var saved = await ColumnPrefs.LoadAsync("grade_chemical_compositions", "v3");
         if (saved.Count > 0)
         {
             foreach (var s in saved)
@@ -354,6 +355,7 @@ public partial class GradeChemicalCompositions
         public string? Aluminum { get; set; }
         public string? Tungsten { get; set; }
         public string? Vanadium { get; set; }
+        public string? PREN { get; set; }
     }
 
     private void StartEdit(GradeChemicalCompositionDto item)
@@ -378,7 +380,8 @@ public partial class GradeChemicalCompositions
             Iron = item.Iron,
             Aluminum = item.Aluminum,
             Tungsten = item.Tungsten,
-            Vanadium = item.Vanadium
+            Vanadium = item.Vanadium,
+            PREN = item.PREN
         };
     }
 
@@ -420,7 +423,8 @@ public partial class GradeChemicalCompositions
                 Iron = cache.Iron,
                 Aluminum = cache.Aluminum,
                 Tungsten = cache.Tungsten,
-                Vanadium = cache.Vanadium
+                Vanadium = cache.Vanadium,
+                PREN = cache.PREN
             };
 
             var result = await GradeChemicalCompositionService.UpdateAsync(item.Id, request);
@@ -444,6 +448,7 @@ public partial class GradeChemicalCompositions
                 item.Aluminum = cache.Aluminum;
                 item.Tungsten = cache.Tungsten;
                 item.Vanadium = cache.Vanadium;
+                item.PREN = cache.PREN;
 
                 _editingIds.Remove(item.Id);
                 _editCache.Remove(item.Id);
@@ -557,6 +562,7 @@ public partial class GradeChemicalCompositions
             case "Aluminum":
             case "Tungsten":
             case "Vanadium":
+            case "PREN":
                 RenderElementCell(item, col.Key, cache)(builder);
                 break;
             default:
@@ -585,6 +591,7 @@ public partial class GradeChemicalCompositions
             "Aluminum" => item.Aluminum,
             "Tungsten" => item.Tungsten,
             "Vanadium" => item.Vanadium,
+            "PREN" => item.PREN,
             _ => null
         };
         var cacheVal = key switch
@@ -605,6 +612,7 @@ public partial class GradeChemicalCompositions
             "Aluminum" => cache?.Aluminum,
             "Tungsten" => cache?.Tungsten,
             "Vanadium" => cache?.Vanadium,
+            "PREN" => cache?.PREN,
             _ => null
         };
 
@@ -635,6 +643,7 @@ public partial class GradeChemicalCompositions
                     case "Aluminum": cache!.Aluminum = v; break;
                     case "Tungsten": cache!.Tungsten = v; break;
                     case "Vanadium": cache!.Vanadium = v; break;
+                    case "PREN": cache!.PREN = v; break;
                 }
             }));
             builder.AddAttribute(5, "Class", "compact-input");

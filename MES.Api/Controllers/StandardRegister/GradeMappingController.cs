@@ -116,7 +116,7 @@ public class GradeMappingController : ControllerBase
             return BadRequest(ApiResponse<string>.Fail("请求参数无效"));
 
         var pdfBytes = await _service.PrintGradeMappingBatchAsync(request.Ids, request.Columns);
-        return File(pdfBytes, "application/pdf", "工厂牌号对照打印.pdf");
+        return File(pdfBytes, "application/pdf", "工厂牌号打印.pdf");
     }
 
     /// <summary>

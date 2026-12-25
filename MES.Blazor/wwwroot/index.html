@@ -19,7 +19,7 @@
     <!-- ⚠️ 版本串纪律（2026-09-14）：/css/ 由 nginx 下发 max-age=31536000 immutable，
          内容一改必须同步抬串，否则浏览器一年内不重取（app.css 上次升串在 2026-09-04，之后改过 3 次未抬 → 新样式不下发）。
          MES.Blazor.styles.css（scoped CSS 打包产物，与组件同名不指纹化）同理，改动 .razor.css 后一并抬串。 -->
-    <link href="css/app.css?v=50" rel="stylesheet" />
+    <link href="css/app.css?v=52" rel="stylesheet" />
     <link href="MES.Blazor.styles.css?v=13" rel="stylesheet" />
 </head>
 
@@ -71,10 +71,6 @@
                 if ((navigator.maxTouchPoints || 0) > 0 && window.innerWidth < 1600) return true;
                 return false;
             }
-            window.checkMobile = isMobileViewport;
-            // 桌面宽屏判定（MainLayout 用）：>=1280 才常驻侧栏；否则默认收起、由汉堡展开，
-            // 兜底手机被误判进桌面布局时不再出现常驻深色侧栏
-            window.isWideDesktopViewport = function () { return window.innerWidth >= 1280; };
             window.listenResize = function (dotnetRef, method) {
                 window._resizeRef = dotnetRef;
                 window._resizeMethod = method;
@@ -92,35 +88,6 @@
                 }
             };
         })();
-
-        // 横屏提示条（LandscapeHintBanner）多监听器总线：与上面 listenResize 的 _resizeRef 单槽互不干扰。
-        // 负责把 orientationchange/resize 通知给 .NET 组件，让它在「仍处移动壳但已转横屏（<700 窄横屏）」时收起。
-        //
-        // ⚠️ 不可按对象身份 indexOf 去增删 DotNetObjectReference：
-        //    blazor.webassembly.js 反序列化 reviver 对 .NET 引用是 `new DotNetObject(id)`（每次跨边界都是新对象），
-        //    只有 JS 引用才走 `getWrappedObject()` 缓存复用 —— 同一个 _dotNetRef 在 JS 侧两次到达是不同对象，
-        //    indexOf 恒为 -1，stop 永远删不掉，组件销毁（_dotNetRef.Dispose()）后数组里留下僵尸引用，
-        //    之后每次 resize 都回调已释放的 id，报 "There is no tracked object with id 'N'"。
-        //    同一时刻只存在一个提示条（仅 MobileLayout 渲染、ResponsiveLayout 整壳切换），故按「整体清空」处理。
-        window._landscapeHintRefs = [];
-        window.listenLandscapeHintRefresh = function (dotnetRef, method) {
-            window._landscapeHintRefs = [dotnetRef];
-            if (!window._landscapeHintBound) {
-                window._landscapeHintBound = true;
-                window.addEventListener('orientationchange', window._notifyLandscapeHint);
-                window.addEventListener('resize', window._notifyLandscapeHint);
-            }
-        };
-        window.stopLandscapeHintRefresh = function () {
-            window._landscapeHintRefs = [];
-        };
-        window._notifyLandscapeHint = function () {
-            var refs = window._landscapeHintRefs;
-            for (var i = 0; i < refs.length; i++) {
-                // 兜底：dispose 与本事件存在竞态，在途调用可能落到已释放的引用上，吞掉即可（回调仅重算竖屏态）
-                refs[i].invokeMethodAsync('OnLandscapeHintChanged').catch(function () { });
-            }
-        };
     </script>
     <script src="_framework/blazor.webassembly.js"></script>
 </body>

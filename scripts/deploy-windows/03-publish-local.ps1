@@ -52,7 +52,9 @@ foreach ($f in @("index.html","manifest.json","_framework\blazor.webassembly.js"
 }
 
 Write-Host "=== 3/3 Packaging ===" -ForegroundColor Cyan
-if (-not $OutZip) { $OutZip = Join-Path $env:TEMP ("mes-deploy-{0:yyyyMMdd_HHmm}.zip" -f (Get-Date)) }
+$publishDir = Join-Path $root "publish"
+if (-not (Test-Path $publishDir)) { New-Item -ItemType Directory -Force -Path $publishDir | Out-Null }
+if (-not $OutZip) { $OutZip = Join-Path $publishDir ("mes-deploy-{0:yyyyMMdd_HHmm}.zip" -f (Get-Date)) }
 if (Test-Path $OutZip) { Remove-Item $OutZip -Force }
 
 # Stage zip so top-level folders are:  api\  and  web\  (web = blazor wwwroot content)

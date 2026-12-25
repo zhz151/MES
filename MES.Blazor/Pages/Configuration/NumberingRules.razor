@@ -1,5 +1,6 @@
 @page "/numbering-rules"
 @inject NumberingRuleConfigService NumberingRuleConfigService
+@inject ColumnPrefsService ColumnPrefs
 @inject ISnackbar Snackbar
 @attribute [Authorize(Roles = Roles.Policies.ConfigurationView)]
 
@@ -37,25 +38,36 @@
             }
             else
             {
+                <div class="list-toolbar mt-4">
+                    <div class="d-flex align-center">
+                        <ColumnDisplaySelect Columns="_allColumns"
+                                             OnColumnToggle="OnColumnToggle"
+                                             OnMoveUp="MoveColumnUp"
+                                             OnMoveDown="MoveColumnDown" />
+                        <MudButton Variant="Variant.Text" Size="Size.Small"
+                                   Color="Color.Default"
+                                   StartIcon="@Icons.Material.Filled.RestartAlt"
+                                   OnClick="ResetColumnDisplay" Class="ml-2">
+                            重置
+                        </MudButton>
+                    </div>
+                </div>
                 <MudTable
                           T="NumberingRuleConfigDto"
                           Items="_displayRows"
                           Dense="true"
                           Hover="true"
-                          Class="mt-4 auto-table"
+                          Class="mt-0 auto-table"
                           Elevation="0">
                     <HeaderContent>
-                        <MudTh>显示顺序</MudTh>
-                        <MudTh>规则名称</MudTh>
-                        <MudTh>规则Key</MudTh>
-                        <MudTh>编号前缀</MudTh>
-                        <MudTh>日期格式</MudTh>
-                        <MudTh>前缀日期分隔符</MudTh>
-                        <MudTh>流水分隔符</MudTh>
-                        <MudTh>流水位数</MudTh>
-                        <MudTh>示例编号</MudTh>
-                        <MudTh>最大长度</MudTh>
-                        <MudTh>备注</MudTh>
+                        @foreach (var col in _visibleColumns)
+                        {
+                            <MudTh>
+                                <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">
+                                    <span class="th-label">@col.Label</span>
+                                </div>
+                            </MudTh>
+                        }
                         <MudTh Style="width: 90px;">操作</MudTh>
                     </HeaderContent>
                     <RowTemplate Context="item">
@@ -65,143 +77,165 @@
                             var liveMax = rowCache != null ? ComputeMaxLength(rowCache) : 0;
                             var liveMaxStyle = liveMax > item.MaxLength ? "color: var(--mud-palette-error); font-weight: 600;" : "";
                         }
-                        <MudTd Class="text-center">@item.DisplayOrder</MudTd>
-                        <MudTd>@item.DisplayName</MudTd>
-                        <MudTd>@item.RuleKey</MudTd>
-                        <MudTd>
-                            @if (rowEditing && rowCache != null)
-                            {
-                                <MudTextField T="string"
-                                              Dense="true"
-                                              Variant="Variant.Outlined"
-                                              Value="@rowCache.Prefix"
-                                              ValueChanged="@(v => rowCache.Prefix = v ?? "")"
-                                              Class="compact-input" />
-                            }
-                            else
-                            {
-                                @(string.IsNullOrEmpty(item.Prefix) ? "（空）" : item.Prefix)
-                            }
-                        </MudTd>
-                        <MudTd>
-                            @if (rowEditing && rowCache != null)
-                            {
-                                <MudSelect T="string"
-                                           Dense="true"
-                                           Variant="Variant.Outlined"
-                                           Class="compact-input"
-                                           Value="@(string.IsNullOrEmpty(rowCache.DateFormat) ? null : rowCache.DateFormat)"
-                                           ValueChanged="@(v => rowCache.DateFormat = v ?? "")"
-                                           ToStringFunc="@DateFormatLabel">
-                                    <MudSelectItem T="string" Value="@((string?)null)">无</MudSelectItem>
-                                    <MudSelectItem T="string" Value="@("yy")">yy</MudSelectItem>
-                                    <MudSelectItem T="string" Value="@("yyMM")">yyMM</MudSelectItem>
-                                    <MudSelectItem T="string" Value="@("yyMMdd")">yyMMdd</MudSelectItem>
-                                    <MudSelectItem T="string" Value="@("yyyyMMdd")">yyyyMMdd</MudSelectItem>
-                                </MudSelect>
-                            }
-                            else
-                            {
-                                @DateFormatLabel(item.DateFormat)
-                            }
-                        </MudTd>
-                        <MudTd>
-                            @if (rowEditing && rowCache != null)
-                            {
-                                <MudSelect T="string"
-                                           Dense="true"
-                                           Variant="Variant.Outlined"
-                                           Class="compact-input"
-                                           Disabled="@string.IsNullOrEmpty(rowCache.DateFormat)"
-                                           Value="@(string.IsNullOrEmpty(rowCache.PrefixDateSeparator) ? null : rowCache.PrefixDateSeparator)"
-                                           ValueChanged="@(v => rowCache.PrefixDateSeparator = v ?? "")"
-                                           ToStringFunc="@SeparatorLabel">
-                                    <MudSelectItem T="string" Value="@((string?)null)">无</MudSelectItem>
-                                    <MudSelectItem T="string" Value="@("-")">-</MudSelectItem>
-                                    <MudSelectItem T="string" Value="@("_")">_</MudSelectItem>
-                                    <MudSelectItem T="string" Value="@("/")">/</MudSelectItem>
-                                </MudSelect>
-                            }
-                            else
-                            {
-                                @SeparatorLabel(string.IsNullOrEmpty(item.DateFormat) ? "" : item.PrefixDateSeparator)
-                            }
-                        </MudTd>
-                        <MudTd>
-                            @if (rowEditing && rowCache != null)
-                            {
-                                <MudSelect T="string"
-                                           Dense="true"
-                                           Variant="Variant.Outlined"
-                                           Class="compact-input"
-                                           Value="@(string.IsNullOrEmpty(rowCache.SeqSeparator) ? null : rowCache.SeqSeparator)"
-                                           ValueChanged="@(v => rowCache.SeqSeparator = v ?? "")"
-                                           ToStringFunc="@SeparatorLabel">
-                                    <MudSelectItem T="string" Value="@((string?)null)">无</MudSelectItem>
-                                    <MudSelectItem T="string" Value="@("-")">-</MudSelectItem>
-                                    <MudSelectItem T="string" Value="@("_")">_</MudSelectItem>
-                                    <MudSelectItem T="string" Value="@("/")">/</MudSelectItem>
-                                </MudSelect>
-                            }
-                            else
-                            {
-                                @SeparatorLabel(item.SeqSeparator)
-                            }
-                        </MudTd>
-                        <MudTd Class="text-center">
-                            @if (rowEditing && rowCache != null)
-                            {
-                                <MudNumericField T="int"
-                                                 Dense="true"
-                                                 Variant="Variant.Outlined"
-                                                 HideSpinButtons="true"
-                                                 Value="@rowCache.SeqDigits"
-                                                 ValueChanged="@(v => rowCache.SeqDigits = v)"
-                                                 Class="compact-input"
-                                                 Min="1"
-                                                 Max="9" />
-                            }
-                            else
-                            {
-                                @item.SeqDigits
-                            }
-                        </MudTd>
-                        <MudTd>
-                            @if (rowEditing && rowCache != null)
-                            {
-                                <span class="text-hint">@BuildSample(rowCache)</span>
-                            }
-                            else
-                            {
-                                @item.SampleText
-                            }
-                        </MudTd>
-                        <MudTd Class="text-center">
-                            @if (rowEditing && rowCache != null)
-                            {
-                                <span style="@liveMaxStyle">@liveMax / @item.MaxLength</span>
-                            }
-                            else
-                            {
-                                @item.MaxLength
-                            }
-                        </MudTd>
-                        <MudTd>
-                            @if (rowEditing && rowCache != null)
-                            {
-                                <MudTextField T="string"
-                                              Dense="true"
-                                              Variant="Variant.Outlined"
-                                              MaxLength="200"
-                                              Value="@rowCache.Remark"
-                                              ValueChanged="@(v => rowCache.Remark = v)"
-                                              Class="compact-input" />
-                            }
-                            else
-                            {
-                                <div class="cell-clamp" title="@item.Remark">@item.Remark</div>
-                            }
-                        </MudTd>
+                        @foreach (var col in _visibleColumns)
+                        {
+                            <MudTd Class="@(col.Key is "SeqDigits" or "MaxLength" ? "text-center" : col.GetAlignClass())">
+                                @if (col.Key == "DisplayOrder")
+                                {
+                                    @item.DisplayOrder
+                                }
+                                else if (col.Key == "DisplayName")
+                                {
+                                    @item.DisplayName
+                                }
+                                else if (col.Key == "RuleKey")
+                                {
+                                    @item.RuleKey
+                                }
+                                else if (col.Key == "Prefix")
+                                {
+                                    if (rowEditing && rowCache != null)
+                                    {
+                                        <MudTextField T="string"
+                                                      Dense="true"
+                                                      Variant="Variant.Outlined"
+                                                      Value="@rowCache.Prefix"
+                                                      ValueChanged="@(v => rowCache.Prefix = v ?? "")"
+                                                      Class="compact-input" />
+                                    }
+                                    else
+                                    {
+                                        @(string.IsNullOrEmpty(item.Prefix) ? "（空）" : item.Prefix)
+                                    }
+                                }
+                                else if (col.Key == "DateFormat")
+                                {
+                                    if (rowEditing && rowCache != null)
+                                    {
+                                        <MudSelect T="string"
+                                                   Dense="true"
+                                                   Variant="Variant.Outlined"
+                                                   Class="compact-input"
+                                                   Value="@(string.IsNullOrEmpty(rowCache.DateFormat) ? null : rowCache.DateFormat)"
+                                                   ValueChanged="@(v => rowCache.DateFormat = v ?? "")"
+                                                   ToStringFunc="@DateFormatLabel">
+                                            <MudSelectItem T="string" Value="@((string?)null)">无</MudSelectItem>
+                                            <MudSelectItem T="string" Value="@("yy")">yy</MudSelectItem>
+                                            <MudSelectItem T="string" Value="@("yyMM")">yyMM</MudSelectItem>
+                                            <MudSelectItem T="string" Value="@("yyMMdd")">yyMMdd</MudSelectItem>
+                                            <MudSelectItem T="string" Value="@("yyyyMMdd")">yyyyMMdd</MudSelectItem>
+                                        </MudSelect>
+                                    }
+                                    else
+                                    {
+                                        @DateFormatLabel(item.DateFormat)
+                                    }
+                                }
+                                else if (col.Key == "PrefixDateSeparator")
+                                {
+                                    if (rowEditing && rowCache != null)
+                                    {
+                                        <MudSelect T="string"
+                                                   Dense="true"
+                                                   Variant="Variant.Outlined"
+                                                   Class="compact-input"
+                                                   Disabled="@string.IsNullOrEmpty(rowCache.DateFormat)"
+                                                   Value="@(string.IsNullOrEmpty(rowCache.PrefixDateSeparator) ? null : rowCache.PrefixDateSeparator)"
+                                                   ValueChanged="@(v => rowCache.PrefixDateSeparator = v ?? "")"
+                                                   ToStringFunc="@SeparatorLabel">
+                                            <MudSelectItem T="string" Value="@((string?)null)">无</MudSelectItem>
+                                            <MudSelectItem T="string" Value="@("-")">-</MudSelectItem>
+                                            <MudSelectItem T="string" Value="@("_")">_</MudSelectItem>
+                                            <MudSelectItem T="string" Value="@("/")">/</MudSelectItem>
+                                        </MudSelect>
+                                    }
+                                    else
+                                    {
+                                        @SeparatorLabel(string.IsNullOrEmpty(item.DateFormat) ? "" : item.PrefixDateSeparator)
+                                    }
+                                }
+                                else if (col.Key == "SeqSeparator")
+                                {
+                                    if (rowEditing && rowCache != null)
+                                    {
+                                        <MudSelect T="string"
+                                                   Dense="true"
+                                                   Variant="Variant.Outlined"
+                                                   Class="compact-input"
+                                                   Value="@(string.IsNullOrEmpty(rowCache.SeqSeparator) ? null : rowCache.SeqSeparator)"
+                                                   ValueChanged="@(v => rowCache.SeqSeparator = v ?? "")"
+                                                   ToStringFunc="@SeparatorLabel">
+                                            <MudSelectItem T="string" Value="@((string?)null)">无</MudSelectItem>
+                                            <MudSelectItem T="string" Value="@("-")">-</MudSelectItem>
+                                            <MudSelectItem T="string" Value="@("_")">_</MudSelectItem>
+                                            <MudSelectItem T="string" Value="@("/")">/</MudSelectItem>
+                                        </MudSelect>
+                                    }
+                                    else
+                                    {
+                                        @SeparatorLabel(item.SeqSeparator)
+                                    }
+                                }
+                                else if (col.Key == "SeqDigits")
+                                {
+                                    if (rowEditing && rowCache != null)
+                                    {
+                                        <MudNumericField T="int"
+                                                         Dense="true"
+                                                         Variant="Variant.Outlined"
+                                                         HideSpinButtons="true"
+                                                         Value="@rowCache.SeqDigits"
+                                                         ValueChanged="@(v => rowCache.SeqDigits = v)"
+                                                         Class="compact-input"
+                                                         Min="1"
+                                                         Max="9" />
+                                    }
+                                    else
+                                    {
+                                        @item.SeqDigits
+                                    }
+                                }
+                                else if (col.Key == "SampleText")
+                                {
+                                    if (rowEditing && rowCache != null)
+                                    {
+                                        <span class="text-hint">@BuildSample(rowCache)</span>
+                                    }
+                                    else
+                                    {
+                                        @item.SampleText
+                                    }
+                                }
+                                else if (col.Key == "MaxLength")
+                                {
+                                    if (rowEditing && rowCache != null)
+                                    {
+                                        <span style="@liveMaxStyle">@liveMax / @item.MaxLength</span>
+                                    }
+                                    else
+                                    {
+                                        @item.MaxLength
+                                    }
+                                }
+                                else if (col.Key == "Remark")
+                                {
+                                    if (rowEditing && rowCache != null)
+                                    {
+                                        <MudTextField T="string"
+                                                      Dense="true"
+                                                      Variant="Variant.Outlined"
+                                                      MaxLength="200"
+                                                      Value="@rowCache.Remark"
+                                                      ValueChanged="@(v => rowCache.Remark = v)"
+                                                      Class="compact-input" />
+                                    }
+                                    else
+                                    {
+                                        <div class="cell-clamp" title="@item.Remark">@item.Remark</div>
+                                    }
+                                }
+                            </MudTd>
+                        }
                         <MudTd Style="white-space: nowrap; width: 90px;">
                             @if (_canEdit)
                             {

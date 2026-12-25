@@ -1,4 +1,5 @@
 using MudBlazor;
+using MES.Blazor.Services;
 using MES.Core.Constants;
 using MES.Core.DTOs.Configuration;
 
@@ -29,8 +30,77 @@ public partial class SectionParagraphConfigSettings
 
     protected override async Task OnInitializedAsync()
     {
+        await InitColumnsAsync();
         await LoadDataAsync();
     }
+
+    // ========== 列显示管理 ==========
+
+    private const string ColumnPrefsKey = "section_paragraph_config_settings";
+    private List<ColumnDef> _allColumns = new();
+    private List<ColumnDef> _visibleColumns => _allColumns.Where(c => c.Visible).ToList();
+
+    private static List<ColumnDef> GetAllColumnDefs() => new()
+    {
+        new() { Key = "ParagraphName",   Width = "60", Label = "段落类别",   SortKey = "paragraphname" },
+        new() { Key = "CategoryType",    Width = "60", Label = "类型",       SortKey = "categorytype" },
+        new() { Key = "DisplayOrder",    Width = "60", Label = "序号",       SortKey = "displayorder" },
+        new() { Key = "SubstituteByMode", Width = "60", Label = "替代关系",  SortKey = "substitutebymode" },
+        new() { Key = "DailyFlowTarget", Width = "60", Label = "日流转设定", SortKey = "dailyflowtarget" },
+        new() { Key = "LowerLimitDays",  Width = "60", Label = "偏少天数值", SortKey = "lowerlimitdays" },
+        new() { Key = "UpperLimitDays",  Width = "60", Label = "过多天数值", SortKey = "upperlimitdays" },
+        new() { Key = "Remark",          Width = "60", Label = "备注",       SortKey = "remark" },
+    };
+
+    private async Task InitColumnsAsync()
+    {
+        _allColumns = GetAllColumnDefs();
+        var saved = await ColumnPrefs.LoadAsync(ColumnPrefsKey, null);
+        if (saved.Count > 0)
+        {
+            foreach (var s in saved)
+            {
+                var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (match != null)
+                {
+                    match.Visible = s.Visible;
+                    match.UserWidth = s.UserWidth;
+                }
+            }
+            var reordered = new List<ColumnDef>();
+            foreach (var s in saved)
+            {
+                var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (match != null && !reordered.Contains(match))
+                    reordered.Add(match);
+            }
+            foreach (var c in _allColumns)
+            {
+                if (!reordered.Contains(c))
+                    reordered.Add(c);
+            }
+            _allColumns = reordered;
+        }
+    }
+
+    private async Task OnColumnToggle(ColumnDef col) => await SaveColumnPrefs();
+
+    private async Task SaveColumnPrefs()
+    {
+        await ColumnPrefs.SaveAsync(ColumnPrefsKey, null, _allColumns);
+    }
+
+    private async Task ResetColumnDisplay()
+    {
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
+        await SaveColumnPrefs();
+    }
+
+    private async Task MoveColumnUp(ColumnDef col) => await SaveColumnPrefs();
+
+    private async Task MoveColumnDown(ColumnDef col) => await SaveColumnPrefs();
 
     private async Task LoadDataAsync()
     {

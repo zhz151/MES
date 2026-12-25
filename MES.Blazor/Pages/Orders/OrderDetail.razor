@@ -218,22 +218,53 @@
                 }
                 else
                 {
+                    <div class="list-toolbar mb-2">
+                        <div class="d-flex align-center">
+                            <ColumnDisplaySelect Columns="_logColumns"
+                                                 OnColumnToggle="OnLogColumnToggle"
+                                                 OnMoveUp="OnLogMoveUp"
+                                                 OnMoveDown="OnLogMoveDown" />
+                            <MudButton Variant="Variant.Text" Size="Size.Small"
+                                       Color="Color.Default"
+                                       StartIcon="@Icons.Material.Filled.RestartAlt"
+                                       OnClick="ResetLogColumns" Class="ml-2">
+                                重置
+                            </MudButton>
+                        </div>
+                    </div>
                     <MudTable Items="_operationLogs" Dense="true" Hover="true" Elevation="0" ReadOnly="true" Class="auto-table">
                         <HeaderContent>
-                            <MudTh>操作类型</MudTh>
-                            <MudTh>详情</MudTh>
-                            <MudTh>操作人</MudTh>
-                            <MudTh>操作时间</MudTh>
+                            @foreach (var col in _visibleLogColumns)
+                            {
+                                <MudTh>
+                                    <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">@col.Label</div>
+                                </MudTh>
+                            }
                         </HeaderContent>
                         <RowTemplate>
-                            <MudTd>
-                                <MudChip Size="Size.Small" Color="@GetOperationLogColor(context.OperationType)">
-                                    @context.OperationType
-                                </MudChip>
-                            </MudTd>
-                            <MudTd><MudText Typo="Typo.body2">@(context.Detail ?? "-")</MudText></MudTd>
-                            <MudTd><MudText Typo="Typo.body2">@(string.IsNullOrWhiteSpace(context.OperatorName) ? context.CreatedBy : context.OperatorName)</MudText></MudTd>
-                            <MudTd><MudText Typo="Typo.body2">@context.CreatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")</MudText></MudTd>
+                            @foreach (var col in _visibleLogColumns)
+                            {
+                                <MudTd>
+                                    @if (col.Key == "OperationType")
+                                    {
+                                        <MudChip Size="Size.Small" Color="@GetOperationLogColor(context.OperationType)">
+                                            @context.OperationType
+                                        </MudChip>
+                                    }
+                                    else if (col.Key == "Detail")
+                                    {
+                                        <MudText Typo="Typo.body2">@(context.Detail ?? "-")</MudText>
+                                    }
+                                    else if (col.Key == "OperatorName")
+                                    {
+                                        <MudText Typo="Typo.body2">@(string.IsNullOrWhiteSpace(context.OperatorName) ? context.CreatedBy : context.OperatorName)</MudText>
+                                    }
+                                    else if (col.Key == "OperationTime")
+                                    {
+                                        <MudText Typo="Typo.body2">@context.CreatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")</MudText>
+                                    }
+                                </MudTd>
+                            }
                         </RowTemplate>
                     </MudTable>
                 }
@@ -360,11 +391,17 @@
     // 项次列布局升级 v3（新增「交态附录」「壁厚类型」两列，插在「交货状态」/「壁厚上差」之后），升版本强制新默认对老用户生效
     private const string ItemColumnPrefsVersion = "v3";
 
+    // ========== 列定义 - 操作日志 ==========
+    private List<ColumnDef> _logColumns = new();
+    private List<ColumnDef> _visibleLogColumns => _logColumns.Where(c => c.Visible).ToList();
+    private const string LogColumnPrefsKey = "order_detail_operation_logs";
+
     // ========== 初始化 ==========
     protected override async Task OnInitializedAsync()
     {
         InitHeaderColumns();
         InitItemColumns();
+        InitLogColumns();
         await Task.WhenAll(
             LoadColumnPrefsAsync(),
             LoadDataAsync()
@@ -391,7 +428,7 @@
             new() { Key = "deliverydate", Label = "交货日期", Visible = true, IsRequired = true, Width = "60" },
             new() { Key = "delaypenalty", Label = "延期罚款", Visible = true, Width = "60" },
             new() { Key = "materialname", Label = "物料名称", Visible = true, Width = "60" },
-            new() { Key = "productionstandard", Label = "产品标准", Visible = true, Width = "60" },
+            new() { Key = "productionstandard", Label = "产品标准", Visible = true, IsRequired = true, Width = "60" },
             new() { Key = "deliverystate", Label = "交货状态", Visible = true, Width = "60" },
             new() { Key = "deliverystateappendix", Label = "交态附录", Visible = false, Width = "60" },
             new() { Key = "standardgrade", Label = "标准牌号", Visible = true, Width = "60" },
@@ -417,6 +454,19 @@
         };
     }
 
+    private void InitLogColumns()
+    {
+        _logColumns = GetAllLogColumnDefs();
+    }
+
+    private static List<ColumnDef> GetAllLogColumnDefs() => new()
+    {
+        new() { Key = "OperationType", Label = "操作类型", Visible = true, Width = "60" },
+        new() { Key = "Detail", Label = "详情", Visible = true, Width = "60" },
+        new() { Key = "OperatorName", Label = "操作人", Visible = true, Width = "60" },
+        new() { Key = "OperationTime", Label = "操作时间", Visible = true, Width = "60" },
+    };
+
     // ========== 列偏好持久化 ==========
     private async Task LoadColumnPrefsAsync()
     {
@@ -424,6 +474,8 @@
         if (headerSaved.Count > 0) ApplyColumnPrefs(_headerColumns, headerSaved);
         var itemSaved = await ColumnPrefs.LoadAsync(ItemColumnPrefsKey, ItemColumnPrefsVersion);
         if (itemSaved.Count > 0) ApplyColumnPrefs(_itemColumns, itemSaved);
+        var logSaved = await ColumnPrefs.LoadAsync(LogColumnPrefsKey, null);
+        if (logSaved.Count > 0) ApplyColumnPrefs(_logColumns, logSaved);
     }
 
     private static void ApplyColumnPrefs(List<ColumnDef> target, List<ColumnDef> saved)
@@ -455,6 +507,17 @@
     private async Task OnItemColumnToggle(ColumnDef col) => await SaveItemColumnPrefs();
     private async Task OnItemMoveUp(ColumnDef col) => await SaveItemColumnPrefs();
     private async Task OnItemMoveDown(ColumnDef col) => await SaveItemColumnPrefs();
+    private async Task SaveLogColumnPrefs() => await ColumnPrefs.SaveAsync(LogColumnPrefsKey, null, _logColumns);
+    private async Task OnLogColumnToggle(ColumnDef col) => await SaveLogColumnPrefs();
+    private async Task OnLogMoveUp(ColumnDef col) => await SaveLogColumnPrefs();
+    private async Task OnLogMoveDown(ColumnDef col) => await SaveLogColumnPrefs();
+    private async Task ResetLogColumns()
+    {
+        var defaults = GetAllLogColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _logColumns);
+        _logColumns = defaults;
+        await SaveLogColumnPrefs();
+    }
 
     // ========== 数据加载 ==========
     /// <summary>加载交态附录字典下拉（配置表动态，失败/空兜底内置 9 值）</summary>
@@ -774,7 +837,39 @@
     private decimal? ResolveDensity(string? standardGrade) =>
         string.IsNullOrWhiteSpace(standardGrade)
             ? null
-            : _gradeMappings.FirstOrDefault(g => g.StandardGrade == standardGrade)?.Density;
+            : _gradeMappings.FirstOrDefault(g => string.Equals(g.StandardGrade, standardGrade, StringComparison.OrdinalIgnoreCase))?.Density;
+
+    // ========== 产品标准 / 标准牌号：模糊输入 + 下拉选择双模式 ==========
+
+    /// <summary>产品标准候选：按关键字模糊匹配（忽略大小写、去重），空关键字返回全部</summary>
+    private Task<IEnumerable<string>> SearchStandardNoAsync(string? value)
+    {
+        var term = value?.Trim();
+        var candidates = _productionStandards
+            .Select(s => s.StandardNo)
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrEmpty(term))
+        {
+            candidates = candidates.Where(s => s.Contains(term, StringComparison.OrdinalIgnoreCase));
+        }
+        return Task.FromResult<IEnumerable<string>>(candidates.ToList());
+    }
+
+    /// <summary>标准牌号候选：按关键字模糊匹配（忽略大小写、去重），空关键字返回全部</summary>
+    private Task<IEnumerable<string>> SearchStandardGradeAsync(string? value)
+    {
+        var term = value?.Trim();
+        var candidates = _gradeMappings
+            .Select(g => g.StandardGrade)
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrEmpty(term))
+        {
+            candidates = candidates.Where(s => s.Contains(term, StringComparison.OrdinalIgnoreCase));
+        }
+        return Task.FromResult<IEnumerable<string>>(candidates.ToList());
+    }
 
     /// <summary>长度状态切换：定尺模式下「最大长度」恒等于「最小长度」。</summary>
     private void OnLengthStatusChanged(OrderItemViewModel item, LengthStatus value)
@@ -875,10 +970,17 @@
                     break;
             }
 
-            if (string.IsNullOrEmpty(item.StandardGrade))
+            // 产品标准验证（模糊输入 + 下拉选择双模式：允许自由输入，提交时校验是否在可选列表）
+            if (string.IsNullOrWhiteSpace(item.StandardNo))
+                errors.Add($"项次 {item.Sequence}: 产品标准不能为空");
+            else if (!_productionStandards.Any(s => string.Equals(s.StandardNo, item.StandardNo, StringComparison.OrdinalIgnoreCase)))
+                errors.Add($"项次 {item.Sequence}: 产品标准 '{item.StandardNo}' 不在可选列表中，请从下拉列表选择");
+
+            // 标准牌号验证（模糊输入 + 下拉选择双模式：允许自由输入，提交时校验是否在可选列表）
+            if (string.IsNullOrWhiteSpace(item.StandardGrade))
                 errors.Add($"项次 {item.Sequence}: 标准牌号不能为空");
-            else if (!_gradeMappings.Any(g => g.StandardGrade == item.StandardGrade))
-                errors.Add($"项次 {item.Sequence}: 标准牌号 '{item.StandardGrade}' 不存在");
+            else if (!_gradeMappings.Any(g => string.Equals(g.StandardGrade, item.StandardGrade, StringComparison.OrdinalIgnoreCase)))
+                errors.Add($"项次 {item.Sequence}: 标准牌号 '{item.StandardGrade}' 不在可选列表中，请从下拉列表选择");
 
             if (item.OuterDiameter <= 0)
                 errors.Add($"项次 {item.Sequence}: 外径必须大于0");
@@ -1251,22 +1353,17 @@
             case "productionstandard":
                 if (_isEditMode)
                 {
-                    builder.OpenComponent<MudSelect<string>>(0);
-                    builder.AddAttribute(1, "Value", item.StandardNo);
-                    builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<string>(this, v => item.StandardNo = v));
-                    builder.AddAttribute(3, "Dense", true);
-                    builder.AddAttribute(4, "Variant", Variant.Outlined);
-                    builder.AddAttribute(5, "Size", Size.Small);
-                    builder.AddAttribute(6, "ChildContent", (RenderFragment)(cb =>
-                    {
-                        foreach (var std in _productionStandards)
-                        {
-                            cb.OpenComponent<MudSelectItem<string>>(0);
-                            cb.AddAttribute(1, "Value", std.StandardNo);
-                            cb.AddAttribute(2, "ChildContent", (RenderFragment)(b => b.AddContent(0, std.StandardNo)));
-                            cb.CloseComponent();
-                        }
-                    }));
+                    // 产品标准 - 模糊输入 + 下拉选择双模式（允许自由文本，提交时校验是否存在）
+                    builder.OpenComponent<MudAutocomplete<string>>(0);
+                    builder.AddAttribute(1, "Dense", true);
+                    builder.AddAttribute(2, "Variant", Variant.Outlined);
+                    builder.AddAttribute(3, "Size", Size.Small);
+                    builder.AddAttribute(4, "CoerceValue", true);
+                    builder.AddAttribute(5, "ResetValueOnEmptyText", false);
+                    builder.AddAttribute(6, "SearchFunc", (Func<string?, Task<IEnumerable<string>>>)SearchStandardNoAsync);
+                    builder.AddAttribute(7, "Value", item.StandardNo);
+                    builder.AddAttribute(8, "ValueChanged", EventCallback.Factory.Create<string>(this, v => item.StandardNo = v ?? string.Empty));
+                    builder.AddAttribute(9, "MaxItems", int.MaxValue);
                     builder.CloseComponent();
                 }
                 else { builder.AddContent(0, item.StandardNo); }
@@ -1326,22 +1423,17 @@
             case "standardgrade":
                 if (_isEditMode)
                 {
-                    builder.OpenComponent<MudSelect<string>>(0);
-                    builder.AddAttribute(1, "Value", item.StandardGrade);
-                    builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<string>(this, v => item.StandardGrade = v));
-                    builder.AddAttribute(3, "Dense", true);
-                    builder.AddAttribute(4, "Variant", Variant.Outlined);
-                    builder.AddAttribute(5, "Size", Size.Small);
-                    builder.AddAttribute(6, "ChildContent", (RenderFragment)(cb =>
-                    {
-                        foreach (var grade in _gradeMappings)
-                        {
-                            cb.OpenComponent<MudSelectItem<string>>(0);
-                            cb.AddAttribute(1, "Value", grade.StandardGrade);
-                            cb.AddAttribute(2, "ChildContent", (RenderFragment)(b => b.AddContent(0, grade.StandardGrade)));
-                            cb.CloseComponent();
-                        }
-                    }));
+                    // 标准牌号 - 模糊输入 + 下拉选择双模式（允许自由文本，提交时校验是否存在）
+                    builder.OpenComponent<MudAutocomplete<string>>(0);
+                    builder.AddAttribute(1, "Dense", true);
+                    builder.AddAttribute(2, "Variant", Variant.Outlined);
+                    builder.AddAttribute(3, "Size", Size.Small);
+                    builder.AddAttribute(4, "CoerceValue", true);
+                    builder.AddAttribute(5, "ResetValueOnEmptyText", false);
+                    builder.AddAttribute(6, "SearchFunc", (Func<string?, Task<IEnumerable<string>>>)SearchStandardGradeAsync);
+                    builder.AddAttribute(7, "Value", item.StandardGrade);
+                    builder.AddAttribute(8, "ValueChanged", EventCallback.Factory.Create<string>(this, v => item.StandardGrade = v ?? string.Empty));
+                    builder.AddAttribute(9, "MaxItems", int.MaxValue);
                     builder.CloseComponent();
                 }
                 else { builder.AddContent(0, item.StandardGrade); }

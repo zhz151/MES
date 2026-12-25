@@ -96,7 +96,7 @@ public class GradePhysicalPropertyServiceTests : TestBase
 
         var act = async () => await svc.GetByIdAsync(99999);
 
-        await act.Should().ThrowAsync<BusinessException>().WithMessage("*牌号物理性能不存在*");
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*标准牌号物理性能不存在*");
     }
 
     [Fact]
@@ -146,7 +146,7 @@ public class GradePhysicalPropertyServiceTests : TestBase
             StandardGrade = "304"
         });
 
-        await act.Should().ThrowAsync<BusinessException>().WithMessage("*牌号物理性能不存在*");
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*标准牌号物理性能不存在*");
     }
 
     [Fact]
@@ -169,7 +169,7 @@ public class GradePhysicalPropertyServiceTests : TestBase
 
         var act = async () => await svc.DeleteAsync(99999);
 
-        await act.Should().ThrowAsync<BusinessException>().WithMessage("*牌号物理性能不存在*");
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*标准牌号物理性能不存在*");
     }
 
     // ========== GetPagedAsync / GetAllAsync / GetFilterContextsAsync ==========

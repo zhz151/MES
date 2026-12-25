@@ -286,4 +286,40 @@ public class FurnaceRegistrationControllerTests : ControllerTestBase
         Assert.True(response.Success);
         Assert.Empty(response.Data!);
     }
+
+    [Fact]
+    public async Task CheckComposition_ReturnsOk()
+    {
+        // Arrange
+        var rows = new List<FurnaceCompositionCheckRow>
+        {
+            new() { RowIndex = 1, RegisteredGrade = "S30403", Chromium = 19m }
+        };
+        var results = new List<FurnaceCompositionCheckResult>
+        {
+            new() { RowIndex = 1, Messages = new List<string> { "此登记牌号不是标准牌号，请确认" } }
+        };
+        _serviceMock.Setup(x => x.CheckCompositionAsync(rows)).ReturnsAsync(results);
+
+        // Act
+        var result = await _controller.CheckComposition(rows);
+
+        // Assert
+        var (_, response) = AssertOk<ApiResponse<List<FurnaceCompositionCheckResult>>>(result);
+        Assert.True(response.Success);
+        Assert.Single(response.Data!);
+        Assert.Single(response.Data![0].Messages);
+    }
+
+    [Fact]
+    public async Task CheckComposition_EmptyRows_ReturnsOkWithoutCallingService()
+    {
+        // Act
+        var result = await _controller.CheckComposition(new List<FurnaceCompositionCheckRow>());
+
+        // Assert
+        var (_, response) = AssertOk<ApiResponse<List<FurnaceCompositionCheckResult>>>(result);
+        Assert.Empty(response.Data!);
+        _serviceMock.Verify(x => x.CheckCompositionAsync(It.IsAny<List<FurnaceCompositionCheckRow>>()), Times.Never);
+    }
 }

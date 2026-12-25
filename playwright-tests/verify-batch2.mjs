@@ -17,8 +17,6 @@ const REPORT_DIR = path.resolve(__dirname, 'report');
 const RETEST_PAGES = [
   // ---- StandardRegister 全部 ----
   { url: '/standard-registers', name: '标准号管理', module: 'StandardRegister', hasPrint: true },
-  { url: '/chemical-composition', name: '化学成分', module: 'StandardRegister', hasPrint: true },
-  { url: '/chemical-validate', name: '化学验证规则', module: 'StandardRegister', hasPrint: true },
   { url: '/grade-chemical-compositions', name: '牌号成分', module: 'StandardRegister', hasPrint: true },
   { url: '/grade-mappings', name: '牌号映射', module: 'StandardRegister', hasPrint: true },
   { url: '/grade-physical-properties', name: '牌号物性', module: 'StandardRegister', hasPrint: true },

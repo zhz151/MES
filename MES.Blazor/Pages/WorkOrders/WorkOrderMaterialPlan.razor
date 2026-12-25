@@ -6,6 +6,7 @@
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
 @inject IJSRuntime JS
+@inject ColumnPrefsService ColumnPrefs
 @attribute [Authorize(Roles = Roles.Policies.WorkOrderView)]
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4">
@@ -69,33 +70,50 @@
                             </MudButton>
                         </MudPaper>
 
-                        <MudTable Items="@piercingPlans" Dense="true" Hover="true" Elevation="0" Class="auto-table">
+                        <div class="list-toolbar mb-2">
+                            <div class="d-flex align-center">
+                                <ColumnDisplaySelect Columns="_piercingColumns"
+                                                     OnColumnToggle="OnPiercingColumnToggle"
+                                                     OnMoveUp="OnPiercingColumnMoveUp"
+                                                     OnMoveDown="OnPiercingColumnMoveDown" />
+                                <MudButton Variant="Variant.Text" Size="Size.Small"
+                                           Color="Color.Default"
+                                           StartIcon="@Icons.Material.Filled.RestartAlt"
+                                           OnClick="ResetPiercingColumns" Class="ml-2">
+                                    重置
+                                </MudButton>
+                            </div>
+                        </div>
+
+                        <MudTable Items="@piercingPlans" Dense="true" Hover="true" Elevation="0" Class="mt-0 auto-table">
                             <HeaderContent>
-                                <MudTh>计划日期</MudTh>
-                                <MudTh>原料类型</MudTh>
-                                <MudTh>工厂牌号</MudTh>
-                                <MudTh>圆棒规格</MudTh>
-                                <MudTh>穿孔规格</MudTh>
-                                <MudTh>需求单重kg/支</MudTh>
-                                <MudTh>需求支数</MudTh>
-                                <MudTh>需求重量(kg)</MudTh>
-                                <MudTh>投料制成倍</MudTh>
-                                <MudTh>要求到货日</MudTh>
-                                <MudTh>备注</MudTh>
-                                <MudTh>操作</MudTh>
+                                @foreach (var col in _visiblePiercingColumns)
+                                {
+                                    <MudTh>
+                                        <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">
+                                            <span class="th-label">@col.Label</span>
+                                        </div>
+                                    </MudTh>
+                                }
+                                <MudTh Style="width: 110px;">操作</MudTh>
                             </HeaderContent>
                             <RowTemplate Context="plan">
-                                <MudTd>@plan.PlanDate.ToString("yyyy-MM-dd")</MudTd>
-                                <MudTd>@DisplayHelper.GetMaterialFormText(plan.RawMaterialType)</MudTd>
-                                <MudTd>@plan.PlantGrade</MudTd>
-                                <MudTd>@plan.RoundBarSpec</MudTd>
-                                <MudTd>@plan.PiercingSpec</MudTd>
-                                <MudTd Class="text-center">@(plan.RequiredUnitWeight?.ToString("G29") ?? "-")</MudTd>
-                                <MudTd Class="text-center">@(plan.RequiredPieces?.ToString() ?? "-")</MudTd>
-                                <MudTd Class="text-center">@(((int)plan.RequiredWeight).ToString())</MudTd>
-                                <MudTd Class="text-center">@(plan.InputMultiple.ToString())</MudTd>
-                                <MudTd>@plan.RequiredDate.ToString("yyyy-MM-dd")</MudTd>
-                                <MudTd>@(plan.Remark ?? "-")</MudTd>
+                                @foreach (var col in _visiblePiercingColumns)
+                                {
+                                    <MudTd Class="@(col.Key is "RequiredUnitWeight" or "RequiredPieces" or "RequiredWeight" or "InputMultiple" ? "text-center" : string.Empty)">
+                                        @if (col.Key == "PlanDate") { @plan.PlanDate.ToString("yyyy-MM-dd") }
+                                        else if (col.Key == "RawMaterialType") { @DisplayHelper.GetMaterialFormText(plan.RawMaterialType) }
+                                        else if (col.Key == "PlantGrade") { @plan.PlantGrade }
+                                        else if (col.Key == "RoundBarSpec") { @plan.RoundBarSpec }
+                                        else if (col.Key == "PiercingSpec") { @plan.PiercingSpec }
+                                        else if (col.Key == "RequiredUnitWeight") { @(plan.RequiredUnitWeight?.ToString("G29") ?? "-") }
+                                        else if (col.Key == "RequiredPieces") { @(plan.RequiredPieces?.ToString() ?? "-") }
+                                        else if (col.Key == "RequiredWeight") { @(((int)plan.RequiredWeight).ToString()) }
+                                        else if (col.Key == "InputMultiple") { @(plan.InputMultiple.ToString()) }
+                                        else if (col.Key == "RequiredDate") { @plan.RequiredDate.ToString("yyyy-MM-dd") }
+                                        else if (col.Key == "Remark") { @(plan.Remark ?? "-") }
+                                    </MudTd>
+                                }
                                 <MudTd>
                                     <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small"
                                                    Color="Color.Warning" OnClick="() => EditPiercingPlan(plan.Id)"
@@ -125,31 +143,49 @@
                             </MudButton>
                         </MudPaper>
 
-                        <MudTable Items="@semiPlans" Dense="true" Hover="true" Elevation="0" Class="auto-table">
+                        <div class="list-toolbar mb-2">
+                            <div class="d-flex align-center">
+                                <ColumnDisplaySelect Columns="_semiColumns"
+                                                     OnColumnToggle="OnSemiColumnToggle"
+                                                     OnMoveUp="OnSemiColumnMoveUp"
+                                                     OnMoveDown="OnSemiColumnMoveDown" />
+                                <MudButton Variant="Variant.Text" Size="Size.Small"
+                                           Color="Color.Default"
+                                           StartIcon="@Icons.Material.Filled.RestartAlt"
+                                           OnClick="ResetSemiColumns" Class="ml-2">
+                                    重置
+                                </MudButton>
+                            </div>
+                        </div>
+
+                        <MudTable Items="@semiPlans" Dense="true" Hover="true" Elevation="0" Class="mt-0 auto-table">
                             <HeaderContent>
-                                <MudTh>计划日期</MudTh>
-                                <MudTh>原料类型</MudTh>
-                                <MudTh>工厂牌号</MudTh>
-                                <MudTh>原料规格</MudTh>
-                                <MudTh>需求单重kg/支</MudTh>
-                                <MudTh>需求支数</MudTh>
-                                <MudTh>需求重量(kg)</MudTh>
-                                <MudTh>投料制成倍</MudTh>
-                                <MudTh>要求到货日</MudTh>
-                                <MudTh>备注</MudTh>
-                                <MudTh>操作</MudTh>
+                                @foreach (var col in _visibleSemiColumns)
+                                {
+                                    <MudTh>
+                                        <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">
+                                            <span class="th-label">@col.Label</span>
+                                        </div>
+                                    </MudTh>
+                                }
+                                <MudTh Style="width: 110px;">操作</MudTh>
                             </HeaderContent>
                             <RowTemplate Context="plan">
-                                <MudTd>@plan.PlanDate.ToString("yyyy-MM-dd")</MudTd>
-                                <MudTd>@DisplayHelper.GetMaterialFormText(plan.RawMaterialType)</MudTd>
-                                <MudTd>@plan.PlantGrade</MudTd>
-                                <MudTd>@plan.RawMaterialSpec</MudTd>
-                                <MudTd Class="text-center">@(plan.RequiredUnitWeight?.ToString("G29") ?? "-")</MudTd>
-                                <MudTd Class="text-center">@(plan.RequiredPieces?.ToString() ?? "-")</MudTd>
-                                <MudTd Class="text-center">@(((int)plan.RequiredWeight).ToString())</MudTd>
-                                <MudTd Class="text-center">@(plan.InputMultiple.ToString())</MudTd>
-                                <MudTd>@plan.RequiredDate.ToString("yyyy-MM-dd")</MudTd>
-                                <MudTd>@(plan.Remark ?? "-")</MudTd>
+                                @foreach (var col in _visibleSemiColumns)
+                                {
+                                    <MudTd Class="@(col.Key is "RequiredUnitWeight" or "RequiredPieces" or "RequiredWeight" or "InputMultiple" ? "text-center" : string.Empty)">
+                                        @if (col.Key == "PlanDate") { @plan.PlanDate.ToString("yyyy-MM-dd") }
+                                        else if (col.Key == "RawMaterialType") { @DisplayHelper.GetMaterialFormText(plan.RawMaterialType) }
+                                        else if (col.Key == "PlantGrade") { @plan.PlantGrade }
+                                        else if (col.Key == "RawMaterialSpec") { @plan.RawMaterialSpec }
+                                        else if (col.Key == "RequiredUnitWeight") { @(plan.RequiredUnitWeight?.ToString("G29") ?? "-") }
+                                        else if (col.Key == "RequiredPieces") { @(plan.RequiredPieces?.ToString() ?? "-") }
+                                        else if (col.Key == "RequiredWeight") { @(((int)plan.RequiredWeight).ToString()) }
+                                        else if (col.Key == "InputMultiple") { @(plan.InputMultiple.ToString()) }
+                                        else if (col.Key == "RequiredDate") { @plan.RequiredDate.ToString("yyyy-MM-dd") }
+                                        else if (col.Key == "Remark") { @(plan.Remark ?? "-") }
+                                    </MudTd>
+                                }
                                 <MudTd>
                                     <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small"
                                                    Color="Color.Warning" OnClick="() => EditSemiPlan(plan.Id)"
@@ -179,41 +215,54 @@
                             </MudButton>
                         </MudPaper>
 
-                        <MudTable Items="@finishPlans" Dense="true" Hover="true" Elevation="0" Class="auto-table">
+                        <div class="list-toolbar mb-2">
+                            <div class="d-flex align-center">
+                                <ColumnDisplaySelect Columns="_finishColumns"
+                                                     OnColumnToggle="OnFinishColumnToggle"
+                                                     OnMoveUp="OnFinishColumnMoveUp"
+                                                     OnMoveDown="OnFinishColumnMoveDown" />
+                                <MudButton Variant="Variant.Text" Size="Size.Small"
+                                           Color="Color.Default"
+                                           StartIcon="@Icons.Material.Filled.RestartAlt"
+                                           OnClick="ResetFinishColumns" Class="ml-2">
+                                    重置
+                                </MudButton>
+                            </div>
+                        </div>
+
+                        <MudTable Items="@finishPlans" Dense="true" Hover="true" Elevation="0" Class="mt-0 auto-table">
                             <HeaderContent>
-                                <MudTh>计划日期</MudTh>
-                                <MudTh>成品归属</MudTh>
-                                <MudTh>工厂牌号</MudTh>
-                                <MudTh>规格</MudTh>
-                                <MudTh>外径公差</MudTh>
-                                <MudTh>壁厚公差</MudTh>
-                                <MudTh>长度状态</MudTh>
-                                <MudTh>长度(mm)</MudTh>
-                                <MudTh>交货状态</MudTh>
-                                <MudTh>交态附录</MudTh>
-                                <MudTh>需用支数</MudTh>
-                                <MudTh>需用重量(kg)</MudTh>
-                                <MudTh>投料制成倍</MudTh>
-                                <MudTh>要求到货日</MudTh>
-                                <MudTh>备注</MudTh>
-                                <MudTh>操作</MudTh>
+                                @foreach (var col in _visibleFinishColumns)
+                                {
+                                    <MudTh>
+                                        <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">
+                                            <span class="th-label">@col.Label</span>
+                                        </div>
+                                    </MudTh>
+                                }
+                                <MudTh Style="width: 110px;">操作</MudTh>
                             </HeaderContent>
                             <RowTemplate Context="plan">
-                                <MudTd>@plan.PlanDate.ToString("yyyy-MM-dd")</MudTd>
-                                <MudTd>@DisplayHelper.GetOrderMatchText(plan.FinishOwnership)</MudTd>
-                                <MudTd>@plan.PlantGrade</MudTd>
-                                <MudTd>@plan.Specification</MudTd>
-                                <MudTd>@FormatTolerance(plan.OuterDiameterNegative, plan.OuterDiameterPositive)</MudTd>
-                                <MudTd>@FormatTolerance(plan.WallThicknessNegative, plan.WallThicknessPositive)</MudTd>
-                                <MudTd>@DisplayHelper.GetLengthStatusText(plan.LengthStatus)</MudTd>
-                                <MudTd>@FormatLengthRange(plan.MinLength, plan.MaxLength)</MudTd>
-                                <MudTd>@DisplayHelper.GetDeliveryStateText(plan.DeliveryState)</MudTd>
-                                <MudTd>@(plan.DeliveryStateAppendix ?? "-")</MudTd>
-                                <MudTd Class="text-center">@(plan.RequiredPiece?.ToString() ?? "-")</MudTd>
-                                <MudTd Class="text-center">@(((int)plan.RequiredWeight).ToString())</MudTd>
-                                <MudTd Class="text-center">@(plan.InputMultiple?.ToString() ?? "-")</MudTd>
-                                <MudTd>@(plan.RequiredDate?.ToString("yyyy-MM-dd") ?? "-")</MudTd>
-                                <MudTd>@(plan.Remark ?? "-")</MudTd>
+                                @foreach (var col in _visibleFinishColumns)
+                                {
+                                    <MudTd Class="@(col.Key is "RequiredPiece" or "RequiredWeight" or "InputMultiple" ? "text-center" : string.Empty)">
+                                        @if (col.Key == "PlanDate") { @plan.PlanDate.ToString("yyyy-MM-dd") }
+                                        else if (col.Key == "FinishOwnership") { @DisplayHelper.GetOrderMatchText(plan.FinishOwnership) }
+                                        else if (col.Key == "PlantGrade") { @plan.PlantGrade }
+                                        else if (col.Key == "Specification") { @plan.Specification }
+                                        else if (col.Key == "OuterDiameterTolerance") { @FormatTolerance(plan.OuterDiameterNegative, plan.OuterDiameterPositive) }
+                                        else if (col.Key == "WallThicknessTolerance") { @FormatTolerance(plan.WallThicknessNegative, plan.WallThicknessPositive) }
+                                        else if (col.Key == "LengthStatus") { @DisplayHelper.GetLengthStatusText(plan.LengthStatus) }
+                                        else if (col.Key == "LengthRange") { @FormatLengthRange(plan.MinLength, plan.MaxLength) }
+                                        else if (col.Key == "DeliveryState") { @DisplayHelper.GetDeliveryStateText(plan.DeliveryState) }
+                                        else if (col.Key == "DeliveryStateAppendix") { @(plan.DeliveryStateAppendix ?? "-") }
+                                        else if (col.Key == "RequiredPiece") { @(plan.RequiredPiece?.ToString() ?? "-") }
+                                        else if (col.Key == "RequiredWeight") { @(((int)plan.RequiredWeight).ToString()) }
+                                        else if (col.Key == "InputMultiple") { @(plan.InputMultiple?.ToString() ?? "-") }
+                                        else if (col.Key == "RequiredDate") { @(plan.RequiredDate?.ToString("yyyy-MM-dd") ?? "-") }
+                                        else if (col.Key == "Remark") { @(plan.Remark ?? "-") }
+                                    </MudTd>
+                                }
                                 <MudTd>
                                     <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small"
                                                    Color="Color.Warning" OnClick="() => EditFinishPlan(plan.Id)"
@@ -281,8 +330,138 @@
     // 圆棒穿孔计划
     private List<RoundBarPiercingPlanDto> piercingPlans = new();
 
+    // ========== 列显示管理（3 张计划表各一套） ==========
+
+    private const string PiercingColumnPrefsKey = "workorder_material_plan_piercing";
+    private const string SemiColumnPrefsKey = "workorder_material_plan_semi";
+    private const string FinishColumnPrefsKey = "workorder_material_plan_finish";
+
+    private List<ColumnDef> _piercingColumns = new();
+    private List<ColumnDef> _visiblePiercingColumns => _piercingColumns.Where(c => c.Visible).ToList();
+    private List<ColumnDef> _semiColumns = new();
+    private List<ColumnDef> _visibleSemiColumns => _semiColumns.Where(c => c.Visible).ToList();
+    private List<ColumnDef> _finishColumns = new();
+    private List<ColumnDef> _visibleFinishColumns => _finishColumns.Where(c => c.Visible).ToList();
+
+    private static List<ColumnDef> GetPiercingColumnDefs() => new()
+    {
+        new() { Key = "PlanDate",           Width = "60", Label = "计划日期",       SortKey = "plandate" },
+        new() { Key = "RawMaterialType",    Width = "60", Label = "原料类型",       SortKey = "rawmaterialtype" },
+        new() { Key = "PlantGrade",         Width = "60", Label = "工厂牌号",       SortKey = "plantgrade" },
+        new() { Key = "RoundBarSpec",       Width = "60", Label = "圆棒规格",       SortKey = "roundbarspec" },
+        new() { Key = "PiercingSpec",       Width = "60", Label = "穿孔规格",       SortKey = "piercingspec" },
+        new() { Key = "RequiredUnitWeight", Width = "60", Label = "需求单重kg/支",  SortKey = "requiredunitweight" },
+        new() { Key = "RequiredPieces",     Width = "60", Label = "需求支数",       SortKey = "requiredpieces" },
+        new() { Key = "RequiredWeight",     Width = "60", Label = "需求重量(kg)",   SortKey = "requiredweight" },
+        new() { Key = "InputMultiple",      Width = "60", Label = "投料制成倍",     SortKey = "inputmultiple" },
+        new() { Key = "RequiredDate",       Width = "60", Label = "要求到货日",     SortKey = "requireddate" },
+        new() { Key = "Remark",             Width = "60", Label = "备注",           SortKey = "remark" },
+    };
+
+    private static List<ColumnDef> GetSemiColumnDefs() => new()
+    {
+        new() { Key = "PlanDate",           Width = "60", Label = "计划日期",       SortKey = "plandate" },
+        new() { Key = "RawMaterialType",    Width = "60", Label = "原料类型",       SortKey = "rawmaterialtype" },
+        new() { Key = "PlantGrade",         Width = "60", Label = "工厂牌号",       SortKey = "plantgrade" },
+        new() { Key = "RawMaterialSpec",    Width = "60", Label = "原料规格",       SortKey = "rawmaterialspec" },
+        new() { Key = "RequiredUnitWeight", Width = "60", Label = "需求单重kg/支",  SortKey = "requiredunitweight" },
+        new() { Key = "RequiredPieces",     Width = "60", Label = "需求支数",       SortKey = "requiredpieces" },
+        new() { Key = "RequiredWeight",     Width = "60", Label = "需求重量(kg)",   SortKey = "requiredweight" },
+        new() { Key = "InputMultiple",      Width = "60", Label = "投料制成倍",     SortKey = "inputmultiple" },
+        new() { Key = "RequiredDate",       Width = "60", Label = "要求到货日",     SortKey = "requireddate" },
+        new() { Key = "Remark",             Width = "60", Label = "备注",           SortKey = "remark" },
+    };
+
+    private static List<ColumnDef> GetFinishColumnDefs() => new()
+    {
+        new() { Key = "PlanDate",                Width = "60", Label = "计划日期",     SortKey = "plandate" },
+        new() { Key = "FinishOwnership",         Width = "60", Label = "成品归属",     SortKey = "finishownership" },
+        new() { Key = "PlantGrade",              Width = "60", Label = "工厂牌号",     SortKey = "plantgrade" },
+        new() { Key = "Specification",           Width = "60", Label = "规格",         SortKey = "specification" },
+        new() { Key = "OuterDiameterTolerance",  Width = "60", Label = "外径公差",     SortKey = "outerdiametertolerance" },
+        new() { Key = "WallThicknessTolerance",  Width = "60", Label = "壁厚公差",     SortKey = "wallthicknesstolerance" },
+        new() { Key = "LengthStatus",            Width = "60", Label = "长度状态",     SortKey = "lengthstatus" },
+        new() { Key = "LengthRange",             Width = "60", Label = "长度(mm)",     SortKey = "lengthrange" },
+        new() { Key = "DeliveryState",           Width = "60", Label = "交货状态",     SortKey = "deliverystate" },
+        new() { Key = "DeliveryStateAppendix",   Width = "60", Label = "交态附录",     SortKey = "deliverystateappendix" },
+        new() { Key = "RequiredPiece",           Width = "60", Label = "需用支数",     SortKey = "requiredpiece" },
+        new() { Key = "RequiredWeight",          Width = "60", Label = "需用重量(kg)", SortKey = "requiredweight" },
+        new() { Key = "InputMultiple",           Width = "60", Label = "投料制成倍",   SortKey = "inputmultiple" },
+        new() { Key = "RequiredDate",            Width = "60", Label = "要求到货日",   SortKey = "requireddate" },
+        new() { Key = "Remark",                  Width = "60", Label = "备注",         SortKey = "remark" },
+    };
+
+    private async Task InitColumnsAsync()
+    {
+        _piercingColumns = await LoadColumnsAsync(PiercingColumnPrefsKey, GetPiercingColumnDefs());
+        _semiColumns = await LoadColumnsAsync(SemiColumnPrefsKey, GetSemiColumnDefs());
+        _finishColumns = await LoadColumnsAsync(FinishColumnPrefsKey, GetFinishColumnDefs());
+    }
+
+    private async Task<List<ColumnDef>> LoadColumnsAsync(string key, List<ColumnDef> columnDefs)
+    {
+        var saved = await ColumnPrefs.LoadAsync(key, null);
+        if (saved.Count == 0) return columnDefs;
+        foreach (var s in saved)
+        {
+            var match = columnDefs.FirstOrDefault(c => c.Key == s.Key);
+            if (match != null)
+            {
+                match.Visible = s.Visible;
+                match.UserWidth = s.UserWidth;
+            }
+        }
+        var reordered = new List<ColumnDef>();
+        foreach (var s in saved)
+        {
+            var match = columnDefs.FirstOrDefault(c => c.Key == s.Key);
+            if (match != null && !reordered.Contains(match))
+                reordered.Add(match);
+        }
+        foreach (var c in columnDefs)
+        {
+            if (!reordered.Contains(c))
+                reordered.Add(c);
+        }
+        return reordered;
+    }
+
+    private async Task OnPiercingColumnToggle(ColumnDef col) => await ColumnPrefs.SaveAsync(PiercingColumnPrefsKey, null, _piercingColumns);
+    private async Task OnPiercingColumnMoveUp(ColumnDef col) => await ColumnPrefs.SaveAsync(PiercingColumnPrefsKey, null, _piercingColumns);
+    private async Task OnPiercingColumnMoveDown(ColumnDef col) => await ColumnPrefs.SaveAsync(PiercingColumnPrefsKey, null, _piercingColumns);
+    private async Task ResetPiercingColumns()
+    {
+        var defaults = GetPiercingColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _piercingColumns);
+        _piercingColumns = defaults;
+        await ColumnPrefs.SaveAsync(PiercingColumnPrefsKey, null, _piercingColumns);
+    }
+
+    private async Task OnSemiColumnToggle(ColumnDef col) => await ColumnPrefs.SaveAsync(SemiColumnPrefsKey, null, _semiColumns);
+    private async Task OnSemiColumnMoveUp(ColumnDef col) => await ColumnPrefs.SaveAsync(SemiColumnPrefsKey, null, _semiColumns);
+    private async Task OnSemiColumnMoveDown(ColumnDef col) => await ColumnPrefs.SaveAsync(SemiColumnPrefsKey, null, _semiColumns);
+    private async Task ResetSemiColumns()
+    {
+        var defaults = GetSemiColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _semiColumns);
+        _semiColumns = defaults;
+        await ColumnPrefs.SaveAsync(SemiColumnPrefsKey, null, _semiColumns);
+    }
+
+    private async Task OnFinishColumnToggle(ColumnDef col) => await ColumnPrefs.SaveAsync(FinishColumnPrefsKey, null, _finishColumns);
+    private async Task OnFinishColumnMoveUp(ColumnDef col) => await ColumnPrefs.SaveAsync(FinishColumnPrefsKey, null, _finishColumns);
+    private async Task OnFinishColumnMoveDown(ColumnDef col) => await ColumnPrefs.SaveAsync(FinishColumnPrefsKey, null, _finishColumns);
+    private async Task ResetFinishColumns()
+    {
+        var defaults = GetFinishColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _finishColumns);
+        _finishColumns = defaults;
+        await ColumnPrefs.SaveAsync(FinishColumnPrefsKey, null, _finishColumns);
+    }
+
     protected override async Task OnInitializedAsync()
     {
+        await InitColumnsAsync();
         await LoadData();
     }
 

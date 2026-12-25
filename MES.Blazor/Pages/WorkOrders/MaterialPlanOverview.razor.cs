@@ -97,7 +97,7 @@ public partial class MaterialPlanOverview
 
     private List<ColumnDef> _allColumns = new();
     private List<ColumnDef> _visibleColumns =>
-        _allColumns.Where(c => c.Visible).ToList();
+        _allColumns.Where(c => c.IsApplicable && c.Visible).ToList();
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
@@ -938,6 +938,17 @@ public partial class MaterialPlanOverview
                 CssClass = GetHeaderGroupCss(groupKey, true)
             });
         }
+
+        // 操作列占位，对齐表格最右侧的操作按钮列（无 col-g 类，JS 按 gk=0 单独测量）
+        result.Add(new GroupHeaderInfo
+        {
+            GroupKey = 0,
+            GroupName = "",
+            TotalWidth = 60,
+            ColumnCount = 0,
+            CssClass = ""
+        });
+
         return result;
     }
 
@@ -1209,18 +1220,16 @@ public partial class MaterialPlanOverview
                 if (!string.IsNullOrEmpty(wo.PlanProportionText))
                 {
                     builder.OpenComponent<MudText>(0);
-                    builder.AddAttribute(1, "Typo", Typo.caption);
-                    builder.AddAttribute(2, "Class", "text-wrap mp-proportion");
-                    builder.AddAttribute(3, "Style", "max-width:180px;");
-                    builder.AddAttribute(4, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, wo.PlanProportionText)));
+                    builder.AddAttribute(1, "Class", "text-wrap mp-proportion");
+                    builder.AddAttribute(2, "Style", "max-width:180px;");
+                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, wo.PlanProportionText)));
                     builder.CloseComponent();
                 }
                 else
                 {
                     builder.OpenComponent<MudText>(0);
-                    builder.AddAttribute(1, "Typo", Typo.caption);
-                    builder.AddAttribute(2, "Color", Color.Secondary);
-                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, "-")));
+                    builder.AddAttribute(1, "Color", Color.Secondary);
+                    builder.AddAttribute(2, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, "-")));
                     builder.CloseComponent();
                 }
                 break;

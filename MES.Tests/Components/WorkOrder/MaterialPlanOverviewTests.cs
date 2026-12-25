@@ -233,6 +233,8 @@ public class MaterialPlanOverviewTests : IDisposable
         "UnpurchasedWeight", "InTransitWeight",
         // 批七十一 三字段：读模型无列，回查源 WorkOrder 排序
         "StandardGrade", "DeliveryStateAppendix", "WallThicknessType",
+        // 订单阶段（跨表：订单号 → OrderListSummary.ScheduleStage，后端 GetPagedEnrichedAsync 排序白名单内）
+        "OrderScheduleStage",
         // 用料实况（2026-12：16 列精简为 3 列）：跨表计算列（后端 GetPagedEnrichedAsync 排序白名单内）
         //    PlanInputConsistency 为计算列（表达式树），NonBatchFlowRatio 为 DTO 计算列（有效委外制成比+免检转入工单比）。
         "EstimatedInputRatio", "PlanInputConsistency", "NonBatchFlowRatio"

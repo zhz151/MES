@@ -5,6 +5,7 @@
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
+@inject ColumnPrefsService ColumnPrefs
 @attribute [Authorize(Roles = Roles.Policies.MaterialEdit)]
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4">
@@ -27,106 +28,123 @@
                 <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AddRow">添加供应商</MudButton>
             </div>
 
+            <div class="list-toolbar mb-2"><div class="d-flex align-center">
+                <ColumnDisplaySelect Columns="_allColumns" OnColumnToggle="OnColumnToggle" OnMoveUp="MoveColumnUp" OnMoveDown="MoveColumnDown" />
+                <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Default" StartIcon="@Icons.Material.Filled.RestartAlt" OnClick="ResetColumnDisplay" Class="ml-2">重置</MudButton>
+            </div></div>
             <div id="suppliers-create-table" style="overflow-x: auto;">
-                <MudTable T="SupplierRow" Items="@rows" Dense="true" Hover="true" Elevation="0" Class="auto-table">
+                <MudTable T="SupplierRow" Items="@rows" Dense="true" Hover="true" Elevation="0" Class="mt-0 auto-table">
                     <HeaderContent>
-                        <MudTh Style="width:50px;">行号</MudTh>
-                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">供应商简称<span class="required-star">*</span></div></MudTh>
-                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:240px;">供应商全称<span class="required-star">*</span></div></MudTh>
-                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">外购物料</div></MudTh>
-                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">圆棒穿孔</div></MudTh>
-                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">委外制成品</div></MudTh>
-                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">联系人</div></MudTh>
-                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">联系电话</div></MudTh>
-                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">地址</div></MudTh>
-                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:240px;">备注</div></MudTh>
-                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">启用</div></MudTh>
+                        @foreach (var col in _visibleColumns)
+                        {
+                            <MudTh>
+                                <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">@col.Label
+                                    @if (col.IsRequired) { <span class="required-star">*</span> }
+                                </div>
+                            </MudTh>
+                        }
                         <MudTh Style="width:60px;">操作</MudTh>
                     </HeaderContent>
                         <RowTemplate Context="row">
-                            <MudTd Class="text-center">
-                                <MudText Typo="Typo.body2">@row.Sequence</MudText>
-                            </MudTd>
-                            <MudTd>
-                                <MudTextField T="string"
-                                              Value="@row.SupplierName"
-                                              ValueChanged="@((string? v) => OnSupplierNameChanged(row, v))"
-                                              Dense="true"
-                                              Variant="Variant.Outlined"
-                                              Size="Size.Small"
-                                              />
-                            </MudTd>
-                            <MudTd>
-                                <MudTextField T="string"
-                                              @bind-Value="row.SupplierFullName"
-                                              Dense="true"
-                                              Variant="Variant.Outlined"
-                                              Size="Size.Small"
-                                              />
-                            </MudTd>
-                            <MudTd>
-                                <MudSelect T="string"
-                                           Value="@row.MaterialCategory"
-                                           ValueChanged="@((string? v) => OnMaterialCategoryChanged(row, v))"
-                                           Dense="true"
-                                           Variant="Variant.Outlined"
-                                           Size="Size.Small">
-                                    <MudSelectItem T="string" Value="@((string?)null)">（无）</MudSelectItem>
-                                    @foreach (var opt in DisplayHelper.GetEnumOptions<MaterialForm>())
+                            @foreach (var col in _visibleColumns)
+                            {
+                                <MudTd Class="@(col.Key == "Sequence" ? "text-center" : col.GetAlignClass())">
+                                    @if (col.Key == "Sequence")
                                     {
-                                        <MudSelectItem T="string" Value="@opt.Value">@opt.Display</MudSelectItem>
+                                        <MudText Typo="Typo.body2">@row.Sequence</MudText>
                                     }
-                                </MudSelect>
-                            </MudTd>
-                            <MudTd>
-                                <MudCheckBox T="bool"
-                                             Value="@row.IsOutsourcePiercing"
-                                             ValueChanged="@((bool v) => OnOutsourceFlagChanged(row, piercing: true, v))"
-                                             Dense="true"
-                                             Color="Color.Primary" />
-                            </MudTd>
-                            <MudTd>
-                                <MudCheckBox T="bool"
-                                             Value="@row.IsOutsourceFinished"
-                                             ValueChanged="@((bool v) => OnOutsourceFlagChanged(row, piercing: false, v))"
-                                             Dense="true"
-                                             Color="Color.Primary" />
-                            </MudTd>
-                            <MudTd>
-                                <MudTextField T="string"
-                                              @bind-Value="row.ContactPerson"
-                                              Dense="true"
-                                              Variant="Variant.Outlined"
-                                              Size="Size.Small"
-                                              />
-                            </MudTd>
-                            <MudTd>
-                                <MudTextField T="string"
-                                              @bind-Value="row.ContactPhone"
-                                              Dense="true"
-                                              Variant="Variant.Outlined"
-                                              Size="Size.Small"
-                                              />
-                            </MudTd>
-                            <MudTd>
-                                <MudTextField T="string"
-                                              @bind-Value="row.Address"
-                                              Dense="true"
-                                              Variant="Variant.Outlined"
-                                              Size="Size.Small"
-                                              />
-                            </MudTd>
-                            <MudTd>
-                                <MudTextField T="string"
-                                              @bind-Value="row.Remark"
-                                              Dense="true"
-                                              Variant="Variant.Outlined"
-                                              Size="Size.Small"
-                                              />
-                            </MudTd>
-                            <MudTd>
-                                <MudCheckBox @bind-Value="row.IsActive" />
-                            </MudTd>
+                                    else if (col.Key == "SupplierName")
+                                    {
+                                        <MudTextField T="string"
+                                                      Value="@row.SupplierName"
+                                                      ValueChanged="@((string? v) => OnSupplierNameChanged(row, v))"
+                                                      Dense="true"
+                                                      Variant="Variant.Outlined"
+                                                      Size="Size.Small"
+                                                      />
+                                    }
+                                    else if (col.Key == "SupplierFullName")
+                                    {
+                                        <MudTextField T="string"
+                                                      @bind-Value="row.SupplierFullName"
+                                                      Dense="true"
+                                                      Variant="Variant.Outlined"
+                                                      Size="Size.Small"
+                                                      />
+                                    }
+                                    else if (col.Key == "MaterialCategory")
+                                    {
+                                        <MudSelect T="string"
+                                                   Value="@row.MaterialCategory"
+                                                   ValueChanged="@((string? v) => OnMaterialCategoryChanged(row, v))"
+                                                   Dense="true"
+                                                   Variant="Variant.Outlined"
+                                                   Size="Size.Small">
+                                            <MudSelectItem T="string" Value="@((string?)null)">（无）</MudSelectItem>
+                                            @foreach (var opt in DisplayHelper.GetEnumOptions<MaterialForm>())
+                                            {
+                                                <MudSelectItem T="string" Value="@opt.Value">@opt.Display</MudSelectItem>
+                                            }
+                                        </MudSelect>
+                                    }
+                                    else if (col.Key == "IsOutsourcePiercing")
+                                    {
+                                        <MudCheckBox T="bool"
+                                                     Value="@row.IsOutsourcePiercing"
+                                                     ValueChanged="@((bool v) => OnOutsourceFlagChanged(row, piercing: true, v))"
+                                                     Dense="true"
+                                                     Color="Color.Primary" />
+                                    }
+                                    else if (col.Key == "IsOutsourceFinished")
+                                    {
+                                        <MudCheckBox T="bool"
+                                                     Value="@row.IsOutsourceFinished"
+                                                     ValueChanged="@((bool v) => OnOutsourceFlagChanged(row, piercing: false, v))"
+                                                     Dense="true"
+                                                     Color="Color.Primary" />
+                                    }
+                                    else if (col.Key == "ContactPerson")
+                                    {
+                                        <MudTextField T="string"
+                                                      @bind-Value="row.ContactPerson"
+                                                      Dense="true"
+                                                      Variant="Variant.Outlined"
+                                                      Size="Size.Small"
+                                                      />
+                                    }
+                                    else if (col.Key == "ContactPhone")
+                                    {
+                                        <MudTextField T="string"
+                                                      @bind-Value="row.ContactPhone"
+                                                      Dense="true"
+                                                      Variant="Variant.Outlined"
+                                                      Size="Size.Small"
+                                                      />
+                                    }
+                                    else if (col.Key == "Address")
+                                    {
+                                        <MudTextField T="string"
+                                                      @bind-Value="row.Address"
+                                                      Dense="true"
+                                                      Variant="Variant.Outlined"
+                                                      Size="Size.Small"
+                                                      />
+                                    }
+                                    else if (col.Key == "Remark")
+                                    {
+                                        <MudTextField T="string"
+                                                      @bind-Value="row.Remark"
+                                                      Dense="true"
+                                                      Variant="Variant.Outlined"
+                                                      Size="Size.Small"
+                                                      />
+                                    }
+                                    else if (col.Key == "IsActive")
+                                    {
+                                        <MudCheckBox @bind-Value="row.IsActive" />
+                                    }
+                                </MudTd>
+                            }
                             <MudTd>
                                 @if (rows.Count > 1)
                                 {
@@ -148,6 +166,77 @@
     private bool isSubmitting;
     private bool _isArrowNavSetup;
 
+    // ========== 列显示管理 ==========
+
+    private const string ColumnPrefsKey = "supplier_create";
+    private List<ColumnDef> _allColumns = new();
+    private List<ColumnDef> _visibleColumns => _allColumns.Where(c => c.Visible).ToList();
+
+    private static List<ColumnDef> GetAllColumnDefs() => new()
+    {
+        new() { Key = "Sequence",            Width = "60", Label = "行号" },
+        new() { Key = "SupplierName",        Width = "60", Label = "供应商简称", IsRequired = true },
+        new() { Key = "SupplierFullName",    Width = "60", Label = "供应商全称", IsRequired = true },
+        new() { Key = "MaterialCategory",    Width = "60", Label = "外购物料" },
+        new() { Key = "IsOutsourcePiercing", Width = "60", Label = "圆棒穿孔" },
+        new() { Key = "IsOutsourceFinished", Width = "60", Label = "委外制成品" },
+        new() { Key = "ContactPerson",       Width = "60", Label = "联系人" },
+        new() { Key = "ContactPhone",        Width = "60", Label = "联系电话" },
+        new() { Key = "Address",             Width = "60", Label = "地址" },
+        new() { Key = "Remark",              Width = "60", Label = "备注" },
+        new() { Key = "IsActive",            Width = "60", Label = "启用" },
+    };
+
+    private async Task InitColumnsAsync()
+    {
+        _allColumns = GetAllColumnDefs();
+        var saved = await ColumnPrefs.LoadAsync(ColumnPrefsKey, null);
+        if (saved.Count > 0)
+        {
+            foreach (var s in saved)
+            {
+                var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (match != null)
+                {
+                    match.Visible = s.Visible;
+                    match.UserWidth = s.UserWidth;
+                }
+            }
+            var reordered = new List<ColumnDef>();
+            foreach (var s in saved)
+            {
+                var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (match != null && !reordered.Contains(match))
+                    reordered.Add(match);
+            }
+            foreach (var c in _allColumns)
+            {
+                if (!reordered.Contains(c))
+                    reordered.Add(c);
+            }
+            _allColumns = reordered;
+        }
+    }
+
+    private async Task OnColumnToggle(ColumnDef col) => await SaveColumnPrefs();
+
+    private async Task SaveColumnPrefs()
+    {
+        await ColumnPrefs.SaveAsync(ColumnPrefsKey, null, _allColumns);
+    }
+
+    private async Task ResetColumnDisplay()
+    {
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
+        await SaveColumnPrefs();
+    }
+
+    private async Task MoveColumnUp(ColumnDef col) => await SaveColumnPrefs();
+
+    private async Task MoveColumnDown(ColumnDef col) => await SaveColumnPrefs();
+
     private class SupplierRow
     {
         public int Sequence { get; set; }
@@ -168,6 +257,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        await InitColumnsAsync();
         AddRow();
         var result = await SupplierService.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 10000 });
         if (result.Success && result.Data?.Items != null)

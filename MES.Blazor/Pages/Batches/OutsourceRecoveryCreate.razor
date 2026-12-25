@@ -6,6 +6,7 @@
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
+@inject ColumnPrefsService ColumnPrefs
 @attribute [Authorize(Roles = Roles.Policies.BatchEdit)]
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4">
@@ -47,72 +48,91 @@
                                      Style="width:200px;" />
                     <MudText Typo="Typo.caption">默认当前登录用户，可手工修改（应用于本次全部回收记录）</MudText>
                 </div>
+                <div class="list-toolbar mb-2"><div class="d-flex align-center">
+                    <ColumnDisplaySelect Columns="_allColumns"
+                                         OnColumnToggle="OnColumnToggle"
+                                         OnMoveUp="MoveColumnUp"
+                                         OnMoveDown="MoveColumnDown" />
+                    <MudButton Variant="Variant.Text" Size="Size.Small"
+                               Color="Color.Default"
+                               StartIcon="@Icons.Material.Filled.RestartAlt"
+                               OnClick="ResetColumnDisplay" Class="ml-2">
+                        重置
+                    </MudButton>
+                </div></div>
                 <div class="inbound-table-scroll" style="max-height: calc(100vh - 320px); overflow-y: auto; overflow-x: auto;">
-                    <MudTable Items="@_items" Dense="true" Hover="true" Elevation="0" Class="auto-table mb-4" SortMode="SortMode.None">
+                    <MudTable Items="@_items" Dense="true" Hover="true" Elevation="0" Class="mt-0 auto-table mb-4" SortMode="SortMode.None">
                         <HeaderContent>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">生产批号</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">委外单位</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:240px;">生产模式</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:240px;">工段名称</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:240px;">截止生模</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:190px;">截止工段</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">制造规格</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">发出支数</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">发出重量</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">回收日期<span class="required-star">*</span></div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">正常回收(支)</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">正常回收(重)</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">非正常回收(支)</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">非正常回收(重)</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:240px;">备注</div></MudTh>
+                            @foreach (var col in _visibleColumns)
+                            {
+                                <MudTh>
+                                    <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">@col.Label
+                                    @if (col.IsRequired)
+                                    {
+                                        <span class="required-star">*</span>
+                                    }
+                                    </div>
+                                </MudTh>
+                            }
                             <MudTh Style="width:100px;">操作</MudTh>
                         </HeaderContent>
                         <RowTemplate Context="item">
                             @{
                                 var idx = _items.IndexOf(item);
                             }
-                            <MudTd><small>@item.ProductionBatchNo</small></MudTd>
-                            <MudTd><small>@item.OutsourceVendor</small></MudTd>
-                            <MudTd><small>@ProcessDisplayHelper.GetProcessNameText(item.ProcessName)</small></MudTd>
-                            <MudTd><small>@SectionDisplayHelper.GetSectionNameText(item.SectionName)</small></MudTd>
-                            <MudTd><small>@ProcessDisplayHelper.GetProcessNameText(item.EndProcessName)</small></MudTd>
-                            <MudTd><small>@SectionDisplayHelper.GetSectionNameText(item.EndSectionName)</small></MudTd>
-                            <MudTd><small>@DisplayHelper.FormatSpecification(item.ManufacturingSpec)</small></MudTd>
-                            <MudTd Class="text-center"><small>@DisplayHelper.FormatNullableInt(item.SendQuantity)</small></MudTd>
-                            <MudTd Class="text-center"><small>@DisplayHelper.FormatWeight1(item.SendWeight)</small></MudTd>
-                            <MudTd>
-                                <MudTextField @bind-Value="item.RecoveryDateText"
-                                               Dense="true" Variant="Variant.Outlined" Size="Size.Small"
-                                              Placeholder="yyyy-MM-dd" />
-                            </MudTd>
-                            <MudTd Class="text-center">
-                                <MudNumericField T="int?"
-                                                 @bind-Value="item.RecoveryQuantity"
-                                                 Variant="Variant.Outlined" Size="Size.Small" Dense="true"
-                                                 Class="qty-input" HideSpinButtons="true"/>
-                            </MudTd>
-                            <MudTd Class="text-center">
-                                <MudNumericField T="decimal?" Format="G29"
-                                                 @bind-Value="item.RecoveryWeight"
-                                                 Variant="Variant.Outlined" Size="Size.Small" Dense="true"
-                                                 Class="qty-input" HideSpinButtons="true"/>
-                            </MudTd>
-                            <MudTd Class="text-center">
-                                <MudNumericField T="int?"
-                                                 @bind-Value="item.UnprocessedQuantity"
-                                                 Variant="Variant.Outlined" Size="Size.Small" Dense="true"
-                                                 Class="qty-input" HideSpinButtons="true"/>
-                            </MudTd>
-                            <MudTd Class="text-center">
-                                <MudNumericField T="decimal?" Format="G29"
-                                                 @bind-Value="item.UnprocessedWeight"
-                                                 Variant="Variant.Outlined" Size="Size.Small" Dense="true"
-                                                 Class="qty-input" HideSpinButtons="true"/>
-                            </MudTd>
-                            <MudTd>
-                                <MudTextField T="string" @bind-Value="item.Remark"
-                                              Variant="Variant.Outlined" Size="Size.Small" Dense="true" />
-                            </MudTd>
+                            @foreach (var col in _visibleColumns)
+                            {
+                                <MudTd Class="@(col.Key == "SendQuantity" || col.Key == "SendWeight" || col.Key == "RecoveryQuantity" || col.Key == "RecoveryWeight" || col.Key == "UnprocessedQuantity" || col.Key == "UnprocessedWeight" ? "text-center" : col.GetAlignClass())">
+                                    @if (col.Key == "ProductionBatchNo") { <small>@item.ProductionBatchNo</small> }
+                                    else if (col.Key == "OutsourceVendor") { <small>@item.OutsourceVendor</small> }
+                                    else if (col.Key == "ProcessName") { <small>@ProcessDisplayHelper.GetProcessNameText(item.ProcessName)</small> }
+                                    else if (col.Key == "SectionName") { <small>@SectionDisplayHelper.GetSectionNameText(item.SectionName)</small> }
+                                    else if (col.Key == "EndProcessName") { <small>@ProcessDisplayHelper.GetProcessNameText(item.EndProcessName)</small> }
+                                    else if (col.Key == "EndSectionName") { <small>@SectionDisplayHelper.GetSectionNameText(item.EndSectionName)</small> }
+                                    else if (col.Key == "ManufacturingSpec") { <small>@DisplayHelper.FormatSpecification(item.ManufacturingSpec)</small> }
+                                    else if (col.Key == "SendQuantity") { <small>@DisplayHelper.FormatNullableInt(item.SendQuantity)</small> }
+                                    else if (col.Key == "SendWeight") { <small>@DisplayHelper.FormatWeight1(item.SendWeight)</small> }
+                                    else if (col.Key == "RecoveryDateText")
+                                    {
+                                        <MudTextField @bind-Value="item.RecoveryDateText"
+                                                       Dense="true" Variant="Variant.Outlined" Size="Size.Small"
+                                                      Placeholder="yyyy-MM-dd" />
+                                    }
+                                    else if (col.Key == "RecoveryQuantity")
+                                    {
+                                        <MudNumericField T="int?"
+                                                         @bind-Value="item.RecoveryQuantity"
+                                                         Variant="Variant.Outlined" Size="Size.Small" Dense="true"
+                                                         Class="qty-input" HideSpinButtons="true"/>
+                                    }
+                                    else if (col.Key == "RecoveryWeight")
+                                    {
+                                        <MudNumericField T="decimal?" Format="G29"
+                                                         @bind-Value="item.RecoveryWeight"
+                                                         Variant="Variant.Outlined" Size="Size.Small" Dense="true"
+                                                         Class="qty-input" HideSpinButtons="true"/>
+                                    }
+                                    else if (col.Key == "UnprocessedQuantity")
+                                    {
+                                        <MudNumericField T="int?"
+                                                         @bind-Value="item.UnprocessedQuantity"
+                                                         Variant="Variant.Outlined" Size="Size.Small" Dense="true"
+                                                         Class="qty-input" HideSpinButtons="true"/>
+                                    }
+                                    else if (col.Key == "UnprocessedWeight")
+                                    {
+                                        <MudNumericField T="decimal?" Format="G29"
+                                                         @bind-Value="item.UnprocessedWeight"
+                                                         Variant="Variant.Outlined" Size="Size.Small" Dense="true"
+                                                         Class="qty-input" HideSpinButtons="true"/>
+                                    }
+                                    else if (col.Key == "Remark")
+                                    {
+                                        <MudTextField T="string" @bind-Value="item.Remark"
+                                                      Variant="Variant.Outlined" Size="Size.Small" Dense="true" />
+                                    }
+                                </MudTd>
+                            }
                             <MudTd>
                                 <div class="d-flex flex-nowrap gap-1" style="gap:2px;">
                                     @if (idx > 0)
@@ -195,6 +215,81 @@
     private string? _operatorName;
     private bool _isSubmitting;
 
+    // ========== 列显示管理 ==========
+
+    private const string ColumnPrefsKey = "outsource_recovery_create";
+    private List<ColumnDef> _allColumns = new();
+    private List<ColumnDef> _visibleColumns => _allColumns.Where(c => c.Visible).ToList();
+
+    private static List<ColumnDef> GetAllColumnDefs() => new()
+    {
+        new() { Key = "ProductionBatchNo",    Width = "60", Label = "生产批号" },
+        new() { Key = "OutsourceVendor",      Width = "60", Label = "委外单位" },
+        new() { Key = "ProcessName",          Width = "60", Label = "生产模式" },
+        new() { Key = "SectionName",          Width = "60", Label = "工段名称" },
+        new() { Key = "EndProcessName",       Width = "60", Label = "截止生模" },
+        new() { Key = "EndSectionName",       Width = "60", Label = "截止工段" },
+        new() { Key = "ManufacturingSpec",    Width = "60", Label = "制造规格" },
+        new() { Key = "SendQuantity",         Width = "60", Label = "发出支数" },
+        new() { Key = "SendWeight",           Width = "60", Label = "发出重量" },
+        new() { Key = "RecoveryDateText",     Width = "60", Label = "回收日期", IsRequired = true },
+        new() { Key = "RecoveryQuantity",     Width = "60", Label = "正常回收(支)" },
+        new() { Key = "RecoveryWeight",       Width = "60", Label = "正常回收(重)" },
+        new() { Key = "UnprocessedQuantity",  Width = "60", Label = "非正常回收(支)" },
+        new() { Key = "UnprocessedWeight",    Width = "60", Label = "非正常回收(重)" },
+        new() { Key = "Remark",               Width = "60", Label = "备注" },
+    };
+
+    private async Task InitColumnsAsync()
+    {
+        _allColumns = GetAllColumnDefs();
+        var saved = await ColumnPrefs.LoadAsync(ColumnPrefsKey, null);
+        if (saved.Count > 0)
+        {
+            foreach (var s in saved)
+            {
+                var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (match != null)
+                {
+                    match.Visible = s.Visible;
+                    match.UserWidth = s.UserWidth;
+                }
+            }
+            var reordered = new List<ColumnDef>();
+            foreach (var s in saved)
+            {
+                var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (match != null && !reordered.Contains(match))
+                    reordered.Add(match);
+            }
+            foreach (var c in _allColumns)
+            {
+                if (!reordered.Contains(c))
+                    reordered.Add(c);
+            }
+            _allColumns = reordered;
+        }
+    }
+
+    private async Task OnColumnToggle(ColumnDef col) => await SaveColumnPrefs();
+
+    private async Task SaveColumnPrefs()
+    {
+        await ColumnPrefs.SaveAsync(ColumnPrefsKey, null, _allColumns);
+    }
+
+    private async Task ResetColumnDisplay()
+    {
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
+        await SaveColumnPrefs();
+    }
+
+    private async Task MoveColumnUp(ColumnDef col) => await SaveColumnPrefs();
+
+    private async Task MoveColumnDown(ColumnDef col) => await SaveColumnPrefs();
+
     // ========== 回收人候选（报工职责=委外经办；无人配置该职责时回退全员；搜索并入全部启用员工） ==========
 
     private List<string> _operatorNames = new();
@@ -247,6 +342,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        await InitColumnsAsync();
         await LoadOperatorCandidatesAsync();
         // 回收人默认当前登录用户（与补录称重同范式）
         try

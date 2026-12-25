@@ -58,4 +58,7 @@ public class GradeChemicalComposition : BaseEntity
 
     /// <summary>钒(V)含量范围</summary>
     public string? Vanadium { get; set; }
+
+    /// <summary>PREN腐蚀当量要求（如 ≥34）</summary>
+    public string? PREN { get; set; }
 }

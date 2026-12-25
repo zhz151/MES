@@ -17,13 +17,14 @@ public class GradeChemicalCompositionServiceTests : TestBase
     private static GradeChemicalCompositionService CreateService(AppDbContext ctx) => new(ctx);
 
     private static async Task<GradeChemicalComposition> SeedAsync(AppDbContext ctx, string grade,
-        string? category = null, string? chromium = null)
+        string? category = null, string? chromium = null, string? pren = null)
     {
         var e = new GradeChemicalComposition
         {
             StandardGrade = grade,
             StandardGradeCategory = category,
-            Chromium = chromium
+            Chromium = chromium,
+            PREN = pren
         };
         ctx.GradeChemicalCompositions.Add(e);
         await ctx.SaveChangesAsync();
@@ -217,5 +218,52 @@ public class GradeChemicalCompositionServiceTests : TestBase
         contexts["StandardGrade"].Should().Equal("304", "316L");
         contexts["StandardGradeCategory"].Should().Equal("奥氏体");
         contexts["Chromium"].Should().Equal("16.0~18.0", "18.0~20.0");
+    }
+
+    // ========== PREN腐蚀当量 ==========
+
+    [Fact]
+    public async Task CreateAsync_带PREN_落库返回Dto()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+        var req = NewCreate("S32205", "国数");
+        req.PREN = "≥34";
+
+        var dto = await svc.CreateAsync(req);
+
+        dto.PREN.Should().Be("≥34");
+        (await ctx.GradeChemicalCompositions.FindAsync(dto.Id))!.PREN.Should().Be("≥34");
+    }
+
+    [Fact]
+    public async Task UpdateAsync_更新PREN_透传()
+    {
+        var ctx = CreateDbContext();
+        var e = await SeedAsync(ctx, "S32205", "国数", "21.0~23.0", "≥34");
+        var svc = CreateService(ctx);
+
+        var dto = await svc.UpdateAsync(e.Id, new UpdateGradeChemicalCompositionRequest
+        {
+            StandardGrade = "S32205",
+            StandardGradeCategory = "国数",
+            PREN = "≥35"
+        });
+
+        dto.PREN.Should().Be("≥35");
+    }
+
+    [Fact]
+    public async Task GetFilterContextsAsync_包含PREN去重并排除空()
+    {
+        var ctx = CreateDbContext();
+        await SeedAsync(ctx, "S32205", "国数", null, "≥34");
+        await SeedAsync(ctx, "S30403", "国数", null, "≥34");
+        await SeedAsync(ctx, "304", "国数", null, null);
+        var svc = CreateService(ctx);
+
+        var contexts = await svc.GetFilterContextsAsync();
+
+        contexts["PREN"].Should().Equal("≥34");
     }
 }

@@ -1,4 +1,5 @@
 @using MES.Blazor.Helpers
+@inject ColumnPrefsService ColumnPrefs
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4 pl-0">
     <MudCard>
@@ -27,117 +28,134 @@
 
             @if (IsFinished)
             {
+                <div class="list-toolbar mb-2"><div class="d-flex align-center">
+                    <ColumnDisplaySelect Columns="_finishedColumns" OnColumnToggle="OnFinishedColumnToggle" OnMoveUp="MoveFinishedColumnUp" OnMoveDown="MoveFinishedColumnDown" />
+                    <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Default" StartIcon="@Icons.Material.Filled.RestartAlt" OnClick="ResetFinishedColumnDisplay" Class="ml-2">重置</MudButton>
+                </div></div>
                 <MudTable Items="@_rows" Dense="true" Hover="true" Elevation="0"
-                          Class="edit-table auto-table" SortMode="SortMode.None">
+                          Class="edit-table mt-0 auto-table" SortMode="SortMode.None">
                     <HeaderContent>
-                        <MudTh style="width:120px;">入库日期 *</MudTh>
-                        <MudTh style="width:120px;">入库类型</MudTh>
-                        <MudTh style="width:130px;">包装编号</MudTh>
-                        <MudTh style="width:110px;">生产批号</MudTh>
-                        <MudTh style="width:120px;">加工单号 *</MudTh>
-                        <MudTh style="width:210px;">委托客户</MudTh>
-                        <MudTh style="width:110px;">来料形态</MudTh>
-                        <MudTh style="width:170px;">标准牌号</MudTh>
-                        <MudTh style="width:120px;">工厂牌号</MudTh>
-                        <MudTh style="width:120px;">规格</MudTh>
-                        <MudTh style="width:120px;">制造状态</MudTh>
-                        <MudTh style="width:80px;">制态附录</MudTh>
-                        <MudTh style="width:80px;">支数 *</MudTh>
-                        <MudTh style="width:120px;">重量(kg) *</MudTh>
-                        <MudTh style="width:240px;">备注</MudTh>
+                        @foreach (var col in _visibleFinishedColumns)
+                        {
+                            <MudTh>
+                                <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">@col.Label
+                                    @if (col.IsRequired) { <span class="required-star">*</span> }
+                                </div>
+                            </MudTh>
+                        }
                         <MudTh style="width:60px;">操作</MudTh>
                     </HeaderContent>
                     <RowTemplate Context="row">
-                        <MudTd>
-                            <MudTextField T="string" @bind-Value="row.InboundDate" Placeholder="yyyy-MM-dd"
-                                          Variant="Variant.Outlined" Margin="Margin.Dense" />
-                        </MudTd>
-                        <MudTd>
-                            <MudSelect T="EntrustedInboundType" Value="@row.InboundType"
-                                       ValueChanged="@((EntrustedInboundType v) => OnInboundTypeChangedAsync(row, v))"
-                                       Clearable="false" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
-                                <MudSelectItem T="EntrustedInboundType" Value="@EntrustedInboundType.Production">@DisplayHelper.GetEntrustedInboundTypeText(EntrustedInboundType.Production)</MudSelectItem>
-                                <MudSelectItem T="EntrustedInboundType" Value="@EntrustedInboundType.UnprocessedTransfer">@DisplayHelper.GetEntrustedInboundTypeText(EntrustedInboundType.UnprocessedTransfer)</MudSelectItem>
-                            </MudSelect>
-                        </MudTd>
-                        <MudTd>
-                            <MudSelect T="string" Value="@row.PackagingNo"
-                                       ValueChanged="@((string v) => OnPackagingNoChangedAsync(row, v))"
-                                       Clearable="false" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
-                                <MudSelectItem T="string" Value="@((string)string.Empty)">（不选）</MudSelectItem>
-                                @foreach (var opt in _packagingOptions)
+                        @foreach (var col in _visibleFinishedColumns)
+                        {
+                            <MudTd Class="@(col.Key == "InitialQuantity" || col.Key == "InitialWeight" ? "text-center" : col.GetAlignClass())">
+                                @if (col.Key == "InboundDate")
                                 {
-                                    <MudSelectItem T="string" Value="@opt.PackagingNo">@opt.PackagingNo</MudSelectItem>
+                                    <MudTextField T="string" @bind-Value="row.InboundDate" Placeholder="yyyy-MM-dd"
+                                                  Variant="Variant.Outlined" Margin="Margin.Dense" />
                                 }
-                            </MudSelect>
-                        </MudTd>
-                        <MudTd>
-                            <MudTextField T="string" Value="@row.ProcessingBatchNo"
-                                          ValueChanged="@((string v) => OnProcessingBatchNoChangedAsync(row, v))"
-                                          Placeholder="如 2611-0001" Immediate="true" DebounceInterval="600"
-                                          Variant="Variant.Outlined" Margin="Margin.Dense" />
-                        </MudTd>
-                        <MudTd>
-                            @if (IsProductionInbound(row))
-                            {
-                                <MudTextField T="string" Value="@row.OrderLineNo" ReadOnly="true"
-                                              HelperText="按生产批号带出"
-                                              Variant="Variant.Outlined" Margin="Margin.Dense" />
-                            }
-                            else
-                            {
-                                <MudTextField T="string" Value="@row.OrderLineNo"
-                                              ValueChanged="@((string v) => OnOrderLineNoChangedAsync(row, v))"
-                                              Placeholder="JG26112701-01" Immediate="true" DebounceInterval="600"
-                                              Variant="Variant.Outlined" Margin="Margin.Dense" />
-                            }
-                        </MudTd>
-                        <MudTd>
-                            <MudText Typo="Typo.body2">@(string.IsNullOrEmpty(row.CustomerName) ? "-" : row.CustomerName)</MudText>
-                        </MudTd>
-                        <MudTd>
-                            <MudSelect T="MaterialForm?" @bind-Value="row.MaterialForm" Clearable="false"
-                                       Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
-                                <MudSelectItem T="MaterialForm?" Value="@((MaterialForm?)null)">（无）</MudSelectItem>
-                                @foreach (var v in Enum.GetValues<MaterialForm>())
+                                else if (col.Key == "InboundType")
                                 {
-                                    <MudSelectItem T="MaterialForm?" Value="@((MaterialForm?)v)">@DisplayHelper.GetMaterialFormText(v)</MudSelectItem>
+                                    <MudSelect T="EntrustedInboundType" Value="@row.InboundType"
+                                               ValueChanged="@((EntrustedInboundType v) => OnInboundTypeChangedAsync(row, v))"
+                                               Clearable="false" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                                        <MudSelectItem T="EntrustedInboundType" Value="@EntrustedInboundType.Production">@DisplayHelper.GetEntrustedInboundTypeText(EntrustedInboundType.Production)</MudSelectItem>
+                                        <MudSelectItem T="EntrustedInboundType" Value="@EntrustedInboundType.UnprocessedTransfer">@DisplayHelper.GetEntrustedInboundTypeText(EntrustedInboundType.UnprocessedTransfer)</MudSelectItem>
+                                    </MudSelect>
                                 }
-                            </MudSelect>
-                        </MudTd>
-                        <MudTd>
-                            <MudTextField T="string" @bind-Value="row.StandardGrade" Variant="Variant.Outlined" Margin="Margin.Dense" />
-                        </MudTd>
-                        <MudTd>
-                            <MudTextField T="string" @bind-Value="row.PlantGrade" Variant="Variant.Outlined" Margin="Margin.Dense" />
-                        </MudTd>
-                        <MudTd>
-                            <MudTextField T="string" @bind-Value="row.Specification" Variant="Variant.Outlined" Margin="Margin.Dense" />
-                        </MudTd>
-                        <MudTd>
-                            <MudSelect T="DeliveryState?" @bind-Value="row.ManufacturingStatus" Clearable="false"
-                                       Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
-                                <MudSelectItem T="DeliveryState?" Value="@((DeliveryState?)null)">（无）</MudSelectItem>
-                                @foreach (var v in Enum.GetValues<DeliveryState>())
+                                else if (col.Key == "PackagingNo")
                                 {
-                                    <MudSelectItem T="DeliveryState?" Value="@((DeliveryState?)v)">@DisplayHelper.GetDeliveryStateText(v)</MudSelectItem>
+                                    <MudSelect T="string" Value="@row.PackagingNo"
+                                               ValueChanged="@((string v) => OnPackagingNoChangedAsync(row, v))"
+                                               Clearable="false" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                                        <MudSelectItem T="string" Value="@((string)string.Empty)">（不选）</MudSelectItem>
+                                        @foreach (var opt in _packagingOptions)
+                                        {
+                                            <MudSelectItem T="string" Value="@opt.PackagingNo">@opt.PackagingNo</MudSelectItem>
+                                        }
+                                    </MudSelect>
                                 }
-                            </MudSelect>
-                        </MudTd>
-                        <MudTd>
-                            <MudTextField T="string" @bind-Value="row.ManufacturingStatusAppendix" Variant="Variant.Outlined" Margin="Margin.Dense" />
-                        </MudTd>
-                        <MudTd Class="text-center">
-                            <MudNumericField T="int" @bind-Value="row.InitialQuantity" HideSpinButtons="true"
-                                             Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" />
-                        </MudTd>
-                        <MudTd Class="text-center">
-                            <MudNumericField T="decimal" @bind-Value="row.InitialWeight" HideSpinButtons="true" Format="G29"
-                                             Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" />
-                        </MudTd>
-                        <MudTd>
-                            <MudTextField T="string" @bind-Value="row.Remark" Variant="Variant.Outlined" Margin="Margin.Dense" />
-                        </MudTd>
+                                else if (col.Key == "ProcessingBatchNo")
+                                {
+                                    <MudTextField T="string" Value="@row.ProcessingBatchNo"
+                                                  ValueChanged="@((string v) => OnProcessingBatchNoChangedAsync(row, v))"
+                                                  Placeholder="如 2611-0001" Immediate="true" DebounceInterval="600"
+                                                  Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                }
+                                else if (col.Key == "OrderLineNo")
+                                {
+                                    @if (IsProductionInbound(row))
+                                    {
+                                        <MudTextField T="string" Value="@row.OrderLineNo" ReadOnly="true"
+                                                      HelperText="按生产批号带出"
+                                                      Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                    }
+                                    else
+                                    {
+                                        <MudTextField T="string" Value="@row.OrderLineNo"
+                                                      ValueChanged="@((string v) => OnOrderLineNoChangedAsync(row, v))"
+                                                      Placeholder="JG26112701-01" Immediate="true" DebounceInterval="600"
+                                                      Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                    }
+                                }
+                                else if (col.Key == "CustomerName")
+                                {
+                                    <MudText Typo="Typo.body2">@(string.IsNullOrEmpty(row.CustomerName) ? "-" : row.CustomerName)</MudText>
+                                }
+                                else if (col.Key == "MaterialForm")
+                                {
+                                    <MudSelect T="MaterialForm?" @bind-Value="row.MaterialForm" Clearable="false"
+                                               Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                                        <MudSelectItem T="MaterialForm?" Value="@((MaterialForm?)null)">（无）</MudSelectItem>
+                                        @foreach (var v in Enum.GetValues<MaterialForm>())
+                                        {
+                                            <MudSelectItem T="MaterialForm?" Value="@((MaterialForm?)v)">@DisplayHelper.GetMaterialFormText(v)</MudSelectItem>
+                                        }
+                                    </MudSelect>
+                                }
+                                else if (col.Key == "StandardGrade")
+                                {
+                                    <MudTextField T="string" @bind-Value="row.StandardGrade" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                }
+                                else if (col.Key == "PlantGrade")
+                                {
+                                    <MudTextField T="string" @bind-Value="row.PlantGrade" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                }
+                                else if (col.Key == "Specification")
+                                {
+                                    <MudTextField T="string" @bind-Value="row.Specification" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                }
+                                else if (col.Key == "ManufacturingStatus")
+                                {
+                                    <MudSelect T="DeliveryState?" @bind-Value="row.ManufacturingStatus" Clearable="false"
+                                               Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                                        <MudSelectItem T="DeliveryState?" Value="@((DeliveryState?)null)">（无）</MudSelectItem>
+                                        @foreach (var v in Enum.GetValues<DeliveryState>())
+                                        {
+                                            <MudSelectItem T="DeliveryState?" Value="@((DeliveryState?)v)">@DisplayHelper.GetDeliveryStateText(v)</MudSelectItem>
+                                        }
+                                    </MudSelect>
+                                }
+                                else if (col.Key == "ManufacturingStatusAppendix")
+                                {
+                                    <MudTextField T="string" @bind-Value="row.ManufacturingStatusAppendix" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                }
+                                else if (col.Key == "InitialQuantity")
+                                {
+                                    <MudNumericField T="int" @bind-Value="row.InitialQuantity" HideSpinButtons="true"
+                                                     Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" />
+                                }
+                                else if (col.Key == "InitialWeight")
+                                {
+                                    <MudNumericField T="decimal" @bind-Value="row.InitialWeight" HideSpinButtons="true" Format="G29"
+                                                     Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" />
+                                }
+                                else if (col.Key == "Remark")
+                                {
+                                    <MudTextField T="string" @bind-Value="row.Remark" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                }
+                            </MudTd>
+                        }
                         <MudTd>
                             <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small"
                                            Title="删除此行" OnClick="() => RemoveRow(row)" />
@@ -150,84 +168,101 @@
             }
             else
             {
+                <div class="list-toolbar mb-2"><div class="d-flex align-center">
+                    <ColumnDisplaySelect Columns="_rawColumns" OnColumnToggle="OnRawColumnToggle" OnMoveUp="MoveRawColumnUp" OnMoveDown="MoveRawColumnDown" />
+                    <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Default" StartIcon="@Icons.Material.Filled.RestartAlt" OnClick="ResetRawColumnDisplay" Class="ml-2">重置</MudButton>
+                </div></div>
                 <MudTable Items="@_rows" Dense="true" Hover="true" Elevation="0"
-                          Class="edit-table auto-table" SortMode="SortMode.None">
+                          Class="edit-table mt-0 auto-table" SortMode="SortMode.None">
                     <HeaderContent>
-                        <MudTh style="width:120px;">加工单号 *</MudTh>
-                        <MudTh style="width:120px;">入库类型</MudTh>
-                        <MudTh style="width:210px;">委托客户</MudTh>
-                        <MudTh style="width:110px;">来料形态</MudTh>
-                        <MudTh style="width:170px;">标准牌号</MudTh>
-                        <MudTh style="width:120px;">工厂牌号</MudTh>
-                        <MudTh style="width:120px;">规格</MudTh>
-                        <MudTh style="width:120px;">制造状态</MudTh>
-                        <MudTh style="width:80px;">制态附录</MudTh>
-                        <MudTh style="width:80px;">支数 *</MudTh>
-                        <MudTh style="width:120px;">重量(kg) *</MudTh>
-                        <MudTh style="width:120px;">入库日期 *</MudTh>
-                        <MudTh style="width:240px;">备注</MudTh>
+                        @foreach (var col in _visibleRawColumns)
+                        {
+                            <MudTh>
+                                <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">@col.Label
+                                    @if (col.IsRequired) { <span class="required-star">*</span> }
+                                </div>
+                            </MudTh>
+                        }
                         <MudTh style="width:60px;">操作</MudTh>
                     </HeaderContent>
                     <RowTemplate Context="row">
-                        <MudTd>
-                            <MudTextField T="string" Value="@row.OrderLineNo"
-                                          ValueChanged="@((string v) => OnOrderLineNoChangedAsync(row, v))"
-                                          Placeholder="JG26112701-01" Immediate="true" DebounceInterval="600"
-                                          Variant="Variant.Outlined" Margin="Margin.Dense" />
-                        </MudTd>
-                        <MudTd>
-                            <MudText Typo="Typo.body2">@DisplayHelper.GetEntrustedInboundTypeText(EntrustedInboundType.Incoming)</MudText>
-                        </MudTd>
-                        <MudTd>
-                            <MudText Typo="Typo.body2">@(string.IsNullOrEmpty(row.CustomerName) ? "-" : row.CustomerName)</MudText>
-                        </MudTd>
-                        <MudTd>
-                            <MudSelect T="MaterialForm?" @bind-Value="row.MaterialForm" Clearable="false"
-                                       Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
-                                <MudSelectItem T="MaterialForm?" Value="@((MaterialForm?)null)">（无）</MudSelectItem>
-                                @foreach (var v in Enum.GetValues<MaterialForm>())
+                        @foreach (var col in _visibleRawColumns)
+                        {
+                            <MudTd Class="@(col.Key == "InitialQuantity" || col.Key == "InitialWeight" ? "text-center" : col.GetAlignClass())">
+                                @if (col.Key == "OrderLineNo")
                                 {
-                                    <MudSelectItem T="MaterialForm?" Value="@((MaterialForm?)v)">@DisplayHelper.GetMaterialFormText(v)</MudSelectItem>
+                                    <MudTextField T="string" Value="@row.OrderLineNo"
+                                                  ValueChanged="@((string v) => OnOrderLineNoChangedAsync(row, v))"
+                                                  Placeholder="JG26112701-01" Immediate="true" DebounceInterval="600"
+                                                  Variant="Variant.Outlined" Margin="Margin.Dense" />
                                 }
-                            </MudSelect>
-                        </MudTd>
-                        <MudTd>
-                            <MudTextField T="string" @bind-Value="row.StandardGrade" Variant="Variant.Outlined" Margin="Margin.Dense" />
-                        </MudTd>
-                        <MudTd>
-                            <MudTextField T="string" @bind-Value="row.PlantGrade" Variant="Variant.Outlined" Margin="Margin.Dense" />
-                        </MudTd>
-                        <MudTd>
-                            <MudTextField T="string" @bind-Value="row.Specification" Variant="Variant.Outlined" Margin="Margin.Dense" />
-                        </MudTd>
-                        <MudTd>
-                            <MudSelect T="DeliveryState?" @bind-Value="row.ManufacturingStatus" Clearable="false"
-                                       Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
-                                <MudSelectItem T="DeliveryState?" Value="@((DeliveryState?)null)">（无）</MudSelectItem>
-                                @foreach (var v in Enum.GetValues<DeliveryState>())
+                                else if (col.Key == "InboundType")
                                 {
-                                    <MudSelectItem T="DeliveryState?" Value="@((DeliveryState?)v)">@DisplayHelper.GetDeliveryStateText(v)</MudSelectItem>
+                                    <MudText Typo="Typo.body2">@DisplayHelper.GetEntrustedInboundTypeText(EntrustedInboundType.Incoming)</MudText>
                                 }
-                            </MudSelect>
-                        </MudTd>
-                        <MudTd>
-                            <MudTextField T="string" @bind-Value="row.ManufacturingStatusAppendix" Variant="Variant.Outlined" Margin="Margin.Dense" />
-                        </MudTd>
-                        <MudTd Class="text-center">
-                            <MudNumericField T="int" @bind-Value="row.InitialQuantity" HideSpinButtons="true"
-                                             Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" />
-                        </MudTd>
-                        <MudTd Class="text-center">
-                            <MudNumericField T="decimal" @bind-Value="row.InitialWeight" HideSpinButtons="true" Format="G29"
-                                             Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" />
-                        </MudTd>
-                        <MudTd>
-                            <MudTextField T="string" @bind-Value="row.InboundDate" Placeholder="yyyy-MM-dd"
-                                          Variant="Variant.Outlined" Margin="Margin.Dense" />
-                        </MudTd>
-                        <MudTd>
-                            <MudTextField T="string" @bind-Value="row.Remark" Variant="Variant.Outlined" Margin="Margin.Dense" />
-                        </MudTd>
+                                else if (col.Key == "CustomerName")
+                                {
+                                    <MudText Typo="Typo.body2">@(string.IsNullOrEmpty(row.CustomerName) ? "-" : row.CustomerName)</MudText>
+                                }
+                                else if (col.Key == "MaterialForm")
+                                {
+                                    <MudSelect T="MaterialForm?" @bind-Value="row.MaterialForm" Clearable="false"
+                                               Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                                        <MudSelectItem T="MaterialForm?" Value="@((MaterialForm?)null)">（无）</MudSelectItem>
+                                        @foreach (var v in Enum.GetValues<MaterialForm>())
+                                        {
+                                            <MudSelectItem T="MaterialForm?" Value="@((MaterialForm?)v)">@DisplayHelper.GetMaterialFormText(v)</MudSelectItem>
+                                        }
+                                    </MudSelect>
+                                }
+                                else if (col.Key == "StandardGrade")
+                                {
+                                    <MudTextField T="string" @bind-Value="row.StandardGrade" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                }
+                                else if (col.Key == "PlantGrade")
+                                {
+                                    <MudTextField T="string" @bind-Value="row.PlantGrade" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                }
+                                else if (col.Key == "Specification")
+                                {
+                                    <MudTextField T="string" @bind-Value="row.Specification" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                }
+                                else if (col.Key == "ManufacturingStatus")
+                                {
+                                    <MudSelect T="DeliveryState?" @bind-Value="row.ManufacturingStatus" Clearable="false"
+                                               Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                                        <MudSelectItem T="DeliveryState?" Value="@((DeliveryState?)null)">（无）</MudSelectItem>
+                                        @foreach (var v in Enum.GetValues<DeliveryState>())
+                                        {
+                                            <MudSelectItem T="DeliveryState?" Value="@((DeliveryState?)v)">@DisplayHelper.GetDeliveryStateText(v)</MudSelectItem>
+                                        }
+                                    </MudSelect>
+                                }
+                                else if (col.Key == "ManufacturingStatusAppendix")
+                                {
+                                    <MudTextField T="string" @bind-Value="row.ManufacturingStatusAppendix" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                }
+                                else if (col.Key == "InitialQuantity")
+                                {
+                                    <MudNumericField T="int" @bind-Value="row.InitialQuantity" HideSpinButtons="true"
+                                                     Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" />
+                                }
+                                else if (col.Key == "InitialWeight")
+                                {
+                                    <MudNumericField T="decimal" @bind-Value="row.InitialWeight" HideSpinButtons="true" Format="G29"
+                                                     Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" />
+                                }
+                                else if (col.Key == "InboundDate")
+                                {
+                                    <MudTextField T="string" @bind-Value="row.InboundDate" Placeholder="yyyy-MM-dd"
+                                                  Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                }
+                                else if (col.Key == "Remark")
+                                {
+                                    <MudTextField T="string" @bind-Value="row.Remark" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                }
+                            </MudTd>
+                        }
                         <MudTd>
                             <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small"
                                            Title="删除此行" OnClick="() => RemoveRow(row)" />

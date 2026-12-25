@@ -151,6 +151,20 @@ public class FurnaceRegistrationController : ControllerBase
         return Ok(ApiResponse.Ok("删除成功"));
     }
 
+    /// <summary>
+    /// 化学成分符合性检查（提交前确认用，不阻断提交）
+    /// </summary>
+    [HttpPost("check-composition")]
+    [Authorize(Roles = Roles.Policies.QualityEdit)]
+    public async Task<ActionResult<ApiResponse<List<FurnaceCompositionCheckResult>>>> CheckComposition(
+        [FromBody] List<FurnaceCompositionCheckRow> rows)
+    {
+        if (rows == null || rows.Count == 0)
+            return Ok(ApiResponse<List<FurnaceCompositionCheckResult>>.Ok(new List<FurnaceCompositionCheckResult>(), "检查完成"));
+        var result = await _service.CheckCompositionAsync(rows);
+        return Ok(ApiResponse<List<FurnaceCompositionCheckResult>>.Ok(result, "检查完成"));
+    }
+
     /// <summary>批量打印选中记录（PDF 文件）</summary>
     [HttpPost("print-batch-file")]
     [Authorize(Roles = Roles.Policies.QualityView)]

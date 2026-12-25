@@ -4,6 +4,7 @@ using MES.Core.Exceptions;
 using MES.Core.Models;
 using MES.Data;
 using MES.Data.Entities.Quality;
+using MES.Data.Entities.StandardRegister;
 using MES.Services.Helpers;
 using Microsoft.Extensions.Caching.Memory;
 
@@ -15,18 +16,15 @@ namespace MES.Services.Quality;
 public class FurnaceRegistrationService : IFurnaceRegistrationService
 {
     private readonly AppDbContext _context;
-    private readonly IChemicalValidationRuleService _chemicalValidationRuleService;
     private readonly IMemoryCache _cache;
     private readonly IQualityTestAttachmentService _attachments;
 
     public FurnaceRegistrationService(
         AppDbContext context,
-        IChemicalValidationRuleService chemicalValidationRuleService,
         IMemoryCache cache,
         IQualityTestAttachmentService attachments)
     {
         _context = context;
-        _chemicalValidationRuleService = chemicalValidationRuleService;
         _cache = cache;
         _attachments = attachments;
     }
@@ -164,45 +162,41 @@ public class FurnaceRegistrationService : IFurnaceRegistrationService
         if (requests.Count == 0)
             return new List<FurnaceRegistrationDto>();
 
-        // 化学成分验证
-        var errors = new List<string>();
-        for (int i = 0; i < requests.Count; i++)
-        {
-            var rowErrors = await ValidateChemicalCompositionAsync(requests[i], i + 1);
-            errors.AddRange(rowErrors);
-        }
-        if (errors.Any())
-            throw new BusinessException(string.Join("；", errors));
+        var plantGradeMap = await LoadPlantGradeMapAsync();
 
-        var entities = requests.Select(r => new FurnaceRegistration
+        var entities = requests.Select(r =>
         {
-            IncomingDate = r.IncomingDate,
-            RawMaterialUnit = r.RawMaterialUnit,
-            RawMaterialType = r.RawMaterialType,
-            RegisteredGrade = r.RegisteredGrade,
-            RelatedPlantGrade = r.RelatedPlantGrade,
-            FurnaceNumber = r.FurnaceNumber,
-            Specification = r.Specification,
-            Quantity = r.Quantity,
-            Weight = r.Weight,
-            Carbon = r.Carbon,
-            Silicon = r.Silicon,
-            Manganese = r.Manganese,
-            Phosphorus = r.Phosphorus,
-            Sulfur = r.Sulfur,
-            Nickel = r.Nickel,
-            Chromium = r.Chromium,
-            Molybdenum = r.Molybdenum,
-            Copper = r.Copper,
-            Nitrogen = r.Nitrogen,
-            Niobium = r.Niobium,
-            Titanium = r.Titanium,
-            Iron = r.Iron,
-            Aluminum = r.Aluminum,
-            Tungsten = r.Tungsten,
-            Vanadium = r.Vanadium,
-            PREN = r.PREN,
-            Remark = r.Remark
+            var gradeKey = (r.RegisteredGrade ?? string.Empty).Trim();
+            return new FurnaceRegistration
+            {
+                IncomingDate = r.IncomingDate,
+                RawMaterialUnit = r.RawMaterialUnit,
+                RawMaterialType = r.RawMaterialType,
+                RegisteredGrade = r.RegisteredGrade!,
+                RelatedPlantGrade = plantGradeMap.TryGetValue(gradeKey, out var plantGrade) ? plantGrade : null,
+                FurnaceNumber = r.FurnaceNumber,
+                Specification = r.Specification,
+                Quantity = r.Quantity,
+                Weight = r.Weight,
+                Carbon = r.Carbon,
+                Silicon = r.Silicon,
+                Manganese = r.Manganese,
+                Phosphorus = r.Phosphorus,
+                Sulfur = r.Sulfur,
+                Nickel = r.Nickel,
+                Chromium = r.Chromium,
+                Molybdenum = r.Molybdenum,
+                Copper = r.Copper,
+                Nitrogen = r.Nitrogen,
+                Niobium = r.Niobium,
+                Titanium = r.Titanium,
+                Iron = r.Iron,
+                Aluminum = r.Aluminum,
+                Tungsten = r.Tungsten,
+                Vanadium = r.Vanadium,
+                PREN = CalculatePREN(r.Chromium, r.Molybdenum, r.Nitrogen),
+                Remark = r.Remark
+            };
         }).ToList();
 
         _context.FurnaceRegistrations.AddRange(entities);
@@ -248,46 +242,11 @@ public class FurnaceRegistrationService : IFurnaceRegistrationService
         var entity = await _context.FurnaceRegistrations.FindAsync(id)
             ?? throw new BusinessException($"来料炉号登记记录不存在(Id={id})");
 
-        // 化学成分验证
-        var singleRequest = new CreateFurnaceRegistrationRequest
-        {
-            IncomingDate = request.IncomingDate,
-            RawMaterialUnit = request.RawMaterialUnit,
-            RawMaterialType = request.RawMaterialType,
-            RegisteredGrade = request.RegisteredGrade,
-            RelatedPlantGrade = request.RelatedPlantGrade,
-            FurnaceNumber = request.FurnaceNumber,
-            Specification = request.Specification,
-            Quantity = request.Quantity,
-            Weight = request.Weight,
-            Carbon = request.Carbon,
-            Silicon = request.Silicon,
-            Manganese = request.Manganese,
-            Phosphorus = request.Phosphorus,
-            Sulfur = request.Sulfur,
-            Nickel = request.Nickel,
-            Chromium = request.Chromium,
-            Molybdenum = request.Molybdenum,
-            Copper = request.Copper,
-            Nitrogen = request.Nitrogen,
-            Niobium = request.Niobium,
-            Titanium = request.Titanium,
-            Iron = request.Iron,
-            Aluminum = request.Aluminum,
-            Tungsten = request.Tungsten,
-            Vanadium = request.Vanadium,
-            PREN = request.PREN,
-            Remark = request.Remark,
-        };
-        var errors = await ValidateChemicalCompositionAsync(singleRequest, 1);
-        if (errors.Any())
-            throw new BusinessException(string.Join("；", errors));
-
         entity.IncomingDate = request.IncomingDate;
         entity.RawMaterialUnit = request.RawMaterialUnit;
         entity.RawMaterialType = request.RawMaterialType;
         entity.RegisteredGrade = request.RegisteredGrade;
-        entity.RelatedPlantGrade = request.RelatedPlantGrade ?? entity.RelatedPlantGrade;
+        entity.RelatedPlantGrade = await LookupPlantGradeAsync(entity.RegisteredGrade);
         entity.FurnaceNumber = request.FurnaceNumber;
         entity.Specification = request.Specification ?? entity.Specification;
         entity.Quantity = request.Quantity ?? entity.Quantity;
@@ -308,8 +267,8 @@ public class FurnaceRegistrationService : IFurnaceRegistrationService
         entity.Aluminum = request.Aluminum ?? entity.Aluminum;
         entity.Tungsten = request.Tungsten ?? entity.Tungsten;
         entity.Vanadium = request.Vanadium ?? entity.Vanadium;
-        // 使用验证阶段自动计算的 PREN 值（Cr + 3.3*Mo + 16*N）
-        entity.PREN = singleRequest.PREN ?? entity.PREN;
+        // PREN 腐蚀当量自动计算：Cr + 3.3*Mo + 16*N（Cr 为空则为空）
+        entity.PREN = CalculatePREN(entity.Chromium, entity.Molybdenum, entity.Nitrogen);
         entity.Remark = request.Remark ?? entity.Remark;
 
         await _context.SaveChangesAsync();
@@ -508,95 +467,146 @@ public class FurnaceRegistrationService : IFurnaceRegistrationService
         };
     }
 
-    /// <summary>
-    /// 验证单行化学成分是否满足牌号验证规则
-    /// </summary>
-    private async Task<List<string>> ValidateChemicalCompositionAsync(CreateFurnaceRegistrationRequest request, int rowIndex)
+    public async Task<List<FurnaceCompositionCheckResult>> CheckCompositionAsync(List<FurnaceCompositionCheckRow> rows)
     {
-        var errors = new List<string>();
-        var prefix = $"第{rowIndex}行";
+        var results = new List<FurnaceCompositionCheckResult>();
+        if (rows == null || rows.Count == 0) return results;
 
-        if (string.IsNullOrWhiteSpace(request.RelatedPlantGrade))
-            return errors;
-
-        var rule = await _chemicalValidationRuleService.GetByPlantGradeAsync(request.RelatedPlantGrade);
-
-        if (rule == null)
-            return errors;
-
-        var carbon = request.Carbon;
-
-        ValidateElement(errors, prefix, "C", request.Carbon, rule.CMin, rule.CMax, carbon);
-        ValidateElement(errors, prefix, "Si", request.Silicon, rule.SiMin, rule.SiMax, carbon);
-        ValidateElement(errors, prefix, "Mn", request.Manganese, rule.MnMin, rule.MnMax, carbon);
-        ValidateElement(errors, prefix, "P", request.Phosphorus, rule.PMin, rule.PMax, carbon);
-        ValidateElement(errors, prefix, "S", request.Sulfur, rule.SMin, rule.SMax, carbon);
-        ValidateElement(errors, prefix, "Ni", request.Nickel, rule.NiMin, rule.NiMax, carbon);
-        ValidateElement(errors, prefix, "Cr", request.Chromium, rule.CrMin, rule.CrMax, carbon);
-        ValidateElement(errors, prefix, "Mo", request.Molybdenum, rule.MoMin, rule.MoMax, carbon);
-        ValidateElement(errors, prefix, "Cu", request.Copper, rule.CuMin, rule.CuMax, carbon);
-        ValidateElement(errors, prefix, "N", request.Nitrogen, rule.NMin, rule.NMax, carbon);
-        ValidateElement(errors, prefix, "Nb", request.Niobium, rule.NbMin, rule.NbMax, carbon);
-        ValidateElement(errors, prefix, "Ti", request.Titanium, rule.TiMin, rule.TiMax, carbon);
-        ValidateElement(errors, prefix, "Fe", request.Iron, rule.FeMin, rule.FeMax, carbon);
-        ValidateElement(errors, prefix, "Al", request.Aluminum, rule.AlMin, rule.AlMax, carbon);
-        ValidateElement(errors, prefix, "W", request.Tungsten, rule.WMin, rule.WMax, carbon);
-        ValidateElement(errors, prefix, "V", request.Vanadium, rule.VMin, rule.VMax, carbon);
-
-        // PREN 自动计算与验证：PREN = Cr + 3.3*Mo + 16*N
-        var calculatedPren = CalculatePREN(request.Chromium, request.Molybdenum, request.Nitrogen);
-        if (calculatedPren.HasValue)
+        var all = await _context.GradeChemicalCompositions.AsNoTracking().ToListAsync();
+        var byGrade = new Dictionary<string, List<GradeChemicalComposition>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var g in all)
         {
-            if (!string.IsNullOrEmpty(rule.PRENMin))
+            var key = (g.StandardGrade ?? string.Empty).Trim();
+            if (key.Length == 0) continue;
+            if (!byGrade.TryGetValue(key, out var list))
             {
-                var prenMin = ParseRuleValue(rule.PRENMin, carbon);
-                if (prenMin.HasValue && calculatedPren.Value < prenMin.Value)
-                    errors.Add($"{prefix}：PREN腐蚀当量({calculatedPren:G29}) 小于最小允许值({prenMin:G29})，规则要求≥{rule.PRENMin}");
+                list = new List<GradeChemicalComposition>();
+                byGrade[key] = list;
             }
-            // 回填计算值到请求对象
-            request.PREN = calculatedPren;
+            list.Add(g);
         }
 
-        return errors;
+        for (int i = 0; i < rows.Count; i++)
+        {
+            var row = rows[i];
+            var result = new FurnaceCompositionCheckResult { RowIndex = row.RowIndex > 0 ? row.RowIndex : i + 1 };
+            var gradeKey = (row.RegisteredGrade ?? string.Empty).Trim();
+            if (gradeKey.Length == 0)
+            {
+                results.Add(result);
+                continue;
+            }
+
+            if (!byGrade.TryGetValue(gradeKey, out var categories) || categories.Count == 0)
+            {
+                result.Messages.Add($"登记牌号「{gradeKey}」不是标准牌号（标准牌号化学成分中未找到），未校验化学成分及PREN腐蚀当量，请确认！");
+                results.Add(result);
+                continue;
+            }
+
+            var matched = new List<string>();
+            var unmatched = new List<(string Label, List<string> Elements)>();
+            foreach (var c in categories)
+            {
+                var label = string.IsNullOrWhiteSpace(c.StandardGradeCategory) ? "（无类别）" : c.StandardGradeCategory!.Trim();
+                var mismatches = GetMismatchedElements(c, row);
+                if (mismatches.Count == 0) matched.Add(label);
+                else unmatched.Add((label, mismatches));
+            }
+
+            if (matched.Count == 0)
+            {
+                if (unmatched.Count == 1)
+                    result.Messages.Add($"不符合{unmatched[0].Label}（{string.Join("、", unmatched[0].Elements)}），请确认");
+                else
+                    result.Messages.Add($"不符合任何类目（{string.Join("；", unmatched.Select(u => $"{u.Label}：{string.Join("、", u.Elements)}"))}），请确认");
+            }
+            else if (unmatched.Count > 0)
+            {
+                result.Messages.Add($"符合{string.Join("、", matched)}，不符合{string.Join("；", unmatched.Select(u => $"{u.Label}（{string.Join("、", u.Elements)}）"))}，请确认");
+            }
+
+            // PREN 腐蚀当量要求检查
+            var pren = CalculatePREN(row.Chromium, row.Molybdenum, row.Nitrogen);
+            if (pren.HasValue)
+            {
+                var thresholds = categories
+                    .Select(c => GradeCompositionParser.ParseLowerBoundRequirement(c.PREN))
+                    .Where(v => v.HasValue)
+                    .Select(v => v!.Value)
+                    .Distinct()
+                    .OrderBy(v => v)
+                    .ToList();
+                var cr = (row.Chromium ?? 0m).ToString("G29");
+                var mo = (row.Molybdenum ?? 0m).ToString("G29");
+                var n = (row.Nitrogen ?? 0m).ToString("G29");
+                foreach (var t in thresholds)
+                {
+                    if (pren.Value < t)
+                        result.Messages.Add($"PREN腐蚀当量({pren.Value:G29}) 小于标准牌号要求(≥{t:G29})（Cr={cr}、Mo={mo}、N={n}），请确认");
+                }
+            }
+
+            results.Add(result);
+        }
+
+        return results;
     }
 
-    private static void ValidateElement(List<string> errors, string prefix, string name,
-        decimal? value, string? ruleMin, string? ruleMax, decimal? carbon)
+    /// <summary>
+    /// 返回该标准类目下不符合的元素明细（元素符号 实测 标准原文[=公式计算值]），空列表=符合
+    /// </summary>
+    private static List<string> GetMismatchedElements(GradeChemicalComposition c, FurnaceCompositionCheckRow r)
     {
-        if (!value.HasValue) return;
+        var carbon = r.Carbon;
+        var nitrogen = r.Nitrogen;
+        var mismatches = new List<string>();
 
-        if (!string.IsNullOrEmpty(ruleMin))
+        void Check(string symbol, string? standardRaw, decimal? actual)
         {
-            var minVal = ParseRuleValue(ruleMin, carbon);
-            if (minVal.HasValue && value.Value < minVal.Value)
-                errors.Add($"{prefix}：{name}({value:G29}) 小于最小允许值({minVal:G29})，规则要求≥{ruleMin}");
+            if (GradeCompositionParser.CheckValue(standardRaw, actual, carbon, nitrogen)
+                == GradeCompositionParser.CheckOutcome.NotMatched)
+            {
+                var text = GradeCompositionParser.FormatStandardText(standardRaw, carbon, nitrogen);
+                mismatches.Add($"{symbol} 实测 {actual!.Value:G29}，标准 {text}");
+            }
         }
 
-        if (!string.IsNullOrEmpty(ruleMax))
-        {
-            var maxVal = ParseRuleValue(ruleMax, carbon);
-            if (maxVal.HasValue && value.Value > maxVal.Value)
-                errors.Add($"{prefix}：{name}({value:G29}) 大于最大允许值({maxVal:G29})，规则要求≤{ruleMax}");
-        }
+        Check("C", c.Carbon, r.Carbon);
+        Check("Si", c.Silicon, r.Silicon);
+        Check("Mn", c.Manganese, r.Manganese);
+        Check("P", c.Phosphorus, r.Phosphorus);
+        Check("S", c.Sulfur, r.Sulfur);
+        Check("Ni", c.Nickel, r.Nickel);
+        Check("Cr", c.Chromium, r.Chromium);
+        Check("Mo", c.Molybdenum, r.Molybdenum);
+        Check("Cu", c.Copper, r.Copper);
+        Check("N", c.Nitrogen, r.Nitrogen);
+        Check("Nb", c.Niobium, r.Niobium);
+        Check("Ti", c.Titanium, r.Titanium);
+        Check("Fe", c.Iron, r.Iron);
+        Check("Al", c.Aluminum, r.Aluminum);
+        Check("W", c.Tungsten, r.Tungsten);
+        Check("V", c.Vanadium, r.Vanadium);
+
+        return mismatches;
     }
 
-    private static decimal? ParseRuleValue(string? raw, decimal? carbon)
+    private async Task<Dictionary<string, string>> LoadPlantGradeMapAsync()
     {
-        if (string.IsNullOrWhiteSpace(raw))
-            return null;
+        var mappings = await _context.StandardGradeMappings
+            .AsNoTracking()
+            .OrderBy(m => m.Id)
+            .ToListAsync();
 
-        var match = System.Text.RegularExpressions.Regex.Match(raw, @"^(\d+(?:\.\d+)?)\s*[×x]\s*C%?\s*$");
-        if (match.Success && carbon.HasValue)
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var m in mappings)
         {
-            if (decimal.TryParse(match.Groups[1].Value, out var coefficient))
-                return coefficient * carbon.Value;
-            return null;
+            var key = (m.StandardGrade ?? string.Empty).Trim();
+            if (key.Length == 0 || string.IsNullOrWhiteSpace(m.PlantGrade)) continue;
+            map.TryAdd(key, m.PlantGrade!);
         }
-
-        if (decimal.TryParse(raw, out var numValue))
-            return numValue;
-
-        return null;
+        return map;
     }
 
     /// <summary>

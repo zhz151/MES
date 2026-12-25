@@ -79,6 +79,16 @@ public class FurnaceRegistrationService
         catch (Exception ex) { return ApiResponse<FurnaceRegistrationDto?>.Ok(null, ErrorMessageHelper.ToChinese(ex)); }
     }
 
+    public async Task<ApiResponse<List<FurnaceCompositionCheckResult>>> CheckCompositionAsync(List<FurnaceCompositionCheckRow> rows)
+    {
+        try
+        {
+            return await _http.PostAsJsonAsync<List<FurnaceCompositionCheckRow>, ApiResponse<List<FurnaceCompositionCheckResult>>>($"{BaseUrl}/check-composition", rows)
+                   ?? ApiResponse<List<FurnaceCompositionCheckResult>>.Fail("检查失败");
+        }
+        catch (Exception ex) { return ApiResponse<List<FurnaceCompositionCheckResult>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
     public async Task<ApiResponse<Dictionary<string, List<string>>>> GetFilterContextsAsync()
     {
         try

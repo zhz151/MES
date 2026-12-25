@@ -454,7 +454,7 @@ public partial class GradeMappings
     {
         var dialog = DialogService.Show<ConfirmDialog>("确认", new DialogParameters
         {
-            ["ContentText"] = $"确定要删除工厂牌号对照 \"{mapping.StandardGrade}\" 吗？\n\n如果该牌号已被订单使用，删除后可能导致数据问题！",
+            ["ContentText"] = $"确定要删除工厂牌号 \"{mapping.StandardGrade}\" 吗？\n\n如果该牌号已被订单使用，删除后可能导致数据问题！",
             ["ConfirmText"] = "确认删除",
             ["Color"] = Color.Error
         });

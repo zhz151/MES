@@ -58,8 +58,6 @@ builder.Services.AddScoped<GradePhysicalPropertyService>();
 builder.Services.AddScoped<SubStandardQuickViewService>();
 builder.Services.AddScoped<StandardInspectionRequirementService>();
 builder.Services.AddScoped<FactoryInspectionRequirementService>();
-builder.Services.AddScoped<ChemicalCompositionService>();
-builder.Services.AddScoped<ChemicalValidationRuleService>();
 builder.Services.AddScoped<StandardRegisterService>();
 
 // ========== 工单上下文 ==========

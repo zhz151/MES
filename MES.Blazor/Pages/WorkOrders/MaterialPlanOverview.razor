@@ -268,7 +268,7 @@
             <div id="material-plan-overview-list-table">
             @{
                 var _groupHeaders = GetGroupHeaders();
-                var _totalTableWidth = _visibleColumns.Sum(c => c.GetEffectiveWidthPx(60)) + 40;
+                var _totalTableWidth = _visibleColumns.Sum(c => c.GetEffectiveWidthPx(60)) + 40 + 60;
             }
             <!-- 工具栏 -->
             <div class="list-toolbar">
@@ -404,7 +404,7 @@
                             </div>
                         </MudTh>
                     }
-                    <MudTh Style="width:90px;">操作</MudTh>
+                    <MudTh Style="width:60px;">操作</MudTh>
                 </HeaderContent>
                 <RowTemplate Context="wo">
                     @{

@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Components;
 using MudBlazor;
 using MES.Core.Models;
 using MES.Blazor.Shared;
+using MES.Blazor.Services;
 using MES.Core.DTOs.StandardRegister;
 
 namespace MES.Blazor.Pages.StandardRegister;
@@ -22,8 +23,78 @@ public partial class StandardRegisterDetail
     private List<StandardRegisterDto> _allStandards = new();
     private int _sourceStandardId;
 
+    // ========== 列显示管理 ==========
+
+    private const string ColumnPrefsKey = "standard_register_detail";
+    private List<ColumnDef> _allColumns = new();
+    private List<ColumnDef> _visibleColumns => _allColumns.Where(c => c.Visible).ToList();
+
+    private static List<ColumnDef> GetAllColumnDefs() => new()
+    {
+        new() { Key = "SeqNo",               Width = "60", Label = "序号" },
+        new() { Key = "InspectionCategory",  Width = "60", Label = "检验项目类别" },
+        new() { Key = "InspectionItem",      Width = "60", Label = "检验项目" },
+        new() { Key = "IsMandatory",         Width = "60", Label = "强制性" },
+        new() { Key = "SamplingRequirement", Width = "60", Label = "取样要求" },
+        new() { Key = "ApplicableRange",     Width = "60", Label = "适用范围" },
+        new() { Key = "RefStandard",         Width = "60", Label = "引用标准" },
+        new() { Key = "DetailRequirement",   Width = "60", Label = "详细要求" },
+    };
+
+    private async Task InitColumnsAsync()
+    {
+        _allColumns = GetAllColumnDefs();
+        var saved = await ColumnPrefs.LoadAsync(ColumnPrefsKey, null);
+        if (saved.Count > 0)
+        {
+            foreach (var s in saved)
+            {
+                var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (match != null)
+                {
+                    match.Visible = s.Visible;
+                    match.UserWidth = s.UserWidth;
+                }
+            }
+            var reordered = new List<ColumnDef>();
+            foreach (var s in saved)
+            {
+                var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (match != null && !reordered.Contains(match))
+                    reordered.Add(match);
+            }
+            foreach (var c in _allColumns)
+            {
+                if (!reordered.Contains(c))
+                    reordered.Add(c);
+            }
+            _allColumns = reordered;
+        }
+    }
+
+    private async Task OnColumnToggle(ColumnDef col) => await SaveColumnPrefs();
+
+    private async Task SaveColumnPrefs()
+    {
+        await ColumnPrefs.SaveAsync(ColumnPrefsKey, null, _allColumns);
+    }
+
+    private async Task ResetColumnDisplay()
+    {
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
+        await SaveColumnPrefs();
+    }
+
+    private async Task MoveColumnUp(ColumnDef col) => await SaveColumnPrefs();
+
+    private async Task MoveColumnDown(ColumnDef col) => await SaveColumnPrefs();
+
     protected override async Task OnInitializedAsync()
     {
+        await InitColumnsAsync();
+
         if (_isCreateMode)
         {
             _isEditMode = true;

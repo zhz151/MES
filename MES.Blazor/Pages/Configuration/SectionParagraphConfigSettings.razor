@@ -3,6 +3,7 @@
 @using MES.Blazor.Helpers
 @inject SectionParagraphConfigService Service
 @inject ISnackbar Snackbar
+@inject ColumnPrefsService ColumnPrefs
 @attribute [Authorize(Roles = Roles.Policies.ProductionParamView)]
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4 pl-0">
@@ -49,20 +50,35 @@
                 冷轧日产须介于「最小机台数 × 单机日产 ~ 最大机台数 × 单机日产」之间（见「排程-冷轧机台数」）；替代关系 = 本模式活可由所填上位模式承担。
             </MudText>
 
+            <div class="list-toolbar mb-2">
+                <div class="d-flex align-center">
+                    <ColumnDisplaySelect Columns="_allColumns"
+                                         OnColumnToggle="OnColumnToggle"
+                                         OnMoveUp="MoveColumnUp"
+                                         OnMoveDown="MoveColumnDown" />
+                    <MudButton Variant="Variant.Text" Size="Size.Small"
+                               Color="Color.Default"
+                               StartIcon="@Icons.Material.Filled.RestartAlt"
+                               OnClick="ResetColumnDisplay" Class="ml-2">
+                        重置
+                    </MudButton>
+                </div>
+            </div>
+
             <MudTable
                       T="SectionParagraphConfigDto"
                       Items="@_visibleItems"
-                      Dense="true" Hover="true" Elevation="0" Class="auto-table"
+                      Dense="true" Hover="true" Elevation="0" Class="mt-0 auto-table"
                       RowsPerPage="25" RowsPerPageLabel="每页行数:">
                 <HeaderContent>
-                    <MudTh><span class="th-label">段落类别</span></MudTh>
-                    <MudTh><span class="th-label">类型</span></MudTh>
-                    <MudTh Class="mud-table-cell--right"><span class="th-label">序号</span></MudTh>
-                    <MudTh><span class="th-label">替代关系</span></MudTh>
-                    <MudTh Class="mud-table-cell--right"><span class="th-label">日流转设定</span></MudTh>
-                    <MudTh Class="mud-table-cell--right"><span class="th-label">偏少天数值</span></MudTh>
-                    <MudTh Class="mud-table-cell--right"><span class="th-label">过多天数值</span></MudTh>
-                    <MudTh><span class="th-label">备注</span></MudTh>
+                    @foreach (var col in _visibleColumns)
+                    {
+                        <MudTh>
+                            <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">
+                                <span class="th-label">@col.Label</span>
+                            </div>
+                        </MudTh>
+                    }
                     <MudTh Style="width: 90px;">操作</MudTh>
                 </HeaderContent>
                 <RowTemplate Context="item">
@@ -70,83 +86,102 @@
                         var rowEditing = _editingIds.Contains(item.Id);
                         var rowCache = rowEditing && _editCache.TryGetValue(item.Id, out var rc) ? rc : null;
                     }
-                    <MudTd>@item.ParagraphName</MudTd>
-                    <MudTd>@DisplayHelper.GetParagraphCategoryTypeText(item.CategoryType)</MudTd>
-                    <MudTd Class="text-center">@item.DisplayOrder</MudTd>
-                    <MudTd>
-                        @if (rowEditing && rowCache != null && item.CategoryType == ParagraphCategoryTypes.Cold)
-                        {
-                            <MudSelect T="string" Dense="true" Variant="Variant.Outlined"
-                                       Value="@rowCache.SubstituteByMode"
-                                       ValueChanged="@(v => rowCache.SubstituteByMode = v)"
-                                       Class="compact-input">
-                                <MudSelectItem T="string" Value="@((string?)null)">（无）</MudSelectItem>
-                                @foreach (var opt in ColdModeOptions(item.ParagraphKey))
+                    @foreach (var col in _visibleColumns)
+                    {
+                        <MudTd Class="@(col.Key is "DisplayOrder" or "DailyFlowTarget" or "LowerLimitDays" or "UpperLimitDays" ? "text-center" : string.Empty)">
+                            @if (col.Key == "ParagraphName")
+                            {
+                                @item.ParagraphName
+                            }
+                            else if (col.Key == "CategoryType")
+                            {
+                                @DisplayHelper.GetParagraphCategoryTypeText(item.CategoryType)
+                            }
+                            else if (col.Key == "DisplayOrder")
+                            {
+                                @item.DisplayOrder
+                            }
+                            else if (col.Key == "SubstituteByMode")
+                            {
+                                @if (rowEditing && rowCache != null && item.CategoryType == ParagraphCategoryTypes.Cold)
                                 {
-                                    <MudSelectItem T="string" Value="@opt.Key">@opt.Name</MudSelectItem>
+                                    <MudSelect T="string" Dense="true" Variant="Variant.Outlined"
+                                               Value="@rowCache.SubstituteByMode"
+                                               ValueChanged="@(v => rowCache.SubstituteByMode = v)"
+                                               Class="compact-input">
+                                        <MudSelectItem T="string" Value="@((string?)null)">（无）</MudSelectItem>
+                                        @foreach (var opt in ColdModeOptions(item.ParagraphKey))
+                                        {
+                                            <MudSelectItem T="string" Value="@opt.Key">@opt.Name</MudSelectItem>
+                                        }
+                                    </MudSelect>
                                 }
-                            </MudSelect>
-                        }
-                        else
-                        {
-                            @GetModeDisplayName(item.SubstituteByMode)
-                        }
-                    </MudTd>
-                    <MudTd Class="text-center">
-                        @if (rowEditing && rowCache != null)
-                        {
-                            <MudNumericField T="decimal?" Dense="true" Variant="Variant.Outlined"
-                                             HideSpinButtons="true" Format="G29"
-                                             Value="@rowCache.DailyFlowTarget"
-                                             ValueChanged="@(v => rowCache.DailyFlowTarget = v)"
-                                             Class="compact-input" />
-                        }
-                        else
-                        {
-                            @(item.DailyFlowTarget?.ToString("G29") ?? "-")
-                        }
-                    </MudTd>
-                    <MudTd Class="text-center">
-                        @if (rowEditing && rowCache != null)
-                        {
-                            <MudNumericField T="decimal?" Dense="true" Variant="Variant.Outlined"
-                                             HideSpinButtons="true" Format="G29"
-                                             Value="@rowCache.LowerLimitDays"
-                                             ValueChanged="@(v => rowCache.LowerLimitDays = v)"
-                                             Class="compact-input" />
-                        }
-                        else
-                        {
-                            @(item.LowerLimitDays?.ToString("G29") ?? "-")
-                        }
-                    </MudTd>
-                    <MudTd Class="text-center">
-                        @if (rowEditing && rowCache != null)
-                        {
-                            <MudNumericField T="decimal?" Dense="true" Variant="Variant.Outlined"
-                                             HideSpinButtons="true" Format="G29"
-                                             Value="@rowCache.UpperLimitDays"
-                                             ValueChanged="@(v => rowCache.UpperLimitDays = v)"
-                                             Class="compact-input" />
-                        }
-                        else
-                        {
-                            @(item.UpperLimitDays?.ToString("G29") ?? "-")
-                        }
-                    </MudTd>
-                    <MudTd>
-                        @if (rowEditing && rowCache != null)
-                        {
-                            <MudTextField T="string" Dense="true" Variant="Variant.Outlined"
-                                          Value="@rowCache.Remark"
-                                          ValueChanged="@(v => rowCache.Remark = v)"
-                                          Class="compact-input" />
-                        }
-                        else
-                        {
-                            <div class="cell-clamp" title="@item.Remark">@item.Remark</div>
-                        }
-                    </MudTd>
+                                else
+                                {
+                                    @GetModeDisplayName(item.SubstituteByMode)
+                                }
+                            }
+                            else if (col.Key == "DailyFlowTarget")
+                            {
+                                @if (rowEditing && rowCache != null)
+                                {
+                                    <MudNumericField T="decimal?" Dense="true" Variant="Variant.Outlined"
+                                                     HideSpinButtons="true" Format="G29"
+                                                     Value="@rowCache.DailyFlowTarget"
+                                                     ValueChanged="@(v => rowCache.DailyFlowTarget = v)"
+                                                     Class="compact-input" />
+                                }
+                                else
+                                {
+                                    @(item.DailyFlowTarget?.ToString("G29") ?? "-")
+                                }
+                            }
+                            else if (col.Key == "LowerLimitDays")
+                            {
+                                @if (rowEditing && rowCache != null)
+                                {
+                                    <MudNumericField T="decimal?" Dense="true" Variant="Variant.Outlined"
+                                                     HideSpinButtons="true" Format="G29"
+                                                     Value="@rowCache.LowerLimitDays"
+                                                     ValueChanged="@(v => rowCache.LowerLimitDays = v)"
+                                                     Class="compact-input" />
+                                }
+                                else
+                                {
+                                    @(item.LowerLimitDays?.ToString("G29") ?? "-")
+                                }
+                            }
+                            else if (col.Key == "UpperLimitDays")
+                            {
+                                @if (rowEditing && rowCache != null)
+                                {
+                                    <MudNumericField T="decimal?" Dense="true" Variant="Variant.Outlined"
+                                                     HideSpinButtons="true" Format="G29"
+                                                     Value="@rowCache.UpperLimitDays"
+                                                     ValueChanged="@(v => rowCache.UpperLimitDays = v)"
+                                                     Class="compact-input" />
+                                }
+                                else
+                                {
+                                    @(item.UpperLimitDays?.ToString("G29") ?? "-")
+                                }
+                            }
+                            else if (col.Key == "Remark")
+                            {
+                                @if (rowEditing && rowCache != null)
+                                {
+                                    <MudTextField T="string" Dense="true" Variant="Variant.Outlined"
+                                                  Value="@rowCache.Remark"
+                                                  ValueChanged="@(v => rowCache.Remark = v)"
+                                                  Class="compact-input" />
+                                }
+                                else
+                                {
+                                    <div class="cell-clamp" title="@item.Remark">@item.Remark</div>
+                                }
+                            }
+                        </MudTd>
+                    }
                     <MudTd Style="white-space: nowrap; width: 90px;" @onclick:stopPropagation>
                         @if (rowEditing)
                         {

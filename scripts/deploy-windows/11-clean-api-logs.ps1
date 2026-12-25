@@ -134,7 +134,7 @@ try {
         Write-Host ("   moved " + $f + " -> " + $dst + " (" + [math]::Round($info.Length / 1MB, 2) + " MB)")
     }
 
-    Step "4/5 Pruning old archives (keep newest " + $KeepArchives + " per log type)"
+    Step ("4/5 Pruning old archives (keep newest " + $KeepArchives + " per log type)")
     $types = @("api.out", "api.err")
     foreach ($t in $types) {
         $pattern = $t + "-*.log"

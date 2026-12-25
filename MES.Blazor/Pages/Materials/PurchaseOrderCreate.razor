@@ -8,6 +8,7 @@
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
 @inject IJSRuntime JS
+@inject ColumnPrefsService ColumnPrefs
 @attribute [Authorize(Roles = Roles.Policies.MaterialEdit)]
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4">
@@ -40,38 +41,71 @@
                     </div>
                     @if (showProcurementStatus)
                     {
+                        <div class="list-toolbar mb-2"><div class="d-flex align-center">
+                            <ColumnDisplaySelect Columns="_procurementColumns" OnColumnToggle="OnProcurementColumnToggle" OnMoveUp="MoveProcurementColumnUp" OnMoveDown="MoveProcurementColumnDown" />
+                            <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Default" StartIcon="@Icons.Material.Filled.RestartAlt" OnClick="ResetProcurementColumnDisplay" Class="ml-2">重置</MudButton>
+                        </div></div>
                         <div style="overflow-x: auto; overflow-y: auto; margin-top: 8px; max-height: 25vh;">
-                            <MudTable T="ProcurementStatusDto" Items="@procurementItems" Dense="true" Hover="true" Elevation="0" Class="auto-table">
+                            <MudTable T="ProcurementStatusDto" Items="@procurementItems" Dense="true" Hover="true" Elevation="0" Class="mt-0 auto-table">
                                 <HeaderContent>
-                                    <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:210px;">工单号</div></MudTh>
-                                    <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">物料分类</div></MudTh>
-                                    <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">工厂牌号</div></MudTh>
-                                    <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">计划总量(kg)</div></MudTh>
-                                    <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">已采购(kg)</div></MudTh>
-                                    <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">缺少量(kg)</div></MudTh>
-                                    <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">工单执行阶段</div></MudTh>
-                                    <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">原锁执行</div></MudTh>
-                                    <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">工单紧急性</div></MudTh>
-                                    <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">状态</div></MudTh>
+                                    @foreach (var col in _visibleProcurementColumns)
+                                    {
+                                        <MudTh>
+                                            <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">@col.Label
+                                            @if (col.IsRequired) { <span class="required-star">*</span> }
+                                            </div>
+                                        </MudTh>
+                                    }
                                     <MudTh Style="width:50px;">操作</MudTh>
                                 </HeaderContent>
                                 <RowTemplate>
-                                    <MudTd>
-                                        <ProgressLink Kind="ProgressLinkKind.WorkOrder" Text="@context.WorkOrderNo" SalesOrderNo="@context.SalesOrderNo" />
-                                    </MudTd>
-                                    <MudTd>@DisplayHelper.GetMaterialFormText(context.MaterialCategory)</MudTd>
-                                    <MudTd>@context.PlantGrade</MudTd>
-                                    <MudTd Class="text-center">@context.PlanWeight.ToString("G29")</MudTd>
-                                    <MudTd Class="text-center">@context.PurchaseWeight.ToString("G29")</MudTd>
-                                    <MudTd Class="text-center">@context.MissingWeight.ToString("G29")</MudTd>
-                                    <MudTd>@IntStatusDisplayHelper.GetScheduleStageText(context.ExecutionScheduleStage, "-")</MudTd>
-                                    <MudTd>@(context.ExecutionRawMaterialLockRemark != null ? (DictValueDisplayHelper.GetText(DictValueDefaults.RawMaterialLockRemarkKey, context.ExecutionRawMaterialLockRemark) ?? "-") : "-")</MudTd>
-                                    <MudTd>@(context.ExecutionUrgencyLevel != null ? (DictValueDisplayHelper.GetText(DictValueDefaults.UrgencyLevelKey, context.ExecutionUrgencyLevel) ?? "-") : "-")</MudTd>
-                                    <MudTd>
-                                        <MudChip Size="Size.Small" Color="@(context.StatusText == "未采购" ? Color.Error : Color.Warning)">
-                                            @context.StatusText
-                                        </MudChip>
-                                    </MudTd>
+                                    @foreach (var col in _visibleProcurementColumns)
+                                    {
+                                        <MudTd Class="@(col.Key == "PlanWeight" || col.Key == "PurchaseWeight" || col.Key == "MissingWeight" ? "text-center" : col.GetAlignClass())">
+                                            @if (col.Key == "WorkOrderNo")
+                                            {
+                                                <ProgressLink Kind="ProgressLinkKind.WorkOrder" Text="@context.WorkOrderNo" SalesOrderNo="@context.SalesOrderNo" />
+                                            }
+                                            else if (col.Key == "MaterialCategory")
+                                            {
+                                                @DisplayHelper.GetMaterialFormText(context.MaterialCategory)
+                                            }
+                                            else if (col.Key == "PlantGrade")
+                                            {
+                                                @context.PlantGrade
+                                            }
+                                            else if (col.Key == "PlanWeight")
+                                            {
+                                                @context.PlanWeight.ToString("G29")
+                                            }
+                                            else if (col.Key == "PurchaseWeight")
+                                            {
+                                                @context.PurchaseWeight.ToString("G29")
+                                            }
+                                            else if (col.Key == "MissingWeight")
+                                            {
+                                                @context.MissingWeight.ToString("G29")
+                                            }
+                                            else if (col.Key == "ExecutionScheduleStage")
+                                            {
+                                                @IntStatusDisplayHelper.GetScheduleStageText(context.ExecutionScheduleStage, "-")
+                                            }
+                                            else if (col.Key == "ExecutionRawMaterialLockRemark")
+                                            {
+                                                @(context.ExecutionRawMaterialLockRemark != null ? (DictValueDisplayHelper.GetText(DictValueDefaults.RawMaterialLockRemarkKey, context.ExecutionRawMaterialLockRemark) ?? "-") : "-")
+                                            }
+                                            else if (col.Key == "ExecutionUrgencyLevel")
+                                            {
+                                                @(context.ExecutionUrgencyLevel != null ? (DictValueDisplayHelper.GetText(DictValueDefaults.UrgencyLevelKey, context.ExecutionUrgencyLevel) ?? "-") : "-")
+                                            }
+                                            else if (col.Key == "StatusText")
+                                            {
+                                                <MudChip Size="Size.Small" Color="@(context.StatusText == "未采购" ? Color.Error : Color.Warning)">
+                                                    @context.StatusText
+                                                </MudChip>
+                                            }
+                                        </MudTd>
+                                    }
                                     <MudTd>
                                         <MudIconButton Icon="@Icons.Material.Filled.AddCircle"
                                                        Color="Color.Primary" Size="Size.Small"
@@ -90,165 +124,185 @@
                 <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AddRow">添加订单</MudButton>
             </div>
 
-            <div id="purchase-order-create-table"><div style="overflow-x: auto;">
-                    <MudTable T="PurchaseOrderRow" Items="@rows" Dense="true" Hover="true" Elevation="0" Class="auto-table">
+            <div id="purchase-order-create-table">
+                <div class="list-toolbar mb-2"><div class="d-flex align-center">
+                    <ColumnDisplaySelect Columns="_allColumns" OnColumnToggle="OnColumnToggle" OnMoveUp="MoveColumnUp" OnMoveDown="MoveColumnDown" />
+                    <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Default" StartIcon="@Icons.Material.Filled.RestartAlt" OnClick="ResetColumnDisplay" Class="ml-2">重置</MudButton>
+                </div></div>
+                <div style="overflow-x: auto;">
+                    <MudTable T="PurchaseOrderRow" Items="@rows" Dense="true" Hover="true" Elevation="0" Class="mt-0 auto-table">
                         <HeaderContent>
-                            <MudTh Style="width:40px;">行号</MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">下单日期</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:200px;">来源工单号</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">物料分类<span class="required-star">*</span></div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">工厂牌号<span class="required-star">*</span></div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">规格<span class="required-star">*</span></div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:70px;">单支重量</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">支数</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">投料制成倍</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">采购重量<span class="required-star">*</span></div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">要求到货日期</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:240px;">备注</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">供应商<span class="required-star">*</span></div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">计价单位</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:70px;">单价</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:90px;">估算总价(元)</div></MudTh>
+                            @foreach (var col in _visibleColumns)
+                            {
+                                <MudTh>
+                                    <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">@col.Label
+                                    @if (col.IsRequired) { <span class="required-star">*</span> }
+                                    </div>
+                                </MudTh>
+                            }
                             <MudTh Style="width:50px;">操作</MudTh>
                         </HeaderContent>
                         <RowTemplate Context="row">
-                            <MudTd Class="text-center"><MudText Typo="Typo.body2">@row.Sequence</MudText></MudTd>
-                            <MudTd>
-                                <MudTextField T="string"
-                                              @bind-Value="row.OrderDateStr"
-                                              Dense="true" Variant="Variant.Outlined" Size="Size.Small"
-                                              Style="width: 100px;"
-                                              />
-                            </MudTd>
-                            <MudTd>
-                                <div style="display: flex; align-items: center; gap: 4px;">
-                                    <MudTextField T="string"
-                                                  @bind-Value="row.SourceWorkOrderNo"
-                                                  Dense="true" Variant="Variant.Outlined" Size="Size.Small"
-                                                  Style="width: 110px;"
-                                                  />
-                                    <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Info"
-                                               OnClick="() => ToggleWorkOrderInfo(row)">
-                                        @(row.ShowWorkOrderInfo ? "隐藏" : "展示")
-                                    </MudButton>
-                                </div>
-                                @if (row.ShowWorkOrderInfo)
-                                {
-                                    <div style="margin-top: 4px; padding: 6px; border: 1px solid #e8e8e8; border-radius: 4px; background: #fafafa; font-size: 0.7rem; line-height: 1.4;">
-                                        @if (row.WorkOrderLoading)
-                                        {
-                                            <MudProgressCircular Size="Size.Small" Indeterminate Class="my-1" />
-                                        }
-                                        else if (row.WorkOrderInfo != null)
-                                        {
-                                            <div><strong>工单号：</strong>@row.WorkOrderInfo.WorkOrderNo</div>
-                                            <div><strong>订单号：</strong>@row.WorkOrderInfo.SalesOrderNo</div>
-                                            <div><strong>工厂牌号：</strong>@row.WorkOrderInfo.PlantGrade</div>
-                                            <div><strong>规格：</strong>@row.WorkOrderInfo.Specification</div>
-                                            <div><strong>交货状态：</strong>@DisplayHelper.GetDeliveryStateText(row.WorkOrderInfo.DeliveryState)</div>
-                                            <div><strong>交货日期：</strong>@row.WorkOrderInfo.DeliveryDate.ToString("yyyy-MM-dd")</div>
-                                            <div><strong>支数/重量：</strong>@row.WorkOrderInfo.TotalQuantity 支 / @DisplayHelper.FormatWeight1(row.WorkOrderInfo.TotalWeight) kg</div>
-                                        }
-                                        else
-                                        {
-                                            <span style="color: #999;">无此工单</span>
-                                        }
-                                    </div>
-                                }
-                            </MudTd>
-                            <MudTd>
-                                <MudSelect T="MaterialForm" Value="@row.MaterialCategory" ValueChanged="@(v => row.ApplyCategory(v))"
-                                           Dense="true" Variant="Variant.Outlined" Size="Size.Small">
-                                    @foreach (var opt in DisplayHelper.GetEnumOptions<MaterialForm>())
+                            @foreach (var col in _visibleColumns)
+                            {
+                                <MudTd Class="@(col.Key == "Sequence" || col.Key == "UnitWeightStr" || col.Key == "QuantityStr" || col.Key == "InputMultipleStr" || col.Key == "WeightStr" || col.Key == "UnitPriceStr" || col.Key == "TotalAmountPreview" ? "text-center" : col.GetAlignClass())">
+                                    @if (col.Key == "Sequence")
                                     {
-                                        <MudSelectItem Value="@(Enum.Parse<MaterialForm>(opt.Value))">@opt.Display</MudSelectItem>
+                                        <MudText Typo="Typo.body2">@row.Sequence</MudText>
                                     }
-                                </MudSelect>
-                            </MudTd>
-                            <MudTd>
-                                <MudTextField T="string"
-                                              @bind-Value="row.PlantGrade"
-                                              Dense="true" Variant="Variant.Outlined" Size="Size.Small"
-                                              />
-                            </MudTd>
-                            <MudTd>
-                                <MudTextField T="string"
-                                              @bind-Value="row.Specification"
-                                              Dense="true" Variant="Variant.Outlined" Size="Size.Small"
-                                              />
-                            </MudTd>
-                            <MudTd Class="text-center">
-                                <MudTextField T="string"
-                                              @bind-Value="row.UnitWeightStr"
-                                              Dense="true" Variant="Variant.Outlined" Size="Size.Small"
-                                              Style="width: 70px;"
-                                              />
-                            </MudTd>
-                            <MudTd Class="text-center">
-                                <MudTextField T="string"
-                                              @bind-Value="row.QuantityStr"
-                                              Dense="true" Variant="Variant.Outlined" Size="Size.Small"
-                                              Style="width: 60px;"
-                                              />
-                            </MudTd>
-                            <MudTd Class="text-center">
-                                <MudTextField T="string"
-                                              @bind-Value="row.InputMultipleStr"
-                                              Dense="true" Variant="Variant.Outlined" Size="Size.Small"
-                                              Style="width: 60px;"
-                                              Placeholder="1制几" />
-                            </MudTd>
-                            <MudTd Class="text-center">
-                                <MudTextField T="string"
-                                              @bind-Value="row.WeightStr"
-                                              Dense="true" Variant="Variant.Outlined" Size="Size.Small"
-                                              Style="width: 80px;"
-                                              />
-                            </MudTd>
-                            <MudTd>
-                                <MudTextField T="string"
-                                              @bind-Value="row.RequiredDateStr"
-                                              Dense="true" Variant="Variant.Outlined" Size="Size.Small"
-                                              Placeholder="yyyy-MM-dd"
-                                              Style="width: 120px;"
-                                              />
-                            </MudTd>
-                            <MudTd>
-                                <MudTextField T="string"
-                                              @bind-Value="row.Remark"
-                                              Dense="true" Variant="Variant.Outlined" Size="Size.Small"
-                                              />
-                            </MudTd>
-                            <MudTd>
-                                <MudAutocomplete T="SupplierProfileDto"
-                                                 Value="@row.SelectedSupplier"
-                                                 ValueChanged="@(v => { row.SelectedSupplier = v; if (v != null) row.SupplierName = v.MatchName; })"
-                                                 Text="@row.SupplierName"
-                                                 TextChanged="@(t => { if (row.SelectedSupplier == null) row.SupplierName = t ?? string.Empty; })"
-                                                 SearchFunc="@(search => FilterSuppliers(row, search))"
-                                                 ToStringFunc="@FormatSupplier"
-                                                 Dense="true" Variant="Variant.Outlined" Size="Size.Small"
-                                                />
-                            </MudTd>
-                            <MudTd>
-                                <MudSelect T="PricingUnit" @bind-Value="row.PriceUnit"
-                                           Dense="true" Variant="Variant.Outlined" Size="Size.Small">
-                                    @foreach (var opt in DisplayHelper.GetEnumOptions<PricingUnit>())
+                                    else if (col.Key == "OrderDateStr")
                                     {
-                                        <MudSelectItem Value="@(Enum.Parse<PricingUnit>(opt.Value))">@opt.Display</MudSelectItem>
+                                        <MudTextField T="string"
+                                                      @bind-Value="row.OrderDateStr"
+                                                      Dense="true" Variant="Variant.Outlined" Size="Size.Small"
+                                                      Style="width: 100px;"
+                                                      />
                                     }
-                                </MudSelect>
-                            </MudTd>
-                            <MudTd Class="text-center">
-                                <MudTextField T="string"
-                                              @bind-Value="row.UnitPriceStr"
-                                              Dense="true" Variant="Variant.Outlined" Size="Size.Small"
-                                              Style="width: 70px;"
-                                              />
-                            </MudTd>
-                            <MudTd Class="text-center">
-                                <MudText Typo="Typo.body2">@row.TotalAmountPreview</MudText>
-                            </MudTd>
+                                    else if (col.Key == "SourceWorkOrderNo")
+                                    {
+                                        <div style="display: flex; align-items: center; gap: 4px;">
+                                            <MudTextField T="string"
+                                                          @bind-Value="row.SourceWorkOrderNo"
+                                                          Dense="true" Variant="Variant.Outlined" Size="Size.Small"
+                                                          Style="width: 110px;"
+                                                          />
+                                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Info"
+                                                       OnClick="() => ToggleWorkOrderInfo(row)">
+                                                @(row.ShowWorkOrderInfo ? "隐藏" : "展示")
+                                            </MudButton>
+                                        </div>
+                                        @if (row.ShowWorkOrderInfo)
+                                        {
+                                            <div style="margin-top: 4px; padding: 6px; border: 1px solid #e8e8e8; border-radius: 4px; background: #fafafa; font-size: 0.7rem; line-height: 1.4;">
+                                                @if (row.WorkOrderLoading)
+                                                {
+                                                    <MudProgressCircular Size="Size.Small" Indeterminate Class="my-1" />
+                                                }
+                                                else if (row.WorkOrderInfo != null)
+                                                {
+                                                    <div><strong>工单号：</strong>@row.WorkOrderInfo.WorkOrderNo</div>
+                                                    <div><strong>订单号：</strong>@row.WorkOrderInfo.SalesOrderNo</div>
+                                                    <div><strong>工厂牌号：</strong>@row.WorkOrderInfo.PlantGrade</div>
+                                                    <div><strong>规格：</strong>@row.WorkOrderInfo.Specification</div>
+                                                    <div><strong>交货状态：</strong>@DisplayHelper.GetDeliveryStateText(row.WorkOrderInfo.DeliveryState)</div>
+                                                    <div><strong>交货日期：</strong>@row.WorkOrderInfo.DeliveryDate.ToString("yyyy-MM-dd")</div>
+                                                    <div><strong>支数/重量：</strong>@row.WorkOrderInfo.TotalQuantity 支 / @DisplayHelper.FormatWeight1(row.WorkOrderInfo.TotalWeight) kg</div>
+                                                }
+                                                else
+                                                {
+                                                    <span style="color: #999;">无此工单</span>
+                                                }
+                                            </div>
+                                        }
+                                    }
+                                    else if (col.Key == "MaterialCategory")
+                                    {
+                                        <MudSelect T="MaterialForm" Value="@row.MaterialCategory" ValueChanged="@(v => row.ApplyCategory(v))"
+                                                   Dense="true" Variant="Variant.Outlined" Size="Size.Small">
+                                            @foreach (var opt in DisplayHelper.GetEnumOptions<MaterialForm>())
+                                            {
+                                                <MudSelectItem Value="@(Enum.Parse<MaterialForm>(opt.Value))">@opt.Display</MudSelectItem>
+                                            }
+                                        </MudSelect>
+                                    }
+                                    else if (col.Key == "PlantGrade")
+                                    {
+                                        <MudTextField T="string"
+                                                      @bind-Value="row.PlantGrade"
+                                                      Dense="true" Variant="Variant.Outlined" Size="Size.Small"
+                                                      />
+                                    }
+                                    else if (col.Key == "Specification")
+                                    {
+                                        <MudTextField T="string"
+                                                      @bind-Value="row.Specification"
+                                                      Dense="true" Variant="Variant.Outlined" Size="Size.Small"
+                                                      />
+                                    }
+                                    else if (col.Key == "UnitWeightStr")
+                                    {
+                                        <MudTextField T="string"
+                                                      @bind-Value="row.UnitWeightStr"
+                                                      Dense="true" Variant="Variant.Outlined" Size="Size.Small"
+                                                      Style="width: 70px;"
+                                                      />
+                                    }
+                                    else if (col.Key == "QuantityStr")
+                                    {
+                                        <MudTextField T="string"
+                                                      @bind-Value="row.QuantityStr"
+                                                      Dense="true" Variant="Variant.Outlined" Size="Size.Small"
+                                                      Style="width: 60px;"
+                                                      />
+                                    }
+                                    else if (col.Key == "InputMultipleStr")
+                                    {
+                                        <MudTextField T="string"
+                                                      @bind-Value="row.InputMultipleStr"
+                                                      Dense="true" Variant="Variant.Outlined" Size="Size.Small"
+                                                      Style="width: 60px;"
+                                                      Placeholder="1制几" />
+                                    }
+                                    else if (col.Key == "WeightStr")
+                                    {
+                                        <MudTextField T="string"
+                                                      @bind-Value="row.WeightStr"
+                                                      Dense="true" Variant="Variant.Outlined" Size="Size.Small"
+                                                      Style="width: 80px;"
+                                                      />
+                                    }
+                                    else if (col.Key == "RequiredDateStr")
+                                    {
+                                        <MudTextField T="string"
+                                                      @bind-Value="row.RequiredDateStr"
+                                                      Dense="true" Variant="Variant.Outlined" Size="Size.Small"
+                                                      Placeholder="yyyy-MM-dd"
+                                                      Style="width: 120px;"
+                                                      />
+                                    }
+                                    else if (col.Key == "Remark")
+                                    {
+                                        <MudTextField T="string"
+                                                      @bind-Value="row.Remark"
+                                                      Dense="true" Variant="Variant.Outlined" Size="Size.Small"
+                                                      />
+                                    }
+                                    else if (col.Key == "SupplierName")
+                                    {
+                                        <MudAutocomplete T="SupplierProfileDto"
+                                                         Value="@row.SelectedSupplier"
+                                                         ValueChanged="@(v => { row.SelectedSupplier = v; if (v != null) row.SupplierName = v.MatchName; })"
+                                                         Text="@row.SupplierName"
+                                                         TextChanged="@(t => { if (row.SelectedSupplier == null) row.SupplierName = t ?? string.Empty; })"
+                                                         SearchFunc="@(search => FilterSuppliers(row, search))"
+                                                         ToStringFunc="@FormatSupplier"
+                                                         Dense="true" Variant="Variant.Outlined" Size="Size.Small"
+                                                        />
+                                    }
+                                    else if (col.Key == "PriceUnit")
+                                    {
+                                        <MudSelect T="PricingUnit" @bind-Value="row.PriceUnit"
+                                                   Dense="true" Variant="Variant.Outlined" Size="Size.Small">
+                                            @foreach (var opt in DisplayHelper.GetEnumOptions<PricingUnit>())
+                                            {
+                                                <MudSelectItem Value="@(Enum.Parse<PricingUnit>(opt.Value))">@opt.Display</MudSelectItem>
+                                            }
+                                        </MudSelect>
+                                    }
+                                    else if (col.Key == "UnitPriceStr")
+                                    {
+                                        <MudTextField T="string"
+                                                      @bind-Value="row.UnitPriceStr"
+                                                      Dense="true" Variant="Variant.Outlined" Size="Size.Small"
+                                                      Style="width: 70px;"
+                                                      />
+                                    }
+                                    else if (col.Key == "TotalAmountPreview")
+                                    {
+                                        <MudText Typo="Typo.body2">@row.TotalAmountPreview</MudText>
+                                    }
+                                </MudTd>
+                            }
                             <MudTd>
                                 <MudIconButton Icon="@Icons.Material.Filled.Delete" Title="删除"
                                                Color="Color.Error" Size="Size.Small"
@@ -256,7 +310,8 @@
                             </MudTd>
                         </RowTemplate>
                     </MudTable>
-                </div></div>
+                </div>
+            </div>
         </MudCardContent>
     </MudCard>
 </MudContainer>
@@ -269,6 +324,104 @@
     private List<ProcurementStatusDto> procurementItems = new();
     private bool showProcurementStatus = false;
     private int _purchaseDefaultLeadDays = 30;
+
+    private const string ColumnPrefsKey = "purchase_order_create_main";
+    private List<ColumnDef> _allColumns = new();
+    private List<ColumnDef> _visibleColumns => _allColumns.Where(c => c.Visible).ToList();
+
+    private const string ProcurementColumnPrefsKey = "purchase_order_create_procurement";
+    private List<ColumnDef> _procurementColumns = new();
+    private List<ColumnDef> _visibleProcurementColumns => _procurementColumns.Where(c => c.Visible).ToList();
+
+    private static List<ColumnDef> GetAllColumnDefs() => new()
+    {
+        new ColumnDef { Key = "Sequence", Label = "行号", Width = "60" },
+        new ColumnDef { Key = "OrderDateStr", Label = "下单日期", Width = "60" },
+        new ColumnDef { Key = "SourceWorkOrderNo", Label = "来源工单号", Width = "60" },
+        new ColumnDef { Key = "MaterialCategory", Label = "物料分类", IsRequired = true, Width = "60" },
+        new ColumnDef { Key = "PlantGrade", Label = "工厂牌号", IsRequired = true, Width = "60" },
+        new ColumnDef { Key = "Specification", Label = "规格", IsRequired = true, Width = "60" },
+        new ColumnDef { Key = "UnitWeightStr", Label = "单支重量", Width = "60" },
+        new ColumnDef { Key = "QuantityStr", Label = "支数", Width = "60" },
+        new ColumnDef { Key = "InputMultipleStr", Label = "投料制成倍", Width = "60" },
+        new ColumnDef { Key = "WeightStr", Label = "采购重量", IsRequired = true, Width = "60" },
+        new ColumnDef { Key = "RequiredDateStr", Label = "要求到货日期", Width = "60" },
+        new ColumnDef { Key = "Remark", Label = "备注", Width = "60" },
+        new ColumnDef { Key = "SupplierName", Label = "供应商", IsRequired = true, Width = "60" },
+        new ColumnDef { Key = "PriceUnit", Label = "计价单位", Width = "60" },
+        new ColumnDef { Key = "UnitPriceStr", Label = "单价", Width = "60" },
+        new ColumnDef { Key = "TotalAmountPreview", Label = "估算总价(元)", Width = "60" },
+    };
+
+    private static List<ColumnDef> GetProcurementColumnDefs() => new()
+    {
+        new ColumnDef { Key = "WorkOrderNo", Label = "工单号", Width = "60" },
+        new ColumnDef { Key = "MaterialCategory", Label = "物料分类", Width = "60" },
+        new ColumnDef { Key = "PlantGrade", Label = "工厂牌号", Width = "60" },
+        new ColumnDef { Key = "PlanWeight", Label = "计划总量(kg)", Width = "60" },
+        new ColumnDef { Key = "PurchaseWeight", Label = "已采购(kg)", Width = "60" },
+        new ColumnDef { Key = "MissingWeight", Label = "缺少量(kg)", Width = "60" },
+        new ColumnDef { Key = "ExecutionScheduleStage", Label = "工单执行阶段", Width = "60" },
+        new ColumnDef { Key = "ExecutionRawMaterialLockRemark", Label = "原锁执行", Width = "60" },
+        new ColumnDef { Key = "ExecutionUrgencyLevel", Label = "工单紧急性", Width = "60" },
+        new ColumnDef { Key = "StatusText", Label = "状态", Width = "60" },
+    };
+
+    private async Task InitColumnsAsync()
+    {
+        _allColumns = GetAllColumnDefs();
+        var saved = await ColumnPrefs.LoadAsync(ColumnPrefsKey, null);
+        if (saved.Count > 0)
+        {
+            foreach (var s in saved)
+            {
+                var m = _allColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (m != null) { m.Visible = s.Visible; m.UserWidth = s.UserWidth; }
+            }
+            var reordered = new List<ColumnDef>();
+            foreach (var s in saved)
+            {
+                var m = _allColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (m != null && !reordered.Contains(m)) reordered.Add(m);
+            }
+            foreach (var c in _allColumns) if (!reordered.Contains(c)) reordered.Add(c);
+            _allColumns = reordered;
+        }
+    }
+
+    private async Task InitProcurementColumnsAsync()
+    {
+        _procurementColumns = GetProcurementColumnDefs();
+        var saved = await ColumnPrefs.LoadAsync(ProcurementColumnPrefsKey, null);
+        if (saved.Count > 0)
+        {
+            foreach (var s in saved)
+            {
+                var m = _procurementColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (m != null) { m.Visible = s.Visible; m.UserWidth = s.UserWidth; }
+            }
+            var reordered = new List<ColumnDef>();
+            foreach (var s in saved)
+            {
+                var m = _procurementColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (m != null && !reordered.Contains(m)) reordered.Add(m);
+            }
+            foreach (var c in _procurementColumns) if (!reordered.Contains(c)) reordered.Add(c);
+            _procurementColumns = reordered;
+        }
+    }
+
+    private async Task OnColumnToggle(ColumnDef col) => await SaveColumnPrefs();
+    private async Task SaveColumnPrefs() { await ColumnPrefs.SaveAsync(ColumnPrefsKey, null, _allColumns); }
+    private async Task ResetColumnDisplay() { var defaults = GetAllColumnDefs(); ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns); _allColumns = defaults; await SaveColumnPrefs(); }
+    private async Task MoveColumnUp(ColumnDef col) => await SaveColumnPrefs();
+    private async Task MoveColumnDown(ColumnDef col) => await SaveColumnPrefs();
+
+    private async Task OnProcurementColumnToggle(ColumnDef col) => await SaveProcurementColumnPrefs();
+    private async Task SaveProcurementColumnPrefs() { await ColumnPrefs.SaveAsync(ProcurementColumnPrefsKey, null, _procurementColumns); }
+    private async Task ResetProcurementColumnDisplay() { var defaults = GetProcurementColumnDefs(); ColumnPrefsService.ResetPreservingUserWidths(defaults, _procurementColumns); _procurementColumns = defaults; await SaveProcurementColumnPrefs(); }
+    private async Task MoveProcurementColumnUp(ColumnDef col) => await SaveProcurementColumnPrefs();
+    private async Task MoveProcurementColumnDown(ColumnDef col) => await SaveProcurementColumnPrefs();
 
     class PurchaseOrderRow
     {
@@ -325,6 +478,8 @@
 
     protected override async Task OnInitializedAsync()
     {
+        await InitColumnsAsync();
+        await InitProcurementColumnsAsync();
         try
         {
             var cfg = await ConfigSvc.GetConfigMapAsync("PurchaseThreshold");

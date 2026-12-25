@@ -9,6 +9,7 @@
 @inject IDialogService DialogService
 @inject HttpClient Http
 @inject StandardWorkDayService StandardWorkDayService
+@inject ColumnPrefsService ColumnPrefs
 @attribute [Authorize(Roles = Roles.Policies.BatchView)]
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4">
@@ -464,53 +465,102 @@
             </div>
             @if (_showProcessGroups && batch.ProcessGroups.Count > 0)
             {
+                <div class="list-toolbar mb-2">
+                    <div class="d-flex align-center">
+                        <ColumnDisplaySelect Columns="_pgColumns"
+                                             OnColumnToggle="OnPgColumnToggle"
+                                             OnMoveUp="MovePgColumnUp"
+                                             OnMoveDown="MovePgColumnDown" />
+                        <MudButton Variant="Variant.Text" Size="Size.Small"
+                                   Color="Color.Default"
+                                   StartIcon="@Icons.Material.Filled.RestartAlt"
+                                   OnClick="ResetPgColumnDisplay" Class="ml-2">
+                            重置
+                        </MudButton>
+                    </div>
+                </div>
                 <div class="detail-table-scroll">
                     <MudTable T="ProcessGroupDto" Items="batch.ProcessGroups" Dense="true" Hover="true" Elevation="0" ReadOnly="true" Class="auto-table pg-detail-process-table">
                         <HeaderContent>
-                            <MudTh>序号</MudTh>
-                            <MudTh><span class="th-two-line">生产<br />模式</span></MudTh>
-                            <MudTh><span class="th-two-line">制造<br />规格</span></MudTh>
-                            <MudTh><span class="th-two-line">外径<br />公差</span></MudTh>
-                            <MudTh><span class="th-two-line">壁厚<br />公差</span></MudTh>
-                            <MudTh><span class="th-two-line">制造<br />长度</span></MudTh>
-                            <MudTh><span class="th-two-line">断切<br />倍率</span></MudTh>
-                            <MudTh><span class="th-two-line">内模<br />规</span></MudTh>
-                            <MudTh><span class="th-two-line">热处理<br />温度</span></MudTh>
-                            <MudTh><span class="th-two-line">保温<br />时长</span></MudTh>
-                            <MudTh>备注</MudTh>
-                            @foreach (var sc in _sectionCols)
+                            @foreach (var col in _pgVisibleColumns)
                             {
-                                var _secLines = SplitHeaderLines(SectionDisplayHelper.GetSectionNameText(sc.SectionKey));
-                                <MudTh Class="text-center">
-                                    <span class="th-two-line">
-                                        @for (var _i = 0; _i < _secLines.Length; _i++)
+                                <MudTh Class="@(col.Key.StartsWith("Section_") ? "text-center" : null)">
+                                    <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">
+                                        @if (col.HeaderLines is { Length: > 0 })
                                         {
-                                            @_secLines[_i]
-                                            @if (_i < _secLines.Length - 1)
-                                            {
-                                                <br />
-                                            }
+                                            <span class="th-two-line">
+                                                @for (var _i = 0; _i < col.HeaderLines.Length; _i++)
+                                                {
+                                                    @col.HeaderLines[_i]
+                                                    @if (_i < col.HeaderLines.Length - 1)
+                                                    {
+                                                        <br />
+                                                    }
+                                                }
+                                            </span>
                                         }
-                                    </span>
+                                        else
+                                        {
+                                            @col.Label
+                                        }
+                                    </div>
                                 </MudTh>
                             }
                         </HeaderContent>
-                        <RowTemplate>
-                            <MudTd Class="text-center"><MudText Typo="Typo.body2">@context.SequenceNumber</MudText></MudTd>
-                            <MudTd><MudText Typo="Typo.body2" Class="font-weight-bold">@ProcessDisplayHelper.GetProcessNameText(context.ProcessName)</MudText></MudTd>
-                            <MudTd title="@context.ManufacturingSpec"><MudText Typo="Typo.body2">@(context.ManufacturingSpec ?? "-")</MudText></MudTd>
-                            <MudTd title="@context.OuterDiameterTolerance"><MudText Typo="Typo.body2">@(context.OuterDiameterTolerance ?? "-")</MudText></MudTd>
-                            <MudTd title="@context.WallThicknessTolerance"><MudText Typo="Typo.body2">@(context.WallThicknessTolerance ?? "-")</MudText></MudTd>
-                            <MudTd title="@context.ManufacturingLength"><MudText Typo="Typo.body2">@(context.ManufacturingLength ?? "-")</MudText></MudTd>
-                            <MudTd Class="text-center" title="@context.CuttingTreatment?.ToString("G29")"><MudText Typo="Typo.body2">@(context.CuttingTreatment?.ToString("G29") ?? "-")</MudText></MudTd>
-                            <MudTd title="@context.InnerDieSpec"><MudText Typo="Typo.body2">@(context.InnerDieSpec ?? "-")</MudText></MudTd>
-                            <MudTd title="@context.HeatTreatmentTemp"><MudText Typo="Typo.body2">@(context.HeatTreatmentTemp ?? "-")</MudText></MudTd>
-                            <MudTd title="@context.HeatTreatmentSoak"><MudText Typo="Typo.body2">@(context.HeatTreatmentSoak ?? "-")</MudText></MudTd>
-                            <MudTd title="@context.Remark"><MudText Typo="Typo.body2">@(context.Remark ?? "-")</MudText></MudTd>
-                            @foreach (var sc in _sectionCols)
+                        <RowTemplate Context="pg">
+                            @foreach (var col in _pgVisibleColumns)
                             {
-                                var _v = GetSectionValue(context, sc.SectionKey);
-                                <MudTd Class="text-center"><MudText Typo="Typo.body2">@(_v?.ToString() ?? "-")</MudText></MudTd>
+                                <MudTd Class="@(col.Key.StartsWith("Section_") ? "text-center" : null)" title="@GetPgCellTitle(pg, col.Key)">
+                                    @if (col.Key == "SequenceNumber")
+                                    {
+                                        <MudText Typo="Typo.body2">@pg.SequenceNumber</MudText>
+                                    }
+                                    else if (col.Key == "ProcessName")
+                                    {
+                                        <MudText Typo="Typo.body2" Class="font-weight-bold">@ProcessDisplayHelper.GetProcessNameText(pg.ProcessName)</MudText>
+                                    }
+                                    else if (col.Key == "ManufacturingSpec")
+                                    {
+                                        <MudText Typo="Typo.body2">@(pg.ManufacturingSpec ?? "-")</MudText>
+                                    }
+                                    else if (col.Key == "OuterDiameterTolerance")
+                                    {
+                                        <MudText Typo="Typo.body2">@(pg.OuterDiameterTolerance ?? "-")</MudText>
+                                    }
+                                    else if (col.Key == "WallThicknessTolerance")
+                                    {
+                                        <MudText Typo="Typo.body2">@(pg.WallThicknessTolerance ?? "-")</MudText>
+                                    }
+                                    else if (col.Key == "ManufacturingLength")
+                                    {
+                                        <MudText Typo="Typo.body2">@(pg.ManufacturingLength ?? "-")</MudText>
+                                    }
+                                    else if (col.Key == "CuttingTreatment")
+                                    {
+                                        <MudText Typo="Typo.body2">@(pg.CuttingTreatment?.ToString("G29") ?? "-")</MudText>
+                                    }
+                                    else if (col.Key == "InnerDieSpec")
+                                    {
+                                        <MudText Typo="Typo.body2">@(pg.InnerDieSpec ?? "-")</MudText>
+                                    }
+                                    else if (col.Key == "HeatTreatmentTemp")
+                                    {
+                                        <MudText Typo="Typo.body2">@(pg.HeatTreatmentTemp ?? "-")</MudText>
+                                    }
+                                    else if (col.Key == "HeatTreatmentSoak")
+                                    {
+                                        <MudText Typo="Typo.body2">@(pg.HeatTreatmentSoak ?? "-")</MudText>
+                                    }
+                                    else if (col.Key == "Remark")
+                                    {
+                                        <MudText Typo="Typo.body2">@(pg.Remark ?? "-")</MudText>
+                                    }
+                                    else if (col.Key.StartsWith("Section_"))
+                                    {
+                                        var _v = GetSectionValue(pg, col.Key.Substring("Section_".Length));
+                                        <MudText Typo="Typo.body2">@(_v?.ToString() ?? "-")</MudText>
+                                    }
+                                </MudTd>
                             }
                         </RowTemplate>
                     </MudTable>
@@ -543,22 +593,53 @@
                 }
                 else
                 {
+                    <div class="list-toolbar mb-2">
+                        <div class="d-flex align-center">
+                            <ColumnDisplaySelect Columns="_logColumns"
+                                                 OnColumnToggle="OnLogColumnToggle"
+                                                 OnMoveUp="MoveLogColumnUp"
+                                                 OnMoveDown="MoveLogColumnDown" />
+                            <MudButton Variant="Variant.Text" Size="Size.Small"
+                                       Color="Color.Default"
+                                       StartIcon="@Icons.Material.Filled.RestartAlt"
+                                       OnClick="ResetLogColumnDisplay" Class="ml-2">
+                                重置
+                            </MudButton>
+                        </div>
+                    </div>
                     <MudTable Items="_operationLogs" Dense="true" Hover="true" Elevation="0" ReadOnly="true" Class="auto-table">
                         <HeaderContent>
-                            <MudTh>操作类型</MudTh>
-                            <MudTh>详情</MudTh>
-                            <MudTh>操作人</MudTh>
-                            <MudTh>操作时间</MudTh>
+                            @foreach (var col in _logVisibleColumns)
+                            {
+                                <MudTh>
+                                    <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">@col.Label</div>
+                                </MudTh>
+                            }
                         </HeaderContent>
                         <RowTemplate>
-                            <MudTd>
-                                <MudChip Size="Size.Small" Color="@GetOperationLogColor(context.OperationType)">
-                                    @context.OperationType
-                                </MudChip>
-                            </MudTd>
-                            <MudTd><MudText Typo="Typo.body2">@(context.Detail ?? "-")</MudText></MudTd>
-                            <MudTd><MudText Typo="Typo.body2">@(string.IsNullOrWhiteSpace(context.OperatorName) ? context.CreatedBy : context.OperatorName)</MudText></MudTd>
-                            <MudTd><MudText Typo="Typo.body2">@context.CreatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")</MudText></MudTd>
+                            @foreach (var col in _logVisibleColumns)
+                            {
+                                <MudTd>
+                                    @if (col.Key == "OperationType")
+                                    {
+                                        <MudChip Size="Size.Small" Color="@GetOperationLogColor(context.OperationType)">
+                                            @context.OperationType
+                                        </MudChip>
+                                    }
+                                    else if (col.Key == "Detail")
+                                    {
+                                        <MudText Typo="Typo.body2">@(context.Detail ?? "-")</MudText>
+                                    }
+                                    else if (col.Key == "OperatorName")
+                                    {
+                                        <MudText Typo="Typo.body2">@(string.IsNullOrWhiteSpace(context.OperatorName) ? context.CreatedBy : context.OperatorName)</MudText>
+                                    }
+                                    else if (col.Key == "OperationTime")
+                                    {
+                                        <MudText Typo="Typo.body2">@context.CreatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")</MudText>
+                                    }
+                                </MudTd>
+                            }
                         </RowTemplate>
                     </MudTable>
                 }
@@ -760,6 +841,8 @@
     protected override async Task OnParametersSetAsync()
     {
         await LoadSectionColsAsync();
+        await InitProcessGroupColumnsAsync();
+        await InitOperationLogColumnsAsync();
         await LoadData();
     }
 
@@ -1027,6 +1110,131 @@
     {
         if (_nextId.HasValue)
             Navigation.NavigateTo($"/batches/{_nextId}");
+    }
+
+    // ========== 列显示管理（生产模式只读表 + 操作日志只读表） ==========
+
+    private const string ProcessGroupColumnPrefsKey = "batch_detail_process_groups";
+    private List<ColumnDef> _pgColumns = new();
+    private List<ColumnDef> _pgVisibleColumns => _pgColumns.Where(c => c.Visible).ToList();
+
+    private static string? GetPgCellTitle(ProcessGroupDto pg, string key) => key switch
+    {
+        "ManufacturingSpec" => pg.ManufacturingSpec,
+        "OuterDiameterTolerance" => pg.OuterDiameterTolerance,
+        "WallThicknessTolerance" => pg.WallThicknessTolerance,
+        "ManufacturingLength" => pg.ManufacturingLength,
+        "CuttingTreatment" => pg.CuttingTreatment?.ToString("G29"),
+        "InnerDieSpec" => pg.InnerDieSpec,
+        "HeatTreatmentTemp" => pg.HeatTreatmentTemp,
+        "HeatTreatmentSoak" => pg.HeatTreatmentSoak,
+        "Remark" => pg.Remark,
+        _ => null
+    };
+
+    private List<ColumnDef> GetAllProcessGroupColumnDefs()
+    {
+        var cols = new List<ColumnDef>
+        {
+            new() { Key = "SequenceNumber", Width = "60", Label = "序号" },
+            new() { Key = "ProcessName", Width = "60", Label = "生产模式", HeaderLines = new[] { "生产", "模式" } },
+            new() { Key = "ManufacturingSpec", Width = "60", Label = "制造规格", HeaderLines = new[] { "制造", "规格" } },
+            new() { Key = "OuterDiameterTolerance", Width = "60", Label = "外径公差", HeaderLines = new[] { "外径", "公差" } },
+            new() { Key = "WallThicknessTolerance", Width = "60", Label = "壁厚公差", HeaderLines = new[] { "壁厚", "公差" } },
+            new() { Key = "ManufacturingLength", Width = "60", Label = "制造长度", HeaderLines = new[] { "制造", "长度" } },
+            new() { Key = "CuttingTreatment", Width = "60", Label = "断切倍率", HeaderLines = new[] { "断切", "倍率" } },
+            new() { Key = "InnerDieSpec", Width = "60", Label = "内模规", HeaderLines = new[] { "内模", "规" } },
+            new() { Key = "HeatTreatmentTemp", Width = "60", Label = "热处理温度", HeaderLines = new[] { "热处理", "温度" } },
+            new() { Key = "HeatTreatmentSoak", Width = "60", Label = "保温时长", HeaderLines = new[] { "保温", "时长" } },
+            new() { Key = "Remark", Width = "60", Label = "备注" },
+        };
+        foreach (var sc in _sectionCols)
+        {
+            var name = SectionDisplayHelper.GetSectionNameText(sc.SectionKey);
+            cols.Add(new ColumnDef
+            {
+                Key = $"Section_{sc.SectionKey}",
+                Width = "60",
+                Label = name,
+                HeaderLines = SplitHeaderLines(name)
+            });
+        }
+        return cols;
+    }
+
+    private async Task<List<ColumnDef>> LoadColumnsAsync(string key, List<ColumnDef> defaults)
+    {
+        var saved = await ColumnPrefs.LoadAsync(key, null);
+        if (saved.Count == 0)
+            return defaults;
+        foreach (var s in saved)
+        {
+            var match = defaults.FirstOrDefault(c => c.Key == s.Key);
+            if (match != null)
+            {
+                match.Visible = s.Visible;
+                match.UserWidth = s.UserWidth;
+            }
+        }
+        var reordered = new List<ColumnDef>();
+        foreach (var s in saved)
+        {
+            var match = defaults.FirstOrDefault(c => c.Key == s.Key);
+            if (match != null && !reordered.Contains(match))
+                reordered.Add(match);
+        }
+        foreach (var c in defaults)
+        {
+            if (!reordered.Contains(c))
+                reordered.Add(c);
+        }
+        return reordered;
+    }
+
+    private async Task InitProcessGroupColumnsAsync()
+    {
+        _pgColumns = await LoadColumnsAsync(ProcessGroupColumnPrefsKey, GetAllProcessGroupColumnDefs());
+    }
+
+    private async Task OnPgColumnToggle(ColumnDef col) => await ColumnPrefs.SaveAsync(ProcessGroupColumnPrefsKey, null, _pgColumns);
+    private async Task MovePgColumnUp(ColumnDef col) => await ColumnPrefs.SaveAsync(ProcessGroupColumnPrefsKey, null, _pgColumns);
+    private async Task MovePgColumnDown(ColumnDef col) => await ColumnPrefs.SaveAsync(ProcessGroupColumnPrefsKey, null, _pgColumns);
+
+    private async Task ResetPgColumnDisplay()
+    {
+        var defaults = GetAllProcessGroupColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _pgColumns);
+        _pgColumns = defaults;
+        await ColumnPrefs.SaveAsync(ProcessGroupColumnPrefsKey, null, _pgColumns);
+    }
+
+    private const string OperationLogColumnPrefsKey = "batch_detail_operation_logs";
+    private List<ColumnDef> _logColumns = new();
+    private List<ColumnDef> _logVisibleColumns => _logColumns.Where(c => c.Visible).ToList();
+
+    private static List<ColumnDef> GetAllLogColumnDefs() => new()
+    {
+        new() { Key = "OperationType", Width = "60", Label = "操作类型" },
+        new() { Key = "Detail", Width = "60", Label = "详情" },
+        new() { Key = "OperatorName", Width = "60", Label = "操作人" },
+        new() { Key = "OperationTime", Width = "60", Label = "操作时间" },
+    };
+
+    private async Task InitOperationLogColumnsAsync()
+    {
+        _logColumns = await LoadColumnsAsync(OperationLogColumnPrefsKey, GetAllLogColumnDefs());
+    }
+
+    private async Task OnLogColumnToggle(ColumnDef col) => await ColumnPrefs.SaveAsync(OperationLogColumnPrefsKey, null, _logColumns);
+    private async Task MoveLogColumnUp(ColumnDef col) => await ColumnPrefs.SaveAsync(OperationLogColumnPrefsKey, null, _logColumns);
+    private async Task MoveLogColumnDown(ColumnDef col) => await ColumnPrefs.SaveAsync(OperationLogColumnPrefsKey, null, _logColumns);
+
+    private async Task ResetLogColumnDisplay()
+    {
+        var defaults = GetAllLogColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _logColumns);
+        _logColumns = defaults;
+        await ColumnPrefs.SaveAsync(OperationLogColumnPrefsKey, null, _logColumns);
     }
 
 }

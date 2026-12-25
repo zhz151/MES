@@ -32,7 +32,7 @@ public static class DataExchangeRegistry
             new("备注", "Remark", typeof(string), isRequired: false),
         }),
 
-        ["StandardGradeMapping"] = new EntityDef("产品标准-工厂牌号对照", "产品标准-工厂牌号对照", typeof(MES.Data.Entities.StandardRegister.StandardGradeMapping), 1, null, new List<ColumnDef>
+        ["StandardGradeMapping"] = new EntityDef("产品标准-工厂牌号", "产品标准-工厂牌号", typeof(MES.Data.Entities.StandardRegister.StandardGradeMapping), 1, null, new List<ColumnDef>
         {
             new("标准牌号", "StandardGrade"),
             new("标准牌号类别", "StandardGradeCategory", typeof(string), isRequired: false),
@@ -1102,68 +1102,6 @@ public static class DataExchangeRegistry
             new("工艺周期", "StandardCycle", typeof(int), isRequired: false),
         }),
 
-        // === 独立实体：工厂牌号化学成分 ===
-        ["ChemicalComposition"] = new EntityDef("产品标准-工厂牌号化学成分", "产品标准-工厂牌号化学成分", typeof(MES.Data.Entities.StandardRegister.ChemicalComposition), 1, "PlantGrade", new List<ColumnDef>
-        {
-            new("工厂牌号", "PlantGrade"),
-            new("C", "Carbon", typeof(string), isRequired: false),
-            new("Si", "Silicon", typeof(string), isRequired: false),
-            new("Mn", "Manganese", typeof(string), isRequired: false),
-            new("P", "Phosphorus", typeof(string), isRequired: false),
-            new("S", "Sulfur", typeof(string), isRequired: false),
-            new("Ni", "Nickel", typeof(string), isRequired: false),
-            new("Cr", "Chromium", typeof(string), isRequired: false),
-            new("Mo", "Molybdenum", typeof(string), isRequired: false),
-            new("Cu", "Copper", typeof(string), isRequired: false),
-            new("N", "Nitrogen", typeof(string), isRequired: false),
-            new("Nb", "Niobium", typeof(string), isRequired: false),
-            new("Ti", "Titanium", typeof(string), isRequired: false),
-            new("Fe", "Iron", typeof(string), isRequired: false),
-            new("Al", "Aluminum", typeof(string), isRequired: false),
-            new("W", "Tungsten", typeof(string), isRequired: false),
-            new("V", "Vanadium", typeof(string), isRequired: false),
-            new("PREN腐蚀当量", "PREN", typeof(string), isRequired: false),
-        }),
-
-        // === 独立实体：牌号验证规则 ===
-        ["ChemicalValidationRule"] = new EntityDef("产品标准-工厂牌号化分验证规则", "产品标准-工厂牌号化分验证规则", typeof(MES.Data.Entities.StandardRegister.ChemicalValidationRule), 1, "PlantGrade", new List<ColumnDef>
-        {
-            new("工厂牌号", "PlantGrade"),
-            new("C-", "CMin", typeof(string), isRequired: false),
-            new("C+", "CMax", typeof(string), isRequired: false),
-            new("Si-", "SiMin", typeof(string), isRequired: false),
-            new("Si+", "SiMax", typeof(string), isRequired: false),
-            new("Mn-", "MnMin", typeof(string), isRequired: false),
-            new("Mn+", "MnMax", typeof(string), isRequired: false),
-            new("P-", "PMin", typeof(string), isRequired: false),
-            new("P+", "PMax", typeof(string), isRequired: false),
-            new("S-", "SMin", typeof(string), isRequired: false),
-            new("S+", "SMax", typeof(string), isRequired: false),
-            new("Ni-", "NiMin", typeof(string), isRequired: false),
-            new("Ni+", "NiMax", typeof(string), isRequired: false),
-            new("Cr-", "CrMin", typeof(string), isRequired: false),
-            new("Cr+", "CrMax", typeof(string), isRequired: false),
-            new("Mo-", "MoMin", typeof(string), isRequired: false),
-            new("Mo+", "MoMax", typeof(string), isRequired: false),
-            new("Cu-", "CuMin", typeof(string), isRequired: false),
-            new("Cu+", "CuMax", typeof(string), isRequired: false),
-            new("N-", "NMin", typeof(string), isRequired: false),
-            new("N+", "NMax", typeof(string), isRequired: false),
-            new("Nb-", "NbMin", typeof(string), isRequired: false),
-            new("Nb+", "NbMax", typeof(string), isRequired: false),
-            new("Ti-", "TiMin", typeof(string), isRequired: false),
-            new("Ti+", "TiMax", typeof(string), isRequired: false),
-            new("Fe-", "FeMin", typeof(string), isRequired: false),
-            new("Fe+", "FeMax", typeof(string), isRequired: false),
-            new("Al-", "AlMin", typeof(string), isRequired: false),
-            new("Al+", "AlMax", typeof(string), isRequired: false),
-            new("W-", "WMin", typeof(string), isRequired: false),
-            new("W+", "WMax", typeof(string), isRequired: false),
-            new("V-", "VMin", typeof(string), isRequired: false),
-            new("V+", "VMax", typeof(string), isRequired: false),
-            new("PREN腐蚀当量-", "PRENMin", typeof(string), isRequired: false),
-        }),
-
         // === 独立实体：来料炉号登记 ===
         ["FurnaceRegistration"] = new EntityDef("质量-来料炉号登记", "质量-来料炉号登记", typeof(MES.Data.Entities.Quality.FurnaceRegistration), 1, null, new List<ColumnDef>
         {
@@ -1462,9 +1400,10 @@ public static class DataExchangeRegistry
             new("铝(Al)", "Aluminum", typeof(string), isRequired: false),
             new("钨(W)", "Tungsten", typeof(string), isRequired: false),
             new("钒(V)", "Vanadium", typeof(string), isRequired: false),
+            new("PREN腐蚀当量", "PREN", typeof(string), isRequired: false),
         }, compositeKeyColumns: new[] { "StandardGrade", "StandardGradeCategory" }),
 
-        ["GradePhysicalProperty"] = new EntityDef("产品标准-牌号物理性能", "产品标准-牌号物理性能", typeof(MES.Data.Entities.StandardRegister.GradePhysicalProperty), 1, null, new List<ColumnDef>
+        ["GradePhysicalProperty"] = new EntityDef("产品标准-标准牌号物理性能", "产品标准-标准牌号物理性能", typeof(MES.Data.Entities.StandardRegister.GradePhysicalProperty), 1, null, new List<ColumnDef>
         {
             new("标准牌号", "StandardGrade"),
             new("标准牌号类别", "StandardGradeCategory", typeof(string), isRequired: false),
@@ -2065,7 +2004,7 @@ public static class DataExchangeRegistry
     public static readonly List<string> EntityOrder = new()
     {
         "Warehouse", "StandardGradeMapping", "CustomerProfile", "SupplierProfile",
-        "FurnaceRegistration", "ChemicalComposition", "ChemicalValidationRule", "Ncr",
+        "FurnaceRegistration", "Ncr",
         "NonconformingFeedback", "InspectionPatrol", "ColdRollDrawFirstInspection", "NdtInspectionParamConfig",
         "Certificate", "CertificateItem",
         "SalesOrder", "EntrustedProcessingOrder",

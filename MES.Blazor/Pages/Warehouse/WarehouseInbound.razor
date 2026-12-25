@@ -271,8 +271,6 @@
             @if (_rows.Any())
             {
                 <div class="d-flex align-center mb-2">
-                    <MudText Typo="Typo.body2">共 @_rows.Count 行</MudText>
-                    <MudSpacer />
                     <ColumnDisplaySelect Columns="_allColumns"
                                          ShowCommonFields="true"
                                          OnColumnToggle="OnColumnToggle"
@@ -284,6 +282,8 @@
                                OnClick="ResetAll" Class="ml-2">
                         重置
                     </MudButton>
+                    <MudSpacer />
+                    <MudText Typo="Typo.body2">共 @_rows.Count 行</MudText>
                 </div>
                 <div id="inbound-table-wrapper">
                 @* 分组标题栏 *@

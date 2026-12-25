@@ -1,93 +1,146 @@
 @page "/grade-physical-properties/create"
+@using MES.Core.Models
 @inject GradePhysicalPropertyService GradePhysicalPropertyService
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
-@inject IJSRuntime JS
 @attribute [Authorize(Roles = Roles.Policies.StandardEdit)]
 
-<MudContainer MaxWidth="MaxWidth.False" Class="mt-4">
+<MudContainer MaxWidth="MaxWidth.False" Class="mt-4 pl-0">
     <MudCard>
         <MudCardHeader>
             <CardHeaderContent>
                 <MudText Typo="Typo.h5" Class="font-weight-bold">
-                    <MudIcon Icon="@Icons.Material.Filled.Add" Class="mr-2" Color="Color.Primary" />
-                    新建牌号物理性能
+                    <MudIcon Icon="@Icons.Material.Filled.AddCircle" Class="mr-2" Color="Color.Primary" />
+                    新建标准牌号物理性能
                 </MudText>
             </CardHeaderContent>
-            <CardHeaderActions>
-                <MudButton Variant="Variant.Text" OnClick="GoBack">返回</MudButton>
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAll" Loading="@isSubmitting">
-                    保存
-                </MudButton>
-            </CardHeaderActions>
         </MudCardHeader>
 
         <MudCardContent>
-            <div class="d-flex justify-space-between align-center mb-3">
-                <MudText Typo="Typo.subtitle1">牌号物理性能列表</MudText>
-                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AddRow">添加行</MudButton>
-            </div>
+            <MudForm Validation="@(new Func<string?, string?>(ValidateStandardGrade))">
+                <MudGrid>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string"
+                                      Label="标准牌号 *"
+                                      @bind-Value="_form.StandardGrade"
+                                      Variant="Variant.Outlined"
+                                      Required="true"
+                                      RequiredError="标准牌号不能为空" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string"
+                                      Label="标准牌号类别"
+                                      @bind-Value="_form.StandardGradeCategory"
+                                      Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudSelect T="int"
+                                   @bind-Value="_nearGradeId"
+                                   @bind-Value:after="() => ApplyNearGrade(_nearGradeId)"
+                                   Label="近似牌号"
+                                   Variant="Variant.Outlined"
+                                   PopoverClass="near-grade-select-popover">
+                            <MudSelectItem Value="0">请选择</MudSelectItem>
+                            @foreach (var opt in _gradeOptions)
+                            {
+                                <MudSelectItem Value="@opt.Id">@GetNearGradeDisplay(opt)</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudNumericField T="decimal"
+                                         Label="密度 (g/cm³) *"
+                                         @bind-Value="_form.Density"
+                                         Variant="Variant.Outlined"
+                                         Format="G29"
+                                         HideSpinButtons="true"
+                                         Required="true"
+                                         RequiredError="密度必须大于0" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string"
+                                      Label="热处理温度"
+                                      @bind-Value="_form.HeatTreatmentTemp"
+                                      Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string"
+                                      Label="硬度HRC/HRB"
+                                      @bind-Value="_form.HardnessRockwell"
+                                      Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string"
+                                      Label="硬度(HV)"
+                                      @bind-Value="_form.HardnessVickers"
+                                      Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string"
+                                      Label="硬度(HB)"
+                                      @bind-Value="_form.HardnessBrinell"
+                                      Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string"
+                                      Label="抗拉强度(Rm)"
+                                      @bind-Value="_form.TensileStrength"
+                                      Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string"
+                                      Label="屈服强度Rp0.2"
+                                      @bind-Value="_form.YieldStrength02"
+                                      Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string"
+                                      Label="屈服强度Rp1.0"
+                                      @bind-Value="_form.YieldStrength10"
+                                      Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string"
+                                      Label="延伸率(A%)"
+                                      @bind-Value="_form.Elongation"
+                                      Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string"
+                                      Label="晶粒度"
+                                      @bind-Value="_form.GrainSize"
+                                      Variant="Variant.Outlined" />
+                    </MudItem>
+                </MudGrid>
 
-            <div id="grade-physical-property-create-table">
-            @if (rows.Count > 0)
-            {
-                <div style="overflow-x: auto;">
-                    <MudTable T="PhysicalPropertyRow" Items="@rows" Dense="true" Hover="true" Elevation="0" Class="auto-table">
-                        <HeaderContent>
-                            <MudTh Style="width:40px;">行号</MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:170px;">标准牌号<span class="required-star">*</span></div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:70px;">标准牌号类别</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:90px;">密度(g/cm³)<span class="required-star">*</span></div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:160px;">热处理温度</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:180px;">硬度HRC/HRB</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:190px;">硬度(HV)</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:180px;">硬度(HB)</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:130px;">抗拉强度(Rm)</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:90px;">屈服强度Rp0.2</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:90px;">屈服强度Rp1.0</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">延伸率(A%)</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:160px;">晶粒度</div></MudTh>
-                            <MudTh Style="width:50px;">操作</MudTh>
-                        </HeaderContent>
-                        <RowTemplate Context="row">
-                            <MudTd Class="text-center"><MudText Typo="Typo.body2">@row.Sequence</MudText></MudTd>
-                            <MudTd><MudTextField T="string" @bind-Value="row.StandardGrade" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
-                            <MudTd><MudTextField T="string" @bind-Value="row.StandardGradeCategory" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
-                            <MudTd Class="text-center">
-                                <MudNumericField T="decimal" @bind-Value="row.Density" Format="G29" Min="0" Dense="true" Variant="Variant.Outlined" Size="Size.Small" Style="width: 100px;" HideSpinButtons="true" />
-                            </MudTd>
-                            <MudTd Class="text-center"><MudTextField T="string" @bind-Value="row.HeatTreatmentTemp" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
-                            <MudTd Class="text-center"><MudTextField T="string" @bind-Value="row.HardnessRockwell" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
-                            <MudTd Class="text-center"><MudTextField T="string" @bind-Value="row.HardnessVickers" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
-                            <MudTd Class="text-center"><MudTextField T="string" @bind-Value="row.HardnessBrinell" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
-                            <MudTd Class="text-center"><MudTextField T="string" @bind-Value="row.TensileStrength" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
-                            <MudTd Class="text-center"><MudTextField T="string" @bind-Value="row.YieldStrength02" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
-                            <MudTd Class="text-center"><MudTextField T="string" @bind-Value="row.YieldStrength10" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
-                            <MudTd Class="text-center"><MudTextField T="string" @bind-Value="row.Elongation" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
-                            <MudTd Class="text-center"><MudTextField T="string" @bind-Value="row.GrainSize" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
-                            <MudTd>
-                                @if (rows.Count > 1)
-                                {
-                                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" Title="删除" OnClick="() => RemoveRow(row)" />
-                                }
-                            </MudTd>
-                        </RowTemplate>
-                    </MudTable>
-                </div>
-            }
-            </div>
+                <MudGrid Class="mt-4">
+                    <MudItem xs="12">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                                   OnClick="SaveAsync" Disabled="_isSaving"
+                                   StartIcon="@Icons.Material.Filled.Save"
+                                   Class="mr-2">
+                            @(_isSaving ? "保存中..." : "保存")
+                        </MudButton>
+                        <MudButton Variant="Variant.Text" Color="Color.Default"
+                                   OnClick="Cancel"
+                                   StartIcon="@Icons.Material.Filled.Cancel">
+                            取消
+                        </MudButton>
+                    </MudItem>
+                </MudGrid>
+            </MudForm>
         </MudCardContent>
     </MudCard>
 </MudContainer>
 
 @code {
-    private List<PhysicalPropertyRow> rows = new();
-    private bool isSubmitting;
-    private bool _isArrowNavSetup;
+    private bool _isSaving;
+    private int _nearGradeId;
+    private PhysicalPropertyForm _form = new();
+    private List<GradePhysicalPropertyDto> _gradeOptions = new();
 
-    private class PhysicalPropertyRow
+    private class PhysicalPropertyForm
     {
-        public int Sequence { get; set; }
         public string StandardGrade { get; set; } = string.Empty;
         public string? StandardGradeCategory { get; set; }
         public decimal Density { get; set; }
@@ -102,89 +155,132 @@
         public string? GrainSize { get; set; }
     }
 
-    protected override void OnInitialized()
+    private string? ValidateStandardGrade(string? value)
     {
-        AddRow();
+        if (string.IsNullOrWhiteSpace(value))
+            return "标准牌号不能为空";
+        return null;
     }
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    protected override async Task OnInitializedAsync()
     {
-        if (!_isArrowNavSetup)
+        await LoadGradeOptionsAsync();
+    }
+
+    // ========== 近似牌号 ==========
+
+    private async Task LoadGradeOptionsAsync()
+    {
+        try
         {
-            _isArrowNavSetup = true;
-            if (!await JS.InvokeAsync<bool>("enableTableArrowNav", "#grade-physical-property-create-table"))
-                _isArrowNavSetup = false;
+            var result = await GradePhysicalPropertyService.GetPagedAsync(new QueryParams
+            {
+                PageIndex = 1,
+                PageSize = 5000,
+                SortBy = "StandardGrade",
+                IsDescending = false
+            });
+            if (result.Success && result.Data != null)
+            {
+                _gradeOptions = result.Data.Items
+                    .OrderBy(g => g.StandardGrade, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(g => g.StandardGradeCategory, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+            }
         }
+        catch { }
     }
 
-    private void AddRow()
+    private static string GetNearGradeDisplay(GradePhysicalPropertyDto g) =>
+        string.IsNullOrWhiteSpace(g.StandardGradeCategory)
+            ? g.StandardGrade
+            : $"{g.StandardGrade}（{g.StandardGradeCategory}）";
+
+    /// <summary>
+    /// 选中近似牌号后复制除「标准牌号+标准牌号类别」外全部字段（填充后可再改）
+    /// </summary>
+    private void ApplyNearGrade(int gradeId)
     {
-        rows.Add(new PhysicalPropertyRow { Sequence = rows.Count + 1 });
+        if (gradeId <= 0) return;
+        var src = _gradeOptions.FirstOrDefault(g => g.Id == gradeId);
+        if (src == null) return;
+
+        _form.Density = src.Density;
+        _form.HeatTreatmentTemp = src.HeatTreatmentTemp;
+        _form.HardnessRockwell = src.HardnessRockwell;
+        _form.HardnessVickers = src.HardnessVickers;
+        _form.HardnessBrinell = src.HardnessBrinell;
+        _form.TensileStrength = src.TensileStrength;
+        _form.YieldStrength02 = src.YieldStrength02;
+        _form.YieldStrength10 = src.YieldStrength10;
+        _form.Elongation = src.Elongation;
+        _form.GrainSize = src.GrainSize;
     }
 
-    private void RemoveRow(PhysicalPropertyRow row)
+    private void ResetForm()
     {
-        if (rows.Count <= 1) { Snackbar.Add("至少保留一条记录", Severity.Warning); return; }
-        rows.Remove(row);
-        for (int i = 0; i < rows.Count; i++) rows[i].Sequence = i + 1;
+        _form = new PhysicalPropertyForm();
+        _nearGradeId = 0;
     }
 
-    private async Task SaveAll()
+    private async Task SaveAsync()
     {
+        if (_isSaving) return;
+
         var errors = new List<string>();
-        for (int i = 0; i < rows.Count; i++)
+        if (string.IsNullOrWhiteSpace(_form.StandardGrade))
+            errors.Add("标准牌号不能为空");
+        if (_form.Density <= 0)
+            errors.Add("密度必须大于0");
+        if (errors.Count > 0)
         {
-            var r = rows[i];
-            if (string.IsNullOrWhiteSpace(r.StandardGrade)) errors.Add($"行{i + 1}: 标准牌号不能为空");
-            if (r.Density <= 0) errors.Add($"行{i + 1}: 密度必须大于0");
+            Snackbar.Add(string.Join("；", errors), Severity.Warning);
+            return;
         }
-        if (errors.Any()) { Snackbar.Add(string.Join("；", errors), Severity.Warning); return; }
 
-        isSubmitting = true; StateHasChanged();
-        var successCount = 0;
-        var failCount = 0;
-        var failMessages = new List<string>();
+        _isSaving = true;
+        StateHasChanged();
 
-        for (int i = 0; i < rows.Count; i++)
+        try
         {
-            var r = rows[i];
             var request = new CreateGradePhysicalPropertyRequest
             {
-                StandardGrade = r.StandardGrade,
-                StandardGradeCategory = r.StandardGradeCategory,
-                Density = r.Density,
-                HeatTreatmentTemp = r.HeatTreatmentTemp,
-                HardnessRockwell = r.HardnessRockwell,
-                HardnessVickers = r.HardnessVickers,
-                HardnessBrinell = r.HardnessBrinell,
-                TensileStrength = r.TensileStrength,
-                YieldStrength02 = r.YieldStrength02,
-                YieldStrength10 = r.YieldStrength10,
-                Elongation = r.Elongation,
-                GrainSize = r.GrainSize
+                StandardGrade = _form.StandardGrade,
+                StandardGradeCategory = _form.StandardGradeCategory,
+                Density = _form.Density,
+                HeatTreatmentTemp = _form.HeatTreatmentTemp,
+                HardnessRockwell = _form.HardnessRockwell,
+                HardnessVickers = _form.HardnessVickers,
+                HardnessBrinell = _form.HardnessBrinell,
+                TensileStrength = _form.TensileStrength,
+                YieldStrength02 = _form.YieldStrength02,
+                YieldStrength10 = _form.YieldStrength10,
+                Elongation = _form.Elongation,
+                GrainSize = _form.GrainSize
             };
 
-            try
+            var result = await GradePhysicalPropertyService.CreateAsync(request);
+            if (result.Success)
             {
-                var result = await GradePhysicalPropertyService.CreateAsync(request);
-                if (result.Success) successCount++;
-                else { failCount++; failMessages.Add($"行{i + 1}: {result.Message}"); }
+                Snackbar.Add("创建成功，可继续录入下一条", Severity.Success);
+                ResetForm();
+                await LoadGradeOptionsAsync();
             }
-            catch (Exception ex) { failCount++; failMessages.Add($"行{i + 1}: {ErrorMessageHelper.ToChinese(ex)}"); }
+            else
+            {
+                Snackbar.Add(result.Message ?? "创建失败", Severity.Error);
+            }
         }
-
-        isSubmitting = false; StateHasChanged();
-
-        if (failCount == 0)
+        catch (Exception ex)
         {
-            Snackbar.Add($"成功创建 {successCount} 条记录", Severity.Success);
-            Navigation.NavigateTo("/grade-physical-properties");
+            Snackbar.Add($"创建失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
-        else
+        finally
         {
-            Snackbar.Add($"成功 {successCount} 条，失败 {failCount} 条：{string.Join("；", failMessages)}", Severity.Error);
+            _isSaving = false;
+            StateHasChanged();
         }
     }
 
-    private void GoBack() => Navigation.NavigateTo("/grade-physical-properties");
+    private void Cancel() => Navigation.NavigateTo("/grade-physical-properties");
 }

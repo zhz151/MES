@@ -164,3 +164,37 @@ public class UpdateFurnaceRegistrationRequest
     [MaxLength(500)]
     public string? Remark { get; set; }
 }
+
+/// <summary>化学成分符合性检查行（提交前确认用）</summary>
+public class FurnaceCompositionCheckRow
+{
+    /// <summary>行号（不传则由后端按顺序从 1 编号）</summary>
+    public int RowIndex { get; set; }
+
+    /// <summary>登记牌号</summary>
+    public string? RegisteredGrade { get; set; }
+
+    public decimal? Carbon { get; set; }
+    public decimal? Silicon { get; set; }
+    public decimal? Manganese { get; set; }
+    public decimal? Phosphorus { get; set; }
+    public decimal? Sulfur { get; set; }
+    public decimal? Nickel { get; set; }
+    public decimal? Chromium { get; set; }
+    public decimal? Molybdenum { get; set; }
+    public decimal? Copper { get; set; }
+    public decimal? Nitrogen { get; set; }
+    public decimal? Niobium { get; set; }
+    public decimal? Titanium { get; set; }
+    public decimal? Iron { get; set; }
+    public decimal? Aluminum { get; set; }
+    public decimal? Tungsten { get; set; }
+    public decimal? Vanadium { get; set; }
+}
+
+/// <summary>化学成分符合性检查结果（Messages 为空表示通过）</summary>
+public class FurnaceCompositionCheckResult
+{
+    public int RowIndex { get; set; }
+    public List<string> Messages { get; set; } = new();
+}

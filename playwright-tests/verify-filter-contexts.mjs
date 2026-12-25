@@ -30,7 +30,7 @@ const KNOWN_FILTER_CONTEXT_ENDPOINTS = new Set([
   'IntergranularCorrosionTest', 'MetallographicTest',
   'Ncr', 'PittingCorrosionTest', 'QualityInspectionRecord', 'TensileTest',
   'BatchPlan', 'WorkOrderSchedule',
-  'StandardRegister', 'ChemicalComposition', 'ChemicalValidationRule',
+  'StandardRegister',
   'GradeChemicalComposition', 'GradeMapping', 'GradePhysicalProperty',
   'StandardInspectionRequirement', 'SubStandardQuickView',
   'Warehouse',
@@ -102,8 +102,6 @@ const PAGE_CONTROLLER_MAP = {
   // ※ 2026-10-15：RawMaterialLockPlanAndExecution 页面已删除
   'WorkOrderSchedules': { controller: 'WorkOrderSchedule', filterContextEndpoint: true },
   // StandardRegister
-  'ChemicalCompositions': { controller: 'ChemicalComposition', filterContextEndpoint: true },
-  'ChemicalValidationRules': { controller: 'ChemicalValidationRule', filterContextEndpoint: true },
   'GradeChemicalCompositions': { controller: 'GradeChemicalComposition', filterContextEndpoint: true },
   'GradeMappings': { controller: 'GradeMapping', filterContextEndpoint: true },
   'GradePhysicalProperties': { controller: 'GradePhysicalProperty', filterContextEndpoint: true },

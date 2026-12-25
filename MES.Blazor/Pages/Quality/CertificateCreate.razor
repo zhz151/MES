@@ -296,6 +296,21 @@
                     <MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" Class="mr-1" />基本信息
                 </MudText>
 
+                <div class="list-toolbar mb-2">
+                    <div class="d-flex align-center">
+                        <ColumnDisplaySelect Columns="_cBasicColumns"
+                                             OnColumnToggle="OnContentColumnToggle"
+                                             OnMoveUp="MoveContentColumnUp"
+                                             OnMoveDown="MoveContentColumnDown" />
+                        <MudButton Variant="Variant.Text" Size="Size.Small"
+                                   Color="Color.Default"
+                                   StartIcon="@Icons.Material.Filled.RestartAlt"
+                                   OnClick="ResetContentBasicColumns" Class="ml-2">
+                            重置
+                        </MudButton>
+                    </div>
+                </div>
+
                 <MudTable
                           Items="@_basicInfoRows"
                           Dense="true"
@@ -303,49 +318,60 @@
                           Elevation="0"
                           Class="auto-table">
                     <HeaderContent>
-                        <MudTh>订单号</MudTh>
-                        <MudTh>工单号</MudTh>
-                        <MudTh>客户名称</MudTh>
-                        <MudTh>产品标准</MudTh>
-                        <MudTh>产品名称</MudTh>
-                        <MudTh>交货状态</MudTh>
-                        <MudTh>交态附录</MudTh>
+                        @foreach (var col in _cBasicVisibleColumns)
+                        {
+                            <MudTh>
+                                <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">@col.Label</div>
+                            </MudTh>
+                        }
                     </HeaderContent>
                     <RowTemplate Context="row">
-                        <MudTd>
-                            <MudTextField @bind-Value="_certOrderNo" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" ReadOnly="true" />
-                        </MudTd>
-                        <MudTd>
-                            <MudTextField @bind-Value="_certWorkOrderNo" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" ReadOnly="true" />
-                        </MudTd>
-                        <MudTd>
-                            <MudTextField @bind-Value="_certCustomerName" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
-                        </MudTd>
-                        <MudTd>
-                            <MudTextField @bind-Value="_certProductStandard" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
-                        </MudTd>
-                        <MudTd>
-                            <MudTextField @bind-Value="_certProductName" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
-                        </MudTd>
-                        <MudTd>
-                            <MudSelect T="DeliveryState?" @bind-Value="_certDeliveryStatus"
-                                       Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense">
-                                @foreach (var opt in DisplayHelper.GetEnumOptions<DeliveryState>())
+                        @foreach (var col in _cBasicVisibleColumns)
+                        {
+                            <MudTd>
+                                @if (col.Key == "OrderNo")
                                 {
-                                    <MudSelectItem Value="@((DeliveryState?)Enum.Parse<DeliveryState>(opt.Value))">@opt.Display</MudSelectItem>
+                                    <MudTextField @bind-Value="_certOrderNo" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" ReadOnly="true" />
                                 }
-                            </MudSelect>
-                        </MudTd>
-                        <MudTd>
-                            <MudSelect T="string" @bind-Value="_certDeliveryStateAppendix"
-                                       Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense">
-                                <MudSelectItem Value="@((string?)null)">（无）</MudSelectItem>
-                                @foreach (var opt in _appendixOptions)
+                                else if (col.Key == "WorkOrderNo")
                                 {
-                                    <MudSelectItem Value="@opt.Value">@opt.DisplayName</MudSelectItem>
+                                    <MudTextField @bind-Value="_certWorkOrderNo" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" ReadOnly="true" />
                                 }
-                            </MudSelect>
-                        </MudTd>
+                                else if (col.Key == "CustomerName")
+                                {
+                                    <MudTextField @bind-Value="_certCustomerName" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
+                                }
+                                else if (col.Key == "ProductStandard")
+                                {
+                                    <MudTextField @bind-Value="_certProductStandard" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
+                                }
+                                else if (col.Key == "ProductName")
+                                {
+                                    <MudTextField @bind-Value="_certProductName" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
+                                }
+                                else if (col.Key == "DeliveryStatus")
+                                {
+                                    <MudSelect T="DeliveryState?" @bind-Value="_certDeliveryStatus"
+                                               Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense">
+                                        @foreach (var opt in DisplayHelper.GetEnumOptions<DeliveryState>())
+                                        {
+                                            <MudSelectItem Value="@((DeliveryState?)Enum.Parse<DeliveryState>(opt.Value))">@opt.Display</MudSelectItem>
+                                        }
+                                    </MudSelect>
+                                }
+                                else if (col.Key == "DeliveryStateAppendix")
+                                {
+                                    <MudSelect T="string" @bind-Value="_certDeliveryStateAppendix"
+                                               Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense">
+                                        <MudSelectItem Value="@((string?)null)">（无）</MudSelectItem>
+                                        @foreach (var opt in _appendixOptions)
+                                        {
+                                            <MudSelectItem Value="@opt.Value">@opt.DisplayName</MudSelectItem>
+                                        }
+                                    </MudSelect>
+                                }
+                            </MudTd>
+                        }
                     </RowTemplate>
                 </MudTable>
 
@@ -359,6 +385,21 @@
                     <MudText Typo="Typo.body2" Color="Color.Secondary" Class="ml-2">(共 @_subItems.Count 项)</MudText>
                 </div>
 
+                <div class="list-toolbar mb-2">
+                    <div class="d-flex align-center">
+                        <ColumnDisplaySelect Columns="_cInvColumns"
+                                             OnColumnToggle="OnContentColumnToggle"
+                                             OnMoveUp="MoveContentColumnUp"
+                                             OnMoveDown="MoveContentColumnDown" />
+                        <MudButton Variant="Variant.Text" Size="Size.Small"
+                                   Color="Color.Default"
+                                   StartIcon="@Icons.Material.Filled.RestartAlt"
+                                   OnClick="ResetContentInventoryColumns" Class="ml-2">
+                            重置
+                        </MudButton>
+                    </div>
+                </div>
+
                 <MudTable
                           Items="@_subItems"
                           Dense="true"
@@ -368,15 +409,12 @@
                     <HeaderContent>
                         <MudTh Style="width:40px;">#</MudTh>
                         <MudTh Style="width:50px;">操作</MudTh>
-                        <MudTh>入库号</MudTh>
-                        <MudTh>生产批号</MudTh>
-                        <MudTh>炉号</MudTh>
-                        <MudTh>牌号</MudTh>
-                        <MudTh>规格</MudTh>
-                        <MudTh>长度</MudTh>
-                        <MudTh>支数</MudTh>
-                        <MudTh>米数</MudTh>
-                        <MudTh>重量</MudTh>
+                        @foreach (var col in _cInvVisibleColumns)
+                        {
+                            <MudTh>
+                                <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">@col.Label</div>
+                            </MudTh>
+                        }
                     </HeaderContent>
                     <RowTemplate Context="item">
                         <MudTd Class="text-center">@item.SeqNo</MudTd>
@@ -384,33 +422,47 @@
                             <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error"
                                            OnClick="@(() => RemoveSubItem(item))" />
                         </MudTd>
-                        <MudTd>
-                            <MudTextField @bind-Value="item.InventoryBatchNo" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
-                        </MudTd>
-                        <MudTd>
-                            <MudTextField @bind-Value="item.ProductionBatchNo" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
-                        </MudTd>
-                        <MudTd>
-                            <MudTextField @bind-Value="item.HeatNo" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
-                        </MudTd>
-                        <MudTd>
-                            <MudTextField @bind-Value="item.SteelGrade" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
-                        </MudTd>
-                        <MudTd>
-                            <MudTextField @bind-Value="item.Specification" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
-                        </MudTd>
-                        <MudTd>
-                            <MudTextField @bind-Value="item.LengthDesc" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
-                        </MudTd>
-                        <MudTd Class="text-center">
-                            <MudNumericField @bind-Value="item.Quantity" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" />
-                        </MudTd>
-                        <MudTd Class="text-center">
-                            <MudNumericField @bind-Value="item.Meters" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" />
-                        </MudTd>
-                        <MudTd Class="text-center">
-                            <MudNumericField @bind-Value="item.Weight" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" />
-                        </MudTd>
+                        @foreach (var col in _cInvVisibleColumns)
+                        {
+                            <MudTd Class="@col.GetAlignClass()">
+                                @if (col.Key == "InventoryBatchNo")
+                                {
+                                    <MudTextField @bind-Value="item.InventoryBatchNo" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
+                                }
+                                else if (col.Key == "ProductionBatchNo")
+                                {
+                                    <MudTextField @bind-Value="item.ProductionBatchNo" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
+                                }
+                                else if (col.Key == "HeatNo")
+                                {
+                                    <MudTextField @bind-Value="item.HeatNo" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
+                                }
+                                else if (col.Key == "SteelGrade")
+                                {
+                                    <MudTextField @bind-Value="item.SteelGrade" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
+                                }
+                                else if (col.Key == "Specification")
+                                {
+                                    <MudTextField @bind-Value="item.Specification" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
+                                }
+                                else if (col.Key == "LengthDesc")
+                                {
+                                    <MudTextField @bind-Value="item.LengthDesc" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
+                                }
+                                else if (col.Key == "Quantity")
+                                {
+                                    <MudNumericField @bind-Value="item.Quantity" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" />
+                                }
+                                else if (col.Key == "Meters")
+                                {
+                                    <MudNumericField @bind-Value="item.Meters" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" />
+                                }
+                                else if (col.Key == "Weight")
+                                {
+                                    <MudNumericField @bind-Value="item.Weight" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" />
+                                }
+                            </MudTd>
+                        }
                     </RowTemplate>
                 </MudTable>
 
@@ -419,32 +471,105 @@
                 <MudText Typo="Typo.subtitle1" Class="font-weight-bold mb-3">
                     <MudIcon Icon="@Icons.Material.Filled.Science" Size="Size.Small" Class="mr-1" />化学成分
                 </MudText>
+                <div class="list-toolbar mb-2">
+                    <div class="d-flex align-center">
+                        <ColumnDisplaySelect Columns="_cChemColumns"
+                                             OnColumnToggle="OnContentColumnToggle"
+                                             OnMoveUp="MoveContentColumnUp"
+                                             OnMoveDown="MoveContentColumnDown" />
+                        <MudButton Variant="Variant.Text" Size="Size.Small"
+                                   Color="Color.Default"
+                                   StartIcon="@Icons.Material.Filled.RestartAlt"
+                                   OnClick="ResetContentChemColumns" Class="ml-2">
+                            重置
+                        </MudButton>
+                    </div>
+                </div>
                 <MudTable Items="@_subItems" Dense="true" Hover="true" Elevation="0" Class="auto-table cert-equal-table">
                     <HeaderContent>
                         <MudTh Style="width:40px;">#</MudTh>
-                        <MudTh>C</MudTh><MudTh>Si</MudTh><MudTh>Mn</MudTh><MudTh>P</MudTh><MudTh>S</MudTh>
-                        <MudTh>Ni</MudTh><MudTh>Cr</MudTh><MudTh>Mo</MudTh><MudTh>Cu</MudTh><MudTh>N</MudTh>
-                        <MudTh>Nb</MudTh><MudTh>Ti</MudTh><MudTh>Fe</MudTh><MudTh>Al</MudTh><MudTh>W</MudTh><MudTh>V</MudTh><MudTh>PREN</MudTh>
+                        @foreach (var col in _cChemVisibleColumns)
+                        {
+                            <MudTh>
+                                <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">@col.Label</div>
+                            </MudTh>
+                        }
                     </HeaderContent>
                     <RowTemplate Context="item">
                         <MudTd Class="text-center">@item.SeqNo</MudTd>
-                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.ChemC" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.ChemSi" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.ChemMn" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.ChemP" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.ChemS" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.ChemNi" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.ChemCr" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.ChemMo" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.ChemCu" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.ChemN" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.ChemNb" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.ChemTi" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.ChemFe" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.ChemAl" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.ChemW" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.ChemV" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.ChemPREN" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
+                        @foreach (var col in _cChemVisibleColumns)
+                        {
+                            <MudTd Class="text-center">
+                                @if (col.Key == "ChemC")
+                                {
+                                    <MudNumericField @bind-Value="item.ChemC" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" />
+                                }
+                                else if (col.Key == "ChemSi")
+                                {
+                                    <MudNumericField @bind-Value="item.ChemSi" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" />
+                                }
+                                else if (col.Key == "ChemMn")
+                                {
+                                    <MudNumericField @bind-Value="item.ChemMn" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" />
+                                }
+                                else if (col.Key == "ChemP")
+                                {
+                                    <MudNumericField @bind-Value="item.ChemP" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" />
+                                }
+                                else if (col.Key == "ChemS")
+                                {
+                                    <MudNumericField @bind-Value="item.ChemS" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" />
+                                }
+                                else if (col.Key == "ChemNi")
+                                {
+                                    <MudNumericField @bind-Value="item.ChemNi" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" />
+                                }
+                                else if (col.Key == "ChemCr")
+                                {
+                                    <MudNumericField @bind-Value="item.ChemCr" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" />
+                                }
+                                else if (col.Key == "ChemMo")
+                                {
+                                    <MudNumericField @bind-Value="item.ChemMo" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" />
+                                }
+                                else if (col.Key == "ChemCu")
+                                {
+                                    <MudNumericField @bind-Value="item.ChemCu" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" />
+                                }
+                                else if (col.Key == "ChemN")
+                                {
+                                    <MudNumericField @bind-Value="item.ChemN" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" />
+                                }
+                                else if (col.Key == "ChemNb")
+                                {
+                                    <MudNumericField @bind-Value="item.ChemNb" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" />
+                                }
+                                else if (col.Key == "ChemTi")
+                                {
+                                    <MudNumericField @bind-Value="item.ChemTi" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" />
+                                }
+                                else if (col.Key == "ChemFe")
+                                {
+                                    <MudNumericField @bind-Value="item.ChemFe" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" />
+                                }
+                                else if (col.Key == "ChemAl")
+                                {
+                                    <MudNumericField @bind-Value="item.ChemAl" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" />
+                                }
+                                else if (col.Key == "ChemW")
+                                {
+                                    <MudNumericField @bind-Value="item.ChemW" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" />
+                                }
+                                else if (col.Key == "ChemV")
+                                {
+                                    <MudNumericField @bind-Value="item.ChemV" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" />
+                                }
+                                else if (col.Key == "ChemPREN")
+                                {
+                                    <MudNumericField @bind-Value="item.ChemPREN" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" />
+                                }
+                            </MudTd>
+                        }
                     </RowTemplate>
                 </MudTable>
 
@@ -453,23 +578,73 @@
                 <MudText Typo="Typo.subtitle1" Class="font-weight-bold mb-3">
                     <MudIcon Icon="@Icons.Material.Filled.FactCheck" Size="Size.Small" Class="mr-1" />成品检验
                 </MudText>
+                <div class="list-toolbar mb-2">
+                    <div class="d-flex align-center">
+                        <ColumnDisplaySelect Columns="_cInspColumns"
+                                             OnColumnToggle="OnContentColumnToggle"
+                                             OnMoveUp="MoveContentColumnUp"
+                                             OnMoveDown="MoveContentColumnDown" />
+                        <MudButton Variant="Variant.Text" Size="Size.Small"
+                                   Color="Color.Default"
+                                   StartIcon="@Icons.Material.Filled.RestartAlt"
+                                   OnClick="ResetContentInspectionColumns" Class="ml-2">
+                            重置
+                        </MudButton>
+                    </div>
+                </div>
                 <MudTable Items="@_subItems" Dense="true" Hover="true" Elevation="0" Class="auto-table cert-equal-table">
                     <HeaderContent>
                         <MudTh Style="width:40px;">#</MudTh>
-                        <MudTh>PMI</MudTh><MudTh>表检</MudTh><MudTh>尺寸</MudTh><MudTh>内窥</MudTh>
-                        <MudTh>水压</MudTh><MudTh>水下气压</MudTh><MudTh>涡流</MudTh><MudTh>超声波</MudTh><MudTh>渗透</MudTh>
+                        @foreach (var col in _cInspVisibleColumns)
+                        {
+                            <MudTh>
+                                <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">@col.Label</div>
+                            </MudTh>
+                        }
                     </HeaderContent>
                     <RowTemplate Context="item">
                         <MudTd Class="text-center">@item.SeqNo</MudTd>
-                        <MudTd><MudTextField @bind-Value="item.InspPMI" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
-                        <MudTd><MudTextField @bind-Value="item.InspVisual" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
-                        <MudTd><MudTextField @bind-Value="item.InspDimension" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
-                        <MudTd><MudTextField @bind-Value="item.InspEndoscopy" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
-                        <MudTd><MudTextField @bind-Value="item.InspHydro" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
-                        <MudTd><MudTextField @bind-Value="item.InspUnderwaterPneumatic" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
-                        <MudTd><MudTextField @bind-Value="item.InspEddyCurrent" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
-                        <MudTd><MudTextField @bind-Value="item.InspUltrasonic" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
-                        <MudTd><MudTextField @bind-Value="item.InspPortDye" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
+                        @foreach (var col in _cInspVisibleColumns)
+                        {
+                            <MudTd>
+                                @if (col.Key == "InspPMI")
+                                {
+                                    <MudTextField @bind-Value="item.InspPMI" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
+                                }
+                                else if (col.Key == "InspVisual")
+                                {
+                                    <MudTextField @bind-Value="item.InspVisual" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
+                                }
+                                else if (col.Key == "InspDimension")
+                                {
+                                    <MudTextField @bind-Value="item.InspDimension" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
+                                }
+                                else if (col.Key == "InspEndoscopy")
+                                {
+                                    <MudTextField @bind-Value="item.InspEndoscopy" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
+                                }
+                                else if (col.Key == "InspHydro")
+                                {
+                                    <MudTextField @bind-Value="item.InspHydro" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
+                                }
+                                else if (col.Key == "InspUnderwaterPneumatic")
+                                {
+                                    <MudTextField @bind-Value="item.InspUnderwaterPneumatic" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
+                                }
+                                else if (col.Key == "InspEddyCurrent")
+                                {
+                                    <MudTextField @bind-Value="item.InspEddyCurrent" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
+                                }
+                                else if (col.Key == "InspUltrasonic")
+                                {
+                                    <MudTextField @bind-Value="item.InspUltrasonic" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
+                                }
+                                else if (col.Key == "InspPortDye")
+                                {
+                                    <MudTextField @bind-Value="item.InspPortDye" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
+                                }
+                            </MudTd>
+                        }
                     </RowTemplate>
                 </MudTable>
 
@@ -478,38 +653,109 @@
                 <MudText Typo="Typo.subtitle1" Class="font-weight-bold mb-3">
                     <MudIcon Icon="@Icons.Material.Filled.Biotech" Size="Size.Small" Class="mr-1" />理化性能
                 </MudText>
+                <div class="list-toolbar mb-2">
+                    <div class="d-flex align-center">
+                        <ColumnDisplaySelect Columns="_cPhysColumns"
+                                             OnColumnToggle="OnContentColumnToggle"
+                                             OnMoveUp="MoveContentColumnUp"
+                                             OnMoveDown="MoveContentColumnDown" />
+                        <MudButton Variant="Variant.Text" Size="Size.Small"
+                                   Color="Color.Default"
+                                   StartIcon="@Icons.Material.Filled.RestartAlt"
+                                   OnClick="ResetContentPhysicalColumns" Class="ml-2">
+                            重置
+                        </MudButton>
+                    </div>
+                </div>
                 <MudTable Items="@_subItems" Dense="true" Hover="true" Elevation="0" Class="auto-table cert-equal-table">
                     <HeaderContent>
                         <MudTh Style="width:40px;">#</MudTh>
-                        <MudTh>抗拉强度₁</MudTh><MudTh>抗拉强度₂</MudTh>
-                        <MudTh>屈服Rp0.2₁</MudTh><MudTh>屈服Rp0.2₂</MudTh>
-                        <MudTh>屈服Rp1.0₁</MudTh><MudTh>屈服Rp1.0₂</MudTh>
-                        <MudTh>伸长率₁</MudTh><MudTh>伸长率₂</MudTh>
-                        <MudTh>硬度₁</MudTh><MudTh>硬度₂</MudTh>
-                        <MudTh>晶粒度₁</MudTh><MudTh>晶粒度₂</MudTh>
-                        <MudTh>铁素体₁</MudTh><MudTh>铁素体₂</MudTh>
-                        <MudTh>扩口</MudTh><MudTh>压扁</MudTh><MudTh>晶间腐蚀</MudTh><MudTh>点蚀</MudTh>
+                        @foreach (var col in _cPhysVisibleColumns)
+                        {
+                            <MudTh>
+                                <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">@col.Label</div>
+                            </MudTh>
+                        }
                     </HeaderContent>
                     <RowTemplate Context="item">
                         <MudTd Class="text-center">@item.SeqNo</MudTd>
-                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.TensileStrength_1" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.TensileStrength_2" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.YieldRp02_1" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.YieldRp02_2" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.YieldRp10_1" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.YieldRp10_2" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.Elongation_1" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.Elongation_2" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                        <MudTd Class="text-center"><MudTextField @bind-Value="item.Hardness_1" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
-                        <MudTd Class="text-center"><MudTextField @bind-Value="item.Hardness_2" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
-                        <MudTd Class="text-center"><MudTextField @bind-Value="item.GrainSize_1" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
-                        <MudTd Class="text-center"><MudTextField @bind-Value="item.GrainSize_2" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
-                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.FerriteContent_1" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                        <MudTd Class="text-center"><MudNumericField @bind-Value="item.FerriteContent_2" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /></MudTd>
-                        <MudTd><MudTextField @bind-Value="item.FlaringResult" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
-                        <MudTd><MudTextField @bind-Value="item.FlatteningResult" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
-                        <MudTd><MudTextField @bind-Value="item.IntergranularResult" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
-                        <MudTd><MudTextField @bind-Value="item.PittingResult" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" /></MudTd>
+                        @foreach (var col in _cPhysVisibleColumns)
+                        {
+                            <MudTd Class="@col.GetAlignClass()">
+                                @if (col.Key == "TensileStrength_1")
+                                {
+                                    <MudNumericField @bind-Value="item.TensileStrength_1" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" />
+                                }
+                                else if (col.Key == "TensileStrength_2")
+                                {
+                                    <MudNumericField @bind-Value="item.TensileStrength_2" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" />
+                                }
+                                else if (col.Key == "YieldRp02_1")
+                                {
+                                    <MudNumericField @bind-Value="item.YieldRp02_1" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" />
+                                }
+                                else if (col.Key == "YieldRp02_2")
+                                {
+                                    <MudNumericField @bind-Value="item.YieldRp02_2" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" />
+                                }
+                                else if (col.Key == "YieldRp10_1")
+                                {
+                                    <MudNumericField @bind-Value="item.YieldRp10_1" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" />
+                                }
+                                else if (col.Key == "YieldRp10_2")
+                                {
+                                    <MudNumericField @bind-Value="item.YieldRp10_2" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" />
+                                }
+                                else if (col.Key == "Elongation_1")
+                                {
+                                    <MudNumericField @bind-Value="item.Elongation_1" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" />
+                                }
+                                else if (col.Key == "Elongation_2")
+                                {
+                                    <MudNumericField @bind-Value="item.Elongation_2" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" />
+                                }
+                                else if (col.Key == "Hardness_1")
+                                {
+                                    <MudTextField @bind-Value="item.Hardness_1" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
+                                }
+                                else if (col.Key == "Hardness_2")
+                                {
+                                    <MudTextField @bind-Value="item.Hardness_2" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
+                                }
+                                else if (col.Key == "GrainSize_1")
+                                {
+                                    <MudTextField @bind-Value="item.GrainSize_1" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
+                                }
+                                else if (col.Key == "GrainSize_2")
+                                {
+                                    <MudTextField @bind-Value="item.GrainSize_2" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
+                                }
+                                else if (col.Key == "FerriteContent_1")
+                                {
+                                    <MudNumericField @bind-Value="item.FerriteContent_1" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" />
+                                }
+                                else if (col.Key == "FerriteContent_2")
+                                {
+                                    <MudNumericField @bind-Value="item.FerriteContent_2" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" />
+                                }
+                                else if (col.Key == "FlaringResult")
+                                {
+                                    <MudTextField @bind-Value="item.FlaringResult" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
+                                }
+                                else if (col.Key == "FlatteningResult")
+                                {
+                                    <MudTextField @bind-Value="item.FlatteningResult" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
+                                }
+                                else if (col.Key == "IntergranularResult")
+                                {
+                                    <MudTextField @bind-Value="item.IntergranularResult" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
+                                }
+                                else if (col.Key == "PittingResult")
+                                {
+                                    <MudTextField @bind-Value="item.PittingResult" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
+                                }
+                            </MudTd>
+                        }
                     </RowTemplate>
                 </MudTable>
             }

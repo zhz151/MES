@@ -4,6 +4,7 @@
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
+@inject ColumnPrefsService ColumnPrefs
 @attribute [Authorize(Roles = Roles.Policies.OrderEdit)]
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4">
@@ -30,107 +31,124 @@
             </div>
 
             <div id="customers-create-table">
+            <div class="list-toolbar mb-2"><div class="d-flex align-center">
+                <ColumnDisplaySelect Columns="_allColumns" OnColumnToggle="OnColumnToggle" OnMoveUp="MoveColumnUp" OnMoveDown="MoveColumnDown" />
+                <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Default" StartIcon="@Icons.Material.Filled.RestartAlt" OnClick="ResetColumnDisplay" Class="ml-2">重置</MudButton>
+            </div></div>
             @if (rows.Count == 0)
             {
             }
             else
             {
                 <div style="overflow-x: auto;">
-                    <MudTable T="CustomerRow" Items="@rows" Dense="true" Hover="true" Elevation="0" Class="auto-table">
+                    <MudTable T="CustomerRow" Items="@rows" Dense="true" Hover="true" Elevation="0" Class="mt-0 auto-table">
                         <HeaderContent>
-                            <MudTh Style="width:50px;">行号</MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">业务员<span class="required-star">*</span></div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">业务类型<span class="required-star">*</span></div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">客户简称<span class="required-star">*</span></div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:240px;">客户单位<span class="required-star">*</span></div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:240px;">最终用户</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">联系人</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">联系电话</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">联系地址</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:240px;">备注</div></MudTh>
+                            @foreach (var col in _visibleColumns)
+                            {
+                                <MudTh>
+                                    <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">@col.Label
+                                        @if (col.IsRequired) { <span class="required-star">*</span> }
+                                    </div>
+                                </MudTh>
+                            }
                             <MudTh Style="width:60px;">操作</MudTh>
                         </HeaderContent>
                         <RowTemplate Context="row">
-                            <MudTd Class="text-center">
-                                <MudText Typo="Typo.body2">@row.Sequence</MudText>
-                            </MudTd>
-                            <MudTd>
-                                <MudTextField T="string"
-                                              @bind-Value="row.Salesman"
-                                              Dense="true"
-                                              Variant="Variant.Outlined"
-                                              Size="Size.Small"
-                                              />
-                            </MudTd>
-                            <MudTd>
-                                <MudSelect T="string"
-                                           @bind-Value="row.BusinessType"
-                                           Dense="true"
-                                           Variant="Variant.Outlined"
-                                           Size="Size.Small"
-                                           AnchorOrigin="Origin.BottomCenter">
-                                    @foreach (var opt in DisplayHelper.GetEnumOptions<CustomerBusinessType>())
+                            @foreach (var col in _visibleColumns)
+                            {
+                                <MudTd Class="@(col.Key == "Sequence" ? "text-center" : col.GetAlignClass())">
+                                    @if (col.Key == "Sequence")
                                     {
-                                        <MudSelectItem T="string" Value="@opt.Value">@opt.Display</MudSelectItem>
+                                        <MudText Typo="Typo.body2">@row.Sequence</MudText>
                                     }
-                                </MudSelect>
-                            </MudTd>
-                            <MudTd>
-                                <MudTextField T="string"
-                                              @bind-Value="row.CustomerShortName"
-                                              Dense="true"
-                                              Variant="Variant.Outlined"
-                                              Size="Size.Small"
-                                              />
-                            </MudTd>
-                            <MudTd>
-                                <MudTextField T="string"
-                                              @bind-Value="row.CustomerUnit"
-                                              Dense="true"
-                                              Variant="Variant.Outlined"
-                                              Size="Size.Small"
-                                              />
-                            </MudTd>
-                            <MudTd>
-                                <MudTextField T="string"
-                                              @bind-Value="row.EndCustomer"
-                                              Dense="true"
-                                              Variant="Variant.Outlined"
-                                              Size="Size.Small"
-                                              />
-                            </MudTd>
-                            <MudTd>
-                                <MudTextField T="string"
-                                              @bind-Value="row.ContactPerson"
-                                              Dense="true"
-                                              Variant="Variant.Outlined"
-                                              Size="Size.Small"
-                                              />
-                            </MudTd>
-                            <MudTd>
-                                <MudTextField T="string"
-                                              @bind-Value="row.ContactPhone"
-                                              Dense="true"
-                                              Variant="Variant.Outlined"
-                                              Size="Size.Small"
-                                              />
-                            </MudTd>
-                            <MudTd>
-                                <MudTextField T="string"
-                                              @bind-Value="row.Address"
-                                              Dense="true"
-                                              Variant="Variant.Outlined"
-                                              Size="Size.Small"
-                                              />
-                            </MudTd>
-                            <MudTd>
-                                <MudTextField T="string"
-                                              @bind-Value="row.Remark"
-                                              Dense="true"
-                                              Variant="Variant.Outlined"
-                                              Size="Size.Small"
-                                              />
-                            </MudTd>
+                                    else if (col.Key == "Salesman")
+                                    {
+                                        <MudTextField T="string"
+                                                      @bind-Value="row.Salesman"
+                                                      Dense="true"
+                                                      Variant="Variant.Outlined"
+                                                      Size="Size.Small"
+                                                      />
+                                    }
+                                    else if (col.Key == "BusinessType")
+                                    {
+                                        <MudSelect T="string"
+                                                   @bind-Value="row.BusinessType"
+                                                   Dense="true"
+                                                   Variant="Variant.Outlined"
+                                                   Size="Size.Small"
+                                                   AnchorOrigin="Origin.BottomCenter">
+                                            @foreach (var opt in DisplayHelper.GetEnumOptions<CustomerBusinessType>())
+                                            {
+                                                <MudSelectItem T="string" Value="@opt.Value">@opt.Display</MudSelectItem>
+                                            }
+                                        </MudSelect>
+                                    }
+                                    else if (col.Key == "CustomerShortName")
+                                    {
+                                        <MudTextField T="string"
+                                                      @bind-Value="row.CustomerShortName"
+                                                      Dense="true"
+                                                      Variant="Variant.Outlined"
+                                                      Size="Size.Small"
+                                                      />
+                                    }
+                                    else if (col.Key == "CustomerUnit")
+                                    {
+                                        <MudTextField T="string"
+                                                      @bind-Value="row.CustomerUnit"
+                                                      Dense="true"
+                                                      Variant="Variant.Outlined"
+                                                      Size="Size.Small"
+                                                      />
+                                    }
+                                    else if (col.Key == "EndCustomer")
+                                    {
+                                        <MudTextField T="string"
+                                                      @bind-Value="row.EndCustomer"
+                                                      Dense="true"
+                                                      Variant="Variant.Outlined"
+                                                      Size="Size.Small"
+                                                      />
+                                    }
+                                    else if (col.Key == "ContactPerson")
+                                    {
+                                        <MudTextField T="string"
+                                                      @bind-Value="row.ContactPerson"
+                                                      Dense="true"
+                                                      Variant="Variant.Outlined"
+                                                      Size="Size.Small"
+                                                      />
+                                    }
+                                    else if (col.Key == "ContactPhone")
+                                    {
+                                        <MudTextField T="string"
+                                                      @bind-Value="row.ContactPhone"
+                                                      Dense="true"
+                                                      Variant="Variant.Outlined"
+                                                      Size="Size.Small"
+                                                      />
+                                    }
+                                    else if (col.Key == "Address")
+                                    {
+                                        <MudTextField T="string"
+                                                      @bind-Value="row.Address"
+                                                      Dense="true"
+                                                      Variant="Variant.Outlined"
+                                                      Size="Size.Small"
+                                                      />
+                                    }
+                                    else if (col.Key == "Remark")
+                                    {
+                                        <MudTextField T="string"
+                                                      @bind-Value="row.Remark"
+                                                      Dense="true"
+                                                      Variant="Variant.Outlined"
+                                                      Size="Size.Small"
+                                                      />
+                                    }
+                                </MudTd>
+                            }
                             <MudTd>
                                 @if (rows.Count > 1)
                                 {
@@ -154,6 +172,76 @@
     private bool isSubmitting;
     private bool _isArrowNavSetup;
 
+    // ========== 列显示管理 ==========
+
+    private const string ColumnPrefsKey = "customer_create";
+    private List<ColumnDef> _allColumns = new();
+    private List<ColumnDef> _visibleColumns => _allColumns.Where(c => c.Visible).ToList();
+
+    private static List<ColumnDef> GetAllColumnDefs() => new()
+    {
+        new() { Key = "Sequence",          Width = "60", Label = "行号" },
+        new() { Key = "Salesman",          Width = "60", Label = "业务员",     IsRequired = true },
+        new() { Key = "BusinessType",      Width = "60", Label = "业务类型",   IsRequired = true },
+        new() { Key = "CustomerShortName", Width = "60", Label = "客户简称",   IsRequired = true },
+        new() { Key = "CustomerUnit",      Width = "60", Label = "客户单位",   IsRequired = true },
+        new() { Key = "EndCustomer",       Width = "60", Label = "最终用户" },
+        new() { Key = "ContactPerson",     Width = "60", Label = "联系人" },
+        new() { Key = "ContactPhone",      Width = "60", Label = "联系电话" },
+        new() { Key = "Address",           Width = "60", Label = "联系地址" },
+        new() { Key = "Remark",            Width = "60", Label = "备注" },
+    };
+
+    private async Task InitColumnsAsync()
+    {
+        _allColumns = GetAllColumnDefs();
+        var saved = await ColumnPrefs.LoadAsync(ColumnPrefsKey, null);
+        if (saved.Count > 0)
+        {
+            foreach (var s in saved)
+            {
+                var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (match != null)
+                {
+                    match.Visible = s.Visible;
+                    match.UserWidth = s.UserWidth;
+                }
+            }
+            var reordered = new List<ColumnDef>();
+            foreach (var s in saved)
+            {
+                var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (match != null && !reordered.Contains(match))
+                    reordered.Add(match);
+            }
+            foreach (var c in _allColumns)
+            {
+                if (!reordered.Contains(c))
+                    reordered.Add(c);
+            }
+            _allColumns = reordered;
+        }
+    }
+
+    private async Task OnColumnToggle(ColumnDef col) => await SaveColumnPrefs();
+
+    private async Task SaveColumnPrefs()
+    {
+        await ColumnPrefs.SaveAsync(ColumnPrefsKey, null, _allColumns);
+    }
+
+    private async Task ResetColumnDisplay()
+    {
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
+        await SaveColumnPrefs();
+    }
+
+    private async Task MoveColumnUp(ColumnDef col) => await SaveColumnPrefs();
+
+    private async Task MoveColumnDown(ColumnDef col) => await SaveColumnPrefs();
+
     private class CustomerRow
     {
         public int Sequence { get; set; }
@@ -169,8 +257,9 @@
         public string? Remark { get; set; }
     }
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
+        await InitColumnsAsync();
         AddRow();
     }
 

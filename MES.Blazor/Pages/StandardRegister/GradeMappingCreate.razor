@@ -1,259 +1,275 @@
 @page "/grade-mappings/create"
+@using MES.Core.Models
 @inject GradeMappingService GradeMappingService
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
-@inject IJSRuntime JS
 @attribute [Authorize(Roles = Roles.Policies.StandardEdit)]
 
-<MudContainer MaxWidth="MaxWidth.False" Class="mt-4">
+<MudContainer MaxWidth="MaxWidth.False" Class="mt-4 pl-0">
     <MudCard>
         <MudCardHeader>
             <CardHeaderContent>
                 <MudText Typo="Typo.h5" Class="font-weight-bold">
-                    <MudIcon Icon="@Icons.Material.Filled.Add" Class="mr-2" Color="Color.Primary" />
-                    新建工厂牌号对照
+                    <MudIcon Icon="@Icons.Material.Filled.AddCircle" Class="mr-2" Color="Color.Primary" />
+                    新建工厂牌号
                 </MudText>
             </CardHeaderContent>
-            <CardHeaderActions>
-                <MudButton Variant="Variant.Text" OnClick="GoBack">返回</MudButton>
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAll" Loading="@isSubmitting">
-                    保存
-                </MudButton>
-            </CardHeaderActions>
         </MudCardHeader>
 
         <MudCardContent>
-            <div class="d-flex justify-space-between align-center mb-3">
-                <MudText Typo="Typo.subtitle1">工厂牌号对照列表</MudText>
-                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AddRow">添加牌号</MudButton>
-            </div>
+            <MudForm Validation="@(new Func<string?, string?>(ValidateStandardGrade))">
+                <MudGrid>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string"
+                                      Label="标准牌号 *"
+                                      @bind-Value="_form.StandardGrade"
+                                      Variant="Variant.Outlined"
+                                      Required="true"
+                                      RequiredError="标准牌号不能为空" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string"
+                                      Label="标准牌号类别"
+                                      @bind-Value="_form.StandardGradeCategory"
+                                      Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string"
+                                      Label="工厂牌号 *"
+                                      @bind-Value="_form.PlantGrade"
+                                      Variant="Variant.Outlined"
+                                      Required="true"
+                                      RequiredError="工厂牌号不能为空" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudSelect T="int"
+                                   @bind-Value="_nearGradeId"
+                                   @bind-Value:after="() => ApplyNearGrade(_nearGradeId)"
+                                   Label="近似牌号"
+                                   Variant="Variant.Outlined"
+                                   PopoverClass="near-grade-select-popover">
+                            <MudSelectItem Value="0">请选择</MudSelectItem>
+                            @foreach (var opt in _gradeOptions)
+                            {
+                                <MudSelectItem Value="@opt.Id">@GetNearGradeDisplay(opt)</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudNumericField T="decimal"
+                                         Label="密度 (g/cm³) *"
+                                         @bind-Value="_form.Density"
+                                         Variant="Variant.Outlined"
+                                         Format="G29"
+                                         HideSpinButtons="true"
+                                         Required="true"
+                                         RequiredError="密度必须大于0" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudCheckBox T="bool" Label="特殊材料" @bind-Value="_form.SpecialMaterial" Color="Color.Primary" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string"
+                                      Label="钢性"
+                                      @bind-Value="_form.SteelProperty"
+                                      Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string"
+                                      Label="热处理温度"
+                                      @bind-Value="_form.HeatTreatment"
+                                      Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudNumericField T="decimal?"
+                                         Label="建议固溶温度 (℃)"
+                                         @bind-Value="_form.SuggestedSolutionTemp"
+                                         Variant="Variant.Outlined"
+                                         Format="G29"
+                                         HideSpinButtons="true" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string"
+                                      Label="特殊注意事项"
+                                      @bind-Value="_form.SpecialNote"
+                                      Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string"
+                                      Label="备注"
+                                      @bind-Value="_form.Remark"
+                                      Variant="Variant.Outlined" />
+                    </MudItem>
+                </MudGrid>
 
-            <div id="grade-mappings-create-table">
-            @if (rows.Count == 0)
-            {
-            }
-            else
-            {
-                <div style="overflow-x: auto;">
-                    <MudTable T="GradeMappingRow" Items="@rows" Dense="true" Hover="true" Elevation="0" Class="auto-table">
-                        <HeaderContent>
-                            <MudTh Style="width:50px;">行号</MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:170px;">标准牌号<span class="required-star">*</span></div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:70px;">标准牌号类别</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">工厂牌号<span class="required-star">*</span></div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:90px;">密度 (g/cm³)<span class="required-star">*</span></div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">特殊材料</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:90px;">钢性</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:160px;">热处理温度</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">建议固溶温度 (℃)</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:240px;">特殊注意事项</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:240px;">备注</div></MudTh>
-                            <MudTh Style="width:60px;">操作</MudTh>
-                        </HeaderContent>
-                        <RowTemplate Context="row">
-                            <MudTd Class="text-center">
-                                <MudText Typo="Typo.body2">@row.Sequence</MudText>
-                            </MudTd>
-                            <MudTd>
-                                <MudTextField T="string"
-                                              @bind-Value="row.StandardGrade"
-                                              Dense="true"
-                                              Variant="Variant.Outlined"
-                                              Size="Size.Small"
-                                              />
-                            </MudTd>
-                            <MudTd>
-                                <MudTextField T="string"
-                                              @bind-Value="row.StandardGradeCategory"
-                                              Dense="true"
-                                              Variant="Variant.Outlined"
-                                              Size="Size.Small"
-                                              />
-                            </MudTd>
-                            <MudTd>
-                                <MudTextField T="string"
-                                              @bind-Value="row.PlantGrade"
-                                              Dense="true"
-                                              Variant="Variant.Outlined"
-                                              Size="Size.Small"
-                                              />
-                            </MudTd>
-                            <MudTd Class="text-center">
-                                <MudNumericField T="decimal"
-                                                 @bind-Value="row.Density"
-                                                 Format="G29"
-                                                 Min="0"
-                                                 Dense="true"
-                                                 Variant="Variant.Outlined"
-                                                 Size="Size.Small"
-                                                 Style="width: 110px;"
-                                                 HideSpinButtons="true" />
-                            </MudTd>
-                            <MudTd>
-                                <MudCheckBox @bind-Value="row.SpecialMaterial" />
-                            </MudTd>
-                            <MudTd>
-                                <MudText Typo="Typo.body2">@row.SteelProperty</MudText>
-                            </MudTd>
-                            <MudTd Class="text-center">
-                                <MudTextField T="string"
-                                              @bind-Value="row.HeatTreatment"
-                                              Dense="true"
-                                              Variant="Variant.Outlined"
-                                              Size="Size.Small"
-                                              />
-                            </MudTd>
-                            <MudTd Class="text-center">
-                                <MudText Typo="Typo.body2">@(row.SuggestedSolutionTemp?.ToString("G29") ?? "-")</MudText>
-                            </MudTd>
-                            <MudTd>
-                                <MudTextField T="string"
-                                              @bind-Value="row.SpecialNote"
-                                              Dense="true"
-                                              Variant="Variant.Outlined"
-                                              Size="Size.Small"
-                                              />
-                            </MudTd>
-                            <MudTd>
-                                <MudTextField T="string"
-                                              @bind-Value="row.Remark"
-                                              Dense="true"
-                                              Variant="Variant.Outlined"
-                                              Size="Size.Small"
-                                              />
-                            </MudTd>
-                            <MudTd>
-                                @if (rows.Count > 1)
-                                {
-                                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Title="删除"
-                                                   Color="Color.Error"
-                                                   Size="Size.Small"
-                                                   OnClick="() => RemoveRow(row)" />
-                                }
-                            </MudTd>
-                        </RowTemplate>
-                    </MudTable>
-                </div>
-            }
-            </div>
+                <MudGrid Class="mt-4">
+                    <MudItem xs="12">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                                   OnClick="SaveAsync" Disabled="_isSaving"
+                                   StartIcon="@Icons.Material.Filled.Save"
+                                   Class="mr-2">
+                            @(_isSaving ? "保存中..." : "保存")
+                        </MudButton>
+                        <MudButton Variant="Variant.Text" Color="Color.Default"
+                                   OnClick="Cancel"
+                                   StartIcon="@Icons.Material.Filled.Cancel">
+                            取消
+                        </MudButton>
+                    </MudItem>
+                </MudGrid>
+            </MudForm>
         </MudCardContent>
     </MudCard>
 </MudContainer>
 
 @code {
-    private List<GradeMappingRow> rows = new();
-    private bool isSubmitting;
-    private bool _isArrowNavSetup;
+    private bool _isSaving;
+    private int _nearGradeId;
+    private GradeMappingForm _form = new();
+    private List<StandardGradeMappingDto> _gradeOptions = new();
 
-    private class GradeMappingRow
+    private class GradeMappingForm
     {
-        public int Sequence { get; set; }
         public string StandardGrade { get; set; } = string.Empty;
         public string? StandardGradeCategory { get; set; }
         public string PlantGrade { get; set; } = string.Empty;
         public decimal Density { get; set; }
         public bool SpecialMaterial { get; set; }
-        public string SteelProperty => ComputeSteelProperty(PlantGrade);
+        public string? SteelProperty { get; set; }
         public string? HeatTreatment { get; set; }
-        /// <summary>建议固溶温度 — 由热处理温度区间实时取中值（只读展示，落库由服务端同口径计算）</summary>
-        public decimal? SuggestedSolutionTemp => SolutionTemperatureHelper.GetMidpoint(HeatTreatment);
+        public decimal? SuggestedSolutionTemp { get; set; }
         public string? SpecialNote { get; set; }
         public string? Remark { get; set; }
     }
 
-    private static string ComputeSteelProperty(string plantGrade)
+    private string? ValidateStandardGrade(string? value)
     {
-        if (string.IsNullOrWhiteSpace(plantGrade)) return "镍基合金";
-        var firstChar = plantGrade.Trim()[0];
-        return firstChar switch
-        {
-            '3' or '9' => "奥氏体",
-            '2' => "双相钢",
-            _ => "镍基合金"
-        };
+        if (string.IsNullOrWhiteSpace(value))
+            return "标准牌号不能为空";
+        return null;
     }
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
-        AddRow();
+        await LoadGradeOptionsAsync();
     }
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    // ========== 近似牌号 ==========
+
+    private async Task LoadGradeOptionsAsync()
     {
-        if (!_isArrowNavSetup)
+        try
         {
-            _isArrowNavSetup = true;
-            if (!await JS.InvokeAsync<bool>("enableTableArrowNav", "#grade-mappings-create-table"))
-                _isArrowNavSetup = false;
+            var result = await GradeMappingService.GetPagedAsync(new QueryParams
+            {
+                PageIndex = 1,
+                PageSize = 5000,
+                SortBy = "StandardGrade",
+                IsDescending = false
+            });
+            if (result.Success && result.Data != null)
+            {
+                _gradeOptions = result.Data.Items
+                    .OrderBy(g => g.StandardGrade, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(g => g.StandardGradeCategory, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(g => g.PlantGrade, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+            }
         }
+        catch { }
     }
 
-    private void AddRow()
+    private static string GetNearGradeDisplay(StandardGradeMappingDto g)
     {
-        rows.Add(new GradeMappingRow { Sequence = rows.Count + 1 });
+        var std = string.IsNullOrWhiteSpace(g.StandardGradeCategory)
+            ? g.StandardGrade
+            : $"{g.StandardGrade}（{g.StandardGradeCategory}）";
+        return $"{std} / {g.PlantGrade}";
     }
 
-    private void RemoveRow(GradeMappingRow row)
+    /// <summary>
+    /// 选中近似牌号后复制除「标准牌号+标准牌号类别」外全部字段（含工厂牌号，填充后可再改）
+    /// </summary>
+    private void ApplyNearGrade(int gradeId)
     {
-        if (rows.Count <= 1) { Snackbar.Add("至少保留一条记录", Severity.Warning); return; }
-        rows.Remove(row);
-        for (int i = 0; i < rows.Count; i++) rows[i].Sequence = i + 1;
+        if (gradeId <= 0) return;
+        var src = _gradeOptions.FirstOrDefault(g => g.Id == gradeId);
+        if (src == null) return;
+
+        _form.PlantGrade = src.PlantGrade;
+        _form.Density = src.Density;
+        _form.SpecialMaterial = src.SpecialMaterial;
+        _form.SteelProperty = src.SteelProperty;
+        _form.HeatTreatment = src.HeatTreatment;
+        _form.SuggestedSolutionTemp = src.SuggestedSolutionTemp;
+        _form.SpecialNote = src.SpecialNote;
+        _form.Remark = src.Remark;
     }
 
-    private async Task SaveAll()
+    private void ResetForm()
     {
+        _form = new GradeMappingForm();
+        _nearGradeId = 0;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_isSaving) return;
+
         var errors = new List<string>();
-        for (int i = 0; i < rows.Count; i++)
+        if (string.IsNullOrWhiteSpace(_form.StandardGrade))
+            errors.Add("标准牌号不能为空");
+        if (string.IsNullOrWhiteSpace(_form.PlantGrade))
+            errors.Add("工厂牌号不能为空");
+        if (_form.Density <= 0)
+            errors.Add("密度必须大于0");
+        if (errors.Count > 0)
         {
-            var r = rows[i];
-            var seq = i + 1;
-            if (string.IsNullOrWhiteSpace(r.StandardGrade)) errors.Add($"行{seq}: 标准牌号不能为空");
-            if (string.IsNullOrWhiteSpace(r.PlantGrade)) errors.Add($"行{seq}: 工厂牌号不能为空");
-            if (r.Density <= 0) errors.Add($"行{seq}: 密度必须大于0");
+            Snackbar.Add(string.Join("；", errors), Severity.Warning);
+            return;
         }
-        if (errors.Any()) { Snackbar.Add(string.Join("；", errors), Severity.Warning); return; }
 
-        isSubmitting = true; StateHasChanged();
-        var successCount = 0;
-        var failCount = 0;
-        var failMessages = new List<string>();
+        _isSaving = true;
+        StateHasChanged();
 
-        for (int i = 0; i < rows.Count; i++)
+        try
         {
-            var r = rows[i];
             var request = new CreateGradeMappingRequest
             {
-                StandardGrade = r.StandardGrade,
-                StandardGradeCategory = r.StandardGradeCategory,
-                PlantGrade = r.PlantGrade,
-                Density = r.Density,
-                SpecialMaterial = r.SpecialMaterial,
-                HeatTreatment = r.HeatTreatment,
-                SpecialNote = r.SpecialNote,
-                Remark = r.Remark
+                StandardGrade = _form.StandardGrade,
+                StandardGradeCategory = _form.StandardGradeCategory,
+                PlantGrade = _form.PlantGrade,
+                Density = _form.Density,
+                SpecialMaterial = _form.SpecialMaterial,
+                SteelProperty = _form.SteelProperty,
+                SuggestedSolutionTemp = _form.SuggestedSolutionTemp,
+                HeatTreatment = _form.HeatTreatment,
+                SpecialNote = _form.SpecialNote,
+                Remark = _form.Remark
             };
 
-            try
+            var result = await GradeMappingService.CreateAsync(request);
+            if (result.Success)
             {
-                var result = await GradeMappingService.CreateAsync(request);
-                if (result.Success) successCount++;
-                else { failCount++; failMessages.Add($"行{i + 1}: {result.Message}"); }
+                Snackbar.Add("创建成功，可继续录入下一条", Severity.Success);
+                ResetForm();
+                await LoadGradeOptionsAsync();
             }
-            catch (Exception ex) { failCount++; failMessages.Add($"行{i + 1}: {ErrorMessageHelper.ToChinese(ex)}"); }
+            else
+            {
+                Snackbar.Add(result.Message ?? "创建失败", Severity.Error);
+            }
         }
-
-        isSubmitting = false; StateHasChanged();
-
-        if (failCount == 0)
+        catch (Exception ex)
         {
-            Snackbar.Add($"成功创建 {successCount} 条记录", Severity.Success);
-            Navigation.NavigateTo("/grade-mappings");
+            Snackbar.Add($"创建失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
-        else
+        finally
         {
-            Snackbar.Add($"成功 {successCount} 条，失败 {failCount} 条：{string.Join("；", failMessages)}", Severity.Error);
+            _isSaving = false;
+            StateHasChanged();
         }
     }
 
-    private void GoBack() => Navigation.NavigateTo("/grade-mappings");
+    private void Cancel() => Navigation.NavigateTo("/grade-mappings");
 }

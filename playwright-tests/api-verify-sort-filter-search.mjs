@@ -91,10 +91,8 @@ const CONTROLLERS = [
   // ColdRollPlan, ProductionOverview, SectionParagraphConfigSettings,
   // SectionParagraphFlowAnalysis — 无标准列表端点
 
-  // ========== StandardRegister (8 controllers, 8 端点) ==========
+  // ========== StandardRegister (7 controllers, 7 端点) ==========
   { name: 'StandardRegister',              route: 'api/standard-register',    listPath: 'list',      fcPath: 'filter-contexts' },
-  { name: 'ChemicalComposition',           route: 'api/chemical-composition', listPath: 'all',       fcPath: 'filter-contexts' },
-  { name: 'ChemicalValidationRule',        route: 'api/chemical-validation-rule', listPath: 'all',   fcPath: 'filter-contexts' },
   { name: 'GradeChemicalComposition',      route: 'api/grade-chemical-composition', listPath: 'list', fcPath: 'filter-contexts' },
   { name: 'GradeMapping',                  route: 'api/grade-mapping',         listPath: 'list',      fcPath: 'filter-contexts' },
   { name: 'GradePhysicalProperty',         route: 'api/grade-physical-property', listPath: 'list',   fcPath: 'filter-contexts' },
@@ -198,8 +196,6 @@ const SORT_KEYS = {
   'ColdRollMachineGroupConfig': ['createdtime'],
   'ColdRollSpecSchedule': ['createdtime'],
   'StandardRegister': ['createdtime'],
-  'ChemicalComposition': ['createdtime'],
-  'ChemicalValidationRule': ['createdtime'],
   'GradeChemicalComposition': ['createdtime'],
   'GradeMapping': ['createdtime'],
   'GradePhysicalProperty': ['createdtime'],

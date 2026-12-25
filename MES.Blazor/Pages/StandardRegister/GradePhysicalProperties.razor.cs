@@ -443,7 +443,7 @@ public partial class GradePhysicalProperties
     {
         var dialog = DialogService.Show<ConfirmDialog>("确认", new DialogParameters
         {
-            ["ContentText"] = $"确定要删除牌号物理性能 \"{item.StandardGrade}\" 吗？",
+            ["ContentText"] = $"确定要删除标准牌号物理性能 \"{item.StandardGrade}\" 吗？",
             ["ConfirmText"] = "确认删除",
             ["Color"] = Color.Error
         });

@@ -9,6 +9,7 @@
 @inject IJSRuntime JS
 @inject IDialogService DialogService
 @inject QualityTestAttachmentService AttachmentService
+@inject ColumnPrefsService ColumnPrefs
 @attribute [Authorize(Roles = Roles.Policies.QualityEdit)]
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4">
@@ -53,6 +54,16 @@
                 @if (_rows.Any())
                 {
                     <div class="d-flex align-center mb-2">
+                        <ColumnDisplaySelect Columns="_allColumns"
+                                             OnColumnToggle="OnColumnToggle"
+                                             OnMoveUp="MoveColumnUp"
+                                             OnMoveDown="MoveColumnDown" />
+                        <MudButton Variant="Variant.Text" Size="Size.Small"
+                                   Color="Color.Default"
+                                   StartIcon="@Icons.Material.Filled.RestartAlt"
+                                   OnClick="ResetColumnDisplay" Class="ml-2">
+                            重置
+                        </MudButton>
                         <MudSpacer />
                         <MudText Typo="Typo.body2">共 @_rows.Count 行</MudText>
                         <MudButton Variant="Variant.Text" Size="Size.Small"
@@ -64,51 +75,41 @@
                     </div>
                     <div class="table-scroll">
                         <MudTable Items="@_rows" Dense="true" Hover="true" Elevation="0"
-                                  Class="edit-table auto-table" SortMode="SortMode.None">
+                                  Class="edit-table auto-table mt-0" SortMode="SortMode.None">
                             <HeaderContent>
-                                <MudTh>
-                                    <div style="display:inline-flex; align-items:center; gap:4px; width:120px;">检验日期 <span class="required-star">*</span>
-                                    </div>
-                                </MudTh>
-                                <MudTh>
-                                    <div style="display:inline-flex; align-items:center; gap:4px; width:240px;">检验员 <span class="required-star">*</span>
-                                    </div>
-                                </MudTh>
-                                <MudTh>
-                                    <div style="display:inline-flex; align-items:center; gap:4px; width:110px;">生产批号 <span class="required-star">*</span>
-                                    </div>
-                                </MudTh>
-                                <MudTh>
-                                    <div style="display:inline-flex; align-items:center; gap:4px; width:90px;">牌号 <span class="required-star">*</span>
-                                    </div>
-                                </MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">规格</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:190px;">检验标准</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">试样编号</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:220px;">试样尺寸(mm)</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:190px;">浸蚀方式</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:70px;">电解电压</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:170px;">电解时间</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">检测观察倍数</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">铁素体含量(%)</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:70px;">判定</div></MudTh>
+                                @foreach (var col in _visibleColumns)
+                                {
+                                    <MudTh>
+                                        <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">@col.Label
+                                        @if (col.IsRequired)
+                                        {
+                                            <span class="required-star">*</span>
+                                        }
+                                        </div>
+                                    </MudTh>
+                                }
                                 <MudTh Style="width:100px;">操作</MudTh>
                             </HeaderContent>
                             <RowTemplate Context="r">
-                                <MudTd>@RenderDateField(r)</MudTd>
-                                <MudTd><InspectorAutocomplete Value="@r.Inspector" ValueChanged="@(v => r.Inspector = v ?? string.Empty)" /></MudTd>
-                                <MudTd>@RenderBatchNoField(r)</MudTd>
-                                <MudTd>@RenderInputField(r.Grade, v => r.Grade = v!)</MudTd>
-                                <MudTd>@RenderInputField(r.Specification, v => r.Specification = v!)</MudTd>
-                                <MudTd>@RenderStandardField(r)</MudTd>
-                                <MudTd Class="text-center">@RenderNumericField(r.SampleNo, v => r.SampleNo = v!)</MudTd>
-                                <MudTd>@RenderInputField(r.SampleSize, v => r.SampleSize = v!)</MudTd>
-                                <MudTd>@RenderInputField(r.EtchingMethod, v => r.EtchingMethod = v!)</MudTd>
-                                <MudTd>@RenderInputField(r.ElectrolyticVoltage, v => r.ElectrolyticVoltage = v!)</MudTd>
-                                <MudTd>@RenderInputField(r.ElectrolyticTime, v => r.ElectrolyticTime = v!)</MudTd>
-                                <MudTd>@RenderInputField(r.Magnification, v => r.Magnification = v!)</MudTd>
-                                <MudTd Class="text-center">@RenderDecimalField(r.FerriteContent, v => r.FerriteContent = v!, "F0")</MudTd>
-                                <MudTd>@RenderInputField(r.Judgment, v => r.Judgment = v!)</MudTd>
+                                @foreach (var col in _visibleColumns)
+                                {
+                                    <MudTd Class="@(col.Key == "SampleNo" || col.Key == "FerriteContent" ? "text-center" : col.GetAlignClass())">
+                                        @if (col.Key == "InspectionDate") { @RenderDateField(r) }
+                                        else if (col.Key == "Inspector") { <InspectorAutocomplete Value="@r.Inspector" ValueChanged="@(v => r.Inspector = v ?? string.Empty)" /> }
+                                        else if (col.Key == "ProductionBatchNo") { @RenderBatchNoField(r) }
+                                        else if (col.Key == "Grade") { @RenderInputField(r.Grade, v => r.Grade = v!) }
+                                        else if (col.Key == "Specification") { @RenderInputField(r.Specification, v => r.Specification = v!) }
+                                        else if (col.Key == "InspectionStandard") { @RenderStandardField(r) }
+                                        else if (col.Key == "SampleNo") { @RenderNumericField(r.SampleNo, v => r.SampleNo = v!) }
+                                        else if (col.Key == "SampleSize") { @RenderInputField(r.SampleSize, v => r.SampleSize = v!) }
+                                        else if (col.Key == "EtchingMethod") { @RenderInputField(r.EtchingMethod, v => r.EtchingMethod = v!) }
+                                        else if (col.Key == "ElectrolyticVoltage") { @RenderInputField(r.ElectrolyticVoltage, v => r.ElectrolyticVoltage = v!) }
+                                        else if (col.Key == "ElectrolyticTime") { @RenderInputField(r.ElectrolyticTime, v => r.ElectrolyticTime = v!) }
+                                        else if (col.Key == "Magnification") { @RenderInputField(r.Magnification, v => r.Magnification = v!) }
+                                        else if (col.Key == "FerriteContent") { @RenderDecimalField(r.FerriteContent, v => r.FerriteContent = v!, "F0") }
+                                        else if (col.Key == "Judgment") { @RenderInputField(r.Judgment, v => r.Judgment = v!) }
+                                    </MudTd>
+                                }
                                 <MudTd>
                                     <MudIconButton Icon="@Icons.Material.Filled.PhotoCamera"
                                                    Color="@(r.Photos.Count > 0 ? Color.Primary : Color.Default)" Size="Size.Small"
@@ -122,7 +123,7 @@
                                 </MudTd>
                             </RowTemplate>
                             <FooterContent>
-                                <MudTd colspan="15">
+                                <MudTd colspan="@(_visibleColumns.Count + 1)">
                                     <MudIconButton Icon="@Icons.Material.Filled.AddCircleOutline"
                                                    Color="Color.Primary" Size="Size.Small"
                                                    OnClick="AddRow" />
@@ -161,6 +162,80 @@
     private bool _isArrowNavSetup;
     private string _errorMessage = string.Empty;
 
+    // ========== 列显示管理 ==========
+
+    private const string ColumnPrefsKey = "metallographic_test_create";
+    private List<ColumnDef> _allColumns = new();
+    private List<ColumnDef> _visibleColumns => _allColumns.Where(c => c.Visible).ToList();
+
+    private static List<ColumnDef> GetAllColumnDefs() => new()
+    {
+        new() { Key = "InspectionDate",      Width = "60", Label = "检验日期",       IsRequired = true },
+        new() { Key = "Inspector",           Width = "60", Label = "检验员",         IsRequired = true },
+        new() { Key = "ProductionBatchNo",   Width = "60", Label = "生产批号",       IsRequired = true },
+        new() { Key = "Grade",               Width = "60", Label = "牌号",           IsRequired = true },
+        new() { Key = "Specification",       Width = "60", Label = "规格" },
+        new() { Key = "InspectionStandard",  Width = "60", Label = "检验标准" },
+        new() { Key = "SampleNo",            Width = "60", Label = "试样编号" },
+        new() { Key = "SampleSize",          Width = "60", Label = "试样尺寸(mm)" },
+        new() { Key = "EtchingMethod",       Width = "60", Label = "浸蚀方式" },
+        new() { Key = "ElectrolyticVoltage", Width = "60", Label = "电解电压" },
+        new() { Key = "ElectrolyticTime",    Width = "60", Label = "电解时间" },
+        new() { Key = "Magnification",       Width = "60", Label = "检测观察倍数" },
+        new() { Key = "FerriteContent",      Width = "60", Label = "铁素体含量(%)" },
+        new() { Key = "Judgment",            Width = "60", Label = "判定" },
+    };
+
+    private async Task InitColumnsAsync()
+    {
+        _allColumns = GetAllColumnDefs();
+        var saved = await ColumnPrefs.LoadAsync(ColumnPrefsKey, null);
+        if (saved.Count > 0)
+        {
+            foreach (var s in saved)
+            {
+                var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (match != null)
+                {
+                    match.Visible = s.Visible;
+                    match.UserWidth = s.UserWidth;
+                }
+            }
+            var reordered = new List<ColumnDef>();
+            foreach (var s in saved)
+            {
+                var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (match != null && !reordered.Contains(match))
+                    reordered.Add(match);
+            }
+            foreach (var c in _allColumns)
+            {
+                if (!reordered.Contains(c))
+                    reordered.Add(c);
+            }
+            _allColumns = reordered;
+        }
+    }
+
+    private async Task OnColumnToggle(ColumnDef col) => await SaveColumnPrefs();
+
+    private async Task SaveColumnPrefs()
+    {
+        await ColumnPrefs.SaveAsync(ColumnPrefsKey, null, _allColumns);
+    }
+
+    private async Task ResetColumnDisplay()
+    {
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
+        await SaveColumnPrefs();
+    }
+
+    private async Task MoveColumnUp(ColumnDef col) => await SaveColumnPrefs();
+
+    private async Task MoveColumnDown(ColumnDef col) => await SaveColumnPrefs();
+
     /// <summary>检验标准候选（子标准速览「金相检验」列去重）</summary>
     private List<string> _standardOptions = new();
 
@@ -193,6 +268,8 @@
 
     protected override async Task OnInitializedAsync()
     {
+        await InitColumnsAsync();
+
         if (!_rows.Any())
         {
             _rows.Add(new EditRow());

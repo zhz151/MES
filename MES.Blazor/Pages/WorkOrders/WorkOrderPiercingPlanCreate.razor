@@ -40,82 +40,104 @@
                     <MudIcon Icon="@Icons.Material.Filled.Calculate" Size="Size.Small" Class="mr-1" />测算参数与结果
                 </MudText>
 
+                <div class="list-toolbar mb-2">
+                    <div class="d-flex align-center">
+                        <ColumnDisplaySelect Columns="calcCols" ShowCommonFields="false"
+                                           OnColumnToggle="OnCalcColumnToggle"
+                                           OnMoveUp="OnCalcColumnMove"
+                                           OnMoveDown="OnCalcColumnMove" />
+                        <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Default"
+                                   StartIcon="@Icons.Material.Filled.RestartAlt" OnClick="ResetCalcColumns" Class="ml-2">
+                            重置
+                        </MudButton>
+                    </div>
+                </div>
+
                 <div Style="border:1px solid var(--mud-palette-lines-default); border-radius:8px;" Class="mb-3">
                     <MudTable Items="@calcRows" Class="auto-table" Dense="true" Hover="true" Elevation="0">
                         <HeaderContent>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:130px;">调整成品壁厚(mm)</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">成材率(%)</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">正品率(%)</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">每支产成</div></MudTh>
+                            @foreach (var col in calcCols.Where(c => c.Visible))
+                            {
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">@col.Label</div></MudTh>
+                            }
                             <MudTh Style="width:60px;">操作</MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:90px;">密度(g/cm³)</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">单米重量(kg/m)</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">成品单重(kg/支)</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">原料单重(kg/支)</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">原料支数</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">原料重量(kg)</div></MudTh>
                         </HeaderContent>
                         <RowTemplate Context="item">
-                            <MudTd Class="text-center">
-                                <MudNumericField Dense="true" HideSpinButtons="true" T="decimal" Format="G29"
-                                                 Value="@item.AdjustedWallThickness"
-                                                 ValueChanged="@((decimal v) => { item.AdjustedWallThickness = v; })"
-                                                 Size="Size.Small"
-                                                 Variant="Variant.Outlined"
-                                                 Min="0"
-                                                 Class="my-n2" Style="width:80px;" />
-                            </MudTd>
-                            <MudTd Class="text-center">
-                                <MudNumericField Dense="true" HideSpinButtons="true" T="decimal" Format="G29"
-                                                 Value="@item.YieldRate"
-                                                 ValueChanged="@((decimal v) => { item.YieldRate = v; })"
-                                                 Size="Size.Small"
-                                                 Variant="Variant.Outlined"
-                                                 Min="0" Max="100"
-                                                 Class="my-n2" Style="width:60px;" />
-                            </MudTd>
-                            <MudTd Class="text-center">
-                                <MudNumericField Dense="true" HideSpinButtons="true" T="decimal" Format="G29"
-                                                 Value="@item.QualifiedRate"
-                                                 ValueChanged="@((decimal v) => { item.QualifiedRate = v; })"
-                                                 Size="Size.Small"
-                                                 Variant="Variant.Outlined"
-                                                 Min="0" Max="100"
-                                                 Class="my-n2" Style="width:60px;" />
-                            </MudTd>
-                            <MudTd Class="text-center">
-                                <MudNumericField Dense="true" HideSpinButtons="true" T="int"
-                                                 Value="@item.InputMultiple"
-                                                 ValueChanged="@((int v) => { item.InputMultiple = v; })"
-                                                 Size="Size.Small"
-                                                 Variant="Variant.Outlined"
-                                                 Min="1"
-                                                 Class="my-n2" Style="width:60px;" />
-                            </MudTd>
+                            @foreach (var col in calcCols.Where(c => c.Visible))
+                            {
+                                <MudTd Class="@col.GetAlignClass()">
+                                    @if (col.Key == "AdjustedWallThickness")
+                                    {
+                                        <MudNumericField Dense="true" HideSpinButtons="true" T="decimal" Format="G29"
+                                                         Value="@item.AdjustedWallThickness"
+                                                         ValueChanged="@((decimal v) => { item.AdjustedWallThickness = v; })"
+                                                         Size="Size.Small"
+                                                         Variant="Variant.Outlined"
+                                                         Min="0"
+                                                         Class="my-n2" Style="width:80px;" />
+                                    }
+                                    else if (col.Key == "YieldRate")
+                                    {
+                                        <MudNumericField Dense="true" HideSpinButtons="true" T="decimal" Format="G29"
+                                                         Value="@item.YieldRate"
+                                                         ValueChanged="@((decimal v) => { item.YieldRate = v; })"
+                                                         Size="Size.Small"
+                                                         Variant="Variant.Outlined"
+                                                         Min="0" Max="100"
+                                                         Class="my-n2" Style="width:60px;" />
+                                    }
+                                    else if (col.Key == "QualifiedRate")
+                                    {
+                                        <MudNumericField Dense="true" HideSpinButtons="true" T="decimal" Format="G29"
+                                                         Value="@item.QualifiedRate"
+                                                         ValueChanged="@((decimal v) => { item.QualifiedRate = v; })"
+                                                         Size="Size.Small"
+                                                         Variant="Variant.Outlined"
+                                                         Min="0" Max="100"
+                                                         Class="my-n2" Style="width:60px;" />
+                                    }
+                                    else if (col.Key == "InputMultiple")
+                                    {
+                                        <MudNumericField Dense="true" HideSpinButtons="true" T="int"
+                                                         Value="@item.InputMultiple"
+                                                         ValueChanged="@((int v) => { item.InputMultiple = v; })"
+                                                         Size="Size.Small"
+                                                         Variant="Variant.Outlined"
+                                                         Min="1"
+                                                         Class="my-n2" Style="width:60px;" />
+                                    }
+                                    else if (col.Key == "Density")
+                                    {
+                                        @(calcResult != null ? calcResult.Density.ToString("G29") : "-")
+                                    }
+                                    else if (col.Key == "UnitWeightPerMeter")
+                                    {
+                                        @(calcResult != null ? calcResult.UnitWeightPerMeter.ToString("G29") : "-")
+                                    }
+                                    else if (col.Key == "UnitWeight")
+                                    {
+                                        @(calcResult?.UnitWeight?.ToString("G29") ?? "-")
+                                    }
+                                    else if (col.Key == "RawUnitWeight")
+                                    {
+                                        @(calcResult?.RawUnitWeight?.ToString("G29") ?? "-")
+                                    }
+                                    else if (col.Key == "RequiredPieces")
+                                    {
+                                        @(calcResult?.RequiredPieces?.ToString() ?? "-")
+                                    }
+                                    else if (col.Key == "RequiredWeight")
+                                    {
+                                        @(calcResult?.RequiredWeight?.ToString("G29") ?? "-")
+                                    }
+                                </MudTd>
+                            }
                             <MudTd>
                                 <MudButton Variant="Variant.Outlined" Color="Color.Info" Size="Size.Small"
                                            OnClick="Calculate" Class="my-n2">
                                     测算
                                 </MudButton>
                             </MudTd>
-                            @if (calcResult != null)
-                            {
-                                <MudTd Class="text-center">@calcResult.Density.ToString("G29")</MudTd>
-                                <MudTd Class="text-center">@calcResult.UnitWeightPerMeter.ToString("G29")</MudTd>
-                                <MudTd Class="text-center">@(calcResult.UnitWeight?.ToString("G29") ?? "-")</MudTd>
-                                <MudTd Class="text-center">@(calcResult.RawUnitWeight?.ToString("G29") ?? "-")</MudTd>
-                                <MudTd Class="text-center">@(calcResult.RequiredPieces?.ToString() ?? "-")</MudTd>
-                                <MudTd Class="text-center">@(calcResult.RequiredWeight?.ToString("G29") ?? "-")</MudTd>
-                            }
-                            else
-                            {
-                                <MudTd Class="text-center">-</MudTd>
-                                <MudTd Class="text-center">-</MudTd>
-                                <MudTd Class="text-center">-</MudTd>
-                                <MudTd Class="text-center">-</MudTd>
-                                <MudTd Class="text-center">-</MudTd>
-                                <MudTd Class="text-center">-</MudTd>
-                            }
                         </RowTemplate>
                     </MudTable>
                 </div>
@@ -125,98 +147,120 @@
                     <MudIcon Icon="@Icons.Material.Filled.Inventory2" Size="Size.Small" Class="mr-1" />物料信息
                 </MudText>
 
+                <div class="list-toolbar mb-2">
+                    <div class="d-flex align-center">
+                        <ColumnDisplaySelect Columns="materialCols" ShowCommonFields="false"
+                                           OnColumnToggle="OnMaterialColumnToggle"
+                                           OnMoveUp="OnMaterialColumnMove"
+                                           OnMoveDown="OnMaterialColumnMove" />
+                        <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Default"
+                                   StartIcon="@Icons.Material.Filled.RestartAlt" OnClick="ResetMaterialColumns" Class="ml-2">
+                            重置
+                        </MudButton>
+                    </div>
+                </div>
+
                 <div Style="border:1px solid var(--mud-palette-lines-default); border-radius:8px;" Class="mb-3">
                     <MudTable Items="@materialRows" Class="auto-table" Dense="true" Hover="true" Elevation="0">
                         <HeaderContent>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:190px;">原料类型</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">工厂牌号<span class="required-star">*</span></div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">圆棒规格<span class="required-star">*</span></div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">穿孔规格<span class="required-star">*</span></div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">需求单重kg/支</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">需求支数</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">需求重量(kg)</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">要求到货日期<span class="required-star">*</span></div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:240px;">备注</div></MudTh>
+                            @foreach (var col in materialCols.Where(c => c.Visible))
+                            {
+                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">@col.Label@if (col.IsRequired) { <span class="required-star">*</span> }</div></MudTh>
+                            }
                         </HeaderContent>
                         <RowTemplate Context="item">
-                            <MudTd>
-                                <MudSelect Dense="true" T="MaterialForm"
-                                           Value="@item.RawMaterialType"
-                                           Disabled="true"
-                                           Size="Size.Small"
-                                           Variant="Variant.Outlined"
-                                           Class="my-n2" Style="width:110px;">
-                                    <MudSelectItem Value="@(MaterialForm.RoundBar)">@DisplayHelper.GetMaterialFormText(MaterialForm.RoundBar)</MudSelectItem>
-                                </MudSelect>
-                            </MudTd>
-                            <MudTd>
-                                <MudTextField Dense="true" T="string"
-                                              Value="@item.PlantGrade"
-                                              ValueChanged="@((string v) => { item.PlantGrade = v; })"
-                                              Size="Size.Small"
-                                              Variant="Variant.Outlined"
-                                              Class="my-n2" Style="width:80px;" />
-                            </MudTd>
-                            <MudTd>
-                                <MudTextField Dense="true" T="string"
-                                              Value="@item.RoundBarSpec"
-                                              ValueChanged="@((string v) => { item.RoundBarSpec = v; })"
-                                              Size="Size.Small"
-                                              Variant="Variant.Outlined"
-                                              Class="my-n2" Style="width:90px;" />
-                            </MudTd>
-                            <MudTd>
-                                <MudTextField Dense="true" T="string"
-                                              Value="@item.PiercingSpec"
-                                              ValueChanged="@((string v) => { item.PiercingSpec = v; })"
-                                              Size="Size.Small"
-                                              Variant="Variant.Outlined"
-                                              Class="my-n2" Style="width:90px;" />
-                            </MudTd>
-                            <MudTd Class="text-center">
-                                <MudNumericField Dense="true" HideSpinButtons="true" T="decimal?" Format="G29"
-                                                 Value="@item.RequiredUnitWeight"
-                                                 ValueChanged="@((decimal? v) => { item.RequiredUnitWeight = v; })"
-                                                 Size="Size.Small"
-                                                 Variant="Variant.Outlined"
-                                                 Min="0"
-                                                 Class="my-n2" Style="width:80px;" />
-                            </MudTd>
-                            <MudTd Class="text-center">
-                                <MudNumericField Dense="true" HideSpinButtons="true" T="int?"
-                                                 Value="@item.RequiredPieces"
-                                                 ValueChanged="@((int? v) => { item.RequiredPieces = v; })"
-                                                 Size="Size.Small"
-                                                 Variant="Variant.Outlined"
-                                                 Min="0"
-                                                 Disabled="@(!isNonFixedLength)"
-                                                 Class="my-n2" Style="width:70px;" />
-                            </MudTd>
-                            <MudTd Class="text-center">
-                                <MudNumericField Dense="true" HideSpinButtons="true" T="decimal?" Format="G29"
-                                                 Value="@item.RequiredWeight"
-                                                 ValueChanged="@((decimal? v) => { item.RequiredWeight = v; })"
-                                                 Size="Size.Small"
-                                                 Variant="Variant.Outlined"
-                                                 Min="0"
-                                                 Class="my-n2" Style="width:150px;" />
-                            </MudTd>
-                            <MudTd>
-                                <MudTextField Dense="true" T="string"
-                                              Value="@item.RequiredDateStr"
-                                              ValueChanged="@((string v) => { item.RequiredDateStr = v; })"
-                                              Size="Size.Small"
-                                              Variant="Variant.Outlined"
-                                              Class="my-n2" Style="width:150px;" />
-                            </MudTd>
-                            <MudTd>
-                                <MudTextField Dense="true" T="string"
-                                              Value="@item.Remark"
-                                              ValueChanged="@((string v) => { item.Remark = v; })"
-                                              Size="Size.Small"
-                                              Variant="Variant.Outlined"
-                                              Class="my-n2" Style="width:100%;" />
-                            </MudTd>
+                            @foreach (var col in materialCols.Where(c => c.Visible))
+                            {
+                                <MudTd Class="@col.GetAlignClass()">
+                                    @if (col.Key == "RawMaterialType")
+                                    {
+                                        <MudSelect Dense="true" T="MaterialForm"
+                                                   Value="@item.RawMaterialType"
+                                                   Disabled="true"
+                                                   Size="Size.Small"
+                                                   Variant="Variant.Outlined"
+                                                   Class="my-n2" Style="width:110px;">
+                                            <MudSelectItem Value="@(MaterialForm.RoundBar)">@DisplayHelper.GetMaterialFormText(MaterialForm.RoundBar)</MudSelectItem>
+                                        </MudSelect>
+                                    }
+                                    else if (col.Key == "PlantGrade")
+                                    {
+                                        <MudTextField Dense="true" T="string"
+                                                      Value="@item.PlantGrade"
+                                                      ValueChanged="@((string v) => { item.PlantGrade = v; })"
+                                                      Size="Size.Small"
+                                                      Variant="Variant.Outlined"
+                                                      Class="my-n2" Style="width:80px;" />
+                                    }
+                                    else if (col.Key == "RoundBarSpec")
+                                    {
+                                        <MudTextField Dense="true" T="string"
+                                                      Value="@item.RoundBarSpec"
+                                                      ValueChanged="@((string v) => { item.RoundBarSpec = v; })"
+                                                      Size="Size.Small"
+                                                      Variant="Variant.Outlined"
+                                                      Class="my-n2" Style="width:90px;" />
+                                    }
+                                    else if (col.Key == "PiercingSpec")
+                                    {
+                                        <MudTextField Dense="true" T="string"
+                                                      Value="@item.PiercingSpec"
+                                                      ValueChanged="@((string v) => { item.PiercingSpec = v; })"
+                                                      Size="Size.Small"
+                                                      Variant="Variant.Outlined"
+                                                      Class="my-n2" Style="width:90px;" />
+                                    }
+                                    else if (col.Key == "RequiredUnitWeight")
+                                    {
+                                        <MudNumericField Dense="true" HideSpinButtons="true" T="decimal?" Format="G29"
+                                                         Value="@item.RequiredUnitWeight"
+                                                         ValueChanged="@((decimal? v) => { item.RequiredUnitWeight = v; })"
+                                                         Size="Size.Small"
+                                                         Variant="Variant.Outlined"
+                                                         Min="0"
+                                                         Class="my-n2" Style="width:80px;" />
+                                    }
+                                    else if (col.Key == "RequiredPieces")
+                                    {
+                                        <MudNumericField Dense="true" HideSpinButtons="true" T="int?"
+                                                         Value="@item.RequiredPieces"
+                                                         ValueChanged="@((int? v) => { item.RequiredPieces = v; })"
+                                                         Size="Size.Small"
+                                                         Variant="Variant.Outlined"
+                                                         Min="0"
+                                                         Disabled="@(!isNonFixedLength)"
+                                                         Class="my-n2" Style="width:70px;" />
+                                    }
+                                    else if (col.Key == "RequiredWeight")
+                                    {
+                                        <MudNumericField Dense="true" HideSpinButtons="true" T="decimal?" Format="G29"
+                                                         Value="@item.RequiredWeight"
+                                                         ValueChanged="@((decimal? v) => { item.RequiredWeight = v; })"
+                                                         Size="Size.Small"
+                                                         Variant="Variant.Outlined"
+                                                         Min="0"
+                                                         Class="my-n2" Style="width:150px;" />
+                                    }
+                                    else if (col.Key == "RequiredDateStr")
+                                    {
+                                        <MudTextField Dense="true" T="string"
+                                                      Value="@item.RequiredDateStr"
+                                                      ValueChanged="@((string v) => { item.RequiredDateStr = v; })"
+                                                      Size="Size.Small"
+                                                      Variant="Variant.Outlined"
+                                                      Class="my-n2" Style="width:150px;" />
+                                    }
+                                    else if (col.Key == "Remark")
+                                    {
+                                        <MudTextField Dense="true" T="string"
+                                                      Value="@item.Remark"
+                                                      ValueChanged="@((string v) => { item.Remark = v; })"
+                                                      Size="Size.Small"
+                                                      Variant="Variant.Outlined"
+                                                      Class="my-n2" Style="width:100%;" />
+                                    }
+                                </MudTd>
+                            }
                         </RowTemplate>
                     </MudTable>
                 </div>
@@ -560,6 +604,8 @@
     protected override async Task OnInitializedAsync()
     {
         await InitProcessGroupColumnsAsync();
+        await InitCalcColumnsAsync();
+        await InitMaterialColumnsAsync();
         await LoadWorkOrder();
     }
 
@@ -835,6 +881,129 @@
         pgCols = defaults;
         await ColumnPrefs.SaveAsync(PgColPrefsKey, null, pgCols);
         Snackbar.Add("已重置生产模式列显示", Severity.Normal);
+    }
+
+    // ===== 测算参数与结果列显示 =====
+    private const string CalcColPrefsKey = "wo_piercing_plan_create_calc";
+    private List<ColumnDef> calcCols = new();
+
+    private List<ColumnDef> BuildDefaultCalcCols() => new()
+    {
+        new() { Key = "AdjustedWallThickness", Width = "60", Label = "调整成品壁厚(mm)", FilterType = "number" },
+        new() { Key = "YieldRate", Width = "60", Label = "成材率(%)", FilterType = "number" },
+        new() { Key = "QualifiedRate", Width = "60", Label = "正品率(%)", FilterType = "number" },
+        new() { Key = "InputMultiple", Width = "60", Label = "每支产成", FilterType = "number" },
+        new() { Key = "Density", Width = "60", Label = "密度(g/cm³)", FilterType = "number" },
+        new() { Key = "UnitWeightPerMeter", Width = "60", Label = "单米重量(kg/m)", FilterType = "number" },
+        new() { Key = "UnitWeight", Width = "60", Label = "成品单重(kg/支)", FilterType = "number" },
+        new() { Key = "RawUnitWeight", Width = "60", Label = "原料单重(kg/支)", FilterType = "number" },
+        new() { Key = "RequiredPieces", Width = "60", Label = "原料支数", FilterType = "number" },
+        new() { Key = "RequiredWeight", Width = "60", Label = "原料重量(kg)", FilterType = "number" },
+    };
+
+    private async Task InitCalcColumnsAsync()
+    {
+        var defaults = BuildDefaultCalcCols();
+        var saved = await ColumnPrefs.LoadAsync(CalcColPrefsKey, null);
+        if (saved.Count > 0)
+        {
+            foreach (var savedCol in saved)
+            {
+                var match = defaults.FirstOrDefault(c => c.Key == savedCol.Key);
+                if (match != null) { match.Visible = savedCol.Visible; match.UserWidth = savedCol.UserWidth; }
+            }
+            var ordered = new List<ColumnDef>();
+            foreach (var savedCol in saved)
+            {
+                var match = defaults.FirstOrDefault(c => c.Key == savedCol.Key);
+                if (match != null) ordered.Add(match);
+            }
+            foreach (var col in defaults)
+            {
+                if (!ordered.Contains(col)) ordered.Add(col);
+            }
+            calcCols = ordered;
+        }
+        else
+        {
+            calcCols = defaults;
+        }
+    }
+
+    private async Task OnCalcColumnToggle(ColumnDef col) =>
+        await ColumnPrefs.SaveAsync(CalcColPrefsKey, null, calcCols);
+
+    private async Task OnCalcColumnMove(ColumnDef col) =>
+        await ColumnPrefs.SaveAsync(CalcColPrefsKey, null, calcCols);
+
+    private async Task ResetCalcColumns()
+    {
+        var defaults = BuildDefaultCalcCols();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, calcCols);
+        calcCols = defaults;
+        await ColumnPrefs.SaveAsync(CalcColPrefsKey, null, calcCols);
+        Snackbar.Add("已重置测算参数列显示", Severity.Normal);
+    }
+
+    // ===== 物料信息列显示 =====
+    private const string MaterialColPrefsKey = "wo_piercing_plan_create_material";
+    private List<ColumnDef> materialCols = new();
+
+    private List<ColumnDef> BuildDefaultMaterialCols() => new()
+    {
+        new() { Key = "RawMaterialType", Width = "60", Label = "原料类型" },
+        new() { Key = "PlantGrade", Width = "60", Label = "工厂牌号", IsRequired = true },
+        new() { Key = "RoundBarSpec", Width = "60", Label = "圆棒规格", IsRequired = true },
+        new() { Key = "PiercingSpec", Width = "60", Label = "穿孔规格", IsRequired = true },
+        new() { Key = "RequiredUnitWeight", Width = "60", Label = "需求单重kg/支", FilterType = "number" },
+        new() { Key = "RequiredPieces", Width = "60", Label = "需求支数", FilterType = "number" },
+        new() { Key = "RequiredWeight", Width = "60", Label = "需求重量(kg)", FilterType = "number" },
+        new() { Key = "RequiredDateStr", Width = "60", Label = "要求到货日期", IsRequired = true },
+        new() { Key = "Remark", Width = "60", Label = "备注" },
+    };
+
+    private async Task InitMaterialColumnsAsync()
+    {
+        var defaults = BuildDefaultMaterialCols();
+        var saved = await ColumnPrefs.LoadAsync(MaterialColPrefsKey, null);
+        if (saved.Count > 0)
+        {
+            foreach (var savedCol in saved)
+            {
+                var match = defaults.FirstOrDefault(c => c.Key == savedCol.Key);
+                if (match != null) { match.Visible = savedCol.Visible; match.UserWidth = savedCol.UserWidth; }
+            }
+            var ordered = new List<ColumnDef>();
+            foreach (var savedCol in saved)
+            {
+                var match = defaults.FirstOrDefault(c => c.Key == savedCol.Key);
+                if (match != null) ordered.Add(match);
+            }
+            foreach (var col in defaults)
+            {
+                if (!ordered.Contains(col)) ordered.Add(col);
+            }
+            materialCols = ordered;
+        }
+        else
+        {
+            materialCols = defaults;
+        }
+    }
+
+    private async Task OnMaterialColumnToggle(ColumnDef col) =>
+        await ColumnPrefs.SaveAsync(MaterialColPrefsKey, null, materialCols);
+
+    private async Task OnMaterialColumnMove(ColumnDef col) =>
+        await ColumnPrefs.SaveAsync(MaterialColPrefsKey, null, materialCols);
+
+    private async Task ResetMaterialColumns()
+    {
+        var defaults = BuildDefaultMaterialCols();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, materialCols);
+        materialCols = defaults;
+        await ColumnPrefs.SaveAsync(MaterialColPrefsKey, null, materialCols);
+        Snackbar.Add("已重置物料信息列显示", Severity.Normal);
     }
 
     private bool _isArrowNavSetup;

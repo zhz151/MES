@@ -51,6 +51,7 @@ public partial class AppDbContext
             entity.Property(e => e.Aluminum).HasMaxLength(100);
             entity.Property(e => e.Tungsten).HasMaxLength(100);
             entity.Property(e => e.Vanadium).HasMaxLength(100);
+            entity.Property(e => e.PREN).HasMaxLength(100);
             entity.HasIndex(e => new { e.StandardGrade, e.StandardGradeCategory }).IsUnique().HasDatabaseName("UK_GradeChemicalComposition_StandardGrade_Category");
         });
     }
@@ -177,84 +178,6 @@ public partial class AppDbContext
             entity.Property(e => e.Elongation).HasMaxLength(100);
             entity.Property(e => e.GrainSize).HasMaxLength(100);
             entity.HasIndex(e => new { e.StandardGrade, e.StandardGradeCategory }).IsUnique().HasDatabaseName("UK_GradePhysicalProperty_StandardGrade_Category");
-        });
-    }
-    private static void ConfigureChemicalComposition(ModelBuilder builder)
-    {
-        builder.Entity<ChemicalComposition>(entity =>
-        {
-            entity.ToTable("ChemicalComposition");
-            entity.HasKey(e => e.Id);
-
-            entity.Property(e => e.PlantGrade).IsRequired().HasMaxLength(50);
-            entity.Property(e => e.Carbon).HasMaxLength(100);
-            entity.Property(e => e.Silicon).HasMaxLength(100);
-            entity.Property(e => e.Manganese).HasMaxLength(100);
-            entity.Property(e => e.Phosphorus).HasMaxLength(100);
-            entity.Property(e => e.Sulfur).HasMaxLength(100);
-            entity.Property(e => e.Nickel).HasMaxLength(100);
-            entity.Property(e => e.Chromium).HasMaxLength(100);
-            entity.Property(e => e.Molybdenum).HasMaxLength(100);
-            entity.Property(e => e.Copper).HasMaxLength(100);
-            entity.Property(e => e.Nitrogen).HasMaxLength(100);
-            entity.Property(e => e.Niobium).HasMaxLength(100);
-            entity.Property(e => e.Titanium).HasMaxLength(100);
-            entity.Property(e => e.Iron).HasMaxLength(100);
-            entity.Property(e => e.Aluminum).HasMaxLength(100);
-            entity.Property(e => e.Tungsten).HasMaxLength(100);
-            entity.Property(e => e.Vanadium).HasMaxLength(100);
-            entity.Property(e => e.PREN).HasMaxLength(100);
-
-            entity.HasIndex(e => e.PlantGrade)
-                .IsUnique()
-                .HasDatabaseName("UK_ChemicalComposition_PlantGrade");
-        });
-    }
-    private static void ConfigureChemicalValidationRule(ModelBuilder builder)
-    {
-        builder.Entity<ChemicalValidationRule>(entity =>
-        {
-            entity.ToTable("ChemicalValidationRule");
-            entity.HasKey(e => e.Id);
-
-            entity.Property(e => e.PlantGrade).IsRequired().HasMaxLength(100);
-            entity.Property(e => e.CMin).HasMaxLength(50);
-            entity.Property(e => e.CMax).HasMaxLength(50);
-            entity.Property(e => e.SiMin).HasMaxLength(50);
-            entity.Property(e => e.SiMax).HasMaxLength(50);
-            entity.Property(e => e.MnMin).HasMaxLength(50);
-            entity.Property(e => e.MnMax).HasMaxLength(50);
-            entity.Property(e => e.PMin).HasMaxLength(50);
-            entity.Property(e => e.PMax).HasMaxLength(50);
-            entity.Property(e => e.SMin).HasMaxLength(50);
-            entity.Property(e => e.SMax).HasMaxLength(50);
-            entity.Property(e => e.NiMin).HasMaxLength(50);
-            entity.Property(e => e.NiMax).HasMaxLength(50);
-            entity.Property(e => e.CrMin).HasMaxLength(50);
-            entity.Property(e => e.CrMax).HasMaxLength(50);
-            entity.Property(e => e.MoMin).HasMaxLength(50);
-            entity.Property(e => e.MoMax).HasMaxLength(50);
-            entity.Property(e => e.CuMin).HasMaxLength(50);
-            entity.Property(e => e.CuMax).HasMaxLength(50);
-            entity.Property(e => e.NMin).HasMaxLength(50);
-            entity.Property(e => e.NMax).HasMaxLength(50);
-            entity.Property(e => e.NbMin).HasMaxLength(50);
-            entity.Property(e => e.NbMax).HasMaxLength(50);
-            entity.Property(e => e.TiMin).HasMaxLength(50);
-            entity.Property(e => e.TiMax).HasMaxLength(50);
-            entity.Property(e => e.FeMin).HasMaxLength(50);
-            entity.Property(e => e.FeMax).HasMaxLength(50);
-            entity.Property(e => e.AlMin).HasMaxLength(50);
-            entity.Property(e => e.AlMax).HasMaxLength(50);
-            entity.Property(e => e.WMin).HasMaxLength(50);
-            entity.Property(e => e.WMax).HasMaxLength(50);
-            entity.Property(e => e.VMin).HasMaxLength(50);
-            entity.Property(e => e.VMax).HasMaxLength(50);
-            entity.Property(e => e.PRENMin).HasMaxLength(50);
-
-            entity.HasIndex(e => e.PlantGrade)
-                .IsUnique()
-                .HasDatabaseName("UK_ChemicalValidationRule_PlantGrade");
         });
     }
     private static void ConfigureStandardRegister(ModelBuilder builder)

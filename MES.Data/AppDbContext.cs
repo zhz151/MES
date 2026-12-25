@@ -195,8 +195,6 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<SubStandardQuickView> SubStandardQuickViews { get; set; } = null!;
     public DbSet<StandardInspectionRequirement> StandardInspectionRequirements { get; set; } = null!;
     public DbSet<FactoryInspectionRequirement> FactoryInspectionRequirements { get; set; } = null!;
-    public DbSet<ChemicalComposition> ChemicalCompositions { get; set; } = null!;
-    public DbSet<ChemicalValidationRule> ChemicalValidationRules { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -333,8 +331,6 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
         ConfigureSubStandardQuickView(builder);
         ConfigureStandardInspectionRequirement(builder);
         ConfigureFactoryInspectionRequirement(builder);
-        ConfigureChemicalComposition(builder);
-        ConfigureChemicalValidationRule(builder);
 
         // 为所有继承 BaseEntity 的实体统一配置审计字段长度
         foreach (var entityType in builder.Model.GetEntityTypes())

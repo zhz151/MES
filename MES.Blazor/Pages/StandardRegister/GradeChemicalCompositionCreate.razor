@@ -1,103 +1,133 @@
 @page "/grade-chemical-compositions/create"
+@using MES.Core.Models
 @inject GradeChemicalCompositionService GradeChemicalCompositionService
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
-@inject IJSRuntime JS
 @attribute [Authorize(Roles = Roles.Policies.StandardEdit)]
 
-<MudContainer MaxWidth="MaxWidth.False" Class="mt-4">
+<MudContainer MaxWidth="MaxWidth.False" Class="mt-4 pl-0">
     <MudCard>
         <MudCardHeader>
             <CardHeaderContent>
                 <MudText Typo="Typo.h5" Class="font-weight-bold">
-                    <MudIcon Icon="@Icons.Material.Filled.Add" Class="mr-2" Color="Color.Primary" />
+                    <MudIcon Icon="@Icons.Material.Filled.AddCircle" Class="mr-2" Color="Color.Primary" />
                     新建标准牌号化学成分
                 </MudText>
             </CardHeaderContent>
-            <CardHeaderActions>
-                <MudButton Variant="Variant.Text" OnClick="GoBack">返回</MudButton>
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAll" Loading="@isSubmitting">
-                    保存
-                </MudButton>
-            </CardHeaderActions>
         </MudCardHeader>
 
         <MudCardContent>
-            <div class="d-flex justify-space-between align-center mb-3">
-                <MudText Typo="Typo.subtitle1">标准牌号化学成分列表</MudText>
-                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AddRow">添加行</MudButton>
-            </div>
+            <MudForm Validation="@(new Func<string?, string?>(ValidateStandardGrade))">
+                <MudGrid>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string"
+                                      Label="标准牌号 *"
+                                      @bind-Value="_form.StandardGrade"
+                                      Variant="Variant.Outlined"
+                                      Required="true"
+                                      RequiredError="标准牌号不能为空" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string"
+                                      Label="标准牌号类别"
+                                      @bind-Value="_form.StandardGradeCategory"
+                                      Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudSelect T="int"
+                                   @bind-Value="_nearGradeId"
+                                   @bind-Value:after="() => ApplyNearGrade(_nearGradeId)"
+                                   Label="近似牌号"
+                                   Variant="Variant.Outlined"
+                                   PopoverClass="near-grade-select-popover">
+                            <MudSelectItem Value="0">请选择</MudSelectItem>
+                            @foreach (var opt in _gradeOptions)
+                            {
+                                <MudSelectItem Value="@opt.Id">@GetNearGradeDisplay(opt)</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string" Label="C" @bind-Value="_form.Carbon" Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string" Label="Si" @bind-Value="_form.Silicon" Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string" Label="Mn" @bind-Value="_form.Manganese" Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string" Label="P" @bind-Value="_form.Phosphorus" Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string" Label="S" @bind-Value="_form.Sulfur" Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string" Label="Ni" @bind-Value="_form.Nickel" Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string" Label="Cr" @bind-Value="_form.Chromium" Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string" Label="Mo" @bind-Value="_form.Molybdenum" Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string" Label="Cu" @bind-Value="_form.Copper" Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string" Label="N" @bind-Value="_form.Nitrogen" Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string" Label="Nb" @bind-Value="_form.Niobium" Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string" Label="Ti" @bind-Value="_form.Titanium" Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string" Label="Fe" @bind-Value="_form.Iron" Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string" Label="Al" @bind-Value="_form.Aluminum" Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string" Label="W" @bind-Value="_form.Tungsten" Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string" Label="V" @bind-Value="_form.Vanadium" Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string" Label="PREN腐蚀当量" @bind-Value="_form.PREN" Variant="Variant.Outlined" />
+                    </MudItem>
+                </MudGrid>
 
-            <div id="grade-chemical-composition-create-table">
-            @if (rows.Count > 0)
-            {
-                <div style="overflow-x: auto;">
-                    <MudTable T="ChemicalCompositionRow" Items="@rows" Dense="true" Hover="true" Elevation="0" Class="auto-table">
-                        <HeaderContent>
-                            <MudTh Style="width:40px;">行号</MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:170px;">标准牌号<span class="required-star">*</span></div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:70px;">标准牌号类别</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">C</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">Si</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">Mn</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:90px;">P</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:90px;">S</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:130px;">Ni</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:130px;">Cr</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">Mo</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">Cu</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">N</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">Nb</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:140px;">Ti</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">Fe</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">Al</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:90px;">W</div></MudTh>
-                            <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">V</div></MudTh>
-                            <MudTh Style="width:50px;">操作</MudTh>
-                        </HeaderContent>
-                        <RowTemplate Context="row">
-                            <MudTd Class="text-center"><MudText Typo="Typo.body2">@row.Sequence</MudText></MudTd>
-                            <MudTd><MudTextField T="string" @bind-Value="row.StandardGrade" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
-                            <MudTd><MudTextField T="string" @bind-Value="row.StandardGradeCategory" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
-                            <MudTd Class="text-center"><MudTextField T="string" @bind-Value="row.Carbon" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
-                            <MudTd Class="text-center"><MudTextField T="string" @bind-Value="row.Silicon" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
-                            <MudTd Class="text-center"><MudTextField T="string" @bind-Value="row.Manganese" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
-                            <MudTd Class="text-center"><MudTextField T="string" @bind-Value="row.Phosphorus" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
-                            <MudTd Class="text-center"><MudTextField T="string" @bind-Value="row.Sulfur" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
-                            <MudTd Class="text-center"><MudTextField T="string" @bind-Value="row.Nickel" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
-                            <MudTd Class="text-center"><MudTextField T="string" @bind-Value="row.Chromium" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
-                            <MudTd Class="text-center"><MudTextField T="string" @bind-Value="row.Molybdenum" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
-                            <MudTd Class="text-center"><MudTextField T="string" @bind-Value="row.Copper" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
-                            <MudTd Class="text-center"><MudTextField T="string" @bind-Value="row.Nitrogen" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
-                            <MudTd Class="text-center"><MudTextField T="string" @bind-Value="row.Niobium" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
-                            <MudTd Class="text-center"><MudTextField T="string" @bind-Value="row.Titanium" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
-                            <MudTd Class="text-center"><MudTextField T="string" @bind-Value="row.Iron" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
-                            <MudTd Class="text-center"><MudTextField T="string" @bind-Value="row.Aluminum" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
-                            <MudTd Class="text-center"><MudTextField T="string" @bind-Value="row.Tungsten" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
-                            <MudTd Class="text-center"><MudTextField T="string" @bind-Value="row.Vanadium" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
-                            <MudTd>
-                                @if (rows.Count > 1)
-                                {
-                                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" Title="删除" OnClick="() => RemoveRow(row)" />
-                                }
-                            </MudTd>
-                        </RowTemplate>
-                    </MudTable>
-                </div>
-            }
-            </div>
+                <MudGrid Class="mt-4">
+                    <MudItem xs="12">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                                   OnClick="SaveAsync" Disabled="_isSaving"
+                                   StartIcon="@Icons.Material.Filled.Save"
+                                   Class="mr-2">
+                            @(_isSaving ? "保存中..." : "保存")
+                        </MudButton>
+                        <MudButton Variant="Variant.Text" Color="Color.Default"
+                                   OnClick="Cancel"
+                                   StartIcon="@Icons.Material.Filled.Cancel">
+                            取消
+                        </MudButton>
+                    </MudItem>
+                </MudGrid>
+            </MudForm>
         </MudCardContent>
     </MudCard>
 </MudContainer>
 
 @code {
-    private List<ChemicalCompositionRow> rows = new();
-    private bool isSubmitting;
-    private bool _isArrowNavSetup;
+    private bool _isSaving;
+    private int _nearGradeId;
+    private ChemicalCompositionForm _form = new();
+    private List<GradeChemicalCompositionDto> _gradeOptions = new();
 
-    private class ChemicalCompositionRow
+    private class ChemicalCompositionForm
     {
-        public int Sequence { get; set; }
         public string StandardGrade { get; set; } = string.Empty;
         public string? StandardGradeCategory { get; set; }
         public string? Carbon { get; set; }
@@ -116,96 +146,147 @@
         public string? Aluminum { get; set; }
         public string? Tungsten { get; set; }
         public string? Vanadium { get; set; }
+        public string? PREN { get; set; }
     }
 
-    protected override void OnInitialized()
+    private string? ValidateStandardGrade(string? value)
     {
-        AddRow();
+        if (string.IsNullOrWhiteSpace(value))
+            return "标准牌号不能为空";
+        return null;
     }
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    protected override async Task OnInitializedAsync()
     {
-        if (!_isArrowNavSetup)
+        await LoadGradeOptionsAsync();
+    }
+
+    // ========== 近似牌号 ==========
+
+    private async Task LoadGradeOptionsAsync()
+    {
+        try
         {
-            _isArrowNavSetup = true;
-            if (!await JS.InvokeAsync<bool>("enableTableArrowNav", "#grade-chemical-composition-create-table"))
-                _isArrowNavSetup = false;
+            var result = await GradeChemicalCompositionService.GetPagedAsync(new QueryParams
+            {
+                PageIndex = 1,
+                PageSize = 5000,
+                SortBy = "StandardGrade",
+                IsDescending = false
+            });
+            if (result.Success && result.Data != null)
+            {
+                _gradeOptions = result.Data.Items
+                    .OrderBy(g => g.StandardGrade, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(g => g.StandardGradeCategory, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+            }
         }
+        catch { }
     }
 
-    private void AddRow()
+    private static string GetNearGradeDisplay(GradeChemicalCompositionDto g) =>
+        string.IsNullOrWhiteSpace(g.StandardGradeCategory)
+            ? g.StandardGrade
+            : $"{g.StandardGrade}（{g.StandardGradeCategory}）";
+
+    /// <summary>
+    /// 选中近似牌号后复制除「标准牌号+标准牌号类别」外全部字段（填充后可再改）
+    /// </summary>
+    private void ApplyNearGrade(int gradeId)
     {
-        rows.Add(new ChemicalCompositionRow { Sequence = rows.Count + 1 });
+        if (gradeId <= 0) return;
+        var src = _gradeOptions.FirstOrDefault(g => g.Id == gradeId);
+        if (src == null) return;
+
+        _form.Carbon = src.Carbon;
+        _form.Silicon = src.Silicon;
+        _form.Manganese = src.Manganese;
+        _form.Phosphorus = src.Phosphorus;
+        _form.Sulfur = src.Sulfur;
+        _form.Nickel = src.Nickel;
+        _form.Chromium = src.Chromium;
+        _form.Molybdenum = src.Molybdenum;
+        _form.Copper = src.Copper;
+        _form.Nitrogen = src.Nitrogen;
+        _form.Niobium = src.Niobium;
+        _form.Titanium = src.Titanium;
+        _form.Iron = src.Iron;
+        _form.Aluminum = src.Aluminum;
+        _form.Tungsten = src.Tungsten;
+        _form.Vanadium = src.Vanadium;
+        _form.PREN = src.PREN;
     }
 
-    private void RemoveRow(ChemicalCompositionRow row)
+    private void ResetForm()
     {
-        if (rows.Count <= 1) { Snackbar.Add("至少保留一条记录", Severity.Warning); return; }
-        rows.Remove(row);
-        for (int i = 0; i < rows.Count; i++) rows[i].Sequence = i + 1;
+        _form = new ChemicalCompositionForm();
+        _nearGradeId = 0;
     }
 
-    private async Task SaveAll()
+    private async Task SaveAsync()
     {
+        if (_isSaving) return;
+
         var errors = new List<string>();
-        for (int i = 0; i < rows.Count; i++)
+        if (string.IsNullOrWhiteSpace(_form.StandardGrade))
+            errors.Add("标准牌号不能为空");
+        if (errors.Count > 0)
         {
-            var r = rows[i];
-            if (string.IsNullOrWhiteSpace(r.StandardGrade)) errors.Add($"行{i + 1}: 标准牌号不能为空");
+            Snackbar.Add(string.Join("；", errors), Severity.Warning);
+            return;
         }
-        if (errors.Any()) { Snackbar.Add(string.Join("；", errors), Severity.Warning); return; }
 
-        isSubmitting = true; StateHasChanged();
-        var successCount = 0;
-        var failCount = 0;
-        var failMessages = new List<string>();
+        _isSaving = true;
+        StateHasChanged();
 
-        for (int i = 0; i < rows.Count; i++)
+        try
         {
-            var r = rows[i];
             var request = new CreateGradeChemicalCompositionRequest
             {
-                StandardGrade = r.StandardGrade,
-                StandardGradeCategory = r.StandardGradeCategory,
-                Carbon = r.Carbon,
-                Silicon = r.Silicon,
-                Manganese = r.Manganese,
-                Phosphorus = r.Phosphorus,
-                Sulfur = r.Sulfur,
-                Nickel = r.Nickel,
-                Chromium = r.Chromium,
-                Molybdenum = r.Molybdenum,
-                Copper = r.Copper,
-                Nitrogen = r.Nitrogen,
-                Niobium = r.Niobium,
-                Titanium = r.Titanium,
-                Iron = r.Iron,
-                Aluminum = r.Aluminum,
-                Tungsten = r.Tungsten,
-                Vanadium = r.Vanadium
+                StandardGrade = _form.StandardGrade,
+                StandardGradeCategory = _form.StandardGradeCategory,
+                Carbon = _form.Carbon,
+                Silicon = _form.Silicon,
+                Manganese = _form.Manganese,
+                Phosphorus = _form.Phosphorus,
+                Sulfur = _form.Sulfur,
+                Nickel = _form.Nickel,
+                Chromium = _form.Chromium,
+                Molybdenum = _form.Molybdenum,
+                Copper = _form.Copper,
+                Nitrogen = _form.Nitrogen,
+                Niobium = _form.Niobium,
+                Titanium = _form.Titanium,
+                Iron = _form.Iron,
+                Aluminum = _form.Aluminum,
+                Tungsten = _form.Tungsten,
+                Vanadium = _form.Vanadium,
+                PREN = _form.PREN
             };
 
-            try
+            var result = await GradeChemicalCompositionService.CreateAsync(request);
+            if (result.Success)
             {
-                var result = await GradeChemicalCompositionService.CreateAsync(request);
-                if (result.Success) successCount++;
-                else { failCount++; failMessages.Add($"行{i + 1}: {result.Message}"); }
+                Snackbar.Add("创建成功，可继续录入下一条", Severity.Success);
+                ResetForm();
+                await LoadGradeOptionsAsync();
             }
-            catch (Exception ex) { failCount++; failMessages.Add($"行{i + 1}: {ErrorMessageHelper.ToChinese(ex)}"); }
+            else
+            {
+                Snackbar.Add(result.Message ?? "创建失败", Severity.Error);
+            }
         }
-
-        isSubmitting = false; StateHasChanged();
-
-        if (failCount == 0)
+        catch (Exception ex)
         {
-            Snackbar.Add($"成功创建 {successCount} 条记录", Severity.Success);
-            Navigation.NavigateTo("/grade-chemical-compositions");
+            Snackbar.Add($"创建失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
-        else
+        finally
         {
-            Snackbar.Add($"成功 {successCount} 条，失败 {failCount} 条：{string.Join("；", failMessages)}", Severity.Error);
+            _isSaving = false;
+            StateHasChanged();
         }
     }
 
-    private void GoBack() => Navigation.NavigateTo("/grade-chemical-compositions");
+    private void Cancel() => Navigation.NavigateTo("/grade-chemical-compositions");
 }

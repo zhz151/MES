@@ -9,6 +9,7 @@
 @inject IJSRuntime JS
 @inject IDialogService DialogService
 @inject QualityTestAttachmentService AttachmentService
+@inject ColumnPrefsService ColumnPrefs
 @attribute [Authorize(Roles = Roles.Policies.QualityEdit)]
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4">
@@ -53,6 +54,16 @@
                 @if (_rows.Any())
                 {
                     <div class="d-flex align-center mb-2">
+                        <ColumnDisplaySelect Columns="_allColumns"
+                                             OnColumnToggle="OnColumnToggle"
+                                             OnMoveUp="MoveColumnUp"
+                                             OnMoveDown="MoveColumnDown" />
+                        <MudButton Variant="Variant.Text" Size="Size.Small"
+                                   Color="Color.Default"
+                                   StartIcon="@Icons.Material.Filled.RestartAlt"
+                                   OnClick="ResetColumnDisplay" Class="ml-2">
+                            重置
+                        </MudButton>
                         <MudSpacer />
                         <MudText Typo="Typo.body2">共 @_rows.Count 行</MudText>
                         <MudButton Variant="Variant.Text" Size="Size.Small"
@@ -64,67 +75,49 @@
                     </div>
                     <div class="table-scroll">
                         <MudTable Items="@_rows" Dense="true" Hover="true" Elevation="0"
-                                  Class="edit-table auto-table" SortMode="SortMode.None">
+                                  Class="edit-table auto-table mt-0" SortMode="SortMode.None">
                             <HeaderContent>
-                                <MudTh>
-                                    <div style="display:inline-flex; align-items:center; gap:4px; width:120px;">检验日期 <span class="required-star">*</span>
-                                    </div>
-                                </MudTh>
-                                <MudTh>
-                                    <div style="display:inline-flex; align-items:center; gap:4px; width:240px;">检验员 <span class="required-star">*</span>
-                                    </div>
-                                </MudTh>
-                                <MudTh>
-                                    <div style="display:inline-flex; align-items:center; gap:4px; width:130px;">炉号 <span class="required-star">*</span>
-                                    </div>
-                                </MudTh>
-                                <MudTh>
-                                    <div style="display:inline-flex; align-items:center; gap:4px; width:90px;">牌号 <span class="required-star">*</span>
-                                    </div>
-                                </MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:190px;">检验标准</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">试样编号</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">C%</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">Si%</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">Mn%</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">P%</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">S%</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">Ni%</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">Cr%</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">Mo%</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">Cu%</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">N%</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">Nb%</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">Ti%</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">Fe%</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">Al%</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">W%</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">V%</div></MudTh>
+                                @foreach (var col in _visibleColumns)
+                                {
+                                    <MudTh>
+                                        <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">@col.Label
+                                        @if (col.IsRequired)
+                                        {
+                                            <span class="required-star">*</span>
+                                        }
+                                        </div>
+                                    </MudTh>
+                                }
                                 <MudTh Style="width:100px;">操作</MudTh>
                             </HeaderContent>
                             <RowTemplate Context="r">
-                                <MudTd>@RenderDateField(r)</MudTd>
-                                <MudTd><InspectorAutocomplete Value="@r.Analyst" ValueChanged="@(v => r.Analyst = v ?? string.Empty)" /></MudTd>
-                                <MudTd>@RenderFurnaceNoField(r)</MudTd>
-                                <MudTd>@RenderInputField(r.Grade, v => r.Grade = v!)</MudTd>
-                                <MudTd>@RenderStandardField(r)</MudTd>
-                                <MudTd Class="text-center">@RenderNumericField(r.AnalysisCount, v => r.AnalysisCount = v!)</MudTd>
-                                <MudTd Class="text-center">@RenderDecimalField(r.C, v => r.C = v!)</MudTd>
-                                <MudTd Class="text-center">@RenderDecimalField(r.Si, v => r.Si = v!)</MudTd>
-                                <MudTd Class="text-center">@RenderDecimalField(r.Mn, v => r.Mn = v!)</MudTd>
-                                <MudTd Class="text-center">@RenderDecimalField(r.P, v => r.P = v!)</MudTd>
-                                <MudTd Class="text-center">@RenderDecimalField(r.S, v => r.S = v!)</MudTd>
-                                <MudTd Class="text-center">@RenderDecimalField(r.Ni, v => r.Ni = v!)</MudTd>
-                                <MudTd Class="text-center">@RenderDecimalField(r.Cr, v => r.Cr = v!)</MudTd>
-                                <MudTd Class="text-center">@RenderDecimalField(r.Mo, v => r.Mo = v!)</MudTd>
-                                <MudTd Class="text-center">@RenderDecimalField(r.Cu, v => r.Cu = v!)</MudTd>
-                                <MudTd Class="text-center">@RenderDecimalField(r.N, v => r.N = v!)</MudTd>
-                                <MudTd Class="text-center">@RenderDecimalField(r.Nb, v => r.Nb = v!)</MudTd>
-                                <MudTd Class="text-center">@RenderDecimalField(r.Ti, v => r.Ti = v!)</MudTd>
-                                <MudTd Class="text-center">@RenderDecimalField(r.Fe, v => r.Fe = v!)</MudTd>
-                                <MudTd Class="text-center">@RenderDecimalField(r.Al, v => r.Al = v!)</MudTd>
-                                <MudTd Class="text-center">@RenderDecimalField(r.W, v => r.W = v!)</MudTd>
-                                <MudTd Class="text-center">@RenderDecimalField(r.V, v => r.V = v!)</MudTd>
+                                @foreach (var col in _visibleColumns)
+                                {
+                                    <MudTd Class="@(col.Key == "AnalysisCount" || col.Key == "C" || col.Key == "Si" || col.Key == "Mn" || col.Key == "P" || col.Key == "S" || col.Key == "Ni" || col.Key == "Cr" || col.Key == "Mo" || col.Key == "Cu" || col.Key == "N" || col.Key == "Nb" || col.Key == "Ti" || col.Key == "Fe" || col.Key == "Al" || col.Key == "W" || col.Key == "V" ? "text-center" : col.GetAlignClass())">
+                                        @if (col.Key == "AnalysisDate") { @RenderDateField(r) }
+                                        else if (col.Key == "Analyst") { <InspectorAutocomplete Value="@r.Analyst" ValueChanged="@(v => r.Analyst = v ?? string.Empty)" /> }
+                                        else if (col.Key == "FurnaceNo") { @RenderFurnaceNoField(r) }
+                                        else if (col.Key == "Grade") { @RenderInputField(r.Grade, v => r.Grade = v!) }
+                                        else if (col.Key == "AnalysisStandard") { @RenderStandardField(r) }
+                                        else if (col.Key == "AnalysisCount") { @RenderNumericField(r.AnalysisCount, v => r.AnalysisCount = v!) }
+                                        else if (col.Key == "C") { @RenderDecimalField(r.C, v => r.C = v!) }
+                                        else if (col.Key == "Si") { @RenderDecimalField(r.Si, v => r.Si = v!) }
+                                        else if (col.Key == "Mn") { @RenderDecimalField(r.Mn, v => r.Mn = v!) }
+                                        else if (col.Key == "P") { @RenderDecimalField(r.P, v => r.P = v!) }
+                                        else if (col.Key == "S") { @RenderDecimalField(r.S, v => r.S = v!) }
+                                        else if (col.Key == "Ni") { @RenderDecimalField(r.Ni, v => r.Ni = v!) }
+                                        else if (col.Key == "Cr") { @RenderDecimalField(r.Cr, v => r.Cr = v!) }
+                                        else if (col.Key == "Mo") { @RenderDecimalField(r.Mo, v => r.Mo = v!) }
+                                        else if (col.Key == "Cu") { @RenderDecimalField(r.Cu, v => r.Cu = v!) }
+                                        else if (col.Key == "N") { @RenderDecimalField(r.N, v => r.N = v!) }
+                                        else if (col.Key == "Nb") { @RenderDecimalField(r.Nb, v => r.Nb = v!) }
+                                        else if (col.Key == "Ti") { @RenderDecimalField(r.Ti, v => r.Ti = v!) }
+                                        else if (col.Key == "Fe") { @RenderDecimalField(r.Fe, v => r.Fe = v!) }
+                                        else if (col.Key == "Al") { @RenderDecimalField(r.Al, v => r.Al = v!) }
+                                        else if (col.Key == "W") { @RenderDecimalField(r.W, v => r.W = v!) }
+                                        else if (col.Key == "V") { @RenderDecimalField(r.V, v => r.V = v!) }
+                                    </MudTd>
+                                }
                                 <MudTd>
                                     <MudIconButton Icon="@Icons.Material.Filled.PhotoCamera"
                                                    Color="@(r.Photos.Count > 0 ? Color.Primary : Color.Default)" Size="Size.Small"
@@ -138,7 +131,7 @@
                                 </MudTd>
                             </RowTemplate>
                             <FooterContent>
-                                <MudTd colspan="23">
+                                <MudTd colspan="@(_visibleColumns.Count + 1)">
                                     <MudIconButton Icon="@Icons.Material.Filled.AddCircleOutline"
                                                    Color="Color.Primary" Size="Size.Small"
                                                    OnClick="AddRow" />
@@ -177,6 +170,88 @@
     private bool _isArrowNavSetup;
     private string _errorMessage = string.Empty;
 
+    // ========== 列显示管理 ==========
+
+    private const string ColumnPrefsKey = "chemical_analysis_create";
+    private List<ColumnDef> _allColumns = new();
+    private List<ColumnDef> _visibleColumns => _allColumns.Where(c => c.Visible).ToList();
+
+    private static List<ColumnDef> GetAllColumnDefs() => new()
+    {
+        new() { Key = "AnalysisDate",     Width = "60", Label = "检验日期",   IsRequired = true },
+        new() { Key = "Analyst",          Width = "60", Label = "检验员",     IsRequired = true },
+        new() { Key = "FurnaceNo",        Width = "60", Label = "炉号",       IsRequired = true },
+        new() { Key = "Grade",            Width = "60", Label = "牌号",       IsRequired = true },
+        new() { Key = "AnalysisStandard", Width = "60", Label = "检验标准" },
+        new() { Key = "AnalysisCount",    Width = "60", Label = "试样编号" },
+        new() { Key = "C",                Width = "60", Label = "C%" },
+        new() { Key = "Si",               Width = "60", Label = "Si%" },
+        new() { Key = "Mn",               Width = "60", Label = "Mn%" },
+        new() { Key = "P",                Width = "60", Label = "P%" },
+        new() { Key = "S",                Width = "60", Label = "S%" },
+        new() { Key = "Ni",               Width = "60", Label = "Ni%" },
+        new() { Key = "Cr",               Width = "60", Label = "Cr%" },
+        new() { Key = "Mo",               Width = "60", Label = "Mo%" },
+        new() { Key = "Cu",               Width = "60", Label = "Cu%" },
+        new() { Key = "N",                Width = "60", Label = "N%" },
+        new() { Key = "Nb",               Width = "60", Label = "Nb%" },
+        new() { Key = "Ti",               Width = "60", Label = "Ti%" },
+        new() { Key = "Fe",               Width = "60", Label = "Fe%" },
+        new() { Key = "Al",               Width = "60", Label = "Al%" },
+        new() { Key = "W",                Width = "60", Label = "W%" },
+        new() { Key = "V",                Width = "60", Label = "V%" },
+    };
+
+    private async Task InitColumnsAsync()
+    {
+        _allColumns = GetAllColumnDefs();
+        var saved = await ColumnPrefs.LoadAsync(ColumnPrefsKey, null);
+        if (saved.Count > 0)
+        {
+            foreach (var s in saved)
+            {
+                var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (match != null)
+                {
+                    match.Visible = s.Visible;
+                    match.UserWidth = s.UserWidth;
+                }
+            }
+            var reordered = new List<ColumnDef>();
+            foreach (var s in saved)
+            {
+                var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (match != null && !reordered.Contains(match))
+                    reordered.Add(match);
+            }
+            foreach (var c in _allColumns)
+            {
+                if (!reordered.Contains(c))
+                    reordered.Add(c);
+            }
+            _allColumns = reordered;
+        }
+    }
+
+    private async Task OnColumnToggle(ColumnDef col) => await SaveColumnPrefs();
+
+    private async Task SaveColumnPrefs()
+    {
+        await ColumnPrefs.SaveAsync(ColumnPrefsKey, null, _allColumns);
+    }
+
+    private async Task ResetColumnDisplay()
+    {
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
+        await SaveColumnPrefs();
+    }
+
+    private async Task MoveColumnUp(ColumnDef col) => await SaveColumnPrefs();
+
+    private async Task MoveColumnDown(ColumnDef col) => await SaveColumnPrefs();
+
     /// <summary>「检验标准」候选值（来自子标准速览「化学分析(成品)」列去重）</summary>
     private List<string> _standardOptions = new();
 
@@ -212,6 +287,8 @@
 
     protected override async Task OnInitializedAsync()
     {
+        await InitColumnsAsync();
+
         if (!_rows.Any())
         {
             _rows.Add(new EditRow());

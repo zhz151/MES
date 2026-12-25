@@ -52,6 +52,90 @@ public partial class SubcontractFinishedOrderCreate
     private const int ForceCompleteWidth = 80; // 强制完成（仅编辑模式）
     private const int ActionWidth = 60;
 
+    private const string ColumnPrefsKey = "subcontract_finished_order_create";
+    private List<ColumnDef> _allColumns = new();
+    private List<ColumnDef> _visibleColumns => _allColumns.Where(c => c.IsApplicable && c.Visible).ToList();
+
+    private List<ColumnDef> GetAllColumnDefs() => new()
+    {
+        new ColumnDef { Key = "Sequence", Label = "行号", Width = "60" },
+        new ColumnDef { Key = "OrderDateText", Label = "下单日期", IsRequired = true, GroupKey = 1, GroupName = "① 基本信息", Width = "60" },
+        new ColumnDef { Key = "SupplierName", Label = "委外单位", IsRequired = true, GroupKey = 1, GroupName = "① 基本信息", Width = "60" },
+        new ColumnDef { Key = "WorkOrderNo", Label = "工单号", GroupKey = 1, GroupName = "① 基本信息", Width = "60" },
+        new ColumnDef { Key = "ProcessContent", Label = "加工内容", GroupKey = 1, GroupName = "① 基本信息", Width = "60" },
+        new ColumnDef { Key = "RequiredRecoveryRateStr", Label = "回收率(%)", IsRequired = true, GroupKey = 1, GroupName = "① 基本信息", Width = "60" },
+        new ColumnDef { Key = "RequireRecoveryDateText", Label = "要求回收日", IsRequired = true, GroupKey = 1, GroupName = "① 基本信息", Width = "60" },
+        new ColumnDef { Key = "Remark", Label = "加工备注", GroupKey = 1, GroupName = "① 基本信息", Width = "60" },
+        new ColumnDef { Key = "OutMaterialForm", Label = "委外物料", IsRequired = true, GroupKey = 2, GroupName = "② 发出物料", Width = "60" },
+        new ColumnDef { Key = "OutPlantGrade", Label = "工厂牌号", IsRequired = true, GroupKey = 2, GroupName = "② 发出物料", Width = "60" },
+        new ColumnDef { Key = "OutSpecification", Label = "规格", IsRequired = true, GroupKey = 2, GroupName = "② 发出物料", Width = "60" },
+        new ColumnDef { Key = "OutManufacturingStatus", Label = "制造状态", GroupKey = 2, GroupName = "② 发出物料", Width = "60" },
+        new ColumnDef { Key = "OutManufacturingStatusAppendix", Label = "制态附录", GroupKey = 2, GroupName = "② 发出物料", Width = "60" },
+        new ColumnDef { Key = "OutQuantityStr", Label = "计划支数", HeaderLines = new[] { "计划", "支数" }, GroupKey = 2, GroupName = "② 发出物料", Width = "60" },
+        new ColumnDef { Key = "OutWeightStr", Label = "计划重量(kg)", IsRequired = true, HeaderLines = new[] { "计划", "重量(kg)" }, GroupKey = 2, GroupName = "② 发出物料", Width = "60" },
+        new ColumnDef { Key = "PricingUnit", Label = "计价单位", GroupKey = 2, GroupName = "② 发出物料", Width = "60" },
+        new ColumnDef { Key = "UnitPriceStr", Label = "单价", GroupKey = 2, GroupName = "② 发出物料", Width = "60" },
+        new ColumnDef { Key = "TotalAmount", Label = "估算总价", HeaderLines = new[] { "估算", "总价" }, GroupKey = 2, GroupName = "② 发出物料", Width = "60" },
+        new ColumnDef { Key = "TargetSpecification", Label = "目标规格", IsRequired = true, GroupKey = 3, GroupName = "③ 回收目标", Width = "60" },
+        new ColumnDef { Key = "TargetManufacturingStatus", Label = "制造状态", GroupKey = 3, GroupName = "③ 回收目标", Width = "60" },
+        new ColumnDef { Key = "TargetManufacturingStatusAppendix", Label = "制态附录", GroupKey = 3, GroupName = "③ 回收目标", Width = "60" },
+        new ColumnDef { Key = "TargetQuantityStr", Label = "目标成品支数", IsRequired = true, HeaderLines = new[] { "目标成品", "支数" }, GroupKey = 3, GroupName = "③ 回收目标", Width = "60" },
+        new ColumnDef { Key = "TargetWeightStr", Label = "目标成品重量(kg)", IsRequired = true, HeaderLines = new[] { "目标成品", "重量(kg)" }, GroupKey = 3, GroupName = "③ 回收目标", Width = "60" },
+        new ColumnDef { Key = "IsForceCompleted", Label = "强制完成", IsApplicable = IsEditMode, Width = "60" },
+    };
+
+    private static string GetHeaderGroupCss(int? groupKey, bool isGroupStart)
+    {
+        if (!groupKey.HasValue) return "";
+        return groupKey.Value switch
+        {
+            1 => "col-g3",
+            2 => "col-g4" + (isGroupStart ? " col-group-start" : ""),
+            3 => "col-g5" + (isGroupStart ? " col-group-start" : ""),
+            _ => ""
+        };
+    }
+
+    private static string GetCellGroupCss(int? groupKey, bool isGroupStart)
+    {
+        if (!groupKey.HasValue) return "";
+        return groupKey.Value switch
+        {
+            1 => "col-g3-cell",
+            2 => "col-g4-cell" + (isGroupStart ? " col-group-start-cell" : ""),
+            3 => "col-g5-cell" + (isGroupStart ? " col-group-start-cell" : ""),
+            _ => ""
+        };
+    }
+
+    private async Task InitColumnsAsync()
+    {
+        _allColumns = GetAllColumnDefs();
+        var saved = await ColumnPrefs.LoadAsync(ColumnPrefsKey, null);
+        if (saved.Count > 0)
+        {
+            foreach (var s in saved)
+            {
+                var m = _allColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (m != null) { m.Visible = s.Visible; m.UserWidth = s.UserWidth; }
+            }
+            var reordered = new List<ColumnDef>();
+            foreach (var s in saved)
+            {
+                var m = _allColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (m != null && !reordered.Contains(m)) reordered.Add(m);
+            }
+            foreach (var c in _allColumns) if (!reordered.Contains(c)) reordered.Add(c);
+            _allColumns = reordered;
+        }
+    }
+
+    private async Task OnColumnToggle(ColumnDef col) => await SaveColumnPrefs();
+    private async Task SaveColumnPrefs() { await ColumnPrefs.SaveAsync(ColumnPrefsKey, null, _allColumns); }
+    private async Task ResetColumnDisplay() { var defaults = GetAllColumnDefs(); ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns); _allColumns = defaults; await SaveColumnPrefs(); }
+    private async Task MoveColumnUp(ColumnDef col) => await SaveColumnPrefs();
+    private async Task MoveColumnDown(ColumnDef col) => await SaveColumnPrefs();
+
     private int TotalTableWidth => RowNoWidth + Group1Width + Group2Width + Group3Width
                                    + (IsEditMode ? ForceCompleteWidth : 0) + ActionWidth;
 
@@ -68,6 +152,7 @@ public partial class SubcontractFinishedOrderCreate
 
     protected override async Task OnInitializedAsync()
     {
+        await InitColumnsAsync();
         _allSuppliers = await SupplierService.GetActiveAsync() ?? new();
 
         var warehouses = await WarehouseService.GetAllAsync();

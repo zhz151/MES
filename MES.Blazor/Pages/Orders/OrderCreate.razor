@@ -10,6 +10,7 @@
 @inject IDialogService DialogService
 @inject IJSRuntime JS
 @inject DictValueDefinitionService DictValueDefinitionService
+@inject ColumnPrefsService ColumnPrefs
 @attribute [Authorize(Roles = Roles.Policies.OrderEdit)]
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4">
@@ -100,11 +101,24 @@
                 <MudDivider Class="my-4" />
 
                 <!-- ========== 2. 订单项次区域 ========== -->
-                <div class="d-flex justify-space-between align-center mb-3">
+                <div class="d-flex align-center mb-3" style="gap:8px;">
                     <MudText Typo="Typo.subtitle1">订单项次</MudText>
+                    <ColumnDisplaySelect Columns="_itemColumns"
+                                         OnColumnToggle="OnItemColumnToggle"
+                                         OnMoveUp="OnItemColumnMove"
+                                         OnMoveDown="OnItemColumnMove" />
+                    <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Default"
+                               StartIcon="@Icons.Material.Filled.RestartAlt"
+                               OnClick="ResetItemColumns" Class="ml-2">重置</MudButton>
+                    <MudSpacer />
                     <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Add" OnClick="AddSimilarItem" Class="mr-2">添加同类项次</MudButton>
                     <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AddNewItem">添加异类项次</MudButton>
                 </div>
+
+                <!-- 产品标准/标准牌号候选来源提示（候选下拉来自「产品标准」模块） -->
+                <MudText Typo="Typo.caption" Class="text-hint mb-2" Style="display:block;">
+                    提示：找不到产品标准或标准牌号时，请先到「产品标准」模块设置（标准号列表 / 工厂牌号），保存后刷新本页即可选择。
+                </MudText>
 
                 <div>
                 @if (editItemViewModels.Count == 0)
@@ -116,314 +130,285 @@
                         <MudTable T="OrderItemViewModel" Items="@editItemViewModels" Dense="true" Hover="true" Elevation="0" RowsPerPage="10" RowsPerPageLabel="每页行数:" Class="compact-table auto-table">
                             <HeaderContent>
                                 <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">项次</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">交货日期<span class="required-star">*</span></div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:90px;">延期罚款</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">物料名称</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:240px;">产品标准</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">交货状态<span class="required-star">*</span></div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:90px;">交态附录</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:170px;">标准牌号<span class="required-star">*</span></div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">外径<span class="required-star">*</span></div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">壁厚<span class="required-star">*</span></div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">外径下差</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">外径上差</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">壁厚下差</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">壁厚上差</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">长度状态<span class="required-star">*</span></div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">最小长度</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">最大长度</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">支数</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">米数</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">合同重量<span class="required-star">*</span></div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">理算重量</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">结算方式<span class="required-star">*</span></div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">计价单位</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:70px;">单价</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:90px;">估算总价</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:240px;">备注</div></MudTh>
+                                @foreach (var col in _visibleItemColumns)
+                                {
+                                    <MudTh>
+                                        <div style="display:inline-flex; align-items:center; gap:4px; @col.GetWidthStyle()">
+                                            @col.Label
+                                            @if (col.IsRequired)
+                                            {
+                                                <span class="required-star">*</span>
+                                            }
+                                        </div>
+                                    </MudTh>
+                                }
                                 <MudTh Style="width:60px">操作</MudTh>
                             </HeaderContent>
                             <PagerContent>
                                 <MudTablePager />
                             </PagerContent>
                             <RowTemplate Context="item">
-                                <!-- 项次 - 只读显示 -->
+                                <!-- 项次 - 固定列（不可隐藏） -->
                                 <MudTd Class="text-center">
                                     <MudText Typo="Typo.body2">@item.Sequence</MudText>
                                 </MudTd>
 
-                                <!-- 交货日期 - 文本输入 -->
-                                <MudTd>
-                                    <MudTextField T="string"
-                                                  @bind-Value="item.DeliveryDateStr"
-                                                  Dense="true"
-                                                  Variant="Variant.Outlined"
-                                                  Size="Size.Small"
-                                                  />
-                                </MudTd>
-
-                                <!-- 延期罚款 - 复选框 -->
-                                <MudTd>
-                                    <MudCheckBox @bind-Value="item.DelayPenalty" />
-                                </MudTd>
-
-                                <!-- 物料名称 - 下拉选择 -->
-                                <MudTd>
-                                    <MudSelect T="PipeManufacturingType" @bind-Value="item.PipeManufacturingType" Dense="true" Variant="Variant.Outlined" Size="Size.Small">
-                                        @foreach (var opt in DisplayHelper.GetEnumOptions<PipeManufacturingType>())
+                                @foreach (var col in _visibleItemColumns)
+                                {
+                                    <MudTd Class="@GetItemCellClass(col.Key)">
+                                        @switch (col.Key)
                                         {
-                                            <MudSelectItem Value="@(Enum.Parse<PipeManufacturingType>(opt.Value))">@opt.Display</MudSelectItem>
+                                            case "deliverydate":
+                                                <MudTextField T="string"
+                                                              @bind-Value="item.DeliveryDateStr"
+                                                              Dense="true"
+                                                              Variant="Variant.Outlined"
+                                                              Size="Size.Small" />
+                                                break;
+
+                                            case "delaypenalty":
+                                                <MudCheckBox @bind-Value="item.DelayPenalty" />
+                                                break;
+
+                                            case "materialname":
+                                                <MudSelect T="PipeManufacturingType" @bind-Value="item.PipeManufacturingType" Dense="true" Variant="Variant.Outlined" Size="Size.Small">
+                                                    @foreach (var opt in DisplayHelper.GetEnumOptions<PipeManufacturingType>())
+                                                    {
+                                                        <MudSelectItem Value="@(Enum.Parse<PipeManufacturingType>(opt.Value))">@opt.Display</MudSelectItem>
+                                                    }
+                                                </MudSelect>
+                                                break;
+
+                                            case "productionstandard":
+                                                <!-- 产品标准 - 模糊输入 + 下拉选择双模式（允许自由文本，提交时校验是否存在） -->
+                                                <MudAutocomplete T="string"
+                                                                 @bind-Value="item.StandardNo"
+                                                                 SearchFunc="@SearchStandardNoAsync"
+                                                                 CoerceValue="true"
+                                                                 ResetValueOnEmptyText="false"
+                                                                 MaxItems="@int.MaxValue"
+                                                                 Dense="true"
+                                                                 Variant="Variant.Outlined"
+                                                                 Size="Size.Small" />
+                                                break;
+
+                                            case "deliverystate":
+                                                <MudSelect T="DeliveryState" @bind-Value="item.DeliveryState" Dense="true" Variant="Variant.Outlined" Size="Size.Small">
+                                                    @foreach (var opt in DisplayHelper.GetEnumOptions<DeliveryState>())
+                                                    {
+                                                        <MudSelectItem Value="@(Enum.Parse<DeliveryState>(opt.Value))">@opt.Display</MudSelectItem>
+                                                    }
+                                                </MudSelect>
+                                                break;
+
+                                            case "deliverystateappendix":
+                                                <!-- 交态附录 - 字典下拉（含「（无）」空项，DictKey=DeliveryStateAppendixKey） -->
+                                                <MudSelect T="string" Value="@item.DeliveryStateAppendix"
+                                                           ValueChanged="@((string? v) => item.DeliveryStateAppendix = v)"
+                                                           Dense="true" Variant="Variant.Outlined" Size="Size.Small">
+                                                    <MudSelectItem T="string" Value="@((string?)null)">（无）</MudSelectItem>
+                                                    @foreach (var opt in appendixOptions)
+                                                    {
+                                                        <MudSelectItem T="string" Value="@opt.Value">@opt.DisplayName</MudSelectItem>
+                                                    }
+                                                </MudSelect>
+                                                break;
+
+                                            case "standardgrade":
+                                                <!-- 标准牌号 - 模糊输入 + 下拉选择双模式（允许自由文本，提交时校验是否存在） -->
+                                                <MudAutocomplete T="string"
+                                                                 @bind-Value="item.StandardGrade"
+                                                                 SearchFunc="@SearchStandardGradeAsync"
+                                                                 CoerceValue="true"
+                                                                 ResetValueOnEmptyText="false"
+                                                                 MaxItems="@int.MaxValue"
+                                                                 Dense="true"
+                                                                 Variant="Variant.Outlined"
+                                                                 Size="Size.Small" />
+                                                break;
+
+                                            case "outerdiameter":
+                                                <MudTextField T="string"
+                                                              @bind-Value="item.OuterDiameterStr"
+                                                              Dense="true"
+                                                              Variant="Variant.Outlined"
+                                                              Size="Size.Small" />
+                                                break;
+
+                                            case "wallthickness":
+                                                <MudTextField T="string"
+                                                              @bind-Value="item.WallThicknessStr"
+                                                              Dense="true"
+                                                              Variant="Variant.Outlined"
+                                                              Size="Size.Small" />
+                                                break;
+
+                                            case "outerdiameternegative":
+                                                <MudTextField T="string"
+                                                              @bind-Value="item.OuterDiameterNegativeStr"
+                                                              Dense="true"
+                                                              Variant="Variant.Outlined"
+                                                              Size="Size.Small" />
+                                                break;
+
+                                            case "outerdiameterpositive":
+                                                <MudTextField T="string"
+                                                              @bind-Value="item.OuterDiameterPositiveStr"
+                                                              Dense="true"
+                                                              Variant="Variant.Outlined"
+                                                              Size="Size.Small" />
+                                                break;
+
+                                            case "wallthicknessnegative":
+                                                <MudTextField T="string"
+                                                              @bind-Value="item.WallThicknessNegativeStr"
+                                                              Dense="true"
+                                                              Variant="Variant.Outlined"
+                                                              Size="Size.Small" />
+                                                break;
+
+                                            case "wallthicknesspositive":
+                                                <MudTextField T="string"
+                                                              @bind-Value="item.WallThicknessPositiveStr"
+                                                              Dense="true"
+                                                              Variant="Variant.Outlined"
+                                                              Size="Size.Small" />
+                                                break;
+
+                                            case "lengthstatus":
+                                                <!-- 长度状态 - 下拉选择（切到定尺时最大长度自动 = 最小长度） -->
+                                                <MudSelect T="LengthStatus" Value="@item.LengthStatus" ValueChanged="@((LengthStatus v) => OnLengthStatusChanged(item, v))" Dense="true" Variant="Variant.Outlined" Size="Size.Small">
+                                                    @foreach (var opt in DisplayHelper.GetInputLengthStatusOptions())
+                                                    {
+                                                        <MudSelectItem Value="@(Enum.Parse<LengthStatus>(opt.Value))">@opt.Display</MudSelectItem>
+                                                    }
+                                                </MudSelect>
+                                                break;
+
+                                            case "minlength":
+                                                <MudTextField T="string"
+                                                              Value="@item.MinLengthStr"
+                                                              ValueChanged="@((string v) => OnMinLengthChanged(item, v))"
+                                                              Dense="true"
+                                                              Variant="Variant.Outlined"
+                                                              Size="Size.Small" />
+                                                break;
+
+                                            case "maxlength":
+                                                <!-- 最大长度 - 定尺时只读（恒等于最小长度），其余模式可手填 -->
+                                                <MudTextField T="string"
+                                                              Value="@item.MaxLengthStr"
+                                                              ValueChanged="@((string v) => { item.MaxLengthStr = v; OnAmountSourceChanged(item); })"
+                                                              ReadOnly="@(item.LengthStatus == LengthStatus.Fixed)"
+                                                              Dense="true"
+                                                              Variant="Variant.Outlined"
+                                                              Size="Size.Small" />
+                                                break;
+
+                                            case "quantity":
+                                                <MudTextField T="string"
+                                                              Value="@item.QuantityStr"
+                                                              ValueChanged="@((string v) => { item.QuantityStr = v; OnAmountSourceChanged(item); })"
+                                                              Dense="true"
+                                                              Variant="Variant.Outlined"
+                                                              Size="Size.Small" />
+                                                break;
+
+                                            case "meters":
+                                                <!-- 米数 - 定尺模式自动计算（最大长度×支数/1000），其余模式手工填写 -->
+                                                if (item.LengthStatus == LengthStatus.Fixed)
+                                                {
+                                                    <MudText Typo="Typo.body2">@DisplayHelper.FormatWeight1(item.Meters)</MudText>
+                                                }
+                                                else
+                                                {
+                                                    <MudTextField T="string"
+                                                                  Value="@item.MetersStr"
+                                                                  ValueChanged="@((string v) => { item.MetersStr = RoundWeightInput(v); OnAmountSourceChanged(item); })"
+                                                                  Dense="true"
+                                                                  Variant="Variant.Outlined"
+                                                                  Size="Size.Small" />
+                                                }
+                                                break;
+
+                                            case "contractweight":
+                                                <MudTextField T="string"
+                                                              Value="@item.ContractWeightStr"
+                                                              ValueChanged="@((string v) => { item.ContractWeightStr = RoundWeightInput(v); OnAmountSourceChanged(item); })"
+                                                              Dense="true"
+                                                              Variant="Variant.Outlined"
+                                                              Size="Size.Small" />
+                                                break;
+
+                                            case "theoreticalweight":
+                                                <!-- 理算重量 - 随牌号/规格/公差/米数自动计算，只读；「圆棒」为实心料不适用管材公式，显示「-」 -->
+                                                <MudText Typo="Typo.body2">@(item.IsRoundBar ? "-" : DisplayHelper.FormatWeight1(item.TheoreticalWeight))</MudText>
+                                                break;
+
+                                            case "settlementmethod":
+                                                <MudSelect T="SettlementMethod" @bind-Value="item.SettlementMethod" Dense="true" Variant="Variant.Outlined" Size="Size.Small">
+                                                    @foreach (var opt in DisplayHelper.GetEnumOptions<SettlementMethod>())
+                                                    {
+                                                        <MudSelectItem Value="@(Enum.Parse<SettlementMethod>(opt.Value))">@opt.Display</MudSelectItem>
+                                                    }
+                                                </MudSelect>
+                                                break;
+
+                                            case "pricingunit":
+                                                <!-- 计价单位 - 下拉选择（决定总价取量） -->
+                                                <MudSelect T="PricingUnit"
+                                                           Value="@item.PricingUnit"
+                                                           ValueChanged="@((PricingUnit v) => OnPricingUnitChanged(item, v))"
+                                                           Dense="true" Variant="Variant.Outlined" Size="Size.Small">
+                                                    @foreach (var opt in DisplayHelper.GetEnumOptions<PricingUnit>())
+                                                    {
+                                                        <MudSelectItem Value="@(Enum.Parse<PricingUnit>(opt.Value))">@opt.Display</MudSelectItem>
+                                                    }
+                                                </MudSelect>
+                                                break;
+
+                                            case "unitprice":
+                                                <!-- 单价 - 文本输入（改动自动重算总价） -->
+                                                <MudTextField T="string"
+                                                              Value="@item.UnitPriceStr"
+                                                              ValueChanged="@((string v) => OnUnitPriceChanged(item, v))"
+                                                              Dense="true"
+                                                              Variant="Variant.Outlined"
+                                                              Size="Size.Small" />
+                                                break;
+
+                                            case "totalprice":
+                                                <!-- 总价 - 文本输入（手动输入即覆盖，可恢复自动） -->
+                                                <div style="display: flex; align-items: center; gap: 4px;">
+                                                    <MudTextField T="string"
+                                                                  Value="@item.TotalPriceStr"
+                                                                  ValueChanged="@((string v) => OnTotalPriceChanged(item, v))"
+                                                                  Dense="true"
+                                                                  Variant="Variant.Outlined"
+                                                                  Size="Size.Small" />
+                                                    @if (item.IsTotalManual)
+                                                    {
+                                                        <MudIconButton Icon="@Icons.Material.Filled.Restore"
+                                                                       Title="恢复自动计算总价"
+                                                                       Color="Color.Primary"
+                                                                       Size="Size.Small"
+                                                                       OnClick="() => ResetTotalAuto(item)" />
+                                                    }
+                                                </div>
+                                                break;
+
+                                            case "remark":
+                                                <MudTextField T="string"
+                                                              @bind-Value="item.Remark"
+                                                              Dense="true"
+                                                              Variant="Variant.Outlined"
+                                                              Size="Size.Small" />
+                                                break;
                                         }
-                                    </MudSelect>
-                                </MudTd>
+                                    </MudTd>
+                                }
 
-                                <!-- 产品标准 - 下拉选择 -->
-                                <MudTd>
-                                    <MudSelect T="string" @bind-Value="item.StandardNo" Dense="true" Variant="Variant.Outlined" Size="Size.Small">
-                                        @foreach (var std in productionStandards)
-                                        {
-                                            <MudSelectItem Value="@std.StandardNo">@std.StandardNo</MudSelectItem>
-                                        }
-                                    </MudSelect>
-                                </MudTd>
-
-                                <!-- 交货状态 - 下拉选择 -->
-                                <MudTd>
-                                    <MudSelect T="DeliveryState" @bind-Value="item.DeliveryState" Dense="true" Variant="Variant.Outlined" Size="Size.Small">
-                                        @foreach (var opt in DisplayHelper.GetEnumOptions<DeliveryState>())
-                                        {
-                                            <MudSelectItem Value="@(Enum.Parse<DeliveryState>(opt.Value))">@opt.Display</MudSelectItem>
-                                        }
-                                    </MudSelect>
-                                </MudTd>
-
-                                <!-- 交态附录 - 字典下拉（含「（无）」空项，DictKey=DeliveryStateAppendixKey） -->
-                                <MudTd>
-                                    <MudSelect T="string" Value="@item.DeliveryStateAppendix"
-                                               ValueChanged="@((string? v) => item.DeliveryStateAppendix = v)"
-                                               Dense="true" Variant="Variant.Outlined" Size="Size.Small">
-                                        <MudSelectItem T="string" Value="@((string?)null)">（无）</MudSelectItem>
-                                        @foreach (var opt in appendixOptions)
-                                        {
-                                            <MudSelectItem T="string" Value="@opt.Value">@opt.DisplayName</MudSelectItem>
-                                        }
-                                    </MudSelect>
-                                </MudTd>
-
-                                <!-- 标准牌号 - 下拉选择 -->
-                                <MudTd>
-                                    <MudSelect T="string" @bind-Value="item.StandardGrade" Dense="true" Variant="Variant.Outlined" Size="Size.Small">
-                                        @foreach (var grade in gradeMappings)
-                                        {
-                                            <MudSelectItem Value="@grade.StandardGrade">@grade.StandardGrade</MudSelectItem>
-                                        }
-                                    </MudSelect>
-                                </MudTd>
-
-                                <!-- 外径 - 文本输入 -->
-                                <MudTd Class="narrow-cell text-center">
-                                    <MudTextField T="string"
-                                                  @bind-Value="item.OuterDiameterStr"
-                                                  Dense="true"
-                                                  Variant="Variant.Outlined"
-                                                  Size="Size.Small"
-                                                  />
-                                </MudTd>
-
-                                <!-- 壁厚 - 文本输入 -->
-                                <MudTd Class="narrow-cell text-center">
-                                    <MudTextField T="string"
-                                                  @bind-Value="item.WallThicknessStr"
-                                                  Dense="true"
-                                                  Variant="Variant.Outlined"
-                                                  Size="Size.Small"
-                                                  />
-                                </MudTd>
-
-                                <!-- 外径下差 - 文本输入 -->
-                                <MudTd Class="narrow-cell text-center">
-                                    <MudTextField T="string"
-                                                  @bind-Value="item.OuterDiameterNegativeStr"
-                                                  Dense="true"
-                                                  Variant="Variant.Outlined"
-                                                  Size="Size.Small"
-                                                  />
-                                </MudTd>
-
-                                <!-- 外径上差 - 文本输入 -->
-                                <MudTd Class="narrow-cell text-center">
-                                    <MudTextField T="string"
-                                                  @bind-Value="item.OuterDiameterPositiveStr"
-                                                  Dense="true"
-                                                  Variant="Variant.Outlined"
-                                                  Size="Size.Small"
-                                                  />
-                                </MudTd>
-
-                                <!-- 壁厚下差 - 文本输入 -->
-                                <MudTd Class="narrow-cell text-center">
-                                    <MudTextField T="string"
-                                                  @bind-Value="item.WallThicknessNegativeStr"
-                                                  Dense="true"
-                                                  Variant="Variant.Outlined"
-                                                  Size="Size.Small"
-                                                  />
-                                </MudTd>
-
-                                <!-- 壁厚上差 - 文本输入 -->
-                                <MudTd Class="narrow-cell text-center">
-                                    <MudTextField T="string"
-                                                  @bind-Value="item.WallThicknessPositiveStr"
-                                                  Dense="true"
-                                                  Variant="Variant.Outlined"
-                                                  Size="Size.Small"
-                                                  />
-                                </MudTd>
-
-                                <!-- 长度状态 - 下拉选择（切到定尺时最大长度自动 = 最小长度） -->
-                                <MudTd>
-                                    <MudSelect T="LengthStatus" Value="@item.LengthStatus" ValueChanged="@((LengthStatus v) => OnLengthStatusChanged(item, v))" Dense="true" Variant="Variant.Outlined" Size="Size.Small">
-                                        @foreach (var opt in DisplayHelper.GetInputLengthStatusOptions())
-                                        {
-                                            <MudSelectItem Value="@(Enum.Parse<LengthStatus>(opt.Value))">@opt.Display</MudSelectItem>
-                                        }
-                                    </MudSelect>
-                                </MudTd>
-
-                                <!-- 最小长度 - 文本输入 -->
-                                <MudTd Class="narrow-cell text-center">
-                                    <MudTextField T="string"
-                                                  Value="@item.MinLengthStr"
-                                                  ValueChanged="@((string v) => OnMinLengthChanged(item, v))"
-                                                  Dense="true"
-                                                  Variant="Variant.Outlined"
-                                                  Size="Size.Small"
-                                                  />
-                                </MudTd>
-
-                                <!-- 最大长度 - 定尺时只读（恒等于最小长度），其余模式可手填 -->
-                                <MudTd Class="narrow-cell text-center">
-                                    <MudTextField T="string"
-                                                  Value="@item.MaxLengthStr"
-                                                  ValueChanged="@((string v) => { item.MaxLengthStr = v; OnAmountSourceChanged(item); })"
-                                                  ReadOnly="@(item.LengthStatus == LengthStatus.Fixed)"
-                                                  Dense="true"
-                                                  Variant="Variant.Outlined"
-                                                  Size="Size.Small"
-                                                  />
-                                </MudTd>
-
-                                <!-- 支数 - 文本输入 -->
-                                <MudTd Class="narrow-cell text-center">
-                                    <MudTextField T="string"
-                                                  Value="@item.QuantityStr"
-                                                  ValueChanged="@((string v) => { item.QuantityStr = v; OnAmountSourceChanged(item); })"
-                                                  Dense="true"
-                                                  Variant="Variant.Outlined"
-                                                  Size="Size.Small"
-                                                  />
-                                </MudTd>
-
-                                <!-- 米数 - 定尺模式自动计算（最大长度×支数/1000），其余模式手工填写 -->
-                                <MudTd Class="narrow-cell text-center">
-                                    @if (item.LengthStatus == LengthStatus.Fixed)
-                                    {
-                                        <MudText Typo="Typo.body2">@DisplayHelper.FormatWeight1(item.Meters)</MudText>
-                                    }
-                                    else
-                                    {
-                                        <MudTextField T="string"
-                                                      Value="@item.MetersStr"
-                                                      ValueChanged="@((string v) => { item.MetersStr = RoundWeightInput(v); OnAmountSourceChanged(item); })"
-                                                      Dense="true"
-                                                      Variant="Variant.Outlined"
-                                                      Size="Size.Small"
-                                                      />
-                                    }
-                                </MudTd>
-
-                                <!-- 合同重量 - 文本输入 -->
-                                <MudTd Class="narrow-cell text-center">
-                                    <MudTextField T="string"
-                                                  Value="@item.ContractWeightStr"
-                                                  ValueChanged="@((string v) => { item.ContractWeightStr = RoundWeightInput(v); OnAmountSourceChanged(item); })"
-                                                  Dense="true"
-                                                  Variant="Variant.Outlined"
-                                                  Size="Size.Small"
-                                                  />
-                                </MudTd>
-
-                                <!-- 理算重量 - 随牌号/规格/公差/米数自动计算，只读；「圆棒」为实心料不适用管材公式，显示「-」 -->
-                                <MudTd Class="narrow-cell text-center">
-                                    <MudText Typo="Typo.body2">@(item.IsRoundBar ? "-" : DisplayHelper.FormatWeight1(item.TheoreticalWeight))</MudText>
-                                </MudTd>
-
-                                <!-- 结算方式 - 下拉选择 -->
-                                <MudTd>
-                                    <MudSelect T="SettlementMethod" @bind-Value="item.SettlementMethod" Dense="true" Variant="Variant.Outlined" Size="Size.Small">
-                                        @foreach (var opt in DisplayHelper.GetEnumOptions<SettlementMethod>())
-                                        {
-                                            <MudSelectItem Value="@(Enum.Parse<SettlementMethod>(opt.Value))">@opt.Display</MudSelectItem>
-                                        }
-                                    </MudSelect>
-                                </MudTd>
-
-                                <!-- 计价单位 - 下拉选择（决定总价取量） -->
-                                <MudTd>
-                                    <MudSelect T="PricingUnit"
-                                               Value="@item.PricingUnit"
-                                               ValueChanged="@((PricingUnit v) => OnPricingUnitChanged(item, v))"
-                                               Dense="true" Variant="Variant.Outlined" Size="Size.Small">
-                                        @foreach (var opt in DisplayHelper.GetEnumOptions<PricingUnit>())
-                                        {
-                                            <MudSelectItem Value="@(Enum.Parse<PricingUnit>(opt.Value))">@opt.Display</MudSelectItem>
-                                        }
-                                    </MudSelect>
-                                </MudTd>
-
-                                <!-- 单价 - 文本输入（改动自动重算总价） -->
-                                <MudTd Class="narrow-cell text-center">
-                                    <MudTextField T="string"
-                                                  Value="@item.UnitPriceStr"
-                                                  ValueChanged="@((string v) => OnUnitPriceChanged(item, v))"
-                                                  Dense="true"
-                                                  Variant="Variant.Outlined"
-                                                  Size="Size.Small"
-                                                  />
-                                </MudTd>
-
-                                <!-- 总价 - 文本输入（手动输入即覆盖，可恢复自动） -->
-                                <MudTd Class="narrow-cell text-center">
-                                    <div style="display: flex; align-items: center; gap: 4px;">
-                                        <MudTextField T="string"
-                                                      Value="@item.TotalPriceStr"
-                                                      ValueChanged="@((string v) => OnTotalPriceChanged(item, v))"
-                                                      Dense="true"
-                                                      Variant="Variant.Outlined"
-                                                      Size="Size.Small"
-                                                      />
-                                        @if (item.IsTotalManual)
-                                        {
-                                            <MudIconButton Icon="@Icons.Material.Filled.Restore"
-                                                           Title="恢复自动计算总价"
-                                                           Color="Color.Primary"
-                                                           Size="Size.Small"
-                                                           OnClick="() => ResetTotalAuto(item)" />
-                                        }
-                                    </div>
-                                </MudTd>
-
-                                <!-- 备注 - 文本输入 -->
-                                <MudTd>
-                                    <MudTextField T="string"
-                                                  @bind-Value="item.Remark"
-                                                  Dense="true"
-                                                  Variant="Variant.Outlined"
-                                                  Size="Size.Small"
-                                                  />
-                                </MudTd>
-
-                                <!-- 操作 - 删除按钮 -->
+                                <!-- 操作 - 删除按钮（固定列，不可隐藏） -->
                                 <MudTd>
                                     @if (editItemViewModels.Count > 1)
                                     {
@@ -565,6 +550,12 @@
     private bool isLoading = true;
     private bool _isArrowNavSetup;
     private List<int> _headerDummy => new() { 1 };
+
+    // ========== 订单项次列显示 ==========
+
+    private const string ItemColumnPrefsKey = "order_create_items";
+    private List<ColumnDef> _itemColumns = new();
+    private List<ColumnDef> _visibleItemColumns => _itemColumns.Where(c => c.Visible).ToList();
 
     // ========== 级联选择计算属性 ==========
 
@@ -711,7 +702,7 @@
     private decimal? ResolveDensity(string? standardGrade) =>
         string.IsNullOrWhiteSpace(standardGrade)
             ? null
-            : gradeMappings.FirstOrDefault(g => g.StandardGrade == standardGrade)?.Density;
+            : gradeMappings.FirstOrDefault(g => string.Equals(g.StandardGrade, standardGrade, StringComparison.OrdinalIgnoreCase))?.Density;
 
     /// <summary>长度状态切换：切到定尺时最大长度自动 = 最小长度（定尺下最大长度只读）。</summary>
     private void OnLengthStatusChanged(OrderItemViewModel item, LengthStatus value)
@@ -797,10 +788,137 @@
     private static string RoundWeightInput(string value) =>
         decimal.TryParse(value, out var d) ? Math.Round(d, 1, MidpointRounding.AwayFromZero).ToString("G29") : value;
 
+    // ========== 订单项次列显示 ==========
+
+    /// <summary>订单项次默认列定义（顺序/宽度/显隐与原有表格一致；项次与操作列为固定列不在此列表）</summary>
+    private static List<ColumnDef> BuildItemColumns() => new()
+    {
+        new() { Key = "deliverydate", Label = "交货日期", Width = "60", Visible = true, IsRequired = true, GroupKey = 1, GroupName = "① 项次基础信息" },
+        new() { Key = "delaypenalty", Label = "延期罚款", Width = "60", Visible = true, GroupKey = 1, GroupName = "① 项次基础信息" },
+        new() { Key = "materialname", Label = "物料名称", Width = "60", Visible = true, GroupKey = 1, GroupName = "① 项次基础信息" },
+        new() { Key = "productionstandard", Label = "产品标准", Width = "60", Visible = true, IsRequired = true, GroupKey = 1, GroupName = "① 项次基础信息" },
+        new() { Key = "deliverystate", Label = "交货状态", Width = "60", Visible = true, IsRequired = true, GroupKey = 1, GroupName = "① 项次基础信息" },
+        new() { Key = "deliverystateappendix", Label = "交态附录", Width = "60", Visible = true, GroupKey = 1, GroupName = "① 项次基础信息" },
+        new() { Key = "standardgrade", Label = "标准牌号", Width = "60", Visible = true, IsRequired = true, GroupKey = 1, GroupName = "① 项次基础信息" },
+
+        new() { Key = "outerdiameter", Label = "外径", Width = "60", Visible = true, IsRequired = true, GroupKey = 2, GroupName = "② 规格尺寸" },
+        new() { Key = "wallthickness", Label = "壁厚", Width = "60", Visible = true, IsRequired = true, GroupKey = 2, GroupName = "② 规格尺寸" },
+        new() { Key = "outerdiameternegative", Label = "外径下差", Width = "60", Visible = true, GroupKey = 2, GroupName = "② 规格尺寸" },
+        new() { Key = "outerdiameterpositive", Label = "外径上差", Width = "60", Visible = true, GroupKey = 2, GroupName = "② 规格尺寸" },
+        new() { Key = "wallthicknessnegative", Label = "壁厚下差", Width = "60", Visible = true, GroupKey = 2, GroupName = "② 规格尺寸" },
+        new() { Key = "wallthicknesspositive", Label = "壁厚上差", Width = "60", Visible = true, GroupKey = 2, GroupName = "② 规格尺寸" },
+        new() { Key = "lengthstatus", Label = "长度状态", Width = "60", Visible = true, IsRequired = true, GroupKey = 2, GroupName = "② 规格尺寸" },
+        new() { Key = "minlength", Label = "最小长度", Width = "60", Visible = true, GroupKey = 2, GroupName = "② 规格尺寸" },
+        new() { Key = "maxlength", Label = "最大长度", Width = "60", Visible = true, GroupKey = 2, GroupName = "② 规格尺寸" },
+
+        new() { Key = "quantity", Label = "支数", Width = "60", Visible = true, GroupKey = 3, GroupName = "③ 数量重量" },
+        new() { Key = "meters", Label = "米数", Width = "60", Visible = true, GroupKey = 3, GroupName = "③ 数量重量" },
+        new() { Key = "contractweight", Label = "合同重量", Width = "60", Visible = true, IsRequired = true, GroupKey = 3, GroupName = "③ 数量重量" },
+        new() { Key = "theoreticalweight", Label = "理算重量", Width = "60", Visible = true, GroupKey = 3, GroupName = "③ 数量重量" },
+
+        new() { Key = "settlementmethod", Label = "结算方式", Width = "60", Visible = true, IsRequired = true, GroupKey = 4, GroupName = "④ 计价结算" },
+        new() { Key = "pricingunit", Label = "计价单位", Width = "60", Visible = true, GroupKey = 4, GroupName = "④ 计价结算" },
+        new() { Key = "unitprice", Label = "单价", Width = "60", Visible = true, GroupKey = 4, GroupName = "④ 计价结算" },
+        new() { Key = "totalprice", Label = "估算总价", Width = "60", Visible = true, GroupKey = 4, GroupName = "④ 计价结算" },
+
+        new() { Key = "remark", Label = "备注", Width = "60", Visible = true, GroupKey = 5, GroupName = "⑤ 其他" },
+    };
+
+    /// <summary>订单项次单元格样式：数值类输入列居中（沿用原 narrow-cell text-center），其余保持默认</summary>
+    private static string GetItemCellClass(string key) => key switch
+    {
+        "outerdiameter" or "wallthickness"
+            or "outerdiameternegative" or "outerdiameterpositive"
+            or "wallthicknessnegative" or "wallthicknesspositive"
+            or "minlength" or "maxlength"
+            or "quantity" or "meters" or "contractweight" or "theoreticalweight"
+            or "unitprice" or "totalprice" => "narrow-cell text-center",
+        _ => ""
+    };
+
+    private async Task InitItemColumnsAsync()
+    {
+        _itemColumns = BuildItemColumns();
+
+        var saved = await ColumnPrefs.LoadAsync(ItemColumnPrefsKey, null);
+        if (saved.Count > 0)
+        {
+            foreach (var savedCol in saved)
+            {
+                var match = _itemColumns.FirstOrDefault(c => c.Key == savedCol.Key);
+                if (match != null)
+                {
+                    match.Visible = savedCol.Visible;
+                    match.UserWidth = savedCol.UserWidth;
+                }
+            }
+            var ordered = new List<ColumnDef>();
+            foreach (var savedCol in saved)
+            {
+                var match = _itemColumns.FirstOrDefault(c => c.Key == savedCol.Key);
+                if (match != null && !ordered.Contains(match)) ordered.Add(match);
+            }
+            foreach (var col in _itemColumns)
+            {
+                if (!ordered.Contains(col)) ordered.Add(col);
+            }
+            _itemColumns = ordered;
+        }
+    }
+
+    private async Task ResetItemColumns()
+    {
+        // 重置只恢复默认显隐与顺序，保留用户列宽（2026-12-24 统一口径）
+        var defaults = BuildItemColumns();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _itemColumns);
+        _itemColumns = defaults;
+        await ColumnPrefs.SaveAsync(ItemColumnPrefsKey, null, _itemColumns);
+        Snackbar.Add("已重置列显示", Severity.Normal);
+    }
+
+    private async Task OnItemColumnToggle(ColumnDef col) =>
+        await ColumnPrefs.SaveAsync(ItemColumnPrefsKey, null, _itemColumns);
+
+    private async Task OnItemColumnMove(ColumnDef col) =>
+        await ColumnPrefs.SaveAsync(ItemColumnPrefsKey, null, _itemColumns);
+
+    // ========== 产品标准 / 标准牌号：模糊输入 + 下拉选择双模式 ==========
+
+    /// <summary>产品标准候选：按关键字模糊匹配（忽略大小写、去重），空关键字返回全部</summary>
+    private Task<IEnumerable<string>> SearchStandardNoAsync(string? value)
+    {
+        var term = value?.Trim();
+        var candidates = productionStandards
+            .Select(s => s.StandardNo)
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrEmpty(term))
+        {
+            candidates = candidates.Where(s => s.Contains(term, StringComparison.OrdinalIgnoreCase));
+        }
+        return Task.FromResult<IEnumerable<string>>(candidates.ToList());
+    }
+
+    /// <summary>标准牌号候选：按关键字模糊匹配（忽略大小写、去重），空关键字返回全部</summary>
+    private Task<IEnumerable<string>> SearchStandardGradeAsync(string? value)
+    {
+        var term = value?.Trim();
+        var candidates = gradeMappings
+            .Select(g => g.StandardGrade)
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrEmpty(term))
+        {
+            candidates = candidates.Where(s => s.Contains(term, StringComparison.OrdinalIgnoreCase));
+        }
+        return Task.FromResult<IEnumerable<string>>(candidates.ToList());
+    }
+
     // ========== 数据加载 ==========
 
     protected override async Task OnInitializedAsync()
     {
+        await InitItemColumnsAsync();
         await LoadDataAsync();
     }
 
@@ -917,14 +1035,24 @@
                 errors.Add($"项次 {seq}: 交货日期格式无效，请使用 yyyy-MM-dd");
             }
 
-            // 标准牌号验证
-            if (string.IsNullOrEmpty(item.StandardGrade))
+            // 产品标准验证（模糊输入 + 下拉选择双模式：允许自由输入，提交时校验是否在可选列表）
+            if (string.IsNullOrWhiteSpace(item.StandardNo))
+            {
+                errors.Add($"项次 {seq}: 产品标准不能为空");
+            }
+            else if (!productionStandards.Any(s => string.Equals(s.StandardNo, item.StandardNo, StringComparison.OrdinalIgnoreCase)))
+            {
+                errors.Add($"项次 {seq}: 产品标准 '{item.StandardNo}' 不在可选列表中，请从下拉列表选择");
+            }
+
+            // 标准牌号验证（模糊输入 + 下拉选择双模式：允许自由输入，提交时校验是否在可选列表）
+            if (string.IsNullOrWhiteSpace(item.StandardGrade))
             {
                 errors.Add($"项次 {seq}: 标准牌号不能为空");
             }
-            else if (!gradeMappings.Any(g => g.StandardGrade == item.StandardGrade))
+            else if (!gradeMappings.Any(g => string.Equals(g.StandardGrade, item.StandardGrade, StringComparison.OrdinalIgnoreCase)))
             {
-                errors.Add($"项次 {seq}: 标准牌号 '{item.StandardGrade}' 不存在");
+                errors.Add($"项次 {seq}: 标准牌号 '{item.StandardGrade}' 不在可选列表中，请从下拉列表选择");
             }
 
             // 数值验证

@@ -321,6 +321,14 @@
             : null;
     }
 
+    /// <summary>PREN 腐蚀当量自动计算：Cr + 3.3*Mo + 16*N（Cr 为空则为空）</summary>
+    private static void RecalculatePREN(EditRow r)
+    {
+        r.PREN = r.Chromium.HasValue
+            ? r.Chromium.Value + 3.3m * (r.Molybdenum ?? 0m) + 16m * (r.Nitrogen ?? 0m)
+            : null;
+    }
+
     private async Task Submit()
     {
         _errorMessage = string.Empty;
@@ -344,6 +352,10 @@
             Snackbar.Add(string.Join("；", errors), Severity.Error);
             return;
         }
+
+        // 提交前化学成分符合性检查（仅提示确认，不阻止提交）
+        if (!await ConfirmCompositionAsync())
+            return;
 
         _isSubmitting = true;
         StateHasChanged();
@@ -410,6 +422,60 @@
             _isSubmitting = false;
             StateHasChanged();
         }
+    }
+
+    /// <summary>化学成分符合性检查；有提示时弹确认框，用户确认则继续提交，否则取消</summary>
+    private async Task<bool> ConfirmCompositionAsync()
+    {
+        List<FurnaceCompositionCheckRow> checkRows;
+        try
+        {
+            checkRows = _rows.Select((r, i) => new FurnaceCompositionCheckRow
+            {
+                RowIndex = i + 1,
+                RegisteredGrade = r.RegisteredGrade,
+                Carbon = r.Carbon,
+                Silicon = r.Silicon,
+                Manganese = r.Manganese,
+                Phosphorus = r.Phosphorus,
+                Sulfur = r.Sulfur,
+                Nickel = r.Nickel,
+                Chromium = r.Chromium,
+                Molybdenum = r.Molybdenum,
+                Copper = r.Copper,
+                Nitrogen = r.Nitrogen,
+                Niobium = r.Niobium,
+                Titanium = r.Titanium,
+                Iron = r.Iron,
+                Aluminum = r.Aluminum,
+                Tungsten = r.Tungsten,
+                Vanadium = r.Vanadium,
+            }).ToList();
+        }
+        catch { return true; }
+
+        var checkResult = await FurnaceRegistrationService.CheckCompositionAsync(checkRows);
+        if (!checkResult.Success || checkResult.Data == null) return true;
+
+        var messages = new List<string>();
+        foreach (var c in checkResult.Data)
+        {
+            if (c.Messages.Count == 0) continue;
+            var prefix = c.RowIndex > 0 ? $"第{c.RowIndex}行：" : "";
+            messages.Add(prefix + string.Join("；", c.Messages));
+        }
+        if (messages.Count == 0) return true;
+
+        var parameters = new DialogParameters
+        {
+            { "Title", "化学成分符合性提示" },
+            { "ContentText", string.Join("；", messages) },
+            { "ConfirmText", "仍然提交" },
+            { "Color", Color.Warning }
+        };
+        var dialog = await DialogService.ShowAsync<ConfirmDialog>("化学成分符合性提示", parameters);
+        var dialogResult = await dialog.Result;
+        return !dialogResult.Canceled;
     }
 
     private void GoBack()
@@ -516,7 +582,8 @@
                 builder.CloseComponent();
                 break;
             case "RelatedPlantGrade":
-                RenderInputField(builder, r.RelatedPlantGrade, v => r.RelatedPlantGrade = v);
+                // 自动计算只读显示
+                builder.AddContent(0, r.RelatedPlantGrade ?? "");
                 break;
             case "FurnaceNumber":
                 RenderInputField(builder, r.FurnaceNumber, v => r.FurnaceNumber = v ?? "");
@@ -549,16 +616,16 @@
                 RenderDecimalField(builder, r.Nickel, v => r.Nickel = v);
                 break;
             case "Chromium":
-                RenderDecimalField(builder, r.Chromium, v => r.Chromium = v);
+                RenderDecimalField(builder, r.Chromium, v => { r.Chromium = v; RecalculatePREN(r); });
                 break;
             case "Molybdenum":
-                RenderDecimalField(builder, r.Molybdenum, v => r.Molybdenum = v);
+                RenderDecimalField(builder, r.Molybdenum, v => { r.Molybdenum = v; RecalculatePREN(r); });
                 break;
             case "Copper":
                 RenderDecimalField(builder, r.Copper, v => r.Copper = v);
                 break;
             case "Nitrogen":
-                RenderDecimalField(builder, r.Nitrogen, v => r.Nitrogen = v);
+                RenderDecimalField(builder, r.Nitrogen, v => { r.Nitrogen = v; RecalculatePREN(r); });
                 break;
             case "Niobium":
                 RenderDecimalField(builder, r.Niobium, v => r.Niobium = v);
@@ -579,7 +646,8 @@
                 RenderDecimalField(builder, r.Vanadium, v => r.Vanadium = v);
                 break;
             case "PREN":
-                RenderDecimalField(builder, r.PREN, v => r.PREN = v);
+                // 自动计算只读显示
+                builder.AddContent(0, r.PREN.HasValue ? r.PREN.Value.ToString("G29") : "");
                 break;
             case "Remark":
                 RenderInputField(builder, r.Remark, v => r.Remark = v);

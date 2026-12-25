@@ -177,7 +177,7 @@ const APPLYSORT_PAGES = new Set([
   'ChemicalAnalyses', 'FlaringTests', 'FlatteningTests', 'FurnaceRegistrations',
   'GrainSizeTests', 'HardnessTests', 'IntergranularCorrosionTests', 'MetallographicTests',
   'Ncrs', 'PittingCorrosionTests', 'QualityInspectionRecords', 'TensileTests',
-  'ChemicalCompositions', 'ChemicalValidationRules', 'GradeChemicalCompositions', 'GradeMappings',
+  'GradeChemicalCompositions', 'GradeMappings',
   'GradePhysicalProperties', 'StandardInspectionRequirements', 'SubStandardQuickViews',
   'StandardRegisters',
   // ※ 2026-10-15：RawMaterialLockPlanAndExecution 页面已删除

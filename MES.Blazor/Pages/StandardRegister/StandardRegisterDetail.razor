@@ -6,6 +6,7 @@
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
+@inject ColumnPrefsService ColumnPrefs
 @attribute [Authorize(Roles = Roles.Policies.StandardView)]
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4">
@@ -203,142 +204,173 @@
                     }
                 </div>
 
+                <div class="list-toolbar mb-2">
+                    <div class="d-flex align-center">
+                        <ColumnDisplaySelect Columns="_allColumns"
+                                             OnColumnToggle="OnColumnToggle"
+                                             OnMoveUp="MoveColumnUp"
+                                             OnMoveDown="MoveColumnDown" />
+                        <MudButton Variant="Variant.Text" Size="Size.Small"
+                                   Color="Color.Default"
+                                   StartIcon="@Icons.Material.Filled.RestartAlt"
+                                   OnClick="ResetColumnDisplay" Class="ml-2">
+                            重置
+                        </MudButton>
+                    </div>
+                </div>
+
                 <MudTable
                           Items="@_items"
                           Dense="true"
                           Hover="true"
                           Elevation="0"
-                          Class="auto-table"
+                          Class="mt-0 auto-table"
                           ReadOnly="@(!_isEditMode && !_isCreateMode)">
                     <HeaderContent>
-                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:50px;">序号</div></MudTh>
-                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">检验项目类别</div></MudTh>
-                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:220px;">检验项目</div></MudTh>
-                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">强制性</div></MudTh>
-                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">取样要求</div></MudTh>
-                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">适用范围</div></MudTh>
-                        <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:100px;">引用标准</div></MudTh>
-                        <MudTh>详细要求</MudTh>
+                        @foreach (var col in _visibleColumns)
+                        {
+                            <MudTh>
+                                <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">@col.Label
+                                    @if (col.IsRequired)
+                                    {
+                                        <span class="required-star">*</span>
+                                    }
+                                </div>
+                            </MudTh>
+                        }
                         @if (_isEditMode || _isCreateMode) { <MudTh Style="width:60px;">操作</MudTh> }
                     </HeaderContent>
                     <RowTemplate Context="item">
-                        <MudTd Class="text-center">
-                            @if (_isEditMode || _isCreateMode)
-                            {
-                                <MudNumericField @bind-Value="item.SeqNo"
-                                                 T="int"
-                                                 Dense="true"
-                                                 Variant="Variant.Outlined"
-                                                 HideSpinButtons="true"
-                                                 Style="width:50px;" />
-                            }
-                            else
-                            {
-                                @item.SeqNo
-                            }
-                        </MudTd>
-                        <MudTd>
-                            @if (_isEditMode || _isCreateMode)
-                            {
-                                <MudTextField @bind-Value="item.InspectionCategory"
-                                              T="string"
-                                              Dense="true"
-                                              Variant="Variant.Outlined"
-                                              Style="width:120px;" />
-                            }
-                            else
-                            {
-                                @(item.InspectionCategory ?? "-")
-                            }
-                        </MudTd>
-                        <MudTd>
-                            @if (_isEditMode || _isCreateMode)
-                            {
-                                <MudTextField @bind-Value="item.InspectionItem"
-                                              T="string"
-                                              Dense="true"
-                                              Variant="Variant.Outlined"
-                                              Required="true"
-                                              Style="width:150px;" />
-                            }
-                            else
-                            {
-                                @item.InspectionItem
-                            }
-                        </MudTd>
-                        <MudTd>
-                            @if (_isEditMode || _isCreateMode)
-                            {
-                                <MudSelect @bind-Value="item.IsMandatory"
-                                           T="string"
-                                           Dense="true"
-                                           Variant="Variant.Outlined"
-                                           Style="width:70px;">
-                                    <MudSelectItem Value="@("是")">是</MudSelectItem>
-                                    <MudSelectItem Value="@("否")">否</MudSelectItem>
-                                </MudSelect>
-                            }
-                            else
-                            {
-                                @(item.IsMandatory ?? "-")
-                            }
-                        </MudTd>
-                        <MudTd>
-                            @if (_isEditMode || _isCreateMode)
-                            {
-                                <MudTextField @bind-Value="item.SamplingRequirement"
-                                              T="string"
-                                              Dense="true"
-                                              Variant="Variant.Outlined"
-                                              Style="width:150px;" />
-                            }
-                            else
-                            {
-                                @(item.SamplingRequirement ?? "-")
-                            }
-                        </MudTd>
-                        <MudTd>
-                            @if (_isEditMode || _isCreateMode)
-                            {
-                                <MudTextField @bind-Value="item.ApplicableRange"
-                                              T="string"
-                                              Dense="true"
-                                              Variant="Variant.Outlined"
-                                              Style="width:120px;" />
-                            }
-                            else
-                            {
-                                @(item.ApplicableRange ?? "-")
-                            }
-                        </MudTd>
-                        <MudTd>
-                            @if (_isEditMode || _isCreateMode)
-                            {
-                                <MudTextField @bind-Value="item.RefStandard"
-                                              T="string"
-                                              Dense="true"
-                                              Variant="Variant.Outlined"
-                                              Style="width:120px;" />
-                            }
-                            else
-                            {
-                                @(item.RefStandard ?? "-")
-                            }
-                        </MudTd>
-                        <MudTd>
-                            @if (_isEditMode || _isCreateMode)
-                            {
-                                <MudTextField @bind-Value="item.DetailRequirement"
-                                              T="string"
-                                              Dense="true"
-                                              Variant="Variant.Outlined"
-                                              Style="min-width:150px;" />
-                            }
-                            else
-                            {
-                                @(item.DetailRequirement ?? "-")
-                            }
-                        </MudTd>
+                        @foreach (var col in _visibleColumns)
+                        {
+                            <MudTd Class="@(col.Key == "SeqNo" ? "text-center" : col.GetAlignClass())">
+                                @if (col.Key == "SeqNo")
+                                {
+                                    @if (_isEditMode || _isCreateMode)
+                                    {
+                                        <MudNumericField @bind-Value="item.SeqNo"
+                                                         T="int"
+                                                         Dense="true"
+                                                         Variant="Variant.Outlined"
+                                                         HideSpinButtons="true"
+                                                         Style="width:50px;" />
+                                    }
+                                    else
+                                    {
+                                        @item.SeqNo
+                                    }
+                                }
+                                else if (col.Key == "InspectionCategory")
+                                {
+                                    @if (_isEditMode || _isCreateMode)
+                                    {
+                                        <MudTextField @bind-Value="item.InspectionCategory"
+                                                      T="string"
+                                                      Dense="true"
+                                                      Variant="Variant.Outlined"
+                                                      Style="width:120px;" />
+                                    }
+                                    else
+                                    {
+                                        @(item.InspectionCategory ?? "-")
+                                    }
+                                }
+                                else if (col.Key == "InspectionItem")
+                                {
+                                    @if (_isEditMode || _isCreateMode)
+                                    {
+                                        <MudTextField @bind-Value="item.InspectionItem"
+                                                      T="string"
+                                                      Dense="true"
+                                                      Variant="Variant.Outlined"
+                                                      Required="true"
+                                                      Style="width:150px;" />
+                                    }
+                                    else
+                                    {
+                                        @item.InspectionItem
+                                    }
+                                }
+                                else if (col.Key == "IsMandatory")
+                                {
+                                    @if (_isEditMode || _isCreateMode)
+                                    {
+                                        <MudSelect @bind-Value="item.IsMandatory"
+                                                   T="string"
+                                                   Dense="true"
+                                                   Variant="Variant.Outlined"
+                                                   Style="width:70px;">
+                                            <MudSelectItem Value="@("是")">是</MudSelectItem>
+                                            <MudSelectItem Value="@("否")">否</MudSelectItem>
+                                        </MudSelect>
+                                    }
+                                    else
+                                    {
+                                        @(item.IsMandatory ?? "-")
+                                    }
+                                }
+                                else if (col.Key == "SamplingRequirement")
+                                {
+                                    @if (_isEditMode || _isCreateMode)
+                                    {
+                                        <MudTextField @bind-Value="item.SamplingRequirement"
+                                                      T="string"
+                                                      Dense="true"
+                                                      Variant="Variant.Outlined"
+                                                      Style="width:150px;" />
+                                    }
+                                    else
+                                    {
+                                        @(item.SamplingRequirement ?? "-")
+                                    }
+                                }
+                                else if (col.Key == "ApplicableRange")
+                                {
+                                    @if (_isEditMode || _isCreateMode)
+                                    {
+                                        <MudTextField @bind-Value="item.ApplicableRange"
+                                                      T="string"
+                                                      Dense="true"
+                                                      Variant="Variant.Outlined"
+                                                      Style="width:120px;" />
+                                    }
+                                    else
+                                    {
+                                        @(item.ApplicableRange ?? "-")
+                                    }
+                                }
+                                else if (col.Key == "RefStandard")
+                                {
+                                    @if (_isEditMode || _isCreateMode)
+                                    {
+                                        <MudTextField @bind-Value="item.RefStandard"
+                                                      T="string"
+                                                      Dense="true"
+                                                      Variant="Variant.Outlined"
+                                                      Style="width:120px;" />
+                                    }
+                                    else
+                                    {
+                                        @(item.RefStandard ?? "-")
+                                    }
+                                }
+                                else if (col.Key == "DetailRequirement")
+                                {
+                                    @if (_isEditMode || _isCreateMode)
+                                    {
+                                        <MudTextField @bind-Value="item.DetailRequirement"
+                                                      T="string"
+                                                      Dense="true"
+                                                      Variant="Variant.Outlined"
+                                                      Style="min-width:150px;" />
+                                    }
+                                    else
+                                    {
+                                        @(item.DetailRequirement ?? "-")
+                                    }
+                                }
+                            </MudTd>
+                        }
                         @if (_isEditMode || _isCreateMode)
                         {
                             <MudTd>

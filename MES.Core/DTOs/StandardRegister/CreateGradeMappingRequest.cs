@@ -43,6 +43,18 @@ public class CreateGradeMappingRequest
     public string? HeatTreatment { get; set; }
 
     /// <summary>
+    /// 钢性（手工输入优先；留空时后端按工厂牌号首字自动推导）
+    /// </summary>
+    [StringLength(20, ErrorMessage = "钢性长度不能超过20")]
+    public string? SteelProperty { get; set; }
+
+    /// <summary>
+    /// 建议固溶温度(℃)（手工输入优先；留空时后端按热处理温度区间中值自动推导）
+    /// </summary>
+    [Range(-9999, 9999, ErrorMessage = "建议固溶温度超出允许范围")]
+    public decimal? SuggestedSolutionTemp { get; set; }
+
+    /// <summary>
     /// 是否特殊材料
     /// </summary>
     public bool SpecialMaterial { get; set; }

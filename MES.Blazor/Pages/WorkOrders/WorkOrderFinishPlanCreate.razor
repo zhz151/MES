@@ -7,6 +7,7 @@
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
 @inject DictValueDefinitionService DictValueDefinitionService
+@inject ColumnPrefsService ColumnPrefs
 @attribute [Authorize(Roles = Roles.Policies.WorkOrderEdit)]
 
 <style>
@@ -60,162 +61,192 @@
                 <!-- ===== 表格输入 ===== -->
                 @if (rows.Any())
                 {
+                    <div class="list-toolbar mb-2">
+                        <div class="d-flex align-center">
+                            <ColumnDisplaySelect Columns="_allColumns"
+                                                 OnColumnToggle="OnColumnToggle"
+                                                 OnMoveUp="MoveColumnUp"
+                                                 OnMoveDown="MoveColumnDown" />
+                            <MudButton Variant="Variant.Text" Size="Size.Small"
+                                       Color="Color.Default"
+                                       StartIcon="@Icons.Material.Filled.RestartAlt"
+                                       OnClick="ResetColumnDisplay" Class="ml-2">
+                                重置
+                            </MudButton>
+                        </div>
+                    </div>
                     <div Style="border:1px solid var(--mud-palette-lines-default); border-radius:8px;" Class="mb-3">
-                        <MudTable Items="@rows" Class="finish-create-table auto-table" Dense="true" Hover="true" Elevation="0" RowsPerPage="10" RowsPerPageLabel="每页行数:">
+                        <MudTable Items="@rows" Class="finish-create-table mt-0 auto-table" Dense="true" Hover="true" Elevation="0" RowsPerPage="10" RowsPerPageLabel="每页行数:">
                             <HeaderContent>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">成品归属</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">工厂牌号<span class="required-star">*</span></div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">规格<span class="required-star">*</span></div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:170px;">外径公差</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:170px;">壁厚公差</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">长度状态<span class="required-star">*</span></div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:80px;">长度(mm)</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">交货状态<span class="required-star">*</span></div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:90px;">交态附录</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">需用支数</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:110px;">需用重量<span class="required-star">*</span></div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:60px;">投料制成倍</div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:120px;">要求到货日<span class="required-star">*</span></div></MudTh>
-                                <MudTh><div style="display:inline-flex; align-items:center; gap:4px; width:240px;">备注</div></MudTh>
+                                @foreach (var col in _visibleColumns)
+                                {
+                                    <MudTh>
+                                        <div style="display:inline-flex; align-items:center; gap:4px; @(col.GetWidthStyle())">@col.Label
+                                            @if (col.IsRequired)
+                                            {
+                                                <span class="required-star">*</span>
+                                            }
+                                        </div>
+                                    </MudTh>
+                                }
                                 <MudTh Style="width:60px;">操作</MudTh>
                             </HeaderContent>
                             <RowTemplate Context="item">
-                                <MudTd>
-                                    <MudText Typo="Typo.body2" Class="my-n2">@RowOwnership(item)</MudText>
-                                </MudTd>
-                                <MudTd>
-                                    <MudTextField Dense="true" T="string"
-                                                  Value="@item.PlantGrade"
-                                                  ValueChanged="@((string v) => { item.PlantGrade = v; })"
-                                                  Size="Size.Small"
-                                                  Variant="Variant.Outlined"
-                                                  Class="my-n2" Style="width:115px;" />
-                                </MudTd>
-                                <MudTd>
-                                    <MudTextField Dense="true" T="string"
-                                                  Value="@item.Specification"
-                                                  ValueChanged="@((string v) => { item.Specification = v; })"
-                                                  Size="Size.Small"
-                                                  Variant="Variant.Outlined"
-                                                  Class="my-n2" Style="width:115px;" />
-                                </MudTd>
-                                <MudTd Class="text-center">
-                                    <MudTextField Dense="true" T="string"
-                                                  Value="@item.OdToleranceStr"
-                                                  ValueChanged="@((string v) => { item.OdToleranceStr = v; })"
-                                                  Size="Size.Small"
-                                                  Variant="Variant.Outlined"
-                                                  Class="my-n2" Style="width:115px;" />
-                                </MudTd>
-                                <MudTd Class="text-center">
-                                    <MudTextField Dense="true" T="string"
-                                                  Value="@item.WtToleranceStr"
-                                                  ValueChanged="@((string v) => { item.WtToleranceStr = v; })"
-                                                  Size="Size.Small"
-                                                  Variant="Variant.Outlined"
-                                                  Class="my-n2" Style="width:115px;" />
-                                </MudTd>
-                                <MudTd>
-                                    <MudSelect Dense="true" T="LengthStatus"
-                                               Value="@item.LengthStatus"
-                                               ValueChanged="@((LengthStatus v) => { item.LengthStatus = v; })"
-                                               Size="Size.Small"
-                                               Variant="Variant.Outlined"
-                                               Class="my-n2" Style="width:115px;">
-                                        @foreach (var opt in DisplayHelper.GetEnumOptions<LengthStatus>())
+                                @foreach (var col in _visibleColumns)
+                                {
+                                    <MudTd Class="@(col.Key == "OdToleranceStr" || col.Key == "WtToleranceStr" || col.Key == "Length" || col.Key == "RequiredPiece" || col.Key == "RequiredWeight" || col.Key == "InputMultiple" ? "text-center" : col.GetAlignClass())">
+                                        @if (col.Key == "Ownership")
                                         {
-                                            <MudSelectItem Value="@(Enum.Parse<LengthStatus>(opt.Value))">@opt.Display</MudSelectItem>
+                                            <MudText Typo="Typo.body2" Class="my-n2">@RowOwnership(item)</MudText>
                                         }
-                                    </MudSelect>
-                                </MudTd>
-                                <MudTd Class="text-center">
-                                    <div class="d-flex" Style="gap:2px;">
-                                        <MudNumericField Dense="true" HideSpinButtons="true" T="decimal?" Format="G29"
-                                                         Value="@item.MinLength"
-                                                         ValueChanged="@((decimal? v) => { item.MinLength = v; })"
-                                                         Size="Size.Small"
-                                                         Variant="Variant.Outlined"
-                                                         Class="my-n2" Style="width:72px;" />
-                                        <MudText Typo="Typo.body2" Class="my-n2 align-self-center">~</MudText>
-                                        <MudNumericField Dense="true" HideSpinButtons="true" T="decimal?" Format="G29"
-                                                         Value="@item.MaxLength"
-                                                         ValueChanged="@((decimal? v) => { item.MaxLength = v; })"
-                                                         Size="Size.Small"
-                                                         Variant="Variant.Outlined"
-                                                         Class="my-n2" Style="width:72px;" />
-                                    </div>
-                                </MudTd>
-                                <MudTd>
-                                    <MudSelect Dense="true" T="DeliveryState"
-                                               Value="@item.DeliveryState"
-                                               ValueChanged="@((DeliveryState v) => { item.DeliveryState = v; })"
-                                               Size="Size.Small"
-                                               Variant="Variant.Outlined"
-                                               Class="my-n2" Style="width:115px;">
-                                        @foreach (var opt in DisplayHelper.GetEnumOptions<DeliveryState>())
+                                        else if (col.Key == "PlantGrade")
                                         {
-                                            <MudSelectItem Value="@(Enum.Parse<DeliveryState>(opt.Value))">@opt.Display</MudSelectItem>
+                                            <MudTextField Dense="true" T="string"
+                                                          Value="@item.PlantGrade"
+                                                          ValueChanged="@((string v) => { item.PlantGrade = v; })"
+                                                          Size="Size.Small"
+                                                          Variant="Variant.Outlined"
+                                                          Class="my-n2" Style="width:115px;" />
                                         }
-                                    </MudSelect>
-                                </MudTd>
-                                <MudTd>
-                                    <MudSelect Dense="true" T="string"
-                                               Value="@item.DeliveryStateAppendix"
-                                               ValueChanged="@((string? v) => { item.DeliveryStateAppendix = v; })"
-                                               Size="Size.Small"
-                                               Variant="Variant.Outlined"
-                                               Class="my-n2" Style="width:115px;">
-                                        <MudSelectItem Value="@((string?)null)">（无）</MudSelectItem>
-                                        @foreach (var opt in appendixOptions)
+                                        else if (col.Key == "Specification")
                                         {
-                                            <MudSelectItem Value="@opt.Value">@opt.DisplayName</MudSelectItem>
+                                            <MudTextField Dense="true" T="string"
+                                                          Value="@item.Specification"
+                                                          ValueChanged="@((string v) => { item.Specification = v; })"
+                                                          Size="Size.Small"
+                                                          Variant="Variant.Outlined"
+                                                          Class="my-n2" Style="width:115px;" />
                                         }
-                                    </MudSelect>
-                                </MudTd>
-                                <MudTd Class="text-center">
-                                    <MudNumericField Dense="true" HideSpinButtons="true" T="int?"
-                                                     Value="@item.RequiredPiece"
-                                                     ValueChanged="@((int? v) => { item.RequiredPiece = v; })"
-                                                     Size="Size.Small"
-                                                     Variant="Variant.Outlined"
-                                                     Min="0"
-                                                     Class="my-n2" Style="width:75px;" />
-                                </MudTd>
-                                <MudTd Class="text-center">
-                                    <MudNumericField Dense="true" HideSpinButtons="true" T="decimal" Format="G29"
-                                                     Value="@item.RequiredWeight"
-                                                     ValueChanged="@((decimal v) => { item.RequiredWeight = v; })"
-                                                     Size="Size.Small"
-                                                     Variant="Variant.Outlined"
-                                                     Min="0"
-                                                     Class="my-n2" Style="width:75px;" />
-                                </MudTd>
-                                <MudTd Class="text-center">
-                                    <MudNumericField Dense="true" HideSpinButtons="true" T="int?"
-                                                     Value="@item.InputMultiple"
-                                                     ValueChanged="@((int? v) => { item.InputMultiple = v; })"
-                                                     Size="Size.Small"
-                                                     Variant="Variant.Outlined"
-                                                     Min="1"
-                                                     Class="my-n2" Style="width:75px;" />
-                                </MudTd>
-                                <MudTd>
-                                    <MudTextField Dense="true" T="string"
-                                                  Value="@item.RequiredDateStr"
-                                                  ValueChanged="@((string v) => { item.RequiredDateStr = v; })"
-                                                  Size="Size.Small"
-                                                  Variant="Variant.Outlined"
-                                                  Placeholder="yyyy-MM-dd"
-                                                  Class="my-n2" Style="width:115px;" />
-                                </MudTd>
-                                <MudTd>
-                                    <MudTextField Dense="true" T="string"
-                                                  Value="@item.Remark"
-                                                  ValueChanged="@((string v) => { item.Remark = v; })"
-                                                  Size="Size.Small"
-                                                  Variant="Variant.Outlined"
-                                                  Class="my-n2" Style="width:115px;" />
-                                </MudTd>
+                                        else if (col.Key == "OdToleranceStr")
+                                        {
+                                            <MudTextField Dense="true" T="string"
+                                                          Value="@item.OdToleranceStr"
+                                                          ValueChanged="@((string v) => { item.OdToleranceStr = v; })"
+                                                          Size="Size.Small"
+                                                          Variant="Variant.Outlined"
+                                                          Class="my-n2" Style="width:115px;" />
+                                        }
+                                        else if (col.Key == "WtToleranceStr")
+                                        {
+                                            <MudTextField Dense="true" T="string"
+                                                          Value="@item.WtToleranceStr"
+                                                          ValueChanged="@((string v) => { item.WtToleranceStr = v; })"
+                                                          Size="Size.Small"
+                                                          Variant="Variant.Outlined"
+                                                          Class="my-n2" Style="width:115px;" />
+                                        }
+                                        else if (col.Key == "LengthStatus")
+                                        {
+                                            <MudSelect Dense="true" T="LengthStatus"
+                                                       Value="@item.LengthStatus"
+                                                       ValueChanged="@((LengthStatus v) => { item.LengthStatus = v; })"
+                                                       Size="Size.Small"
+                                                       Variant="Variant.Outlined"
+                                                       Class="my-n2" Style="width:115px;">
+                                                @foreach (var opt in DisplayHelper.GetEnumOptions<LengthStatus>())
+                                                {
+                                                    <MudSelectItem Value="@(Enum.Parse<LengthStatus>(opt.Value))">@opt.Display</MudSelectItem>
+                                                }
+                                            </MudSelect>
+                                        }
+                                        else if (col.Key == "Length")
+                                        {
+                                            <div class="d-flex" Style="gap:2px;">
+                                                <MudNumericField Dense="true" HideSpinButtons="true" T="decimal?" Format="G29"
+                                                                 Value="@item.MinLength"
+                                                                 ValueChanged="@((decimal? v) => { item.MinLength = v; })"
+                                                                 Size="Size.Small"
+                                                                 Variant="Variant.Outlined"
+                                                                 Class="my-n2" Style="width:72px;" />
+                                                <MudText Typo="Typo.body2" Class="my-n2 align-self-center">~</MudText>
+                                                <MudNumericField Dense="true" HideSpinButtons="true" T="decimal?" Format="G29"
+                                                                 Value="@item.MaxLength"
+                                                                 ValueChanged="@((decimal? v) => { item.MaxLength = v; })"
+                                                                 Size="Size.Small"
+                                                                 Variant="Variant.Outlined"
+                                                                 Class="my-n2" Style="width:72px;" />
+                                            </div>
+                                        }
+                                        else if (col.Key == "DeliveryState")
+                                        {
+                                            <MudSelect Dense="true" T="DeliveryState"
+                                                       Value="@item.DeliveryState"
+                                                       ValueChanged="@((DeliveryState v) => { item.DeliveryState = v; })"
+                                                       Size="Size.Small"
+                                                       Variant="Variant.Outlined"
+                                                       Class="my-n2" Style="width:115px;">
+                                                @foreach (var opt in DisplayHelper.GetEnumOptions<DeliveryState>())
+                                                {
+                                                    <MudSelectItem Value="@(Enum.Parse<DeliveryState>(opt.Value))">@opt.Display</MudSelectItem>
+                                                }
+                                            </MudSelect>
+                                        }
+                                        else if (col.Key == "DeliveryStateAppendix")
+                                        {
+                                            <MudSelect Dense="true" T="string"
+                                                       Value="@item.DeliveryStateAppendix"
+                                                       ValueChanged="@((string? v) => { item.DeliveryStateAppendix = v; })"
+                                                       Size="Size.Small"
+                                                       Variant="Variant.Outlined"
+                                                       Class="my-n2" Style="width:115px;">
+                                                <MudSelectItem Value="@((string?)null)">（无）</MudSelectItem>
+                                                @foreach (var opt in appendixOptions)
+                                                {
+                                                    <MudSelectItem Value="@opt.Value">@opt.DisplayName</MudSelectItem>
+                                                }
+                                            </MudSelect>
+                                        }
+                                        else if (col.Key == "RequiredPiece")
+                                        {
+                                            <MudNumericField Dense="true" HideSpinButtons="true" T="int?"
+                                                             Value="@item.RequiredPiece"
+                                                             ValueChanged="@((int? v) => { item.RequiredPiece = v; })"
+                                                             Size="Size.Small"
+                                                             Variant="Variant.Outlined"
+                                                             Min="0"
+                                                             Class="my-n2" Style="width:75px;" />
+                                        }
+                                        else if (col.Key == "RequiredWeight")
+                                        {
+                                            <MudNumericField Dense="true" HideSpinButtons="true" T="decimal" Format="G29"
+                                                             Value="@item.RequiredWeight"
+                                                             ValueChanged="@((decimal v) => { item.RequiredWeight = v; })"
+                                                             Size="Size.Small"
+                                                             Variant="Variant.Outlined"
+                                                             Min="0"
+                                                             Class="my-n2" Style="width:75px;" />
+                                        }
+                                        else if (col.Key == "InputMultiple")
+                                        {
+                                            <MudNumericField Dense="true" HideSpinButtons="true" T="int?"
+                                                             Value="@item.InputMultiple"
+                                                             ValueChanged="@((int? v) => { item.InputMultiple = v; })"
+                                                             Size="Size.Small"
+                                                             Variant="Variant.Outlined"
+                                                             Min="1"
+                                                             Class="my-n2" Style="width:75px;" />
+                                        }
+                                        else if (col.Key == "RequiredDateStr")
+                                        {
+                                            <MudTextField Dense="true" T="string"
+                                                          Value="@item.RequiredDateStr"
+                                                          ValueChanged="@((string v) => { item.RequiredDateStr = v; })"
+                                                          Size="Size.Small"
+                                                          Variant="Variant.Outlined"
+                                                          Placeholder="yyyy-MM-dd"
+                                                          Class="my-n2" Style="width:115px;" />
+                                        }
+                                        else if (col.Key == "Remark")
+                                        {
+                                            <MudTextField Dense="true" T="string"
+                                                          Value="@item.Remark"
+                                                          ValueChanged="@((string v) => { item.Remark = v; })"
+                                                          Size="Size.Small"
+                                                          Variant="Variant.Outlined"
+                                                          Class="my-n2" Style="width:115px;" />
+                                        }
+                                    </MudTd>
+                                }
                                 <MudTd>
                                     <MudIconButton Icon="@Icons.Material.Filled.Delete"
                                                    Size="Size.Small"
@@ -257,6 +288,79 @@
     private bool _isArrowNavSetup;
     private string validationMessage = string.Empty;
 
+    // ========== 列显示管理 ==========
+    private const string ColumnPrefsKey = "workorder_finish_plan_create";
+    private List<ColumnDef> _allColumns = new();
+    private List<ColumnDef> _visibleColumns => _allColumns.Where(c => c.Visible).ToList();
+
+    private static List<ColumnDef> GetAllColumnDefs() => new()
+    {
+        new() { Key = "Ownership",              Width = "60", Label = "成品归属" },
+        new() { Key = "PlantGrade",             Width = "60", Label = "工厂牌号", IsRequired = true },
+        new() { Key = "Specification",          Width = "60", Label = "规格", IsRequired = true },
+        new() { Key = "OdToleranceStr",         Width = "60", Label = "外径公差" },
+        new() { Key = "WtToleranceStr",         Width = "60", Label = "壁厚公差" },
+        new() { Key = "LengthStatus",           Width = "60", Label = "长度状态", IsRequired = true },
+        new() { Key = "Length",                 Width = "60", Label = "长度(mm)" },
+        new() { Key = "DeliveryState",          Width = "60", Label = "交货状态", IsRequired = true },
+        new() { Key = "DeliveryStateAppendix",  Width = "60", Label = "交态附录" },
+        new() { Key = "RequiredPiece",          Width = "60", Label = "需用支数" },
+        new() { Key = "RequiredWeight",         Width = "60", Label = "需用重量", IsRequired = true },
+        new() { Key = "InputMultiple",          Width = "60", Label = "投料制成倍" },
+        new() { Key = "RequiredDateStr",        Width = "60", Label = "要求到货日", IsRequired = true },
+        new() { Key = "Remark",                 Width = "60", Label = "备注" },
+    };
+
+    private async Task InitColumnsAsync()
+    {
+        _allColumns = GetAllColumnDefs();
+        var saved = await ColumnPrefs.LoadAsync(ColumnPrefsKey, null);
+        if (saved.Count > 0)
+        {
+            foreach (var s in saved)
+            {
+                var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (match != null)
+                {
+                    match.Visible = s.Visible;
+                    match.UserWidth = s.UserWidth;
+                }
+            }
+            var reordered = new List<ColumnDef>();
+            foreach (var s in saved)
+            {
+                var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (match != null && !reordered.Contains(match))
+                    reordered.Add(match);
+            }
+            foreach (var c in _allColumns)
+            {
+                if (!reordered.Contains(c))
+                    reordered.Add(c);
+            }
+            _allColumns = reordered;
+        }
+    }
+
+    private async Task OnColumnToggle(ColumnDef col) => await SaveColumnPrefs();
+
+    private async Task SaveColumnPrefs()
+    {
+        await ColumnPrefs.SaveAsync(ColumnPrefsKey, null, _allColumns);
+    }
+
+    private async Task ResetColumnDisplay()
+    {
+        var defaults = GetAllColumnDefs();
+        ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns);
+        _allColumns = defaults;
+        await SaveColumnPrefs();
+    }
+
+    private async Task MoveColumnUp(ColumnDef col) => await SaveColumnPrefs();
+
+    private async Task MoveColumnDown(ColumnDef col) => await SaveColumnPrefs();
+
     private PurchaseFinishedPlanDto? existingPlan;
     private List<FinishPlanRow> rows = new();
 
@@ -293,6 +397,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        await InitColumnsAsync();
         await Task.WhenAll(LoadWorkOrder(), LoadAppendixOptionsAsync());
 
         if (IsEditMode)

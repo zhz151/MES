@@ -28,6 +28,20 @@
                                       Required="true"
                                       RequiredError="标准号不能为空" />
                     </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudSelect T="int"
+                                   @bind-Value="_nearStandardId"
+                                   @bind-Value:after="() => OnNearStandardSelected(_nearStandardId)"
+                                   Label="近似标准"
+                                   Variant="Variant.Outlined"
+                                   PopoverClass="near-grade-select-popover">
+                            <MudSelectItem Value="0">请选择</MudSelectItem>
+                            @foreach (var opt in _standardOptions)
+                            {
+                                <MudSelectItem Value="@opt.Id">@opt.StandardNo</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
                 </MudGrid>
 
                 <MudText Typo="Typo.body2" Class="mt-4 mb-2 font-weight-bold">
