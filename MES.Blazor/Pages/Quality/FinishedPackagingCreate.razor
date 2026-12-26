@@ -239,6 +239,8 @@
         new() { Key = "ManufacturingStatus", Width = "60",        Label = "制造状态",             GroupKey = 2, GroupName = "批次填充信息" },
         new() { Key = "ManufacturingStatusAppendix", Width = "60",Label = "制态附录",             GroupKey = 2, GroupName = "批次填充信息" },
         new() { Key = "LengthStatus", Width = "60",         Label = "长度状态",                   GroupKey = 2, GroupName = "批次填充信息" },
+        new() { Key = "MinLength", Width = "60",            Label = "最小长度(mm)",               GroupKey = 2, GroupName = "批次填充信息" },
+        new() { Key = "MaxLength", Width = "60",            Label = "最大长度(mm)",               GroupKey = 2, GroupName = "批次填充信息" },
 
         // ========== 组3：定尺明细（仅定尺族可录入） ==========
         new() { Key = "CutLines", Width = "60",             Label = "定尺明细",                   GroupKey = 3, GroupName = "定尺明细" },
@@ -361,6 +363,10 @@
         /// <summary>制态附录（成品库只读；备料库可手改）</summary>
         public string? ManufacturingStatusAppendix { get; set; }
         public string? LengthStatus { get; set; }
+        /// <summary>最小长度(mm)（只读快照，来自主生产批次）</summary>
+        public decimal? MinLength { get; set; }
+        /// <summary>最大长度(mm)（只读快照，来自主生产批次）</summary>
+        public decimal? MaxLength { get; set; }
         public decimal? Meters { get; set; }
         public decimal? TheoreticalWeight { get; set; }
         /// <summary>理算重量是否已被手工改写（改写后不再自动重算）</summary>
@@ -485,6 +491,8 @@
             row.ManufacturingStatus = d.ManufacturingStatus;
             row.ManufacturingStatusAppendix = d.ManufacturingStatusAppendix;
             row.LengthStatus = d.LengthStatus;
+            row.MinLength = d.MinLength;
+            row.MaxLength = d.MaxLength;
 
             // 换了生产批号 → 旧的定尺明细（长度/项次）已不对应，清空重选
             if (batchChanged) row.CutLines.Clear();
@@ -1093,6 +1101,8 @@
                     ? RenderDictField(r.ManufacturingStatusAppendix, v => r.ManufacturingStatusAppendix = v, _statusAppendixOptions)
                     : ReadOnlyText(r.ManufacturingStatusAppendix);
             case "LengthStatus": return ReadOnlyText(DisplayHelper.GetLengthStatusText(r.LengthStatus));
+            case "MinLength": return ReadOnlyText(r.MinLength?.ToString("G29"));
+            case "MaxLength": return ReadOnlyText(r.MaxLength?.ToString("G29"));
             case "Meters":
                 // 定尺族米数由子表驱动，只读
                 return r.IsFixedFamily

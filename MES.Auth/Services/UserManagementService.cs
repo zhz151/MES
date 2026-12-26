@@ -183,12 +183,16 @@ public class UserManagementService : IUserManagementService
             EmailConfirmed = true
         };
 
-        await using var tx = await _context.Database.BeginTransactionAsync();
+        // 调用方已开启事务时（员工档案「建同步建」共用同一 AppDbContext）加入该事务、由调用方统一提交/回滚；
+        // 否则在同一连接上重复 BeginTransaction 会抛「The connection is already in a transaction」。
+        await using var tx = _context.Database.CurrentTransaction == null
+            ? await _context.Database.BeginTransactionAsync()
+            : null;
 
         var result = await _userManager.CreateAsync(user, request.Password);
         if (!result.Succeeded)
         {
-            await tx.RollbackAsync();
+            if (tx != null) await tx.RollbackAsync();
             return ApiResponse<UserDto>.Fail(DescribeErrors(result));
         }
 
@@ -198,12 +202,12 @@ public class UserManagementService : IUserManagementService
             var roleResult = await _userManager.AddToRolesAsync(user, requestedRoles);
             if (!roleResult.Succeeded)
             {
-                await tx.RollbackAsync();
+                if (tx != null) await tx.RollbackAsync();
                 return ApiResponse<UserDto>.Fail(DescribeErrors(roleResult));
             }
         }
 
-        await tx.CommitAsync();
+        if (tx != null) await tx.CommitAsync();
 
         var dto = new UserDto
         {

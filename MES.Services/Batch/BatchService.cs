@@ -974,7 +974,7 @@ public class BatchService : IBatchService
         var effectiveTotalWeight = request.TotalWeight ?? (isNonWorkOrder ? default : entity.TotalWeight);
         var effectiveTotalQuantity = request.TotalQuantity ?? (isNonWorkOrder ? default : entity.TotalQuantity);
         var effectiveProductionRatio = request.ProductionRatio ?? entity.ProductionRatio;
-        var effectiveSourcePlantGrade = headSource?.PlantGrade ?? entHeadSource?.PlantGrade ?? request.SourcePlantGrade ?? entity.SourcePlantGrade;
+        var effectiveSourcePlantGrade = request.SourcePlantGrade ?? headSource?.PlantGrade ?? entHeadSource?.PlantGrade ?? entity.SourcePlantGrade;
         var effectiveSourceSpecification = request.SourceSpecification ?? (headSource == null ? entHeadSource?.Specification : null) ?? entity.SourceSpecification;
         // 投料来源明细全量替换时，领料量以明细汇总为准（与下方 SourceItems 汇总口径一致）
         var effectiveInputWeight = request.SourceItems is { Count: > 0 }
@@ -1072,7 +1072,6 @@ public class BatchService : IBatchService
         entity.SourceInventoryBatchNo = request.SourceInventoryBatchNo ?? entity.SourceInventoryBatchNo;
         entity.SourceMaterialType = request.SourceMaterialType ?? entity.SourceMaterialType;
         entity.SourceName = request.SourceName ?? entity.SourceName;
-        entity.SourcePlantGrade = request.SourcePlantGrade ?? entity.SourcePlantGrade;
         // 仓库投料行的快照为权威值，覆盖上面按请求值写入的内容
         ApplyHeadSourceFromWarehouse(entity, headSource);
         // 对外加工投料行：无仓库投料时，按台账批次快照回填批次头来源字段
@@ -1085,6 +1084,8 @@ public class BatchService : IBatchService
         }
         // 炉号允许在编辑页手动修改（2026-12-16）：请求有值时优先于仓库/台账快照
         entity.SourceHeatNo = request.SourceHeatNo ?? entity.SourceHeatNo;
+        // 工厂牌号允许在编辑页手动修改（2026-12-27）：请求有值时优先于仓库/台账快照
+        entity.SourcePlantGrade = request.SourcePlantGrade ?? entity.SourcePlantGrade;
         entity.SourceSpecification = request.SourceSpecification ?? entity.SourceSpecification;
         entity.SourceLengthStatus = request.SourceLengthStatus?.ToString() ?? entity.SourceLengthStatus;
         entity.SourceUnitWeight = request.SourceUnitWeight ?? entity.SourceUnitWeight;
@@ -1491,7 +1492,7 @@ public class BatchService : IBatchService
         var entHeadSource = headSource == null && request.SourceItems != null && request.SourceItems.Count > 0
             ? await ResolveHeadSourceFromEntrustedAsync(request.SourceItems)
             : null;
-        var effectiveSourceGrade = headSource?.PlantGrade ?? entHeadSource?.PlantGrade ?? request.SourcePlantGrade ?? entity.SourcePlantGrade;
+        var effectiveSourceGrade = request.SourcePlantGrade ?? headSource?.PlantGrade ?? entHeadSource?.PlantGrade ?? entity.SourcePlantGrade;
         var effectiveSourceSpec = request.SourceSpecification ?? (headSource == null ? entHeadSource?.Specification : null) ?? entity.SourceSpecification;
         var effectiveInputWeight = request.InputWeight ?? entity.InputWeight;
         var effectiveInputQuantity = request.InputQuantity ?? entity.InputQuantity;
@@ -1622,7 +1623,6 @@ public class BatchService : IBatchService
         entity.SourceInventoryBatchNo = request.SourceInventoryBatchNo ?? entity.SourceInventoryBatchNo;
         entity.SourceMaterialType = request.SourceMaterialType ?? entity.SourceMaterialType;
         entity.SourceName = request.SourceName ?? entity.SourceName;
-        entity.SourcePlantGrade = request.SourcePlantGrade ?? entity.SourcePlantGrade;
         // 仓库投料行的快照为权威值，覆盖上面按请求值写入的内容
         ApplyHeadSourceFromWarehouse(entity, headSource);
         // 对外加工投料行：无仓库投料时，按台账批次快照回填批次头来源字段
@@ -1635,6 +1635,8 @@ public class BatchService : IBatchService
         }
         // 炉号允许在编辑页手动修改（2026-12-16）：请求有值时优先于仓库/台账快照
         entity.SourceHeatNo = request.SourceHeatNo ?? entity.SourceHeatNo;
+        // 工厂牌号允许在编辑页手动修改（2026-12-27）：请求有值时优先于仓库/台账快照
+        entity.SourcePlantGrade = request.SourcePlantGrade ?? entity.SourcePlantGrade;
         entity.SourceSpecification = request.SourceSpecification ?? entity.SourceSpecification;
         entity.SourceLengthStatus = request.SourceLengthStatus?.ToString() ?? entity.SourceLengthStatus;
         entity.SourceUnitWeight = request.SourceUnitWeight ?? entity.SourceUnitWeight;

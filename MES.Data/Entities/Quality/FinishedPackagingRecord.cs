@@ -78,6 +78,12 @@ public class FinishedPackagingRecord : BaseEntity
     [MaxLength(20)]
     public string? LengthStatus { get; set; }
 
+    /// <summary>最小长度(mm)（落库快照，来自主生产批次；范围尺入库校验依据，2026-12-27 新增）</summary>
+    public decimal? MinLength { get; set; }
+
+    /// <summary>最大长度(mm)（落库快照，来自主生产批次；范围尺入库校验依据，2026-12-27 新增）</summary>
+    public decimal? MaxLength { get; set; }
+
     /// <summary>
     /// 工厂牌号（落库快照，2026-11-24 起）：成品库由生产批次强制覆写（只读）；
     /// 备料库允许手工修改。

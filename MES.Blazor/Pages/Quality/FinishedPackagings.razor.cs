@@ -70,7 +70,7 @@ public partial class FinishedPackagings
 
 
     // 列偏好版本号（key=col_prefs_finished-packaging_v8）
-    private const string ColumnPrefsVersion = "v9";
+    private const string ColumnPrefsVersion = "v10";
 
     // 分组键：1 基础信息 / 2 批次填充信息 / 3 子表与照片 / 4 其他
     private static List<ColumnDef> GetAllColumnDefs() => new()
@@ -98,6 +98,8 @@ public partial class FinishedPackagings
         new() { Key = "ManufacturingStatus",        Label = "制造状态", SortKey = "manufacturingstatus", FilterType = "string", Width = "60", GroupKey = 2, GroupName = "批次填充信息" },
         new() { Key = "ManufacturingStatusAppendix",Label = "制态附录", SortKey = "manufacturingstatusappendix", FilterType = "string", Width = "60", GroupKey = 2, GroupName = "批次填充信息" },
         new() { Key = "LengthStatus",         Label = "长度状态", SortKey = "lengthstatus", FilterType = "string", Width = "60", GroupKey = 2, GroupName = "批次填充信息" },
+        new() { Key = "MinLength",            Label = "最小长度(mm)", SortKey = "minlength", Width = "60", GroupKey = 2, GroupName = "批次填充信息" },
+        new() { Key = "MaxLength",            Label = "最大长度(mm)", SortKey = "maxlength", Width = "60", GroupKey = 2, GroupName = "批次填充信息" },
         // 组3 子表
         new() { Key = "CutLineCount",         Label = "明细",     Width = "60", GroupKey = 3, GroupName = "子表" },
         // 组4 其他
@@ -574,6 +576,8 @@ public partial class FinishedPackagings
                 else builder.AddContent(0, item.ManufacturingStatusAppendix);
                 break;
             case "LengthStatus": builder.AddContent(0, DisplayHelper.GetLengthStatusText(item.LengthStatus)); break;
+            case "MinLength": builder.AddContent(0, item.MinLength?.ToString("G29")); break;
+            case "MaxLength": builder.AddContent(0, item.MaxLength?.ToString("G29")); break;
             case "Meters":
                 // 定尺族米数只读（子表驱动）；非定尺族可手工改
                 if (isEditing && !isFixedFamily)

@@ -1182,7 +1182,7 @@ public class FinishedPackagingServiceTests : TestBase
     private static async Task SeedBatchAsync(AppDbContext ctx, string batchNo, LengthStatus lengthStatus,
         string? salesOrderNo = null, string? workOrderNo = null, string plantGrade = "工厂牌号B",
         OrderMatch manufacturingItem = OrderMatch.Order, string? processingOrderNo = null,
-        decimal[]? workOrderFixedLengths = null)
+        decimal[]? workOrderFixedLengths = null, decimal? minLength = null, decimal? maxLength = null)
     {
         // 生产批次的工单号/订单号在模型上是必填（非空字符串）
         ctx.ProductionBatches.Add(new ProductionBatch
@@ -1202,6 +1202,8 @@ public class FinishedPackagingServiceTests : TestBase
             PlantGrade = plantGrade,
             Specification = "219×8",
             LengthStatus = lengthStatus.ToString(),
+            MinLength = minLength,
+            MaxLength = maxLength,
             TechnicalRequirements = RequirementType.Normal.ToString(),
             SourceHeatNo = "H-001",
             TotalMeters = 30m,
@@ -1273,6 +1275,34 @@ public class FinishedPackagingServiceTests : TestBase
         }
 
         await ctx.SaveChangesAsync();
+    }
+
+    // ========== MinLength / MaxLength 快照（2026-12-27，范围尺入库校验依据） ==========
+
+    [Fact]
+    public async Task CreateAsync_范围尺_MinMax从主生产批次快照带出()
+    {
+        var ctx = CreateDbContext();
+        await SeedBatchAsync(ctx, "PB-RANGE", LengthStatus.Range, minLength: 7000m, maxLength: 9000m);
+
+        var dto = await CreateService(ctx).CreateAsync(NewRequest("PB-RANGE"));
+
+        dto.LengthStatus.Should().Be(nameof(LengthStatus.Range));
+        dto.MinLength.Should().Be(7000m);
+        dto.MaxLength.Should().Be(9000m);
+    }
+
+    [Fact]
+    public async Task GetBatchFillAsync_范围尺_带出MinMax()
+    {
+        var ctx = CreateDbContext();
+        await SeedBatchAsync(ctx, "PB-RANGE", LengthStatus.Range, minLength: 7000m, maxLength: 9000m);
+
+        var fill = await CreateService(ctx).GetBatchFillAsync("PB-RANGE");
+
+        fill.Should().NotBeNull();
+        fill!.MinLength.Should().Be(7000m);
+        fill.MaxLength.Should().Be(9000m);
     }
 
     // ========== 操作日志（仅变更/删除） ==========

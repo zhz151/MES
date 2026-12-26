@@ -687,6 +687,9 @@
         row.ActualSpecification = opt.ActualSpecification;
         row.HeatNo = opt.HeatNo;
         row.LengthStatus = opt.LengthStatus;
+        // 范围尺（非定尺）整包行带入包装快照的最小/最大长度，供成品库入库校验
+        row.MinLength = opt.MinLength;
+        row.MaxLength = opt.MaxLength;
         row.ManufacturingStatus = opt.ManufacturingStatus;
         row.ManufacturingStatusAppendix = opt.ManufacturingStatusAppendix;
         row.WorkOrderNo = opt.WorkOrderNo;

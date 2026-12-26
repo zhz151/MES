@@ -6163,8 +6163,14 @@ namespace MES.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<decimal?>("MaxLength")
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<decimal?>("Meters")
                         .HasColumnType("decimal(18,3)");
+
+                    b.Property<decimal?>("MinLength")
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<string>("Operator")
                         .HasMaxLength(200)

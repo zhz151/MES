@@ -294,6 +294,8 @@ public class FinishedPackagingService : IFinishedPackagingService
         var oldSpecification = entity.Specification;
         var oldActualSpecification = entity.ActualSpecification;
         var oldManufacturingStatus = entity.ManufacturingStatus;
+        var oldMinLength = entity.MinLength;
+        var oldMaxLength = entity.MaxLength;
         var oldMeters = entity.Meters;
         var oldCutLineCount = entity.CutLines.Count;
         await EnsureOperatorValidAsync(request.Operator);
@@ -328,6 +330,8 @@ public class FinishedPackagingService : IFinishedPackagingService
         entity.HeatNo = rebuilt.HeatNo;
         entity.WorkOrderNo = rebuilt.WorkOrderNo;
         entity.LengthStatus = rebuilt.LengthStatus;
+        entity.MinLength = rebuilt.MinLength;
+        entity.MaxLength = rebuilt.MaxLength;
         entity.PlantGrade = rebuilt.PlantGrade;
         entity.Specification = rebuilt.Specification;
         entity.ActualSpecification = rebuilt.ActualSpecification;
@@ -358,6 +362,8 @@ public class FinishedPackagingService : IFinishedPackagingService
         if (entity.Specification != oldSpecification) changes.Add($"规格：{oldSpecification ?? "-"} → {entity.Specification ?? "-"}");
         if (entity.ActualSpecification != oldActualSpecification) changes.Add($"实际规格：{oldActualSpecification ?? "-"} → {entity.ActualSpecification ?? "-"}");
         if (entity.ManufacturingStatus != oldManufacturingStatus) changes.Add($"制造状态：{oldManufacturingStatus ?? "-"} → {entity.ManufacturingStatus ?? "-"}");
+        if (entity.MinLength != oldMinLength) changes.Add($"最小长度：{oldMinLength?.ToString("G29") ?? "-"} → {entity.MinLength?.ToString("G29") ?? "-"}");
+        if (entity.MaxLength != oldMaxLength) changes.Add($"最大长度：{oldMaxLength?.ToString("G29") ?? "-"} → {entity.MaxLength?.ToString("G29") ?? "-"}");
         if (entity.Meters != oldMeters) changes.Add($"米数：{oldMeters?.ToString("G29") ?? "-"} → {entity.Meters?.ToString("G29") ?? "-"}");
         if (entity.CutLines.Count != oldCutLineCount) changes.Add($"定尺明细条数：{oldCutLineCount} → {entity.CutLines.Count}");
         if (changes.Count > 0)
@@ -500,7 +506,9 @@ public class FinishedPackagingService : IFinishedPackagingService
                 b.PlantGrade,
                 b.ManufacturingStatus,
                 b.ManufacturingStatusAppendix,
-                b.LengthStatus
+                b.LengthStatus,
+                b.MinLength,
+                b.MaxLength
             })
             .FirstOrDefaultAsync();
 
@@ -542,6 +550,8 @@ public class FinishedPackagingService : IFinishedPackagingService
             ManufacturingStatus = batch.ManufacturingStatus,
             ManufacturingStatusAppendix = batch.ManufacturingStatusAppendix,
             LengthStatus = batch.LengthStatus,
+            MinLength = batch.MinLength,
+            MaxLength = batch.MaxLength,
             Density = sample?.Density,
             OuterDiameter = sample?.OuterDiameter,
             WallThickness = sample?.WallThickness
@@ -794,6 +804,9 @@ public class FinishedPackagingService : IFinishedPackagingService
                 : snapshot.ManufacturingStatusAppendix,
             // 实际规格：生产批次无该字段、无快照源，两种去向均按录入值落库
             ActualSpecification = Trim(request.ActualSpecification),
+            // 最小/最大长度冻结：来自主生产批次（范围尺入库校验依据），不采信请求值（2026-12-27）
+            MinLength = snapshot.MinLength,
+            MaxLength = snapshot.MaxLength,
 
             // 数据来源：扫码端写 SCAN，手工页写 MANUAL；未传按手工处理
             DataSource = MES.Core.Constants.DataSourceKeys.Normalize(request.DataSource)
@@ -952,6 +965,8 @@ public class FinishedPackagingService : IFinishedPackagingService
         string? ManufacturingStatus,
         string? ManufacturingStatusAppendix,
         string? LengthStatus,
+        decimal? MinLength,
+        decimal? MaxLength,
         decimal? Density,
         decimal? OuterDiameter,
         decimal? WallThickness);
@@ -987,7 +1002,9 @@ public class FinishedPackagingService : IFinishedPackagingService
                 b.Specification,
                 b.ManufacturingStatus,
                 b.ManufacturingStatusAppendix,
-                b.LengthStatus
+                b.LengthStatus,
+                b.MinLength,
+                b.MaxLength
             })
             .ToListAsync();
 
@@ -1031,6 +1048,8 @@ public class FinishedPackagingService : IFinishedPackagingService
                 b.ManufacturingStatus,
                 b.ManufacturingStatusAppendix,
                 b.LengthStatus,
+                b.MinLength,
+                b.MaxLength,
                 it?.Density,
                 it?.OuterDiameter,
                 it?.WallThickness);
@@ -1321,6 +1340,8 @@ public class FinishedPackagingService : IFinishedPackagingService
         HeatNo = e.HeatNo,
         WorkOrderNo = e.WorkOrderNo,
         LengthStatus = e.LengthStatus,
+        MinLength = e.MinLength,
+        MaxLength = e.MaxLength,
         PlantGrade = e.PlantGrade,
         Specification = e.Specification,
         ActualSpecification = e.ActualSpecification,
@@ -1363,6 +1384,8 @@ public class FinishedPackagingService : IFinishedPackagingService
         HeatNo = e.HeatNo,
         WorkOrderNo = e.WorkOrderNo,
         LengthStatus = e.LengthStatus,
+        MinLength = e.MinLength,
+        MaxLength = e.MaxLength,
         PlantGrade = e.PlantGrade,
         Specification = e.Specification,
         ActualSpecification = e.ActualSpecification,

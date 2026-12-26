@@ -109,8 +109,8 @@
                     </div>
                     <div style="display:flex; flex-direction:column; flex:1 1 160px; min-width:0;">
                         <span style="font-size:12px; line-height:1.5; color:var(--mud-palette-text-secondary); margin-bottom:2px;">工厂牌号</span>
-                        <!-- 工厂牌号以仓库出库为准，只读（2026-11-08） -->
-                        <MudTextField T="string" @bind-Value="request.SourcePlantGrade" Disabled="true" Dense="true" Variant="Variant.Outlined" Size="Size.Small" FullWidth="true" />
+                        <!-- 工厂牌号编辑生产批次时可手动修改（2026-12-27），非空保存优先于仓库快照 -->
+                        <MudTextField T="string" @bind-Value="request.SourcePlantGrade" Dense="true" Variant="Variant.Outlined" Size="Size.Small" FullWidth="true" />
                     </div>
                     <div style="display:flex; flex-direction:column; flex:1 1 160px; min-width:0;">
                         <span style="font-size:12px; line-height:1.5; color:var(--mud-palette-text-secondary); margin-bottom:2px;">规格</span>
@@ -2579,7 +2579,9 @@
 
         // 工厂牌号验证（高代低）：对外加工来料为客户所有、不做牌号替代校验
         var firstSourceIsEntrusted = _selectedSources.Count > 0 && _selectedSources[0].SourceType == BatchInputType.EntrustedProcessing;
-        var sourceGrade = _selectedSources.Count > 0 ? _selectedSources[0].PlantGrade : (request.SourcePlantGrade ?? originalBatch!.SourcePlantGrade);
+        var sourceGrade = !string.IsNullOrWhiteSpace(request.SourcePlantGrade)
+            ? request.SourcePlantGrade
+            : (_selectedSources.Count > 0 ? _selectedSources[0].PlantGrade : originalBatch!.SourcePlantGrade);
         if (!firstSourceIsEntrusted && !GradeSubstitutes.IsSubstitutable(request.PlantGrade, sourceGrade))
             errors.Add("仓库工厂牌号与工单工厂牌号不一致，且不可替代（仅允许高代低）");
 

@@ -61,6 +61,8 @@ public class PackagingFillQueryService : IPackagingFillQueryService
                 r.TheoreticalWeight,
                 r.HeatNo,
                 r.LengthStatus,
+                r.MinLength,
+                r.MaxLength,
                 // 归属工单号与实物属性（工厂牌号 / 名义规格 / 实际规格 / 制造状态 / 制态附录）均读包装记录快照（2026-11-24）
                 r.WorkOrderNo,
                 r.PlantGrade,
@@ -187,6 +189,8 @@ public class PackagingFillQueryService : IPackagingFillQueryService
                 ManufacturingStatus = r.ManufacturingStatus,
                 ManufacturingStatusAppendix = r.ManufacturingStatusAppendix,
                 LengthStatus = r.LengthStatus,
+                MinLength = r.MinLength,
+                MaxLength = r.MaxLength,
                 SourceName = batch.SourceName,
                 ProductionType = batch.ProductionType,
                 // 备料成品不属于某个工单：工单号不带出

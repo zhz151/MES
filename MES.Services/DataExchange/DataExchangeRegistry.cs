@@ -738,6 +738,8 @@ public static class DataExchangeRegistry
             new("制造状态", "ManufacturingStatus", typeof(MES.Core.Enums.DeliveryState), isEnum: true, isRequired: false),
             new("制态附录", "ManufacturingStatusAppendix", typeof(string), isRequired: false),
             new("长度状态", "LengthStatus", typeof(MES.Core.Enums.LengthStatus), isEnum: true, isRequired: false),
+            new("最小长度(mm)", "MinLength", typeof(decimal?), isRequired: false),
+            new("最大长度(mm)", "MaxLength", typeof(decimal?), isRequired: false),
             new("米数", "Meters", typeof(decimal?), isRequired: false),
             new("理算重量(kg)", "TheoreticalWeight", typeof(decimal?), isRequired: false),
             new("数据来源", "DataSource", typeof(string), isRequired: false, isSystem: true),

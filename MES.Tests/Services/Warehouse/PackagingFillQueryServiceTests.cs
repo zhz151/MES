@@ -74,6 +74,33 @@ public class PackagingFillQueryServiceTests : TestBase
         options.Should().HaveCount(2);
     }
 
+    [Fact]
+    public async Task GetOptionsAsync_范围尺包装_带出MinMax长度()
+    {
+        var ctx = CreateDbContext();
+        ctx.FinishedPackagingRecords.Add(new FinishedPackagingRecord
+        {
+            PackagingNo = "P261227-001",
+            PackagingDate = new DateTime(2026, 12, 27),
+            ProductionBatchNo = "PB-RANGE",
+            PackagingDestination = PackagingDestination.FinishedGoods,
+            Quantity = 10,
+            Weight = 500m,
+            LengthStatus = "Range",
+            MinLength = 7000m,
+            MaxLength = 9000m
+        });
+        await ctx.SaveChangesAsync();
+
+        var options = await new PackagingFillQueryService(ctx)
+            .GetOptionsAsync(warehouseCode: WarehouseCodes.FinishedGoods);
+
+        var opt = options.Single(o => o.PackagingNo == "P261227-001");
+        opt.LengthStatus.Should().Be("Range");
+        opt.MinLength.Should().Be(7000m);
+        opt.MaxLength.Should().Be(9000m);
+    }
+
     // ========== 明细 / 已入库 / 剩余量（2026-11-19） ==========
 
     private static InventoryBatch NewInboundBatch(string packagingNo, int quantity, decimal weight,

@@ -51,6 +51,10 @@ public class FinishedPackagingDto
     public string? ManufacturingStatusAppendix { get; set; }
 
     public string? LengthStatus { get; set; }
+    /// <summary>最小长度(mm)（落库快照，来自主生产批次）</summary>
+    public decimal? MinLength { get; set; }
+    /// <summary>最大长度(mm)（落库快照，来自主生产批次）</summary>
+    public decimal? MaxLength { get; set; }
     public decimal? Meters { get; set; }
     public decimal? TheoreticalWeight { get; set; }
 
@@ -234,6 +238,10 @@ public class FinishedPackagingBatchFillDto
     public string? ManufacturingStatus { get; set; }
     public string? ManufacturingStatusAppendix { get; set; }
     public string? LengthStatus { get; set; }
+    /// <summary>最小长度(mm)（取自主生产批次，只读快照）</summary>
+    public decimal? MinLength { get; set; }
+    /// <summary>最大长度(mm)（取自主生产批次，只读快照）</summary>
+    public decimal? MaxLength { get; set; }
 
     // 理算重量计算参数（前端按米数自动算理论重量用）
     public decimal? Density { get; set; }

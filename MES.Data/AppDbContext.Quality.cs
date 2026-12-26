@@ -921,6 +921,8 @@ public partial class AppDbContext
             entity.Property(e => e.HeatNo).HasMaxLength(100);
             entity.Property(e => e.WorkOrderNo).HasMaxLength(100);
             entity.Property(e => e.LengthStatus).HasMaxLength(20);
+            entity.Property(e => e.MinLength).HasColumnType("decimal(18,2)");
+            entity.Property(e => e.MaxLength).HasColumnType("decimal(18,2)");
             entity.Property(e => e.PlantGrade).HasMaxLength(100);
             entity.Property(e => e.Specification).HasMaxLength(100);
             entity.Property(e => e.ActualSpecification).HasMaxLength(100);

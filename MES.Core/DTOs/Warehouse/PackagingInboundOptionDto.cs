@@ -44,6 +44,10 @@ public class PackagingInboundOptionDto
     public string? ManufacturingStatus { get; set; }
     public string? ManufacturingStatusAppendix { get; set; }
     public string? LengthStatus { get; set; }
+    /// <summary>最小长度(mm)（读包装记录快照；范围尺入库校验依据）</summary>
+    public decimal? MinLength { get; set; }
+    /// <summary>最大长度(mm)（读包装记录快照；范围尺入库校验依据）</summary>
+    public decimal? MaxLength { get; set; }
 
     /// <summary>来料单位（取自主生产批次 SourceName，包装记录本身不存，2026-11-19）</summary>
     public string? SourceName { get; set; }
