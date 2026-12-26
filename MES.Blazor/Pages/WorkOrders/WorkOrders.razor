@@ -63,11 +63,21 @@
         <MudCard Class="mb-4" Style="border-left: 4px solid var(--mud-palette-info);">
             <MudCardHeader>
                 <CardHeaderContent>
-                    <MudText Typo="Typo.subtitle1" Color="Color.Info">
-                        <MudIcon Icon="@Icons.Material.Filled.AddCircleOutline" Class="mr-2" Size="Size.Small" />
-                        待生成工单
-                    </MudText>
-                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    <div class="d-flex align-center" style="gap:12px; flex-wrap:wrap;">
+                        <MudText Typo="Typo.subtitle1" Color="Color.Info">
+                            <MudIcon Icon="@Icons.Material.Filled.AddCircleOutline" Class="mr-2" Size="Size.Small" />
+                            待生成工单
+                        </MudText>
+                        <AuthorizeView Roles="@Roles.Policies.WorkOrderEdit">
+                            <MudButton Variant="Variant.Filled" Size="Size.Small" Color="Color.Info"
+                                       StartIcon="@Icons.Material.Filled.Bolt"
+                                       Disabled="@_isGeneratingAllPending"
+                                       OnClick="GenerateAllPendingAsync">
+                                @(_isGeneratingAllPending ? "生成中..." : "一键生成")
+                            </MudButton>
+                        </AuthorizeView>
+                    </div>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mt-1">
                         以下订单已确认但尚未生成工单，请点击"生成工单"进行处理
                     </MudText>
                 </CardHeaderContent>

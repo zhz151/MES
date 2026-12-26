@@ -2077,6 +2077,7 @@ public static class DataExchangeRegistry
                 Key = k,
                 Name = Registry[k].DisplayName,
                 Context = GetContext(Registry[k].DisplayName),
+                ClearGroup = DataClearPolicy.GetGroup(k),
             })
             .OrderBy(x =>
             {

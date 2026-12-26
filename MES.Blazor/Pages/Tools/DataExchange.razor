@@ -337,6 +337,278 @@
             </MudPaper>
         }
     }
+
+    <!-- 清空数据（DataToolDelete 及以上） -->
+    @if (canRepair)
+    {
+        <MudPaper Class="pa-4 mb-4">
+            <MudText Typo="Typo.subtitle1" Class="mb-3">
+                <MudIcon Icon="@Icons.Material.Filled.DeleteForever" Class="mr-1" Size="Size.Small" />
+                Ⅴ. 清空数据
+            </MudText>
+
+            <MudText Typo="Typo.body2" Color="Color.Error" Class="mb-3">
+                清空操作不可恢复，建议先「导出数据」备份。工位、系统参数、生产参数、产品标准、用户管理日志、无损检验参数配置不允许清空；仅删除数据库记录，磁盘上的附件文件不会随记录删除。
+            </MudText>
+
+            <MudText Typo="Typo.subtitle2" Class="mb-2">分档清空</MudText>
+            <MudGrid Class="mb-3">
+                @foreach (var tier in ClearTiers)
+                {
+                    <MudItem xs="12" sm="6" md="3">
+                        <MudButton Variant="Variant.Outlined"
+                                   Color="Color.Error"
+                                   FullWidth="true"
+                                   StartIcon="@Icons.Material.Filled.DeleteSweep"
+                                   OnClick="@(() => PreviewClear(tier.Key, null))"
+                                   Loading="@(clearLoadingTarget == TargetKey(tier.Key, null))"
+                                   Disabled="@(isPreviewingClear || isClearing)">
+                            @tier.Name
+                        </MudButton>
+                    </MudItem>
+                }
+            </MudGrid>
+
+            <MudText Typo="Typo.subtitle2" Class="mb-2">一键删除</MudText>
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Error"
+                       StartIcon="@Icons.Material.Filled.DeleteForever"
+                       OnClick="@(() => PreviewClear(MES.Core.Models.DataClearGroups.All, null))"
+                       Loading="@(clearLoadingTarget == TargetKey(MES.Core.Models.DataClearGroups.All, null))"
+                       Disabled="@(isPreviewingClear || isClearing)">
+                一键删除（清空全部四档：档4→档3→档2→档1）
+            </MudButton>
+
+            <MudDivider Class="my-3" />
+
+            <MudText Typo="Typo.subtitle2" Class="mb-2">单表清空（当前选中数据类型）</MudText>
+            @if (string.IsNullOrEmpty(selectedEntity))
+            {
+                <MudText Typo="Typo.body2">请先在步骤Ⅰ中选择数据类型</MudText>
+            }
+            else if (!IsSelectedEntityClearable())
+            {
+                <MudText Typo="Typo.body2" Color="Color.Warning">
+                    「@GetEntityName()」属于不可清空范围，不能清空。
+                </MudText>
+            }
+            else
+            {
+                <MudButton Variant="Variant.Outlined"
+                           Color="Color.Error"
+                           StartIcon="@Icons.Material.Filled.Delete"
+                           OnClick="@(() => PreviewClear(null, selectedEntity))"
+                           Loading="@(clearLoadingTarget == TargetKey(null, selectedEntity))"
+                           Disabled="@(isPreviewingClear || isClearing)">
+                    清空「@GetEntityName()」
+                </MudButton>
+            }
+        </MudPaper>
+
+        <!-- 清空预览 -->
+        @if (clearPreview != null)
+        {
+            <MudPaper Class="pa-4 mb-4">
+                <MudText Typo="Typo.subtitle1" Class="mb-2">
+                    <MudIcon Icon="@Icons.Material.Filled.WarningAmber" Class="mr-1" Size="Size.Small" />
+                    清空预览：@clearPreview.Title
+                </MudText>
+
+                <MudText Typo="Typo.body2" Class="mb-2">
+                    待清空数据表 @clearPreview.Tables.Count 张，合计 @clearPreview.TotalRows 行
+                    @if (clearPreview.RelatedAccountCount > 0)
+                    {
+                        <span>；将同步删除员工登录账号 @clearPreview.RelatedAccountCount 个</span>
+                    }
+                </MudText>
+
+                @if (clearPreview.Blocks.Any())
+                {
+                    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-2">
+                        存在 @clearPreview.Blocks.Count 项阻塞，无法执行清空：
+                        <ul class="mt-1 mb-0">
+                            @foreach (var block in clearPreview.Blocks)
+                            {
+                                <li>@block.Message</li>
+                            }
+                        </ul>
+                    </MudAlert>
+                }
+
+                @if (clearPreview.Tables.Any())
+                {
+                    <MudTable Items="@clearPreview.Tables"
+                              Dense="true"
+                              Hover="true"
+                              Elevation="0"
+                              Breakpoint="Breakpoint.None"
+                              Class="auto-table">
+                        <HeaderContent>
+                            <MudTh>序号</MudTh>
+                            <MudTh>数据表</MudTh>
+                            <MudTh>实体键</MudTh>
+                            <MudTh>所属档位</MudTh>
+                            <MudTh>行数</MudTh>
+                        </HeaderContent>
+                        <RowTemplate>
+                            <MudTd>@(clearPreview.Tables.IndexOf(context) + 1)</MudTd>
+                            <MudTd>@context.DisplayName</MudTd>
+                            <MudTd>@context.EntityKey</MudTd>
+                            <MudTd>@GetClearGroupName(context.ClearGroup)</MudTd>
+                            <MudTd>@context.RowCount.ToString("N0")</MudTd>
+                        </RowTemplate>
+                    </MudTable>
+                    <MudText Typo="Typo.caption" Class="mb-2">以上按实际删除顺序排列（子表先于父表）。</MudText>
+                }
+
+                @if (clearPreview.Cascades.Any())
+                {
+                    <MudText Typo="Typo.subtitle2" Class="mb-2 mt-3">将一并清理的附带/软引用表</MudText>
+                    <MudTable Items="@clearPreview.Cascades"
+                              Dense="true"
+                              Hover="true"
+                              Elevation="0"
+                              Breakpoint="Breakpoint.None"
+                              Class="auto-table">
+                        <HeaderContent>
+                            <MudTh>名称</MudTh>
+                            <MudTh>表</MudTh>
+                            <MudTh>行数</MudTh>
+                        </HeaderContent>
+                        <RowTemplate>
+                            <MudTd>@context.DisplayName</MudTd>
+                            <MudTd>@context.TableName</MudTd>
+                            <MudTd>@context.RowCount.ToString("N0")</MudTd>
+                        </RowTemplate>
+                    </MudTable>
+                }
+
+                <div class="mt-3">
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Error"
+                               StartIcon="@Icons.Material.Filled.DeleteForever"
+                               OnClick="ConfirmClear"
+                               Loading="@isClearing"
+                               Disabled="@(isClearing || !clearPreview.CanExecute)">
+                        确认清空（@clearPreview.TotalRows 行）
+                    </MudButton>
+                    <MudButton Variant="Variant.Text"
+                               Class="ml-2"
+                               OnClick="CancelClear"
+                               Disabled="@isClearing">
+                        取消
+                    </MudButton>
+                </div>
+            </MudPaper>
+        }
+
+        <!-- 清空结果 -->
+        @if (clearResult != null)
+        {
+            <MudPaper Class="pa-4 mb-4">
+                <MudText Typo="Typo.subtitle1" Class="mb-2">
+                    <MudIcon Icon="@Icons.Material.Filled.DeleteForever" Class="mr-1" Size="Size.Small" />
+                    清空结果：@clearResult.Title
+                </MudText>
+
+                <MudAlert Severity="Severity.Success" Variant="Variant.Outlined" Class="mb-2">
+                    清空完成：共删除数据表记录 @clearResult.TotalDeleted 行
+                    @if (clearResult.Cascades.Any())
+                    {
+                        <span>，附带表 @clearResult.Cascades.Sum(c => c.RowCount).ToString("N0") 行</span>
+                    }
+                    @if (clearResult.AccountsDeleted > 0)
+                    {
+                        <span>，员工登录账号 @clearResult.AccountsDeleted 个</span>
+                    }
+                    @if (clearResult.ReadModelsCleared)
+                    {
+                        <span>，读模型 @clearResult.ReadModelsDeleted.ToString("N0") 行</span>
+                    }
+                    @if (clearResult.CacheCleared)
+                    {
+                        <span>，内存缓存已清理</span>
+                    }
+                    。
+                </MudAlert>
+
+                @if (clearResult.SkippedAccounts.Any())
+                {
+                    <MudText Typo="Typo.body2" Color="Color.Warning" Class="mb-2">
+                        以下 @clearResult.SkippedAccounts.Count 个账号未删除：
+                    </MudText>
+                    <ul class="mb-2">
+                        @foreach (var skipped in clearResult.SkippedAccounts)
+                        {
+                            <li>@skipped</li>
+                        }
+                    </ul>
+                }
+
+                @if (clearResult.Warnings.Any())
+                {
+                    <MudText Typo="Typo.body2" Color="Color.Warning" Class="mb-2">
+                        提示 @clearResult.Warnings.Count 项：
+                    </MudText>
+                    <ul class="mb-2">
+                        @foreach (var warning in clearResult.Warnings)
+                        {
+                            <li>@warning</li>
+                        }
+                    </ul>
+                }
+
+                @if (clearResult.Tables.Any())
+                {
+                    <MudTable Items="@clearResult.Tables"
+                              Dense="true"
+                              Hover="true"
+                              Elevation="0"
+                              Breakpoint="Breakpoint.None"
+                              Class="auto-table mt-2">
+                        <HeaderContent>
+                            <MudTh>数据表</MudTh>
+                            <MudTh>实体键</MudTh>
+                            <MudTh>已删除行数</MudTh>
+                        </HeaderContent>
+                        <RowTemplate>
+                            <MudTd>@context.DisplayName</MudTd>
+                            <MudTd>@context.EntityKey</MudTd>
+                            <MudTd>@context.DeletedCount.ToString("N0")</MudTd>
+                        </RowTemplate>
+                    </MudTable>
+                }
+
+                @if (clearResult.Cascades.Any())
+                {
+                    <MudText Typo="Typo.subtitle2" Class="mb-2 mt-3">附带/软引用表清理结果</MudText>
+                    <MudTable Items="@clearResult.Cascades"
+                              Dense="true"
+                              Hover="true"
+                              Elevation="0"
+                              Breakpoint="Breakpoint.None"
+                              Class="auto-table">
+                        <HeaderContent>
+                            <MudTh>名称</MudTh>
+                            <MudTh>表</MudTh>
+                            <MudTh>已删除行数</MudTh>
+                        </HeaderContent>
+                        <RowTemplate>
+                            <MudTd>@context.DisplayName</MudTd>
+                            <MudTd>@context.TableName</MudTd>
+                            <MudTd>@context.RowCount.ToString("N0")</MudTd>
+                        </RowTemplate>
+                    </MudTable>
+                }
+
+                <MudButton Variant="Variant.Text"
+                           Class="mt-3"
+                           OnClick="DismissClearResult">
+                    关闭结果
+                </MudButton>
+            </MudPaper>
+        }
+    }
 </MudContainer>
 
 @code {
@@ -357,6 +629,19 @@
     // 记录当前预览结果对应的文件与实体，导入前校验，防止用旧文件的预览统计导入新文件
     private IBrowserFile? previewedFile;
     private string? previewedEntity;
+    // 清空数据状态
+    private static readonly (string Key, string Name)[] ClearTiers =
+    {
+        (MES.Core.Models.DataClearGroups.Staff, "档1 · 员工、区域车间"),
+        (MES.Core.Models.DataClearGroups.Equipment, "档2 · 设备台账及维修/保养/点检"),
+        (MES.Core.Models.DataClearGroups.Partner, "档3 · 客户/供应商/委外单位档案"),
+        (MES.Core.Models.DataClearGroups.Business, "档4 · 业务数据"),
+    };
+    private DataClearPreview? clearPreview;
+    private DataClearResult? clearResult;
+    private bool isPreviewingClear;
+    private bool isClearing;
+    private string? clearLoadingTarget;
 
     protected override async Task OnInitializedAsync()
     {
@@ -455,13 +740,14 @@
     private void OnEntityChanged(string entity)
     {
         selectedEntity = entity;
-        // 切换数据类型后清空上一次的文件/预览/导入/修复结果，避免把 A 表数据误导入 B 表
+        // 切换数据类型后清空上一次的文件/预览/导入/修复/清空预览结果，避免把 A 表数据误导入或误清空 B 表
         selectedFile = null;
         previewResult = null;
         importResult = null;
         fixReport = null;
         previewedFile = null;
         previewedEntity = null;
+        clearPreview = null;
         UpdateCanPreview();
     }
 
@@ -646,6 +932,118 @@
         finally
         {
             isFixingAll = false;
+        }
+    }
+
+    // ==================== Ⅴ. 清空数据 ====================
+
+    private string TargetKey(string? group, string? entityKey) =>
+        entityKey != null ? $"E:{entityKey}" : $"G:{group}";
+
+    private bool IsSelectedEntityClearable()
+    {
+        var entity = entities.FirstOrDefault(e => e.Key == selectedEntity);
+        if (entity == null) return false;
+        return !string.IsNullOrEmpty(entity.ClearGroup)
+               && entity.ClearGroup != MES.Core.Models.DataClearGroups.None;
+    }
+
+    private string GetClearGroupName(string? group) =>
+        ClearTiers.FirstOrDefault(t => t.Key == group).Name
+        ?? (group == MES.Core.Models.DataClearGroups.None ? "不可清空" : group ?? "-");
+
+    private async Task PreviewClear(string? group, string? entityKey)
+    {
+        if (isPreviewingClear || isClearing) return;
+
+        isPreviewingClear = true;
+        clearLoadingTarget = TargetKey(group, entityKey);
+        clearPreview = null;
+        clearResult = null;
+        try
+        {
+            var result = await DataExchangeSvc.ClearPreviewAsync(new DataClearRequest { Group = group, EntityKey = entityKey });
+            if (result.Success && result.Data != null)
+            {
+                clearPreview = result.Data;
+            }
+            else
+            {
+                Snackbar.Add(result.Message ?? "清空预览失败", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"清空预览失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
+        }
+        finally
+        {
+            isPreviewingClear = false;
+            clearLoadingTarget = null;
+        }
+    }
+
+    private void CancelClear()
+    {
+        clearPreview = null;
+    }
+
+    private void DismissClearResult()
+    {
+        clearResult = null;
+    }
+
+    private async Task ConfirmClear()
+    {
+        if (clearPreview == null || isClearing) return;
+        if (!clearPreview.CanExecute)
+        {
+            Snackbar.Add("存在阻塞项，无法执行清空", Severity.Error);
+            return;
+        }
+
+        var preview = clearPreview;
+        var detail = $"将永久删除「{preview.Title}」下 {preview.Tables.Count} 张数据表共 {preview.TotalRows.ToString("N0")} 行数据";
+        if (preview.Cascades.Any())
+            detail += $"，并级联清理 {preview.Cascades.Count} 张附带表（{preview.Cascades.Sum(c => c.RowCount).ToString("N0")} 行）";
+        if (preview.RelatedAccountCount > 0)
+            detail += $"，同时删除员工登录账号 {preview.RelatedAccountCount} 个";
+        if (preview.Mode == "Group" && preview.Group == MES.Core.Models.DataClearGroups.Business
+            || preview.Mode == "All")
+            detail += "，订单/工单读模型及内存缓存将一并清空";
+
+        var confirm = await DialogService.ShowAsync<ConfirmDialog>("确认清空数据", new DialogParameters
+        {
+            ["ContentText"] = detail + "。\n\n此操作不可恢复，确定继续吗？",
+            ["ConfirmText"] = "确认清空",
+            ["Color"] = Color.Error
+        });
+        var confirmResult = await confirm.Result;
+        if (confirmResult.Canceled) return;
+
+        isClearing = true;
+        try
+        {
+            var request = new DataClearRequest { Group = preview.Group, EntityKey = preview.EntityKey };
+            var result = await DataExchangeSvc.ClearAsync(request);
+            if (result.Success && result.Data != null)
+            {
+                clearResult = result.Data;
+                clearPreview = null;
+                Snackbar.Add(result.Message ?? "清空完成", Severity.Success);
+            }
+            else
+            {
+                Snackbar.Add(result.Message ?? "清空失败", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"清空失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
+        }
+        finally
+        {
+            isClearing = false;
         }
     }
 }

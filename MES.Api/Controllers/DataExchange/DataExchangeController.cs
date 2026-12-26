@@ -15,11 +15,13 @@ namespace MES.Api.Controllers.DataExchange;
 public class DataExchangeController : ControllerBase
 {
     private readonly IDataExchangeService _service;
+    private readonly IDataClearService _clearService;
     private readonly ILogger<DataExchangeController> _logger;
 
-    public DataExchangeController(IDataExchangeService service, ILogger<DataExchangeController> logger)
+    public DataExchangeController(IDataExchangeService service, IDataClearService clearService, ILogger<DataExchangeController> logger)
     {
         _service = service;
+        _clearService = clearService;
         _logger = logger;
     }
 
@@ -114,5 +116,39 @@ public class DataExchangeController : ControllerBase
         _logger.LogInformation("全字段修复完成，总计 {Total} 条", report.Total);
         return Ok(ApiResponse<DataFixReport>.Ok(report,
             $"修复完成：生产模式连续化 {report.ProcessGroupSectionNumbersFixed} 处，组内序号 {report.SequenceNumbersFixed} 条，工段委外状态 {report.OutsourceStatusFixed} 条，批次跟踪 {report.BatchTrackingFixed} 条，设备日期/运行状态 {report.EquipmentFixed} 台，订单快照 {report.SalesOrderSnapshotFixed} 条，订单项次派生 {report.OrderItemDerivedFixed} 条，工单派生 {report.WorkOrderDerivedFixed} 条，委外制成品状态 {report.SubcontractFinishedStatusFixed} 条，库存定尺匹配 {report.InventoryCutLengthMatchFixed} 条，用料计划派生 {report.MaterialPlanDerivedFixed} 条，受托加工库结余 {report.EntrustedInventoryFixed} 条"));
+    }
+
+    /// <summary>
+    /// 清空数据预览（按档位/单表统计行数、阻塞与级联，不执行删除）
+    /// </summary>
+    [HttpPost("clear-preview")]
+    [Authorize(Roles = Roles.Policies.DataToolDelete)]
+    public async Task<ActionResult<ApiResponse<DataClearPreview>>> ClearPreview([FromBody] DataClearRequest request)
+    {
+        if (request == null || (string.IsNullOrWhiteSpace(request.Group) && string.IsNullOrWhiteSpace(request.EntityKey)))
+            return BadRequest(ApiResponse<DataClearPreview>.Fail("请指定要清空的档位或数据表"));
+
+        var preview = await _clearService.PreviewAsync(request);
+        var message = preview.CanExecute
+            ? $"共 {preview.TotalRows} 行待清空"
+            : preview.Message ?? "存在阻塞项";
+        return Ok(ApiResponse<DataClearPreview>.Ok(preview, message));
+    }
+
+    /// <summary>
+    /// 执行清空数据（按档位/单表/一键清空，事务内删除）
+    /// </summary>
+    [HttpPost("clear")]
+    [Authorize(Roles = Roles.Policies.DataToolDelete)]
+    public async Task<ActionResult<ApiResponse<DataClearResult>>> Clear([FromBody] DataClearRequest request)
+    {
+        if (request == null || (string.IsNullOrWhiteSpace(request.Group) && string.IsNullOrWhiteSpace(request.EntityKey)))
+            return BadRequest(ApiResponse<DataClearResult>.Fail("请指定要清空的档位或数据表"));
+
+        var result = await _clearService.ClearAsync(request);
+        _logger.LogInformation("数据清空完成：{Title}，共删除 {Total} 行，用户账号 {Accounts} 个",
+            result.Title, result.TotalDeleted, result.AccountsDeleted);
+        return Ok(ApiResponse<DataClearResult>.Ok(result,
+            $"清空完成：共删除 {result.TotalDeleted} 行"));
     }
 }

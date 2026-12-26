@@ -75,6 +75,22 @@ public class WorkOrderService
         }
     }
 
+    /// <summary>
+    /// 一键生成全部待生成工单（按默认逻辑：按合并字段分组、默认合项次、首次生成）
+    /// </summary>
+    public async Task<ApiResponse<BatchGeneratePendingResultDto>> GenerateAllPendingWorkOrdersAsync()
+    {
+        try
+        {
+            var response = await _http.PostAsJsonAsync<object, ApiResponse<BatchGeneratePendingResultDto>>($"{BaseUrl}/generate-all-pending", new { });
+            return response ?? ApiResponse<BatchGeneratePendingResultDto>.Fail("一键生成工单失败");
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<BatchGeneratePendingResultDto>.Fail(ErrorMessageHelper.ToChinese(ex));
+        }
+    }
+
     #endregion
 
     #region 工单管理

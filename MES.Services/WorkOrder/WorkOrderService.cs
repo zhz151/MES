@@ -500,6 +500,62 @@ public class WorkOrderService : IWorkOrderService
         }
     }
 
+    /// <summary>
+    /// 一键生成全部待生成工单：复用单笔「生成工单」的默认逻辑
+    /// （按合并字段分组 → 默认合项次 → 首次生成），每单独立事务，失败不影响其它订单。
+    /// </summary>
+    public async Task<BatchGeneratePendingResultDto> GenerateAllPendingWorkOrdersAsync()
+    {
+        var pendingOrders = await GetPendingOrdersAsync();
+        var result = new BatchGeneratePendingResultDto { TotalCount = pendingOrders.Count };
+
+        foreach (var pending in pendingOrders)
+        {
+            var item = new BatchGeneratePendingItemDto { SalesOrderNo = pending.SalesOrderNo };
+            try
+            {
+                var orderItems = await GetOrderItemsForWorkOrderAsync(pending.SalesOrderNo);
+                var workOrderGroups = orderItems
+                    .GroupBy(oi => oi.SuggestedCombinedItemNos ?? string.Empty, StringComparer.Ordinal)
+                    .Select(g => new WorkOrderItemGroup
+                    {
+                        OrderItemIds = g.Select(oi => oi.Sequence).ToList(),
+                        CombinedItemNos = g.Key
+                    })
+                    .ToList();
+
+                var generated = await GenerateWorkOrdersAsync(new CreateWorkOrderRequest
+                {
+                    SalesOrderNo = pending.SalesOrderNo,
+                    WorkOrders = workOrderGroups,
+                    GenerateMode = WorkOrderGenerateMode.FirstTime
+                });
+
+                item.Success = true;
+                item.WorkOrderNos = generated.Select(g => g.WorkOrderNo).ToList();
+                result.SuccessCount++;
+            }
+            catch (BusinessException ex)
+            {
+                item.Success = false;
+                item.ErrorMessage = ex.Message;
+                result.FailCount++;
+                _context.ChangeTracker.Clear();
+            }
+            catch (Exception ex)
+            {
+                item.Success = false;
+                item.ErrorMessage = "生成失败，请稍后重试";
+                result.FailCount++;
+                _logger.LogError(ex, "一键生成工单失败: 订单号 {OrderNo}", pending.SalesOrderNo);
+                _context.ChangeTracker.Clear();
+            }
+            result.Items.Add(item);
+        }
+
+        return result;
+    }
+
     private async Task<List<GeneratedWorkOrderDto>> GenerateWorkOrdersCoreAsync(CreateWorkOrderRequest request)
     {
         // CROSS-MODULE: reads Order.SalesOrders + OrderItems + StandardRegister

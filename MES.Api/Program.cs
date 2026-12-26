@@ -336,6 +336,9 @@ builder.Services.AddScoped<IDataExchangeService, DataExchangeService>();
 // 数据修复服务
 builder.Services.AddScoped<IDataFixService, DataFixService>();
 
+// 数据清空服务
+builder.Services.AddScoped<IDataClearService, DataClearService>();
+
 // 扫码执行服务
 builder.Services.AddScoped<IScanService, ScanService>();
 builder.Services.AddScoped<IQrCodeService, QrCodeService>();

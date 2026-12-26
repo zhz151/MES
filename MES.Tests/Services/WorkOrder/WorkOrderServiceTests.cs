@@ -275,6 +275,39 @@ public class WorkOrderServiceTests : TestBase
     }
 
     [Fact]
+    public async Task GenerateAllPendingWorkOrdersAsync_按默认分组生成全部待生成工单()
+    {
+        var ctx = CreateDbContext();
+        var (orderId, orderNo) = await SeedConfirmedOrderAsync(ctx);
+
+        var svc = CreateService(ctx);
+
+        // 生成前应挂在「待生成工单」
+        var pendingBefore = await svc.GetPendingOrdersAsync();
+        pendingBefore.Should().Contain(p => p.SalesOrderNo == orderNo);
+
+        var result = await svc.GenerateAllPendingWorkOrdersAsync();
+
+        result.TotalCount.Should().Be(1);
+        result.SuccessCount.Should().Be(1);
+        result.FailCount.Should().Be(0);
+        var item = result.Items.Should().ContainSingle().Subject;
+        item.SalesOrderNo.Should().Be(orderNo);
+        item.Success.Should().BeTrue();
+        item.WorkOrderNos.Should().Equal($"{orderNo}:1");
+
+        var stored = await ctx.WorkOrders.Where(w => w.SalesOrderNo == orderNo).ToListAsync();
+        stored.Should().HaveCount(1);
+        stored[0].CombinedItemNos.Should().Be("1");
+
+        // 再跑一次：已生成工单的订单不再属于待生成，不会重复生成
+        var again = await svc.GenerateAllPendingWorkOrdersAsync();
+        again.TotalCount.Should().Be(0);
+        again.SuccessCount.Should().Be(0);
+        (await ctx.WorkOrders.CountAsync(w => w.SalesOrderNo == orderNo)).Should().Be(1);
+    }
+
+    [Fact]
     public async Task GenerateWorkOrdersAsync_请求值优先_手工指定的合项次落库()
     {
         var ctx = CreateDbContext();

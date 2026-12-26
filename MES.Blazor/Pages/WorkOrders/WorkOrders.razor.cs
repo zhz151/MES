@@ -24,6 +24,7 @@ public partial class WorkOrders : IAsyncDisposable
     private static readonly HashSet<string> _summableColumnKeys = new() { "TotalQuantity", "TotalWeight", "TotalItemCount" };
     private int _totalCount;
     private List<WorkOrderListItemDto>? _pendingOrders;
+    private bool _isGeneratingAllPending;
     private string _searchKeyword = string.Empty;
     private string _dateFrom = string.Empty;
     private string _dateTo = string.Empty;
@@ -737,6 +738,65 @@ public partial class WorkOrders : IAsyncDisposable
         catch
         {
             _pendingOrders = null;
+        }
+    }
+
+    /// <summary>
+    /// 一键生成全部待生成工单（按默认逻辑：按合并字段分组、默认合项次、首次生成）
+    /// </summary>
+    private async Task GenerateAllPendingAsync()
+    {
+        if (_isGeneratingAllPending) return;
+        var count = _pendingOrders?.Count ?? 0;
+        if (count == 0) return;
+
+        var confirmed = await DialogService.ShowMessageBox(
+            "确认一键生成",
+            $"将对 {count} 个待生成订单按默认规则生成工单（按合并字段分组、默认合项次、工单号=订单号:合项次），是否继续？",
+            yesText: "确认生成",
+            cancelText: "取消");
+        if (confirmed != true) return;
+
+        _isGeneratingAllPending = true;
+        StateHasChanged();
+        try
+        {
+            var result = await WorkOrderService.GenerateAllPendingWorkOrdersAsync();
+            if (!result.Success || result.Data == null)
+            {
+                Snackbar.Add(result.Message ?? "一键生成失败", Severity.Error);
+                return;
+            }
+
+            var data = result.Data;
+            if (data.TotalCount == 0)
+            {
+                Snackbar.Add("当前没有待生成工单", Severity.Info);
+            }
+            else if (data.FailCount == 0)
+            {
+                Snackbar.Add($"一键生成成功：{data.SuccessCount} 个订单全部生成工单", Severity.Success);
+            }
+            else
+            {
+                var failedDetails = string.Join("；", data.Items
+                    .Where(i => !i.Success)
+                    .Select(i => $"订单 {i.SalesOrderNo}：{i.ErrorMessage ?? "生成失败"}"));
+                var message = $"成功 {data.SuccessCount} 个，失败 {data.FailCount} 个。失败明细：{failedDetails}";
+                await DialogService.ShowMessageBox("一键生成结果", message, yesText: "确定");
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"一键生成失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
+        }
+        finally
+        {
+            _isGeneratingAllPending = false;
+            await LoadPendingOrders();
+            if (table != null)
+                await table.ReloadServerData();
+            StateHasChanged();
         }
     }
 

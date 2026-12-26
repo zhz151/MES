@@ -66,6 +66,22 @@ public class WorkOrderController : ControllerBase
         return Ok(ApiResponse<List<GeneratedWorkOrderDto>>.Ok(result, "生成成功"));
     }
 
+    /// <summary>
+    /// 一键生成全部待生成工单（按默认逻辑：按合并字段分组、默认合项次、首次生成）
+    /// </summary>
+    [HttpPost("generate-all-pending")]
+    [Authorize(Roles = Roles.Policies.WorkOrderEdit)]
+    public async Task<ActionResult<ApiResponse<BatchGeneratePendingResultDto>>> GenerateAllPendingWorkOrders()
+    {
+        var result = await _workOrderService.GenerateAllPendingWorkOrdersAsync();
+        var message = result.TotalCount == 0
+            ? "当前没有待生成工单"
+            : result.FailCount == 0
+                ? $"全部生成成功（{result.SuccessCount} 个订单）"
+                : $"生成完成：成功 {result.SuccessCount} 个，失败 {result.FailCount} 个";
+        return Ok(ApiResponse<BatchGeneratePendingResultDto>.Ok(result, message));
+    }
+
     #endregion
 
     #region 工单管理

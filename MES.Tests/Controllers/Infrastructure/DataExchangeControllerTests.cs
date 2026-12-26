@@ -10,14 +10,16 @@ namespace MES.Tests.Controllers;
 public class DataExchangeControllerTests : ControllerTestBase
 {
     private readonly Mock<IDataExchangeService> _serviceMock;
+    private readonly Mock<IDataClearService> _clearServiceMock;
     private readonly Mock<ILogger<DataExchangeController>> _loggerMock;
     private readonly DataExchangeController _controller;
 
     public DataExchangeControllerTests()
     {
         _serviceMock = new Mock<IDataExchangeService>();
+        _clearServiceMock = new Mock<IDataClearService>();
         _loggerMock = CreateLoggerMock<DataExchangeController>();
-        _controller = new DataExchangeController(_serviceMock.Object, _loggerMock.Object);
+        _controller = new DataExchangeController(_serviceMock.Object, _clearServiceMock.Object, _loggerMock.Object);
         _controller.ControllerContext = new ControllerContext
         {
             HttpContext = new DefaultHttpContext
@@ -212,5 +214,98 @@ public class DataExchangeControllerTests : ControllerTestBase
         Assert.Contains("库存定尺匹配", response.Message);
         Assert.Contains("用料计划派生", response.Message);
         Assert.Contains("受托加工库结余", response.Message);
+    }
+
+    [Fact]
+    public async Task ClearPreview_NullRequest_ReturnsBadRequest()
+    {
+        // Act
+        var result = await _controller.ClearPreview(null!);
+
+        // Assert
+        var (_, response) = AssertBadRequest<ApiResponse<DataClearPreview>>(result);
+        Assert.False(response.Success);
+    }
+
+    [Fact]
+    public async Task ClearPreview_ReturnsOk()
+    {
+        // Arrange
+        var preview = new DataClearPreview
+        {
+            Mode = "Group",
+            Group = "Business",
+            Title = "档4 · 业务数据",
+            TotalRows = 12,
+        };
+        _clearServiceMock.Setup(x => x.PreviewAsync(It.IsAny<DataClearRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(preview);
+
+        // Act
+        var result = await _controller.ClearPreview(new DataClearRequest { Group = "Business" });
+
+        // Assert
+        var (_, response) = AssertOk<ApiResponse<DataClearPreview>>(result);
+        Assert.Equal(12, response.Data!.TotalRows);
+        Assert.Contains("12 行", response.Message);
+    }
+
+    [Fact]
+    public async Task ClearPreview_Blocked_MessageShowsBlock()
+    {
+        // Arrange
+        var preview = new DataClearPreview
+        {
+            Mode = "Group",
+            Group = "Partner",
+            Title = "档3",
+            Blocks = new List<DataClearBlock> { new() { Message = "被采购订单引用" } },
+            Message = "存在 1 项阻塞，无法执行清空",
+        };
+        _clearServiceMock.Setup(x => x.PreviewAsync(It.IsAny<DataClearRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(preview);
+
+        // Act
+        var result = await _controller.ClearPreview(new DataClearRequest { Group = "Partner" });
+
+        // Assert
+        var (_, response) = AssertOk<ApiResponse<DataClearPreview>>(result);
+        Assert.False(response.Data!.CanExecute);
+        Assert.Contains("阻塞", response.Message);
+    }
+
+    [Fact]
+    public async Task Clear_NullRequest_ReturnsBadRequest()
+    {
+        // Act
+        var result = await _controller.Clear(null!);
+
+        // Assert
+        var (_, response) = AssertBadRequest<ApiResponse<DataClearResult>>(result);
+        Assert.False(response.Success);
+    }
+
+    [Fact]
+    public async Task Clear_ReturnsOk()
+    {
+        // Arrange
+        var clearResult = new DataClearResult
+        {
+            Mode = "Entity",
+            EntityKey = "WorkshopArea",
+            Title = "基础资料-区域车间",
+            TotalDeleted = 3,
+        };
+        _clearServiceMock.Setup(x => x.ClearAsync(It.IsAny<DataClearRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(clearResult);
+
+        // Act
+        var result = await _controller.Clear(new DataClearRequest { EntityKey = "WorkshopArea" });
+
+        // Assert
+        var (_, response) = AssertOk<ApiResponse<DataClearResult>>(result);
+        Assert.Equal(3, response.Data!.TotalDeleted);
+        Assert.Contains("清空完成", response.Message);
+        Assert.Contains("3 行", response.Message);
     }
 }

@@ -12,6 +12,9 @@ public class EntityInfo
 
     /// <summary>上下文归类（由 DisplayName 前缀解析，如「订单」「扫码」）</summary>
     public string Context { get; set; } = string.Empty;
+
+    /// <summary>清空档位键（Staff/Equipment/Partner/Business/None，None=不可清空）</summary>
+    public string ClearGroup { get; set; } = string.Empty;
 }
 
 /// <summary>

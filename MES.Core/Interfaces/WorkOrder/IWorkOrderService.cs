@@ -26,6 +26,12 @@ public interface IWorkOrderService
     Task<List<GeneratedWorkOrderDto>> GenerateWorkOrdersAsync(CreateWorkOrderRequest request);
 
     /// <summary>
+    /// 一键生成全部待生成工单：对每个「待生成工单」订单按默认逻辑（按合并字段分组、默认合项次、首次生成）逐个生成。
+    /// 每单独立事务，失败不影响其它订单。
+    /// </summary>
+    Task<BatchGeneratePendingResultDto> GenerateAllPendingWorkOrdersAsync();
+
+    /// <summary>
     /// 分页查询工单列表（精简版，不含用料计划聚合数据）
     /// </summary>
     Task<PagedResult<WorkOrderListItemDto>> GetPagedAsync(WorkOrderQueryParams query);

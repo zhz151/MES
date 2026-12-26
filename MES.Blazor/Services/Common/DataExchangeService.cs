@@ -88,6 +88,38 @@ public class DataExchangeService
             return ApiResponse<DataFixReport>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
+
+    /// <summary>
+    /// 清空数据预览（按档位/单表统计行数、阻塞与级联，不执行删除）
+    /// </summary>
+    public async Task<ApiResponse<DataClearPreview>> ClearPreviewAsync(DataClearRequest request)
+    {
+        try
+        {
+            var response = await _http.PostAsJsonAsync<DataClearRequest, ApiResponse<DataClearPreview>>($"{BaseUrl}/clear-preview", request);
+            return response ?? ApiResponse<DataClearPreview>.Fail("请求失败");
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<DataClearPreview>.Fail(ErrorMessageHelper.ToChinese(ex));
+        }
+    }
+
+    /// <summary>
+    /// 执行清空数据（档位/单表/一键清空，事务内删除）
+    /// </summary>
+    public async Task<ApiResponse<DataClearResult>> ClearAsync(DataClearRequest request)
+    {
+        try
+        {
+            var response = await _http.PostAsJsonWithLongTimeoutAsync<DataClearRequest, ApiResponse<DataClearResult>>($"{BaseUrl}/clear", request);
+            return response ?? ApiResponse<DataClearResult>.Fail("请求失败");
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<DataClearResult>.Fail(ErrorMessageHelper.ToChinese(ex));
+        }
+    }
 }
 
 public class EntityInfo
@@ -97,6 +129,9 @@ public class EntityInfo
 
     /// <summary>上下文归类（由 DisplayName 前缀解析，如「订单」「扫码」）</summary>
     public string Context { get; set; } = "";
+
+    /// <summary>清空档位键（Staff/Equipment/Partner/Business/None，None=不可清空）</summary>
+    public string ClearGroup { get; set; } = "";
 }
 
 public class ImportPreviewResult
@@ -141,4 +176,76 @@ public class ImportRowError
 {
     public int RowNumber { get; set; }
     public string Message { get; set; } = "";
+}
+
+/// <summary>清空数据请求（EntityKey 优先=单表清空；Group=档位键 或 All=一键删除全部四档）</summary>
+public class DataClearRequest
+{
+    public string? Group { get; set; }
+    public string? EntityKey { get; set; }
+}
+
+/// <summary>清空预览（不写入数据库）</summary>
+public class DataClearPreview
+{
+    public string Mode { get; set; } = string.Empty;
+    public string? Group { get; set; }
+    public string? EntityKey { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public long TotalRows { get; set; }
+    public List<DataClearTablePreview> Tables { get; set; } = new();
+    public List<DataClearBlock> Blocks { get; set; } = new();
+    public List<DataClearCascadeInfo> Cascades { get; set; } = new();
+    public int RelatedAccountCount { get; set; }
+    public bool CanExecute => Blocks.Count == 0;
+    public string? Message { get; set; }
+}
+
+public class DataClearTablePreview
+{
+    public string EntityKey { get; set; } = string.Empty;
+    public string DisplayName { get; set; } = string.Empty;
+    public long RowCount { get; set; }
+    public string ClearGroup { get; set; } = string.Empty;
+}
+
+public class DataClearBlock
+{
+    public string EntityKey { get; set; } = string.Empty;
+    public string EntityDisplayName { get; set; } = string.Empty;
+    public string ReferencedByEntityKey { get; set; } = string.Empty;
+    public string ReferencedByDisplayName { get; set; } = string.Empty;
+    public long RowCount { get; set; }
+    public string Message { get; set; } = string.Empty;
+}
+
+public class DataClearCascadeInfo
+{
+    public string TableName { get; set; } = string.Empty;
+    public string DisplayName { get; set; } = string.Empty;
+    public long RowCount { get; set; }
+}
+
+public class DataClearResult
+{
+    public string Mode { get; set; } = string.Empty;
+    public string? Group { get; set; }
+    public string? EntityKey { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public long TotalDeleted { get; set; }
+    public List<DataClearTableResult> Tables { get; set; } = new();
+    public List<DataClearCascadeInfo> Cascades { get; set; } = new();
+    public int AccountsDeleted { get; set; }
+    public List<string> SkippedAccounts { get; set; } = new();
+    public bool ReadModelsCleared { get; set; }
+    public long ReadModelsDeleted { get; set; }
+    public bool CacheCleared { get; set; }
+    public List<string> Warnings { get; set; } = new();
+}
+
+public class DataClearTableResult
+{
+    public string EntityKey { get; set; } = string.Empty;
+    public string DisplayName { get; set; } = string.Empty;
+    public long DeletedCount { get; set; }
 }

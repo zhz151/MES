@@ -80,6 +80,31 @@ public class WorkOrderControllerTests : ControllerTestBase
     }
 
     [Fact]
+    public async Task GenerateAllPendingWorkOrders_ReturnsOk()
+    {
+        // Arrange
+        var data = new BatchGeneratePendingResultDto
+        {
+            TotalCount = 1,
+            SuccessCount = 1,
+            FailCount = 0,
+            Items = new List<BatchGeneratePendingItemDto>
+            {
+                new() { SalesOrderNo = "SO001", Success = true, WorkOrderNos = new List<string> { "SO001:1" } }
+            }
+        };
+        _serviceMock.Setup(x => x.GenerateAllPendingWorkOrdersAsync()).ReturnsAsync(data);
+
+        // Act
+        var result = await _controller.GenerateAllPendingWorkOrders();
+
+        // Assert
+        var (_, response) = AssertOk<ApiResponse<BatchGeneratePendingResultDto>>(result);
+        Assert.Equal(1, response.Data!.SuccessCount);
+        Assert.Contains("全部生成成功", response.Message);
+    }
+
+    [Fact]
     public async Task GetList_ReturnsOk()
     {
         // Arrange
