@@ -3,6 +3,7 @@
 @using MES.Blazor.Helpers
 @attribute [Authorize]
 @inject BatchPlanService BatchPlanSvc
+@inject NavigationManager Navigation
 @implements IDisposable
 
 @if (IsMobile)
@@ -134,6 +135,7 @@ else
                 <button class="ubb-nav-btn" disabled="@(!HasPrevPage)" @onclick="PrevPage">‹ 上一页</button>
                 <span class="ubb-page">第 @(_page + 1) / @TotalPages 页</span>
                 <button class="ubb-nav-btn" disabled="@(!HasNextPage)" @onclick="NextPage">下一页 ›</button>
+                <button class="ubb-nav-btn" @onclick="GoHome">返回首页</button>
             </div>
         </div>
 

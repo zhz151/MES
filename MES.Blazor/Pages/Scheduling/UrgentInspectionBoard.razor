@@ -2,6 +2,7 @@
 @using MES.Core.DTOs.Scheduling
 @attribute [Authorize]
 @inject WorkOrderScheduleService WorkOrderScheduleSvc
+@inject NavigationManager Navigation
 @implements IDisposable
 
 <div class="ubb-root @(IsMobile ? "ubb-mobile" : null)">
@@ -37,6 +38,7 @@
                 <button class="ubb-nav-btn" disabled="@(!HasPrevPage)" @onclick="PrevPage">‹ 上一页</button>
                 <span class="ubb-page">第 @(_page + 1) / @TotalPages 页</span>
                 <button class="ubb-nav-btn" disabled="@(!HasNextPage)" @onclick="NextPage">下一页 ›</button>
+                <button class="ubb-nav-btn" @onclick="GoHome">返回首页</button>
             </div>
         </div>
     }

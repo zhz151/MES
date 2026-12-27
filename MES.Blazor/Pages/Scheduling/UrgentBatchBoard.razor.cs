@@ -43,6 +43,9 @@ public partial class UrgentBatchBoard : IDisposable
         if (_page + 1 < TotalPages) _page++;
     }
 
+    /// <summary>桌面端页头「返回首页」（移动端 AppBar 已有首页图标）</summary>
+    private void GoHome() => Navigation.NavigateTo("/");
+
     private List<UrgentBatchBoardDto> GetPageItems()
         => _all.Skip(_page * PageSize).Take(PageSize).ToList();
 
