@@ -17,12 +17,12 @@
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4 pl-0">
     <!-- 页面顶部工具栏 -->
-    <div class="d-flex justify-space-between align-center mb-4">
+    <div class="d-flex justify-space-between align-center mb-4" style="flex-wrap: wrap; row-gap: 8px;">
         <MudText Typo="Typo.h5" Class="font-weight-bold">
             <MudIcon Icon="@Icons.Material.Filled.Schedule" Class="mr-2" Color="Color.Primary" />
             工单排程
         </MudText>
-        <div class="d-flex align-center">
+        <div class="d-flex align-center" style="flex-wrap: wrap; row-gap: 6px;">
             <AuthorizeView Roles="@Roles.Policies.SchedulingEdit">
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@OnPlanAllAsync">
                     <MudIcon Icon="@Icons.Material.Filled.PlaylistAdd" Class="mr-1" />

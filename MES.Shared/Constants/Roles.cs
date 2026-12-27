@@ -271,7 +271,7 @@ public static class Roles
             Menus.ReportViewer, Menus.ReportEditor, Menus.ReportFull,
             // 数据工具
             Menus.DataToolViewer, Menus.DataToolEditor, Menus.DataToolFull,
-            // 扫码操作
+            // 扫码及看板
             Menus.ScanViewer, Menus.ScanEditor, Menus.ScanFull,
             // 基础资料
             Menus.BasicDataViewer, Menus.BasicDataEditor, Menus.BasicDataFull,

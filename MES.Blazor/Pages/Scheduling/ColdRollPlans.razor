@@ -7,12 +7,12 @@
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4 pl-0">
     <!-- 页面顶部工具栏 -->
     <div class="d-flex flex-column mb-4">
-        <div class="d-flex align-center mb-4 crp-page-title">
+        <div class="d-flex align-center mb-4 crp-page-title" style="flex-wrap: wrap; row-gap: 8px;">
             <MudText Typo="Typo.h5" Class="font-weight-bold">
                 <MudIcon Icon="@Icons.Material.Filled.Assessment" Class="mr-2" Color="Color.Primary" />
                 冷轧排程
             </MudText>
-            <div class="d-flex align-center crp-print-hide" style="margin-left:auto; gap: 8px;">
+            <div class="d-flex align-center crp-print-hide" style="margin-left:auto; gap: 8px; flex-wrap: wrap; row-gap: 6px;">
                 <MudButton Variant="Variant.Outlined"
                            Size="Size.Small"
                            Color="@(_showSuggestion ? Color.Secondary : Color.Default)"
@@ -68,12 +68,6 @@
                            OnClick="ToggleMachineConfig">
                     机台数配置
                 </MudButton>
-                @if (_scheduleUpdatedTime.HasValue)
-                {
-                    <MudText Typo="Typo.body2" Class="ml-4 mr-2">
-                        <b>最后更新：</b>@_scheduleUpdatedTime.Value.ToString("yyyy-MM-dd HH:mm")
-                    </MudText>
-                }
             </div>
         </div>
 
@@ -133,7 +127,7 @@
     {
         <MudCard Class="mb-3 crp-print-hide summary-card" Elevation="0">
             <MudCardContent>
-                <div class="d-flex justify-space-between align-center mb-2">
+                <div class="d-flex justify-space-between align-center mb-2" style="flex-wrap: wrap; row-gap: 6px;">
                     <MudText Typo="Typo.subtitle2"><b>冷轧排程排机估算</b></MudText>
                     <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
                                StartIcon="@Icons.Material.Filled.Print" OnClick="PrintMachineEstimate">打印</MudButton>
@@ -181,7 +175,7 @@
     {
         <MudCard Class="mb-3 crp-print-hide summary-card" Elevation="0">
             <MudCardContent>
-                <div class="d-flex justify-space-between align-center mb-2">
+                <div class="d-flex justify-space-between align-center mb-2" style="flex-wrap: wrap; row-gap: 6px;">
                     <MudText Typo="Typo.subtitle2">
                         <b>冷轧机台数配置</b>
                         <span class="ml-2 text-hint" style="font-size: 0.8rem; font-weight: normal;">排程建议产能平衡输入，保存后自动刷新排机估算/排程建议；「本厂数量」仅档案参考，不参与排程计算</span>
@@ -339,7 +333,7 @@
     {
         <MudCard Class="mb-3 crp-print-hide summary-card" Elevation="0">
             <MudCardContent>
-                <div class="d-flex justify-space-between align-center mb-2">
+                <div class="d-flex justify-space-between align-center mb-2" style="flex-wrap: wrap; row-gap: 6px;">
                     <MudText Typo="Typo.subtitle2"><b>冷轧排程建议</b></MudText>
                     <AuthorizeView Roles="@Roles.Policies.SchedulingEdit">
                         <MudButton Variant="Variant.Filled" Size="Size.Small" Color="Color.Secondary"

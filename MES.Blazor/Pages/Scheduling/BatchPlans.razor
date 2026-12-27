@@ -23,12 +23,12 @@
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4 pl-0">
     <!-- 页面顶部工具栏 -->
     <div class="d-flex flex-column mb-4">
-        <div class="d-flex justify-space-between align-center mb-4">
+        <div class="d-flex justify-space-between align-center mb-4" style="flex-wrap: wrap; row-gap: 8px;">
             <MudText Typo="Typo.h5" Class="font-weight-bold">
                 <MudIcon Icon="@Icons.Material.Filled.Assignment" Class="mr-2" Color="Color.Primary" />
                 产检执行计划
             </MudText>
-            <div class="d-flex align-center" style="gap: 8px; margin-right: 24px;">
+            <div class="d-flex align-center" style="gap: 8px; margin-right: 24px; flex-wrap: wrap; row-gap: 6px;">
                 <MudButton Variant="Variant.Outlined"
                            Color="@(_showSummaryCard ? Color.Primary : Color.Default)"
                            StartIcon="@(_showSummaryCard ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
@@ -142,8 +142,8 @@
                         <span>汇总加载中...</span>
                     </div>
                 }
-                <div class="d-flex justify-space-between align-center mb-2">
-                    <div class="d-flex align-center" style="gap:8px;">
+                <div class="d-flex justify-space-between align-center mb-2" style="flex-wrap: wrap; row-gap: 6px;">
+                    <div class="d-flex align-center" style="gap:8px; flex-wrap: wrap; row-gap: 6px;">
                         <MudText Typo="Typo.subtitle2"><b>近日生产数据</b></MudText>
                         @if (_selectedSummarySection != null)
                         {
@@ -230,8 +230,8 @@
                         <span>近日检验数据加载中...</span>
                     </div>
                 }
-                <div class="d-flex justify-space-between align-center mb-2">
-                    <div class="d-flex align-center" style="gap:8px;">
+                <div class="d-flex justify-space-between align-center mb-2" style="flex-wrap: wrap; row-gap: 6px;">
+                    <div class="d-flex align-center" style="gap:8px; flex-wrap: wrap; row-gap: 6px;">
                         <MudText Typo="Typo.subtitle2"><b>近日检验数据</b></MudText>
                         @if (_selectedInspectionItem != null)
                         {
@@ -326,7 +326,7 @@
                 }
                 else
                 {
-                    <div class="d-flex justify-space-between align-center mb-2">
+                    <div class="d-flex justify-space-between align-center mb-2" style="flex-wrap: wrap; row-gap: 6px;">
                         <MudText Typo="Typo.subtitle2"><b>实时委外在产</b></MudText>
                         <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
                                    StartIcon="@Icons.Material.Filled.Print" OnClick="PrintOutsourcePendingTable">
@@ -381,7 +381,7 @@
                 }
                 else
                 {
-                    <div class="d-flex justify-space-between align-center mb-2">
+                    <div class="d-flex justify-space-between align-center mb-2" style="flex-wrap: wrap; row-gap: 6px;">
                         <MudText Typo="Typo.subtitle2"><b>段落流转分析</b></MudText>
                         <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
                                    StartIcon="@Icons.Material.Filled.Print" OnClick="PrintParagraphAnalysis">
@@ -450,7 +450,7 @@
                 }
                 else
                 {
-                    <div class="d-flex justify-space-between align-center mb-2">
+                    <div class="d-flex justify-space-between align-center mb-2" style="flex-wrap: wrap; row-gap: 6px;">
                         <MudText Typo="Typo.subtitle2"><b>产检负荷总览</b></MudText>
                         <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
                                    StartIcon="@Icons.Material.Filled.Print" OnClick="PrintInspectionLoadTable">

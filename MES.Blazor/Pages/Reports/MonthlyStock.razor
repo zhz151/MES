@@ -13,15 +13,6 @@
             </div>
             <div class="ms-actions">
                 <span class="ms-count">共 @(_rows.Count) 行</span>
-                <MudButton Variant="Variant.Filled"
-                           Color="Color.Primary"
-                           Size="Size.Small"
-                           Class="ms-refresh-btn"
-                           OnClick="LoadDataAsync"
-                           Disabled="_loading"
-                           StartIcon="@Icons.Material.Filled.Refresh">
-                    刷新
-                </MudButton>
                 <MudButton Variant="Variant.Outlined"
                            Color="Color.Primary"
                            Size="Size.Small"
@@ -447,9 +438,8 @@
     .mh-shell .monthly-stock-page .ms-count {
         font-size: 0.72rem;
     }
-    /* 2026-12-22 用户拍板：手机端不要「共 N 行」与「刷新」按钮 */
-    .mh-shell .monthly-stock-page .ms-count,
-    .mh-shell .monthly-stock-page .ms-refresh-btn {
+    /* 2026-12-22 用户拍板：手机端不要「共 N 行」 */
+    .mh-shell .monthly-stock-page .ms-count {
         display: none !important;
     }
     .mh-shell .monthly-stock-page .ms-tabs {

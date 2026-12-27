@@ -38,7 +38,6 @@ public partial class ColdRollPlans
     // ========== 排程模式 ==========
     private bool _isSchedulingMode = false;
     private bool _scheduleDataLoaded = false;
-    private DateTime? _scheduleUpdatedTime;
     private readonly Dictionary<string, ScheduleEditData> _scheduleEdits = new();
 
     // ========== 排程汇总 ==========
@@ -512,7 +511,6 @@ public partial class ColdRollPlans
 
             await ScheduleSvc.SaveAllAsync(toSaveList);
 
-            _scheduleUpdatedTime = DateTime.Now;
             _scheduleDataLoaded = false; // 保存后重新加载排程数据
             _scheduleEdits.Clear();
             Snackbar.Add("排程建议已采用", Severity.Success);
@@ -877,9 +875,6 @@ public partial class ColdRollPlans
         _scheduleEdits.Clear();
 
         var existing = await ScheduleSvc.GetAllAsync();
-        _scheduleUpdatedTime = existing.Count > 0
-            ? existing.Max(e => e.UpdatedTime)
-            : DateTime.Now;
         var existingLookup = existing.ToDictionary(
             e => $"{e.ProcessType}|{e.BilletSpec}|{e.RollingSpec}|{e.ProductStatus}",
             StringComparer.OrdinalIgnoreCase);
@@ -1049,7 +1044,6 @@ public partial class ColdRollPlans
 
             await ScheduleSvc.SaveAllAsync(toSaveList);
 
-            _scheduleUpdatedTime = DateTime.Now;
             _isSchedulingMode = false;
             _scheduleEdits.Clear();
             _scheduleDataLoaded = false; // 保存后重新加载排程数据

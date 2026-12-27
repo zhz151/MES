@@ -401,6 +401,13 @@ input[type="number"]::-webkit-outer-spin-button {
    顶部导航栏样式
    ============================================================ */
 
+/* 按钮文字不折行（2026-12-28）：MudButton 的 label 默认允许换行，窄容器里被 flex 挤压时
+   文字折成多行 → 按钮被撑高（页面变窄时「自动放大」的根因）。全局 nowrap 后按钮保持单行，
+   配合容器 flex-wrap 换行排布（app.css 晚于 MudBlazor.min.css 加载，同特异性覆盖有效）。 */
+.mud-button-label {
+    white-space: nowrap;
+}
+
 /* MudMenu 下拉菜单按钮的文字颜色 */
 .mud-menu .mud-button-text {
     color: inherit !important;
@@ -786,6 +793,8 @@ th.mud-table-cell.text-center > div {
 .list-toolbar {
     display: flex;
     align-items: center;
+    flex-wrap: wrap; /* 2026-12-28：窄宽度下工具栏按钮换行而非挤压变形 */
+    row-gap: 6px;
     padding: 2px 0;
     min-height: 28px;
 }
@@ -1215,7 +1224,8 @@ th.th-accent-wip { background: #F3E5F5 !important; color: #6A1B9A !important; bo
    （历史：2026-09-14 曾为关掉 MudTable 的手机端竖排「列名—值」布局，给各列表页逐个加了
      `Breakpoint="Breakpoint.None"` 参数；2026-12-24 因手机端路由白名单只放行首页 / 扫码 /
      看板 / 报表中心，其余列表页在手机上不可达、该参数成死代码，已全仓删除，
-     仅报表中心 3 张表保留 —— 见下面第 4 组注释。）
+     仅报表中心 3 张表保留 —— 见下面第 4 组注释。2026-12-28 补删非白名单页残留 6 处
+     〔数据工具 4 处、登录日志/操作日志弹窗各 1 处〕。）
 
    ⚠️ 钩子是 MobileLayout 里真实渲染出的 `<div class="mh-shell">`，不是「祖先容器 + 后代
       选择器」的推断链 —— 2026-09-14 真机样式失效的根因正是钩子挂 `.mh-container` 未命中
@@ -1245,27 +1255,12 @@ th.th-accent-wip { background: #F3E5F5 !important; color: #6A1B9A !important; bo
     flex: 0 0 auto;
 }
 
-/* ---- 2. 筛选工具栏 / 表单：MudGrid 子项逐行全宽堆叠 ---- */
-/* MudGrid 是 flex 容器（不是 CSS grid），列宽由 `.mud-grid-item-{断点}-{n}` 类的
-   flex-basis / max-width 百分比决定 → 窄屏一律覆盖为 100%，即逐行堆叠。 */
-.mh-shell .mud-grid > .mud-grid-item {
-    flex-basis: 100% !important;
-    max-width: 100% !important;
-}
-
-/* 横屏放宽（2026-09-14）：删除 ResponsiveLayout 的「横屏例外」后，手机横屏（innerWidth 700~932）
-   也走手机壳，而横屏的可用高度通常不足 400px —— 筛选网格若仍逐行全宽，光筛选区就能占满整屏。
-   故横屏时把**含输入控件**的网格项放宽为每行 2 列（800px 屏 → 每项约 400px，够放一个输入框）。
-   ⚠️ 只匹配 `:has(.mud-input-control)`：全仓 454 个 MudItem 中 426 个是 `xs="12"` 的内容块
-      （表格 / 卡片 / 进度树），一律改 50% 会把它们也压成半宽 → 故仅让表单字段配对，内容块保持整宽。
-   ⚠️ 特异性 (0,4,0)（`:has()` 计入内部选择器）压过上面第 2 组的 (0,3,0)，与书写顺序无关。
-   ⚠️ 不支持 `:has()` 的旧 WebView 会整条丢弃本规则 → 静默回落「逐行全宽」（即第 2 组行为），不报错。 */
-@media (orientation: landscape) {
-    .mh-shell .mud-grid > .mud-grid-item:has(.mud-input-control) {
-        flex-basis: 50% !important;
-        max-width: 50% !important;
-    }
-}
+/* ---- 2.（已删除 2026-12-28）筛选工具栏 MudGrid 堆叠规则 ----
+   原 `.mh-shell .mud-grid > .mud-grid-item { flex-basis:100% }` 与横屏「含输入控件每行 2 列」
+   （`@media (orientation: landscape)` + `:has(.mud-input-control)`）两组规则：
+   2026-12-24 手机路由白名单收紧后，手机端可达页面仅「首页 / 登录 / 6 个常用入口」
+   （报表中心、扫码报工、扫码报维修、产检急单看板、急批跟踪看板、设备轧拉看板），
+   这些页面均不使用 MudGrid → 两组规则永远不会命中，2026-12-28 随死配置清理一并删除。 */
 
 /* 行内工具栏（d-flex + 多个控件 / MudSpacer）允许换行，避免按钮被挤出屏幕 */
 .mh-shell .d-flex {
@@ -1282,10 +1277,6 @@ th.th-accent-wip { background: #F3E5F5 !important; color: #6A1B9A !important; bo
 
 .mh-shell .mud-card-content {
     padding: 10px 12px;
-}
-
-.mh-shell .mud-card-actions {
-    padding: 6px 12px;
 }
 
 /* ---- 4. 宽表：粘性表头（不冻结任何列） ---- */

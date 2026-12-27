@@ -58,9 +58,6 @@ public partial class ReportOverview
     private readonly bool[] _failed = new bool[6];
     private readonly string[] _errorMessages = new string[6];
 
-    /// <summary>嵌入组件（Tab6 仓库报表）重建键，页面级刷新时 +1 强制重新实例化自动加载</summary>
-    private int _refreshKey;
-
     protected override async Task OnInitializedAsync()
     {
         await LoadCollapsedCardsAsync();
@@ -331,21 +328,6 @@ public partial class ReportOverview
         {
             _loading[index] = false;
             StateHasChanged();
-        }
-    }
-
-    /// <summary>页面级「全部刷新」：已加载的数据 Tab 重拉 + 嵌入组件重建</summary>
-    private async Task RefreshAllAsync()
-    {
-        _refreshKey++;
-        for (var i = 0; i < 6; i++)
-        {
-            if (_loaded[i] && i is not 5)
-            {
-                _loaded[i] = false;
-                _failed[i] = false;
-                await ActivateTabAsync(i);
-            }
         }
     }
 

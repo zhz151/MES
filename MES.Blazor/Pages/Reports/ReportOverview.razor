@@ -9,16 +9,6 @@
             <MudIcon Icon="@Icons.Material.Filled.Assessment" Class="mr-2" Color="Color.Primary" />
             报表中心
         </MudText>
-        @* 全部刷新：手机端不显示（2026-12-22 用户拍板） *@
-        @if (!IsMobile)
-        {
-            <div class="ml-auto">
-                <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
-                           StartIcon="@Icons.Material.Filled.Refresh" OnClick="RefreshAllAsync">
-                    全部刷新
-                </MudButton>
-            </div>
-        }
     </div>
 
     <MudTabs Position="Position.Top" ActivePanelIndex="_activeIndex" ActivePanelIndexChanged="OnActivePanelIndexChanged">
@@ -2399,7 +2389,7 @@
         @* ========== Tab6 仓库报表：嵌入物料进出存报表 ========== *@
         <MudTabPanel Text="仓库报表" Icon="@Icons.Material.Filled.Warehouse">
             <div class="pa-2">
-                <MonthlyStock @key="_refreshKey" />
+                <MonthlyStock />
             </div>
         </MudTabPanel>
 
@@ -2410,7 +2400,7 @@
    全站手机原则：保留全部列、不隐藏、不冻结列、接受大量左右移动。
    2026-12-22 用户拍板：① 手机端清空所有备注说明；② 手机端一律不用模糊搜索（由页面 @if(!IsMobile) 不渲染）；
    ③ 6 个页签入口改「块状样式」（2 列 × 3 行加宽卡片，6 色区分）；
-   ④ 手机端不显示日期搜索 / 显示行数 / 打印按钮 / 显示金额切换 / 全部刷新（工具栏 @if(!IsMobile) + CSS 隐藏按钮）。 *@
+   ④ 手机端不显示日期搜索 / 显示行数 / 打印按钮 / 显示金额切换（工具栏 @if(!IsMobile) + CSS 隐藏按钮）。 *@
 <style>
     /* 1. 页头 / 页签（2 列 × 3 行加宽卡片：保留图标、6 个入口各自底色、当前页签加深描边） */
     .mh-shell .report-page > .d-flex.mb-4 {
