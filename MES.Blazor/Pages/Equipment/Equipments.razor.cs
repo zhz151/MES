@@ -1147,7 +1147,7 @@ public partial class Equipments
                 builder.AddAttribute(2, "Variant", Variant.Outlined);
                 builder.AddAttribute(3, "Size", Size.Small);
                 builder.AddAttribute(4, "CoerceValue", true);
-                builder.AddAttribute(5, "ResetValueOnEmptyText", false);
+                builder.AddAttribute(5, "ResetValueOnEmptyText", true);
                 builder.AddAttribute(6, "SearchFunc", (Func<string?, Task<IEnumerable<string>>>)SearchWorkshopAreaAsync);
                 builder.AddAttribute(7, "Value", cache.Location);
                 builder.AddAttribute(8, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.Location = v));

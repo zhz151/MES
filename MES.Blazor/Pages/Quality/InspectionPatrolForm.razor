@@ -106,7 +106,7 @@
                     <MudAutocomplete T="string" Label="在产单位/车间" Value="_form.ProductionUnit"
                                      ValueChanged="OnProductionUnitChanged"
                                      SearchFunc="@(kw => SearchOptionAsync(_positionOptions?.ProductionUnits, kw))"
-                                     CoerceValue="true" Clearable="false" MinCharacters="0"
+                                     CoerceValue="true" ResetValueOnEmptyText="true" Clearable="false" MinCharacters="0"
                                      MaxItems="@int.MaxValue"
                                      Variant="Variant.Outlined" Dense="true" />
                 </MudItem>

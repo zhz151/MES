@@ -11,7 +11,7 @@ public class ProcessGroup : BaseEntity
     public int ProductionBatchId { get; set; }
 
     /// <summary>
-    /// 批次号（从 ProductionBatch 冗余，用于数据导入覆盖匹配）
+    /// 生产批号（从 ProductionBatch 冗余，用于数据导入覆盖匹配）
     /// </summary>
     public string? ProductionBatchNo { get; set; }
 

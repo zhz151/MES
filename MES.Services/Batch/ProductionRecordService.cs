@@ -606,25 +606,14 @@ public class ProductionRecordService : IProductionRecordService
             kv => kv.Key, kv => kv.Value.BuildGlobalSectionSequenceMap());
         foreach (var o in outsources)
         {
-            var expanded = false;
-            if (o.EndProcessGroupId > 0 && !string.IsNullOrWhiteSpace(o.EndSectionName)
-                && globalSeqMaps.TryGetValue(o.ProductionBatchId, out var seqMap))
+            // 统一区间展开口径（ProcessModeExecutionHelper：区间为空回退起止单点）
+            globalSeqMaps.TryGetValue(o.ProductionBatchId, out var seqMap);
+            foreach (var (pgId, sectionKey) in ProcessModeExecutionHelper.ExpandCoveredSections(
+                         seqMap, o.ProcessGroupId, o.SectionName, o.EndProcessGroupId, o.EndSectionName))
             {
-                var range = seqMap.EnumerateSectionRange(
-                    o.ProcessGroupId, o.SectionName, o.EndProcessGroupId, o.EndSectionName);
-                if (range.Count > 0)
-                {
-                    foreach (var (pgId, sectionKey) in range)
-                    {
-                        if (prereqSet.Contains(sectionKey))
-                            deformationRecordExists.Add((o.ProductionBatchId, pgId, sectionKey));
-                    }
-                    expanded = true;
-                }
+                if (prereqSet.Contains(sectionKey))
+                    deformationRecordExists.Add((o.ProductionBatchId, pgId, sectionKey));
             }
-            // 兜底：区间展开失败（起止不在批次映射内）时按起始工段计入，保持旧行为
-            if (!expanded && prereqSet.Contains(o.SectionName))
-                deformationRecordExists.Add((o.ProductionBatchId, o.ProcessGroupId, o.SectionName));
         }
 
         // 外协委外（IsInternal=false）覆盖集合：同一「批次+生产模式+工段」已有外协加工时，
@@ -638,21 +627,10 @@ public class ProductionRecordService : IProductionRecordService
         }
         foreach (var o in outsources.Where(o => !o.IsInternal))
         {
-            var expanded = false;
-            if (o.EndProcessGroupId > 0 && !string.IsNullOrWhiteSpace(o.EndSectionName)
-                && globalSeqMaps.TryGetValue(o.ProductionBatchId, out var seqMap))
-            {
-                var range = seqMap.EnumerateSectionRange(
-                    o.ProcessGroupId, o.SectionName, o.EndProcessGroupId, o.EndSectionName);
-                if (range.Count > 0)
-                {
-                    foreach (var (pgId, sectionKey) in range)
-                        AddExternalCoverage(o.ProductionBatchId, pgId, sectionKey, o.OutsourceVendor);
-                    expanded = true;
-                }
-            }
-            if (!expanded)
-                AddExternalCoverage(o.ProductionBatchId, o.ProcessGroupId, o.SectionName, o.OutsourceVendor);
+            globalSeqMaps.TryGetValue(o.ProductionBatchId, out var seqMap);
+            foreach (var (pgId, sectionKey) in ProcessModeExecutionHelper.ExpandCoveredSections(
+                         seqMap, o.ProcessGroupId, o.SectionName, o.EndProcessGroupId, o.EndSectionName))
+                AddExternalCoverage(o.ProductionBatchId, pgId, sectionKey, o.OutsourceVendor);
         }
 
         // 第一遍：业务规则验证
@@ -806,27 +784,16 @@ public class ProductionRecordService : IProductionRecordService
             .GroupBy(x => x.ProductionBatchId)
             .ToDictionary(g => g.Key, g => g.Select(x => x.ProcessGroupId).ToHashSet());
 
-        // 委外区间覆盖到的生产模式（与前置工段判定同口径：区间展开 + 兜底起始模式）
+        // 委外区间覆盖到的生产模式（与前置工段判定同口径：区间展开；空区间回退起止单点）
         var outsourcedPgIdsByBatch = new Dictionary<int, HashSet<int>>();
         foreach (var o in outsources)
         {
             if (!outsourcedPgIdsByBatch.TryGetValue(o.ProductionBatchId, out var coveredPgIds))
                 outsourcedPgIdsByBatch[o.ProductionBatchId] = coveredPgIds = new HashSet<int>();
-            var expanded = false;
-            if (globalSeqMaps.TryGetValue(o.ProductionBatchId, out var seqMap)
-                && o.EndProcessGroupId > 0 && !string.IsNullOrWhiteSpace(o.EndSectionName))
-            {
-                var range = seqMap.EnumerateSectionRange(
-                    o.ProcessGroupId, o.SectionName, o.EndProcessGroupId, o.EndSectionName);
-                if (range.Count > 0)
-                {
-                    foreach (var (coveredPgId, _) in range)
-                        coveredPgIds.Add(coveredPgId);
-                    expanded = true;
-                }
-            }
-            if (!expanded)
-                coveredPgIds.Add(o.ProcessGroupId);
+            globalSeqMaps.TryGetValue(o.ProductionBatchId, out var seqMap);
+            foreach (var (coveredPgId, _) in ProcessModeExecutionHelper.ExpandCoveredSections(
+                         seqMap, o.ProcessGroupId, o.SectionName, o.EndProcessGroupId, o.EndSectionName))
+                coveredPgIds.Add(coveredPgId);
         }
 
         for (int i = 0; i < requests.Count; i++)
@@ -849,10 +816,7 @@ public class ProductionRecordService : IProductionRecordService
             if (currentGroup == null)
                 continue;
             // 只把「严格更小序号」视为前序：并列号（异常存量）按同一道处理，不互相前置
-            var priorGroups = batchGroups!
-                .Where(pg => pg.SequenceNumber < currentGroup.SequenceNumber)
-                .OrderBy(pg => pg.SequenceNumber).ThenBy(pg => pg.Id)
-                .ToList();
+            var priorGroups = ProcessModeExecutionHelper.GetPriorProcessGroups(batchGroups!, currentGroup);
             if (priorGroups.Count == 0)
                 continue;
 
@@ -1761,17 +1725,19 @@ public class ProductionRecordService : IProductionRecordService
         await TryRefreshExecutionSummaryAsync(batchId);
     }
 
-    public async Task BatchUpdateBatchTrackingAsync(ICollection<int> batchIds)
+    public async Task<int> BatchUpdateBatchTrackingAsync(ICollection<int> batchIds)
     {
-        if (batchIds.Count == 0) return;
+        if (batchIds.Count == 0) return 0;
 
         // 分片处理：防止单条 SQL 的 IN 参数超过 SQL Server 2100 参数上限（一键修复等全量场景）
         // 强制完成分支内部已分片，此处对活跃批次主路径统一兜底；正常单批次/小批量走单片路径行为不变
+        int changedCount = 0;
         foreach (var chunk in batchIds.Chunk(1000))
         {
-            await BatchUpdateTrackingFromRecordsAsync(chunk);
+            changedCount += await BatchUpdateTrackingFromRecordsAsync(chunk);
             await TryRefreshExecutionSummaryByBatchIdsAsync(chunk);
         }
+        return changedCount;
     }
 
     // ========== 批次跟踪可视化 ==========
@@ -3553,9 +3519,9 @@ public class ProductionRecordService : IProductionRecordService
     /// 批量刷新多个批次的跟踪字段
     /// 一次查询所有数据，内存分组计算，一次SaveChanges
     /// </summary>
-    private async Task BatchUpdateTrackingFromRecordsAsync(ICollection<int> batchIds)
+    private async Task<int> BatchUpdateTrackingFromRecordsAsync(ICollection<int> batchIds)
     {
-        if (batchIds.Count == 0) return;
+        if (batchIds.Count == 0) return 0;
 
         var coldRollCompleteRatio = await GetConfigAsync("ProductionThreshold", "ColdRollCompleteRatio", 0.95m);
         var groupDiscountRate = await GetConfigAsync("ProcessingDiscount", "GroupDiscountRate", 0.025m);
@@ -3574,7 +3540,7 @@ public class ProductionRecordService : IProductionRecordService
             .Where(b => batchIds.Contains(b.Id))
             .ToDictionaryAsync(b => b.Id);
 
-        if (batchDict.Count == 0) return;
+        if (batchDict.Count == 0) return 0;
 
         // 拆分批次：活跃批次（非强制完成）走全量跟踪；强制完成批次仅重算全工量/理论成品/定尺跟踪
         var activeBatchIds = batchDict.Keys
@@ -3646,10 +3612,11 @@ public class ProductionRecordService : IProductionRecordService
 
         if (activeBatchIds.Count == 0)
         {
-            // 全部为强制完成批次：保存后直接返回
+            // 全部为强制完成批次：保存后直接返回真实变更数
+            var fcChanged = CountChangedBatches(batchDict.Values);
             _context.ProductionBatches.UpdateRange(batchDict.Values);
             await _context.SaveChangesAsync();
-            return;
+            return fcChanged;
         }
 
         // 4. 一次查出所有活跃批次的生产记录（含定尺明细，定尺跟踪按子表汇总）
@@ -3869,8 +3836,33 @@ public class ProductionRecordService : IProductionRecordService
             ComputeProductUnitWeight(batch);
         }
 
+        var changedCount = CountChangedBatches(batchDict.Values);
         _context.ProductionBatches.UpdateRange(batchDict.Values);
         await _context.SaveChangesAsync();
+        return changedCount;
+    }
+
+    /// <summary>
+    /// 统计真实发生字段变更的批次数（当前值 != 数据库原值）。
+    /// 注意必须在 SaveChanges 之前调用（SaveChanges 会把 OriginalValues 重置为当前值）。
+    /// </summary>
+    private int CountChangedBatches(IEnumerable<ProductionBatch> batches)
+    {
+        return batches.Count(b =>
+        {
+            var entry = _context.Entry(b);
+            return entry.Properties.Any(p =>
+            {
+                // 并发令牌 RowVersion(byte[]) 由数据库自动生成，不算业务变更；
+                // 且 byte[] 的 Equals 是引用比较，若不排除会导致每次全部批次都被判为已变更
+                if (p.Metadata.IsConcurrencyToken) return false;
+                var current = p.CurrentValue;
+                var original = p.OriginalValue;
+                if (current is byte[] cb && original is byte[] ob)
+                    return !cb.AsSpan().SequenceEqual(ob);
+                return !Equals(current, original);
+            });
+        });
     }
 
     /// <summary>

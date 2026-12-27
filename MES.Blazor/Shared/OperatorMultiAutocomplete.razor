@@ -25,7 +25,7 @@
                      ValueChanged="@OnEmployeeSelectedAsync"
                      SearchFunc="@SearchAsync"
                      ToStringFunc="@(e => e == null ? "" : $"{e.Name}（{e.Code}）")"
-                     ResetValueOnEmptyText="false"
+                     ResetValueOnEmptyText="true"
                      Clearable="false"
                      MaxItems="50"
                      MinCharacters="0"

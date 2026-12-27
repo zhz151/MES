@@ -11,7 +11,7 @@ namespace MES.Core.DTOs.Batch;
 /// </summary>
 public class SplitBatchRequest : SaveBatchRequest
 {
-    /// <summary>子批次生产批号（必须为原批次号 + 单个大写字母，如 2612-0010A）</summary>
+    /// <summary>子批次生产批号（必须为原生产批号 + 单个大写字母，如 2612-0010A）</summary>
     [Required(ErrorMessage = "拆分生产批号不能为空")]
     [MaxLength(60)]
     public string ProductionBatchNo { get; set; } = string.Empty;

@@ -103,7 +103,8 @@ public partial class Batches
     // v18（2026-11-13）：G6「实时成品支」与「实时成品重」之间新增「实时预损成支」列（默认隐藏）
     // v19（2026-11-29）：G2「工单信息」中「工单号」之后新增「加工单号」列（默认显示，对外加工批次投料自动带出）
     // v20（2026-12-24）：G1「挂牌号」、G2「加工单号」改为默认隐藏
-    private const string ColumnPrefsVersion = "v20";
+    // v21（2026-12-27）：G1「挂牌号」之后新增「开卡日期」列（默认显示，支持排序与日期筛选）；列表日期区间查询「登记日期」改为「开卡日期」
+    private const string ColumnPrefsVersion = "v21";
     private List<ColumnDef> _allColumns = new();
     private List<ColumnDef> _visibleColumns =>
         _allColumns.Where(c => c.IsApplicable && c.Visible).ToList();
@@ -113,6 +114,7 @@ public partial class Batches
         // ===== G1: 批次基本信息（含原始投料字段，自挂牌号起插入）=====
         new() { Key = "ProductionBatchNo",            Label = "生产批号", SortKey = "productionbatchno", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "批次基本信息" },
         new() { Key = "TagNo",              Label = "挂牌号",   SortKey = "tagno", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
+        new() { Key = "OpeningDate",        Label = "开卡日期", SortKey = "openingdate", FilterType = "date", Width = "60", GroupKey = 1, GroupName = "批次基本信息" },
         new() { Key = "InputType",         Label = "投料类型", SortKey = "inputtype", FilterType = "enum", Width = "60", GroupKey = 1, GroupName = "批次基本信息",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<BatchInputType>() },
         new() { Key = "SourceInventoryBatchNo", Label = "来源入库号", SortKey = "sourceinventorybatchno", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
@@ -825,6 +827,7 @@ public partial class Batches
     private static string GetColumnValue(ProductionBatchListDto item, string key) => key switch
     {
         "TagNo" => item.TagNo ?? "",
+        "OpeningDate" => item.OpeningDate?.ToString("yyyy-MM-dd") ?? "",
         "WorkOrderNo" => item.WorkOrderNo,
         "ProcessingOrderNo" => item.ProcessingOrderNo ?? "",
         "SalesOrderNo" => item.SalesOrderNo,
@@ -1085,10 +1088,17 @@ public partial class Batches
             case "FlowJudgment":
                 if (item.FlowJudgment == ProductionFlowKeys.Doubt)
                 {
-                    builder.OpenComponent<MudChip>(0);
-                    builder.AddAttribute(1, "Size", Size.Small);
-                    builder.AddAttribute(2, "Color", Color.Error);
-                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, "疑问")));
+                    // 悬停提示判定原因（FlowJudgmentReason：规则1 日期错位 / 规则2 跳生产模式 / 规则3 变形类无主工段）
+                    builder.OpenComponent<MudTooltip>(0);
+                    builder.AddAttribute(1, "Text", item.FlowJudgmentReason ?? "");
+                    builder.AddAttribute(2, "ChildContent", (RenderFragment)(tb =>
+                    {
+                        tb.OpenComponent<MudChip>(0);
+                        tb.AddAttribute(1, "Size", Size.Small);
+                        tb.AddAttribute(2, "Color", Color.Error);
+                        tb.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, "疑问")));
+                        tb.CloseComponent();
+                    }));
                     builder.CloseComponent();
                 }
                 else
@@ -1111,9 +1121,18 @@ public partial class Batches
                     builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, "正常")));
                     builder.CloseComponent();
                 }
+                else if (item.QuantityBalance.HasValue)
+                {
+                    // 疑问与「流转判定」同款样式（红底白字）
+                    builder.OpenComponent<MudChip>(0);
+                    builder.AddAttribute(1, "Size", Size.Small);
+                    builder.AddAttribute(2, "Color", Color.Error);
+                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, EnumHelper.GetDisplayName(item.QuantityBalance.Value))));
+                    builder.CloseComponent();
+                }
                 else
                 {
-                    builder.AddContent(0, item.QuantityBalance.HasValue ? EnumHelper.GetDisplayName(item.QuantityBalance.Value) : "略");
+                    builder.AddContent(0, "略");
                 }
                 break;
             case "CurrentExecDate":

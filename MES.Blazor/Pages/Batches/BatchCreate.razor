@@ -767,6 +767,10 @@
                     <MudTextField T="string" @bind-Value="request.TagNo" Dense="true" Variant="Variant.Outlined" Size="Size.Small" FullWidth="true" />
                 </div>
                 <div style="display:flex; flex-direction:column; flex:1 1 160px; min-width:0;">
+                    <span style="font-size:12px; line-height:1.5; color:var(--mud-palette-text-secondary); margin-bottom:2px;">开卡日期</span>
+                    <MudTextField T="string" @bind-Value="openingDateStr" Placeholder="yyyy-MM-dd" Dense="true" Variant="Variant.Outlined" Size="Size.Small" FullWidth="true" />
+                </div>
+                <div style="display:flex; flex-direction:column; flex:1 1 160px; min-width:0;">
                     <span style="font-size:12px; line-height:1.5; color:var(--mud-palette-text-secondary); margin-bottom:2px;">生产类型</span>
                     <MudSelect T="ProductionType" @bind-Value="formProductionType" Dense="true" Variant="Variant.Outlined" Size="Size.Small" FullWidth="true">
                         @foreach (var opt in DisplayHelper.GetEnumOptions<ProductionType>())
@@ -811,17 +815,19 @@
                     <span style="font-size:12px; line-height:1.5; color:var(--mud-palette-text-secondary); margin-bottom:2px;">制成倍数</span>
                     <MudNumericField T="int" Value="@request.ProductionRatio" ValueChanged="@(v => OnProductionRatioChanged(v))" Dense="true" Variant="Variant.Outlined" Size="Size.Small" HideSpinButtons="true" FullWidth="true" Min="0" />
                 </div>
-                <div style="display:flex; flex-direction:column; flex:1 1 240px; min-width:0;">
-                    <span style="font-size:12px; line-height:1.5; color:var(--mud-palette-text-secondary); margin-bottom:2px;">备注</span>
-                    <MudTextField T="string" @bind-Value="request.Remark" Dense="true" Variant="Variant.Outlined" Size="Size.Small" FullWidth="true" />
-                </div>
-                <div style="display:flex; flex-direction:column; flex:1 1 240px; min-width:0;">
-                    <span style="font-size:12px; line-height:1.5; color:var(--mud-palette-text-secondary); margin-bottom:2px;">备注2</span>
-                    <MudTextField T="string" @bind-Value="request.Remark2" Dense="true" Variant="Variant.Outlined" Size="Size.Small" FullWidth="true" />
-                </div>
-                <div style="display:flex; flex-direction:column; flex:1 1 240px; min-width:0;">
-                    <span style="font-size:12px; line-height:1.5; color:var(--mud-palette-text-secondary); margin-bottom:2px;">备注3</span>
-                    <MudTextField T="string" @bind-Value="request.Remark3" Dense="true" Variant="Variant.Outlined" Size="Size.Small" FullWidth="true" />
+                <div style="display:flex; flex-wrap:wrap; gap:4px 10px; flex:1 1 100%;">
+                    <div style="display:flex; flex-direction:column; flex:1 1 240px; min-width:0;">
+                        <span style="font-size:12px; line-height:1.5; color:var(--mud-palette-text-secondary); margin-bottom:2px;">备注</span>
+                        <MudTextField T="string" @bind-Value="request.Remark" Dense="true" Variant="Variant.Outlined" Size="Size.Small" FullWidth="true" />
+                    </div>
+                    <div style="display:flex; flex-direction:column; flex:1 1 240px; min-width:0;">
+                        <span style="font-size:12px; line-height:1.5; color:var(--mud-palette-text-secondary); margin-bottom:2px;">备注2</span>
+                        <MudTextField T="string" @bind-Value="request.Remark2" Dense="true" Variant="Variant.Outlined" Size="Size.Small" FullWidth="true" />
+                    </div>
+                    <div style="display:flex; flex-direction:column; flex:1 1 240px; min-width:0;">
+                        <span style="font-size:12px; line-height:1.5; color:var(--mud-palette-text-secondary); margin-bottom:2px;">备注3</span>
+                        <MudTextField T="string" @bind-Value="request.Remark3" Dense="true" Variant="Variant.Outlined" Size="Size.Small" FullWidth="true" />
+                    </div>
                 </div>
             </div>
         </MudCardContent>
@@ -949,6 +955,7 @@
     private CreateProductionBatchRequest request = new()
     {
         WorkOrderNo = "",
+        OpeningDate = DateTime.Today,
         ProductionType = ProductionType.RoughTube,
         ManufacturingItem = OrderMatch.Order,
         ManufacturingStatus = DeliveryState.SolutionAnnealedAndPickled,
@@ -1379,6 +1386,17 @@
     }
 
     // ========== 日期字符串绑定 ==========
+    private string? openingDateStr
+    {
+        get => request.OpeningDate?.ToString("yyyy-MM-dd");
+        set
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                request.OpeningDate = null;
+            else if (DateTime.TryParse(value, out var dt))
+                request.OpeningDate = dt.Date;
+        }
+    }
     private string? signDateStr
     {
         get => request.SignDate is DateTime d && d.Year > 1900 ? d.ToString("yyyy-MM-dd") : null;
@@ -2650,6 +2668,9 @@
         // 制成倍数必须大于0
         if (request.ProductionRatio <= 0)
             errors.Add("制成倍数必须大于0");
+        // 开卡日期必填（不可清空；新建默认系统当天）
+        if (request.OpeningDate == null)
+            errors.Add("开卡日期不能为空或格式无效（应为 yyyy-MM-dd）");
 
         // 投料来源必填（仓库投料 / 编号拆分可并存）
         if (_selectedSources.Count == 0)
@@ -2832,6 +2853,7 @@
         request = new CreateProductionBatchRequest
         {
             WorkOrderNo = "",
+            OpeningDate = DateTime.Today,
             ProductionType = ProductionType.RoughTube,
             ManufacturingItem = OrderMatch.Order,
             ManufacturingStatus = DeliveryState.SolutionAnnealedAndPickled,

@@ -169,7 +169,7 @@
                                              Value="@selectedSupplier"
                                              ValueChanged="@(v => { selectedSupplier = v; if (v != null) supplierName = v.MatchName; })"
                                              Text="@supplierName"
-                                             TextChanged="@(t => { if (selectedSupplier == null) supplierName = t ?? string.Empty; })"
+                                             TextChanged="@(t => OnSupplierTextChanged(t))"
                                              SearchFunc="@FilterSuppliers"
                                              ToStringFunc="@FormatSupplier"
                                              Dense="true" Variant="Variant.Outlined" Size="Size.Small"
@@ -544,6 +544,15 @@
     private void ToggleProcurementStatus() => showProcurementStatus = !showProcurementStatus;
 
     private string FormatSupplier(SupplierProfileDto? s) => s == null ? "" : s.MatchName;
+
+    /// <summary>供应商文本变更：与当前选中项显示文本一致=下拉回填（忽略），否则视为改选/手输并脱离选中态</summary>
+    private void OnSupplierTextChanged(string? text)
+    {
+        if (selectedSupplier != null && string.Equals(FormatSupplier(selectedSupplier), text, StringComparison.Ordinal))
+            return;
+        selectedSupplier = null;
+        supplierName = text ?? string.Empty;
+    }
 
     private Task<IEnumerable<SupplierProfileDto>> FilterSuppliers(string search)
     {

@@ -63,8 +63,9 @@ public interface IProductionRecordService
 
     /// <summary>
     /// 批量刷新多个批次的实时跟踪字段（一次查询 + 一次SaveChanges）
+    /// 返回真实发生字段变更的批次数（CurrentValue != OriginalValue，无变化复跑为 0）
     /// </summary>
-    Task BatchUpdateBatchTrackingAsync(ICollection<int> batchIds);
+    Task<int> BatchUpdateBatchTrackingAsync(ICollection<int> batchIds);
 
     /// <summary>
     /// 获取批次跟踪可视化数据（前端进度图展示用）

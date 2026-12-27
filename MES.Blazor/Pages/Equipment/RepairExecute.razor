@@ -92,6 +92,7 @@
                                              Value="_pickedEquipment"
                                              ValueChanged="OnPickedEquipmentChanged"
                                              SearchFunc="SearchEquipmentAsync"
+                                             ResetValueOnEmptyText="true"
                                              Label="设备名称 / 编码"
                                              Variant="Variant.Outlined"
                                              Dense="true"
@@ -186,6 +187,7 @@
 
                     <MudAutocomplete T="string" @bind-Value="_reportPerson"
                                      SearchFunc="SearchEmployeeAsync"
+                                     ResetValueOnEmptyText="true"
                                      Label="报修人"
                                      Variant="Variant.Outlined"
                                      Dense="true"
@@ -240,6 +242,7 @@
 
                     <MudAutocomplete T="string" @bind-Value="_acceptPerson"
                                      SearchFunc="SearchEmployeeAsync"
+                                     ResetValueOnEmptyText="true"
                                      Label="接单人"
                                      Variant="Variant.Outlined"
                                      Dense="true"

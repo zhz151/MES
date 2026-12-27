@@ -23,7 +23,6 @@ window.positionFilterPopup = function (btnId, popupId) {
             // 上方空间更大或下方空间不足 100px：向上弹出
             popup.style.top = Math.max(4, rect.top - popupHeight - 4) + 'px';
             // 重新检查顶部是否超出，若仍超出则限制弹窗高度
-            var overflow = Math.abs(rect.top - popupHeight - 4 - 4);
             if (popup.offsetTop < 4) {
                 popup.style.top = '4px';
                 popup.style.maxHeight = (rect.top - 8) + 'px';

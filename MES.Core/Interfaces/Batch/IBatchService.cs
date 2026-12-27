@@ -143,4 +143,12 @@ public interface IBatchService
     /// 获取过程检验缺陷率超过 3% 的批次列表（建议调整有效投料量）
     /// </summary>
     Task<List<DefectRateBatchDto>> GetDefectRateAlertsAsync();
+
+    /// <summary>
+    /// 流转判定虚拟补账（一次性维护入口）：针对规则2「跳生产模式」与规则3「变形类无主工段」两类疑问，
+    /// 自动补插内部生产记录（Remark="虚拟补账"，不补工段委外；规则1 日期错位不处理，由人工调整）。
+    /// <paramref name="dryRun"/>=true 只返回候选明细不写库；false 时单事务写库并刷新受影响批次跟踪字段，
+    /// 事务提交后全量刷新工单执行读模型（+ 用料计划总览）。幂等：已补过的模式不再产生候选。
+    /// </summary>
+    Task<FlowJudgmentBackfillResult> VirtualBackfillFlowJudgmentAsync(bool dryRun = false);
 }

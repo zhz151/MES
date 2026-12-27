@@ -445,6 +445,7 @@ public static class ProcessCardPrintHelper
             ["ProductionBatchNo"] = ("生产批号", () => b.ProductionBatchNo),
             ["Status"] = ("状态", () => EnumHelper.GetDisplayName(b.Status)),
             ["TagNo"] = ("挂牌号", () => b.TagNo ?? "-"),
+            ["OpeningDate"] = ("开卡日期", () => FormatDate(b.OpeningDate)),
             ["ProductionType"] = ("生产类型", () => Enum.TryParse<ProductionType>(b.ProductionType, out var pt) ? EnumHelper.GetDisplayName(pt) : (b.ProductionType ?? "-")),
             ["ProductionRatio"] = ("制成倍数", () => b.ProductionRatio.ToString()),
             ["IsForceCompleted"] = ("强制完成", () => b.IsForceCompleted ? "是" : "否"),

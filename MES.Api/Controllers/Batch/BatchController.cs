@@ -389,4 +389,20 @@ public class BatchController : ControllerBase
         return File(pdfBytes, "application/pdf", "工艺流转卡.pdf");
     }
 
+    // ========== 流转判定虚拟补账（一次性维护入口） ==========
+
+    /// <summary>
+    /// 流转判定虚拟补账：针对规则2「跳生产模式」与规则3「变形类无主工段」自动补插内部生产记录
+    /// （Remark="虚拟补账"，不补工段委外；规则1 日期错位由人工调整）。
+    /// <paramref name="dryRun"/>=true 仅返回候选明细不写库（建议先预演再执行）。
+    /// </summary>
+    [HttpPost("virtual-backfill-flow-judgment")]
+    [Authorize(Roles = Roles.Policies.DataToolDelete)]
+    public async Task<ActionResult<ApiResponse<FlowJudgmentBackfillResult>>> VirtualBackfillFlowJudgment([FromQuery] bool dryRun = false)
+    {
+        var result = await _service.VirtualBackfillFlowJudgmentAsync(dryRun);
+        return Ok(ApiResponse<FlowJudgmentBackfillResult>.Ok(result,
+            dryRun ? $"预演完成：候选 {result.Items.Count} 条，告警 {result.Warnings.Count} 条" : $"虚拟补账完成，新增 {result.InsertedCount} 条生产记录"));
+    }
+
 }

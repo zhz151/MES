@@ -13,7 +13,7 @@ public class CertificateItem : BaseEntity
 
     // ========== 第1类：仓库信息 ==========
 
-    /// <summary>库存批次（仓库批次号）</summary>
+    /// <summary>入库号</summary>
     public string? InventoryBatchNo { get; set; }
     /// <summary>生产批次</summary>
     public string? ProductionBatchNo { get; set; }

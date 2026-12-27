@@ -70,6 +70,7 @@
             <div class="d-flex flex-wrap" style="gap: 0.6rem 2rem;">
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">生产批号</MudText><MudText Typo="Typo.body2">@batch.ProductionBatchNo</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">挂牌号</MudText><MudText Typo="Typo.body2">@(batch.TagNo ?? "-")</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">开卡日期</MudText><MudText Typo="Typo.body2">@(batch.OpeningDate?.ToString("yyyy-MM-dd") ?? "-")</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">生产类型</MudText><MudText Typo="Typo.body2">@(DisplayHelper.GetProductionTypeText(batch.ProductionType?.ToString()))</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">制造物品</MudText><MudText Typo="Typo.body2">@(DisplayHelper.GetOrderMatchText(batch.ManufacturingItem))</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">制造状态</MudText><MudText Typo="Typo.body2">@(batch.ManufacturingStatusDisplay ?? "-")</MudText></div>
@@ -130,6 +131,12 @@
                         <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Success"
                                    StartIcon="@Icons.Material.Filled.PlayCircle"
                                    OnClick="ResumeBatchAsync">恢复</MudButton>
+                    }
+                    else if (batch.Status == BatchStatus.None)
+                    {
+                        <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Error"
+                                   StartIcon="@Icons.Material.Filled.Verified"
+                                   OnClick="ForceCompleteAsync">强制完成</MudButton>
                     }
                     @if (batch.IsForceCompleted && (batch.Status == BatchStatus.InFinalInspection || batch.Status == BatchStatus.Completed))
                     {

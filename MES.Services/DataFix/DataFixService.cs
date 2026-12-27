@@ -266,7 +266,7 @@ public class DataFixService : IDataFixService
     /// <summary>
     /// 将每个生产模式（ProcessGroup 行）的全部非空工段步骤号重排为 1..N 连续（仅补缺号/去重号，不改变相对执行顺序）。
     /// 2026-10-18 起工段步骤号按生产模式各自从 1 开始（不再跨生产模式连续），故按行逐个重排。
-    /// 记录序号 = 该行的工段步骤号（语义A），工段步骤号缺号不连续会直接导致 FlowJudgment 规则2 误报疑问，故先连续化。
+    /// 记录序号 = 该行的工段步骤号（语义A），工段步骤号缺号不连续会打乱全局工位号（执行序）换算，故先连续化。
     /// </summary>
     private async Task<int> FixProcessGroupSectionNumbersAsync()
     {
@@ -367,43 +367,34 @@ public class DataFixService : IDataFixService
 
     private async Task<int> FixBatchTrackingAsync()
     {
-        var allBatchIds = await _context.Set<ProductionBatch>()
-            .Select(b => b.Id)
-            .ToListAsync();
-
-        if (allBatchIds.Count == 0) return 0;
-
-        // 全部批次参与跟踪字段刷新（包含已完成/强制完成，确保全工量等字段被计算）
-        await _productionRecordService.BatchUpdateBatchTrackingAsync(allBatchIds);
+        var batches = await _context.Set<ProductionBatch>().ToListAsync();
+        if (batches.Count == 0) return 0;
 
         // 有效投料恒等于领料量（与 BatchService 保存口径一致：CurrentValidQty = InputQuantity，
-        // CurrentValidWeight = (int?)InputWeight）。BatchUpdateBatchTrackingAsync 不写这两列，此处补齐。
-        var batches = await _context.Set<ProductionBatch>().ToListAsync();
-        int validFixed = 0;
+        // CurrentValidWeight = (int?)InputWeight）。放在刷新前且不单独 SaveChanges：
+        // 刷新路径按 ChangeTracker（CurrentValue != OriginalValue）统计真实变更，
+        // 这里的改动会一并计入真实变更数，并随刷新路径的 SaveChanges 落库。
         foreach (var batch in batches)
         {
-            bool changed = false;
             if (batch.CurrentValidQty != batch.InputQuantity)
-            {
                 batch.CurrentValidQty = batch.InputQuantity;
-                changed = true;
-            }
 
             var inputWeightInt = (int?)batch.InputWeight;
             if (batch.CurrentValidWeight != inputWeightInt)
-            {
                 batch.CurrentValidWeight = inputWeightInt;
-                changed = true;
-            }
-
-            if (changed) validFixed++;
         }
 
-        if (validFixed > 0)
+        // 全部批次参与跟踪字段刷新（包含已完成/强制完成，确保全工量等字段被计算）
+        // 返回真实发生变更的批次数（无变化复跑为 0，不再返回处理过的批次数）
+        var allBatchIds = batches.Select(b => b.Id).ToList();
+        var changedCount = await _productionRecordService.BatchUpdateBatchTrackingAsync(allBatchIds);
+
+        // 兜底：若注入实现未保存有效投料变更（如测试替身），此处补存
+        if (_context.ChangeTracker.HasChanges())
             await _context.SaveChangesAsync();
 
-        _logger.LogInformation("批次跟踪字段修复完成: {Count} 个批次（有效投料同步 {ValidCount} 个）", allBatchIds.Count, validFixed);
-        return allBatchIds.Count;
+        _logger.LogInformation("批次跟踪字段修复完成: 真实变更 {Count} 个批次（共 {Total} 个）", changedCount, allBatchIds.Count);
+        return changedCount;
     }
 
     // ==================== 4. 修复采购订单 ====================

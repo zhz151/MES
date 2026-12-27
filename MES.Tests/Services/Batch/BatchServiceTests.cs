@@ -23,6 +23,7 @@ using QuestPDF.Infrastructure;
 using MES.Data;
 using MES.Data.Entities.Batch;
 using MES.Data.Entities.Order;
+using MES.Data.Entities.Quality;
 using MES.Data.Entities.Warehouse;
 
 namespace MES.Tests.Services;
@@ -1258,6 +1259,28 @@ public class BatchServiceTests : TestBase
         var completed = await svc.GetByIdAsync(created.Id);
         completed.Status.Should().Be(BatchStatus.Completed);
         completed.IsForceCompleted.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task UpdateStatusAsync_None直接强制完成_成功()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var created = await CreateSimpleFlowBatchAsync(svc, "TAG-FORCE-NONE");
+        var detail = await svc.GetByIdAsync(created.Id);
+        detail.Status.Should().Be(BatchStatus.None);
+
+        // 未产支持直接强制完成（人工跳过全部工段）
+        await svc.UpdateStatusAsync(created.Id, new UpdateBatchStatusRequest
+        {
+            Status = BatchStatus.Completed,
+            RowVersion = detail.RowVersion
+        });
+
+        var after = await svc.GetByIdAsync(created.Id);
+        after.Status.Should().Be(BatchStatus.Completed);
+        after.IsForceCompleted.Should().BeTrue();
     }
 
     // ========== 删除批次 ==========
@@ -4995,41 +5018,76 @@ public class BatchServiceTests : TestBase
     // ========== 流转判定 ComputeFlowJudgment ==========
 
     /// <summary>
-    /// 反射调用 private static ComputeFlowJudgment（纯内存判定，正常/疑问）
+    /// 反射调用 private static ComputeFlowJudgment（纯内存判定，返回 (判定, 判定原因)）
     /// </summary>
-    private static string InvokeComputeFlowJudgment((int Seq, DateTime Date)[] seqRecords, DateTime? inboundDate)
+    private static (string Judgment, string? Reason) InvokeComputeFlowJudgment(
+        (int Seq, DateTime Date)[] seqRecords,
+        DateTime? inboundDate,
+        (int SequenceNumber, bool Executed, bool MainSectionMissingWithOther, string? ModeName, string? RequiredSectionName)[]? modes = null)
     {
         var method = typeof(BatchService).GetMethod("ComputeFlowJudgment", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
-        return (string)method.Invoke(null, new object?[] { seqRecords, inboundDate })!;
+        return ((string Judgment, string? Reason))method.Invoke(null, new object?[] { seqRecords, inboundDate, modes })!;
     }
 
-    public static TheoryData<(int Seq, DateTime Date)[], DateTime?, string> FlowJudgmentCases => new()
+    /// <summary>生产模式元组数组辅助（显式目标类型，避免 null 字面量导致隐式数组推断失败）</summary>
+    private static (int SequenceNumber, bool Executed, bool MainSectionMissingWithOther, string? ModeName, string? RequiredSectionName)[] Modes(
+        params (int SequenceNumber, bool Executed, bool MainSectionMissingWithOther, string? ModeName, string? RequiredSectionName)[] modes)
+        => modes;
+
+    public static TheoryData<(int Seq, DateTime Date)[], DateTime?, (int SequenceNumber, bool Executed, bool MainSectionMissingWithOther, string? ModeName, string? RequiredSectionName)[]?, string, string?> FlowJudgmentCases => new()
     {
         // ===== 正常 =====
-        { Array.Empty<(int, DateTime)>(), null, "Normal" },                                              // 未产
-        { Array.Empty<(int, DateTime)>(), new DateTime(2026, 8, 20), "Normal" },                        // 仅仓库入库（终点覆盖，规则2跳过）
-        { new[] { (1, new DateTime(2026, 8, 10)) }, null, "Normal" },                                   // N=1，补位≤0 跳过
-        { new[] { (1, new DateTime(2026, 8, 10)), (2, new DateTime(2026, 8, 10)), (3, new DateTime(2026, 8, 11)) }, null, "Normal" }, // 完整连续，位置=全量max
-        { new[] { (1, new DateTime(2026, 8, 10)), (2, new DateTime(2026, 8, 11)) }, new DateTime(2026, 8, 12), "Normal" },               // 已入库终点，入库日期最新
-        { new[] { (1, new DateTime(2026, 8, 10)), (3, new DateTime(2026, 8, 11)) }, null, "Normal" },  // 读法A：N=3，N-2=1 存在，N-1=2 缺失容忍
-        { new[] { (2, new DateTime(2026, 8, 10)), (4, new DateTime(2026, 8, 11)) }, null, "Normal" },  // 读法A：N=4，N-2=2 存在，N-1=3 缺失容忍
-        { new[] { (1, new DateTime(2026, 8, 10)), (2, new DateTime(2026, 8, 10)), (4, new DateTime(2026, 8, 11)) }, null, "Normal" }, // 读法A：N=4，N-2=2 存在，N-1=3 缺失容忍（中间隔一道生产模式无记录）
-        { new[] { (1, new DateTime(2026, 8, 10, 8, 0, 0)), (2, new DateTime(2026, 8, 10, 17, 30, 0)) }, null, "Normal" },  // 同日不同时刻：按日比较视为一致
-        { new[] { (1, new DateTime(2026, 8, 10, 9, 0, 0)), (2, new DateTime(2026, 8, 11, 16, 0, 0)) }, new DateTime(2026, 8, 11, 8, 0, 0), "Normal" }, // 入库与末工段同日、时刻更早：按日比较视为一致
+        { Array.Empty<(int, DateTime)>(), null, null, "Normal", null },                                              // 未产
+        { Array.Empty<(int, DateTime)>(), new DateTime(2026, 8, 20), null, "Normal", null },                        // 仅仓库入库（终点覆盖，无模式记录不触发模式规则）
+        { new[] { (1, new DateTime(2026, 8, 10)) }, null, null, "Normal", null },                                   // 单点记录，位置=全量max
+        { new[] { (1, new DateTime(2026, 8, 10)), (2, new DateTime(2026, 8, 10)), (3, new DateTime(2026, 8, 11)) }, null, null, "Normal", null }, // 完整连续，位置=全量max
+        { new[] { (1, new DateTime(2026, 8, 10)), (2, new DateTime(2026, 8, 11)) }, new DateTime(2026, 8, 12), null, "Normal", null },               // 已入库终点，入库日期最新
+        { new[] { (1, new DateTime(2026, 8, 10, 8, 0, 0)), (2, new DateTime(2026, 8, 10, 17, 30, 0)) }, null, null, "Normal", null },  // 同日不同时刻：按日比较视为一致
+        { new[] { (1, new DateTime(2026, 8, 10, 9, 0, 0)), (2, new DateTime(2026, 8, 11, 16, 0, 0)) }, new DateTime(2026, 8, 11, 8, 0, 0), null, "Normal", null }, // 入库与末工段同日、时刻更早：按日比较视为一致
 
-        // ===== 疑问 =====
-        { new[] { (1, new DateTime(2026, 8, 15)), (2, new DateTime(2026, 8, 10)) }, null, "Doubt" },  // 低序晚录：位置(seq2=8-10) ≠ 全量max(8-15)
-        { new[] { (2, new DateTime(2026, 8, 10)) }, null, "Doubt" },                                  // 跳段单记录：N=2，N-1=1 缺失
-        { new[] { (3, new DateTime(2026, 8, 10)) }, null, "Doubt" },                                  // N=3，N-1=2 与 N-2=1 都缺失（两个都缺失→疑问）
-        { new[] { (4, new DateTime(2026, 8, 10)) }, null, "Doubt" },                                  // N=4，N-1=3 与 N-2=2 都缺失（两个都缺失→疑问）
-        { new[] { (1, new DateTime(2026, 8, 15)), (2, new DateTime(2026, 8, 10)) }, new DateTime(2026, 8, 12), "Doubt" } // 入库后低序晚录：全量max(8-15) > 入库(8-12)
+        // ===== 正常（生产模式级规则 2/3 不触发）=====
+        { new[] { (1, new DateTime(2026, 8, 10)) }, null, Modes((1, true, false, "冷拔", null), (2, false, false, "冷轧60", null)), "Normal", null }, // 仅首模式已执行、后续未开始 → 不跳档
+        { new[] { (1, new DateTime(2026, 8, 10)), (2, new DateTime(2026, 8, 10)) }, null, Modes((1, true, false, "冷拔", null), (2, true, false, "冷轧60", null)), "Normal", null }, // 模式顺序完整
+        { new[] { (2, new DateTime(2026, 8, 10)) }, null, Modes((2, true, false, "冷拔", null), (2, false, false, null, null)), "Normal", null }, // 并列序号（异常存量）不互相前置
+        { new[] { (1, new DateTime(2026, 8, 10)) }, null, Modes((1, false, false, "冷拔", null)), "Normal", null }, // 无执行记录的模式不报主工段缺失
+
+        // ===== 疑问（规则1：日期错位）=====
+        { new[] { (1, new DateTime(2026, 8, 15)), (2, new DateTime(2026, 8, 10)) }, null, null, "Doubt",
+            "日期错位：进度位置日期 2026-08-10 早于最晚记录日期 2026-08-15" },  // 低序晚录：位置(seq2=8-10) ≠ 全量max(8-15)
+        { new[] { (1, new DateTime(2026, 8, 15)), (2, new DateTime(2026, 8, 10)) }, new DateTime(2026, 8, 12), null, "Doubt",
+            "日期错位：进度位置日期 2026-08-12 早于最晚记录日期 2026-08-15" }, // 入库后低序晚录：位置=入库(8-12)，全量max(8-15)
+
+        // ===== 疑问（生产模式级规则 2：跳生产模式）=====
+        { new[] { (1, new DateTime(2026, 8, 10)), (3, new DateTime(2026, 8, 11)) }, null, Modes((1, true, false, "冷拔", null), (2, false, false, "冷轧60", null), (3, true, false, "冷轧30", null)), "Doubt",
+            "跳生产模式：第2道「冷轧60」未执行" }, // 模式2未执行、模式3已执行
+        { new[] { (2, new DateTime(2026, 8, 10)) }, null, Modes((1, false, false, "冷拔", null), (2, true, false, "冷轧60", null)), "Doubt",
+            "跳生产模式：第1道「冷拔」未执行" }, // 跳首模式：模式1未执行、模式2已执行
+        { new[] { (1, new DateTime(2026, 8, 10)), (3, new DateTime(2026, 8, 11)) }, new DateTime(2026, 8, 12), Modes((1, true, false, "冷拔", null), (2, false, false, "冷轧60", null), (3, true, false, "冷轧30", null)), "Doubt",
+            "跳生产模式：第2道「冷轧60」未执行" }, // 已入库仍跳模式
+
+        // ===== 疑问（生产模式级规则 3：变形类无主工段）=====
+        { new[] { (1, new DateTime(2026, 8, 10)) }, null, Modes((1, true, true, "冷拔", "冷拔")), "Doubt",
+            "变形类无主工段：第1道「冷拔」缺「冷拔」记录" }, // 模式有执行记录、但主工段无生产记录/委外覆盖
+        { new[] { (1, new DateTime(2026, 8, 10)), (2, new DateTime(2026, 8, 10)) }, null, Modes((1, true, true, "冷拔", "冷拔"), (2, true, true, "冷轧60", "冷轧")), "Doubt",
+            "变形类无主工段：第1道「冷拔」缺「冷拔」记录、第2道「冷轧60」缺「冷轧」记录" }, // 多个模式同时缺主工段
+
+        // ===== 疑问（多规则并发：原因以「；」拼接）=====
+        { new[] { (1, new DateTime(2026, 8, 15)), (2, new DateTime(2026, 8, 10)), (3, new DateTime(2026, 8, 11)) }, null, Modes((1, true, false, "冷拔", null), (2, false, false, "冷轧60", null), (3, true, false, "冷轧30", null)), "Doubt",
+            "日期错位：进度位置日期 2026-08-11 早于最晚记录日期 2026-08-15；跳生产模式：第2道「冷轧60」未执行" }
     };
 
     [Theory]
     [MemberData(nameof(FlowJudgmentCases))]
-    public void ComputeFlowJudgment_正常疑问判定((int Seq, DateTime Date)[] seqRecords, DateTime? inboundDate, string expected)
+    public void ComputeFlowJudgment_正常疑问判定(
+        (int Seq, DateTime Date)[] seqRecords,
+        DateTime? inboundDate,
+        (int SequenceNumber, bool Executed, bool MainSectionMissingWithOther, string? ModeName, string? RequiredSectionName)[]? modes,
+        string expected,
+        string? expectedReason)
     {
-        InvokeComputeFlowJudgment(seqRecords, inboundDate).Should().Be(expected);
+        var (judgment, reason) = InvokeComputeFlowJudgment(seqRecords, inboundDate, modes);
+        judgment.Should().Be(expected);
+        reason.Should().Be(expectedReason);
     }
 
     // ========== 流转判定 排序/筛选（GetPagedAsync 内存路径） ==========
@@ -5120,10 +5178,137 @@ public class BatchServiceTests : TestBase
         result.Items.Last().TagNo.Should().Be("FLOW-NORMAL");
     }
 
+    // ========== 强制完成：四派生字段一律显示「正常」 ==========
+
+    /// <summary>创建带工单批次并制造异常底数（疑问记录 + 库内支数均衡疑问 / 存疑数量不符），返回批次 DTO</summary>
+    private async Task<ProductionBatchListDto> SeedAbnormalBatchAsync(AppDbContext ctx, BatchService svc, string tagNo)
+    {
+        var workOrderNo = await SeedWorkOrderAsync(ctx);
+        var batch = await svc.CreateAsync(new CreateProductionBatchRequest
+        {
+            WorkOrderNo = workOrderNo,
+            TagNo = tagNo,
+            ProductionType = ProductionType.RoughTube,
+            ManufacturingItem = OrderMatch.Order,
+            PlantGrade = "20#",
+            Specification = "219×8",
+            DeliveryState = DeliveryState.SolutionAnnealedAndPickled,
+            ManufacturingStatus = DeliveryState.SolutionAnnealedAndPickled,
+            MaterialName = PipeManufacturingType.SeamlessPipe,
+            LengthStatus = LengthStatus.NonFixed,
+            TotalWeight = 1000m,
+            ProductionRatio = 1,
+            SourcePlantGrade = "20#",
+            SourceSpecification = "219×8",
+            SourceLengthStatus = LengthStatus.NonFixed,
+            InputWeight = 1200m,
+            InputQuantity = 100,
+            SettlementMethod = SettlementMethod.Theoretical,
+            StandardCode = "GB/T 8163",
+            TechnicalRequirements = RequirementType.Normal
+        });
+        await SeedDoubtRecordsAsync(ctx, batch.Id);
+
+        var entity = await ctx.ProductionBatches.FirstAsync(b => b.Id == batch.Id);
+        entity.QuantityBalance = BatchQuantityBalanceStatus.Doubt;
+        entity.CutDoubt = CutDoubtType.QuantityMismatch;
+        await ctx.SaveChangesAsync();
+        return batch;
+    }
+
+    [Fact]
+    public async Task GetPagedAsync_强制完成批次_四派生字段均显示正常且库值不改写()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+        var batch = await SeedAbnormalBatchAsync(ctx, svc, "FORCE-NORMAL");
+
+        var detail = await svc.GetByIdAsync(batch.Id);
+        await svc.UpdateStatusAsync(batch.Id, new UpdateBatchStatusRequest
+        {
+            Status = BatchStatus.Completed,
+            RowVersion = detail.RowVersion
+        });
+
+        var result = await svc.GetPagedAsync(new BatchQueryParams { PageIndex = 1, PageSize = 20 });
+        var item = result.Items.Single(i => i.Id == batch.Id);
+        item.IsForceCompleted.Should().BeTrue();
+        item.ExecutionMatch.Should().Be(ProductionFlowKeys.Normal);
+        item.FlowJudgment.Should().Be(ProductionFlowKeys.Normal);
+        item.QuantityBalance.Should().Be(BatchQuantityBalanceStatus.Normal);
+        item.CutDoubt.Should().Be(CutDoubtType.Normal);
+
+        // 详情 DTO 同口径
+        var afterDetail = await svc.GetByIdAsync(batch.Id);
+        afterDetail.QuantityBalance.Should().Be(BatchQuantityBalanceStatus.Normal);
+        afterDetail.CutDoubt.Should().Be(CutDoubtType.Normal);
+
+        // 库内原始值不被改写（释放强制完成后可恢复真实判定）
+        var raw = await ctx.ProductionBatches.AsNoTracking().FirstAsync(b => b.Id == batch.Id);
+        raw.QuantityBalance.Should().Be(BatchQuantityBalanceStatus.Doubt);
+        raw.CutDoubt.Should().Be(CutDoubtType.QuantityMismatch);
+    }
+
+    [Fact]
+    public async Task GetPagedAsync_强制完成批次_异常值筛选不命中正常值筛选命中()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+        var batch = await SeedAbnormalBatchAsync(ctx, svc, "FORCE-FILTER");
+
+        var detail = await svc.GetByIdAsync(batch.Id);
+        await svc.UpdateStatusAsync(batch.Id, new UpdateBatchStatusRequest
+        {
+            Status = BatchStatus.Completed,
+            RowVersion = detail.RowVersion
+        });
+
+        var abnormalFilters = new (string Field, string Value)[]
+        {
+            ("ExecutionMatch", "Error"),
+            ("FlowJudgment", ProductionFlowKeys.Doubt),
+            ("QuantityBalance", nameof(BatchQuantityBalanceStatus.Doubt)),
+            ("CutDoubt", nameof(CutDoubtType.QuantityMismatch)),
+        };
+        foreach (var (field, value) in abnormalFilters)
+        {
+            var r = await svc.GetPagedAsync(new BatchQueryParams
+            {
+                PageIndex = 1,
+                PageSize = 20,
+                Filters = new List<FilterDescriptor>
+                {
+                    new() { Field = field, Operator = "in", Values = new List<string> { value } }
+                }
+            });
+            r.Items.Should().NotContain(i => i.Id == batch.Id, $"{field}={value} 不应命中强制完成批次");
+        }
+
+        var normalFilters = new (string Field, string Value)[]
+        {
+            ("ExecutionMatch", ProductionFlowKeys.Normal),
+            ("FlowJudgment", ProductionFlowKeys.Normal),
+            ("QuantityBalance", nameof(BatchQuantityBalanceStatus.Normal)),
+            ("CutDoubt", nameof(CutDoubtType.Normal)),
+        };
+        foreach (var (field, value) in normalFilters)
+        {
+            var r = await svc.GetPagedAsync(new BatchQueryParams
+            {
+                PageIndex = 1,
+                PageSize = 20,
+                Filters = new List<FilterDescriptor>
+                {
+                    new() { Field = field, Operator = "in", Values = new List<string> { value } }
+                }
+            });
+            r.Items.Should().Contain(i => i.Id == batch.Id, $"{field}={value} 应命中强制完成批次");
+        }
+    }
+
     /// <summary>
-    /// 委外区间展开：多工段委外 [工位3, 工位5] 应覆盖中间工位 3/4/5。
-    /// 旧逻辑只落截止工位 5 → 序列 1,2,5 → 规则2（N-1/N-2 都缺失）误判疑问；
-    /// 区间展开后 1..5 连续，且全部同日 → 正常。
+    /// 委外区间展开：多工段委外 [工位3, 工位5] 应覆盖中间工位 3/4/5（加工贯穿区间全部工位）。
+    /// 展开后位置日期落在截止工位 5 且与全量同日 → 正常（强制完成/Normal 时原因应为 null）。
     /// </summary>
     [Fact]
     public async Task GetPagedAsync_FlowJudgment_委外区间展开覆盖中间工位不再误判()
@@ -5203,6 +5388,706 @@ public class BatchServiceTests : TestBase
 
         result.Items.Should().ContainSingle();
         result.Items.Single().FlowJudgment.Should().Be(ProductionFlowKeys.Normal);
+        result.Items.Single().FlowJudgmentReason.Should().BeNull();
+    }
+
+    /// <summary>
+    /// 规则2（生产模式不跳档，2026-12-27 取代原工段级 N-1/N-2 缺档）：
+    /// 模式1/模式3有记录、模式2无任何记录 → 疑问（旧工段级规则只看全局工位号，隔模式跳档可漏检）。
+    /// </summary>
+    [Fact]
+    public async Task GetPagedAsync_FlowJudgment_跳生产模式判疑问()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var date = new DateTime(2026, 8, 10);
+        var batch = await svc.CreateAsync(new CreateProductionBatchRequest
+        {
+            WorkOrderNo = "非工单",
+            TagNo = "FLOW-SKIP-MODE",
+            ProductionType = ProductionType.RoughTube,
+            ManufacturingItem = OrderMatch.Order,
+            PlantGrade = "20#",
+            Specification = "219×8",
+            DeliveryState = DeliveryState.SolutionAnnealedAndPickled,
+            ManufacturingStatus = DeliveryState.SolutionAnnealedAndPickled,
+            MaterialName = PipeManufacturingType.SeamlessPipe,
+            LengthStatus = LengthStatus.NonFixed,
+            TotalWeight = 1000m,
+            ProductionRatio = 1,
+            SourcePlantGrade = "20#",
+            SourceSpecification = "219×8",
+            SourceLengthStatus = LengthStatus.NonFixed,
+            InputWeight = 1200m,
+            InputQuantity = 100,
+            ProcessGroups = new List<CreateProcessGroupRequest>
+            {
+                new() { ProcessName = ProcessKeys.ColdDraw, ManufacturingSpec = "219×8", ColdDraw = 1 },
+                new() { ProcessName = ProcessKeys.ColdRoll60, ManufacturingSpec = "219×8", ColdRolling = 1 },
+                new() { ProcessName = ProcessKeys.ColdRoll30, ManufacturingSpec = "219×8", ColdRolling = 1 }
+            }
+        });
+
+        var pgs = await ctx.ProcessGroups.Where(p => p.ProductionBatchId == batch.Id)
+            .OrderBy(p => p.SequenceNumber).ToListAsync();
+        pgs.Should().HaveCount(3);
+
+        // 模式1（冷拔）与模式3（冷轧30）有记录；模式2（冷轧60）空
+        ctx.ProductionRecords.AddRange(
+            new ProductionRecord
+            {
+                ProductionBatchId = batch.Id, ProcessGroupId = pgs[0].Id, ProcessName = pgs[0].ProcessName,
+                SectionName = SectionKeys.ColdDraw, SequenceNumber = 1, ExecDate = date
+            },
+            new ProductionRecord
+            {
+                ProductionBatchId = batch.Id, ProcessGroupId = pgs[2].Id, ProcessName = pgs[2].ProcessName,
+                SectionName = SectionKeys.ColdRolling, SequenceNumber = 1, ExecDate = date
+            });
+        await ctx.SaveChangesAsync();
+
+        var result = await svc.GetPagedAsync(new BatchQueryParams { PageIndex = 1, PageSize = 20, Keyword = "FLOW-SKIP-MODE" });
+
+        result.Items.Should().ContainSingle();
+        result.Items.Single().FlowJudgment.Should().Be(ProductionFlowKeys.Doubt);
+        result.Items.Single().FlowJudgmentReason.Should().Be("跳生产模式：第2道「60冷轧」未执行");
+    }
+
+    /// <summary>
+    /// 规则3（变形类无主工段，2026-12-27）：冷拔类模式有记录（定尺工段）但主工段「冷拔」无生产记录/委外覆盖 → 疑问。
+    /// </summary>
+    [Fact]
+    public async Task GetPagedAsync_FlowJudgment_变形类无主工段判疑问()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var batch = await svc.CreateAsync(new CreateProductionBatchRequest
+        {
+            WorkOrderNo = "非工单",
+            TagNo = "FLOW-NO-MAIN",
+            ProductionType = ProductionType.RoughTube,
+            ManufacturingItem = OrderMatch.Order,
+            PlantGrade = "20#",
+            Specification = "219×8",
+            DeliveryState = DeliveryState.SolutionAnnealedAndPickled,
+            ManufacturingStatus = DeliveryState.SolutionAnnealedAndPickled,
+            MaterialName = PipeManufacturingType.SeamlessPipe,
+            LengthStatus = LengthStatus.NonFixed,
+            TotalWeight = 1000m,
+            ProductionRatio = 1,
+            SourcePlantGrade = "20#",
+            SourceSpecification = "219×8",
+            SourceLengthStatus = LengthStatus.NonFixed,
+            InputWeight = 1200m,
+            InputQuantity = 100,
+            ProcessGroups = new List<CreateProcessGroupRequest>
+            {
+                new() { ProcessName = ProcessKeys.ColdDraw, ManufacturingSpec = "219×8", ColdDraw = 1, EndCutting = 2 }
+            }
+        });
+
+        var pg = await ctx.ProcessGroups.SingleAsync(p => p.ProductionBatchId == batch.Id);
+
+        // 只有「定尺」生产记录，缺主工段「冷拔」记录
+        ctx.ProductionRecords.Add(new ProductionRecord
+        {
+            ProductionBatchId = batch.Id, ProcessGroupId = pg.Id, ProcessName = pg.ProcessName,
+            SectionName = SectionKeys.EndCutting, SequenceNumber = 2, ExecDate = new DateTime(2026, 8, 10)
+        });
+        await ctx.SaveChangesAsync();
+
+        var result = await svc.GetPagedAsync(new BatchQueryParams { PageIndex = 1, PageSize = 20, Keyword = "FLOW-NO-MAIN" });
+
+        result.Items.Should().ContainSingle();
+        result.Items.Single().FlowJudgment.Should().Be(ProductionFlowKeys.Doubt);
+        result.Items.Single().FlowJudgmentReason.Should().Be("变形类无主工段：第1道「冷拔」缺「冷拔」记录");
+    }
+
+    /// <summary>
+    /// 规则3 反面：变形类模式主工段被委外覆盖时，不算「无主工段」→ 正常（与前置校验同口径）。
+    /// </summary>
+    [Fact]
+    public async Task GetPagedAsync_FlowJudgment_变形类主工段被委外覆盖不判疑问()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var batch = await svc.CreateAsync(new CreateProductionBatchRequest
+        {
+            WorkOrderNo = "非工单",
+            TagNo = "FLOW-MAIN-OUT",
+            ProductionType = ProductionType.RoughTube,
+            ManufacturingItem = OrderMatch.Order,
+            PlantGrade = "20#",
+            Specification = "219×8",
+            DeliveryState = DeliveryState.SolutionAnnealedAndPickled,
+            ManufacturingStatus = DeliveryState.SolutionAnnealedAndPickled,
+            MaterialName = PipeManufacturingType.SeamlessPipe,
+            LengthStatus = LengthStatus.NonFixed,
+            TotalWeight = 1000m,
+            ProductionRatio = 1,
+            SourcePlantGrade = "20#",
+            SourceSpecification = "219×8",
+            SourceLengthStatus = LengthStatus.NonFixed,
+            InputWeight = 1200m,
+            InputQuantity = 100,
+            ProcessGroups = new List<CreateProcessGroupRequest>
+            {
+                new() { ProcessName = ProcessKeys.ColdDraw, ManufacturingSpec = "219×8", ColdDraw = 1, EndCutting = 2 }
+            }
+        });
+
+        var pg = await ctx.ProcessGroups.SingleAsync(p => p.ProductionBatchId == batch.Id);
+        var date = new DateTime(2026, 8, 10);
+
+        // 主工段「冷拔」由委外覆盖；定尺由生产记录完成
+        ctx.ProductionRecords.Add(new ProductionRecord
+        {
+            ProductionBatchId = batch.Id, ProcessGroupId = pg.Id, ProcessName = pg.ProcessName,
+            SectionName = SectionKeys.EndCutting, SequenceNumber = 2, ExecDate = date
+        });
+        ctx.SectionOutsources.Add(new SectionOutsource
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = pg.Id,
+            ProcessName = pg.ProcessName,
+            SectionName = SectionKeys.ColdDraw,
+            SequenceNumber = 1,
+            EndProcessGroupId = pg.Id,
+            EndProcessName = pg.ProcessName,
+            EndSectionName = SectionKeys.ColdDraw,
+            EndSequenceNumber = 1,
+            IsInternal = false,
+            OutsourceVendor = "测试单位",
+            SendOutDate = date
+        });
+        await ctx.SaveChangesAsync();
+
+        var result = await svc.GetPagedAsync(new BatchQueryParams { PageIndex = 1, PageSize = 20, Keyword = "FLOW-MAIN-OUT" });
+
+        result.Items.Should().ContainSingle();
+        result.Items.Single().FlowJudgment.Should().Be(ProductionFlowKeys.Normal);
+        result.Items.Single().FlowJudgmentReason.Should().BeNull();
+    }
+
+    /// <summary>
+    /// 规则1 纳入成品包装（2026-12-27）：批次生产模式含「包装入库」工段时，
+    /// 包装记录最晚包装日按该工位全局序号参与序号/日期比较 —— 包装晚于生产记录 → 位置日期与全量一致 → 正常。
+    /// </summary>
+    [Fact]
+    public async Task GetPagedAsync_FlowJudgment_成品包装晚于生产记录不判日期错位()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var batch = await svc.CreateAsync(new CreateProductionBatchRequest
+        {
+            WorkOrderNo = "非工单",
+            TagNo = "FLOW-PACK-LATER",
+            ProductionType = ProductionType.RoughTube,
+            ManufacturingItem = OrderMatch.Order,
+            PlantGrade = "20#",
+            Specification = "219×8",
+            DeliveryState = DeliveryState.SolutionAnnealedAndPickled,
+            ManufacturingStatus = DeliveryState.SolutionAnnealedAndPickled,
+            MaterialName = PipeManufacturingType.SeamlessPipe,
+            LengthStatus = LengthStatus.NonFixed,
+            TotalWeight = 1000m,
+            ProductionRatio = 1,
+            SourcePlantGrade = "20#",
+            SourceSpecification = "219×8",
+            SourceLengthStatus = LengthStatus.NonFixed,
+            InputWeight = 1200m,
+            InputQuantity = 100,
+            ProcessGroups = new List<CreateProcessGroupRequest>
+            {
+                new() { ProcessName = ProcessKeys.ColdDraw, ManufacturingSpec = "219×8", ColdDraw = 1, Packing = 2 }
+            }
+        });
+
+        var pg = await ctx.ProcessGroups.SingleAsync(p => p.ProductionBatchId == batch.Id);
+        var saved = await ctx.ProductionBatches.SingleAsync(b => b.Id == batch.Id);
+
+        // 生产记录 08-10，包装记录 08-12（更晚）
+        ctx.ProductionRecords.Add(new ProductionRecord
+        {
+            ProductionBatchId = batch.Id, ProcessGroupId = pg.Id, ProcessName = pg.ProcessName,
+            SectionName = SectionKeys.ColdDraw, SequenceNumber = 1, ExecDate = new DateTime(2026, 8, 10)
+        });
+        ctx.FinishedPackagingRecords.Add(new FinishedPackagingRecord
+        {
+            PackagingNo = "P261227-001",
+            PackagingDate = new DateTime(2026, 8, 12),
+            ProductionBatchNo = saved.ProductionBatchNo,
+            PackagingDestination = PackagingDestination.FinishedGoods,
+            Weight = 100m
+        });
+        await ctx.SaveChangesAsync();
+
+        var result = await svc.GetPagedAsync(new BatchQueryParams { PageIndex = 1, PageSize = 20, Keyword = "FLOW-PACK-LATER" });
+
+        result.Items.Should().ContainSingle();
+        result.Items.Single().FlowJudgment.Should().Be(ProductionFlowKeys.Normal);
+        result.Items.Single().FlowJudgmentReason.Should().BeNull();
+    }
+
+    /// <summary>
+    /// 规则1 纳入成品包装（2026-12-27）：包装记录最晚包装日早于生产记录 →
+    /// 位置日期（包装工位日期）≠ 全量 max 日期 → 日期错位疑问。
+    /// 同时覆盖「附加批次」命中口径（主批号非本批、附加批次「；」拆分含本批号）。
+    /// </summary>
+    [Fact]
+    public async Task GetPagedAsync_FlowJudgment_成品包装早于生产记录判日期错位()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var batch = await svc.CreateAsync(new CreateProductionBatchRequest
+        {
+            WorkOrderNo = "非工单",
+            TagNo = "FLOW-PACK-EARLY",
+            ProductionType = ProductionType.RoughTube,
+            ManufacturingItem = OrderMatch.Order,
+            PlantGrade = "20#",
+            Specification = "219×8",
+            DeliveryState = DeliveryState.SolutionAnnealedAndPickled,
+            ManufacturingStatus = DeliveryState.SolutionAnnealedAndPickled,
+            MaterialName = PipeManufacturingType.SeamlessPipe,
+            LengthStatus = LengthStatus.NonFixed,
+            TotalWeight = 1000m,
+            ProductionRatio = 1,
+            SourcePlantGrade = "20#",
+            SourceSpecification = "219×8",
+            SourceLengthStatus = LengthStatus.NonFixed,
+            InputWeight = 1200m,
+            InputQuantity = 100,
+            ProcessGroups = new List<CreateProcessGroupRequest>
+            {
+                new() { ProcessName = ProcessKeys.ColdDraw, ManufacturingSpec = "219×8", ColdDraw = 1, Packing = 2 }
+            }
+        });
+
+        var pg = await ctx.ProcessGroups.SingleAsync(p => p.ProductionBatchId == batch.Id);
+        var saved = await ctx.ProductionBatches.SingleAsync(b => b.Id == batch.Id);
+
+        // 生产记录 08-15，包装记录 08-10（更早）；包装记录主批号为其它批号，经附加批次命中
+        ctx.ProductionRecords.Add(new ProductionRecord
+        {
+            ProductionBatchId = batch.Id, ProcessGroupId = pg.Id, ProcessName = pg.ProcessName,
+            SectionName = SectionKeys.ColdDraw, SequenceNumber = 1, ExecDate = new DateTime(2026, 8, 15)
+        });
+        ctx.FinishedPackagingRecords.Add(new FinishedPackagingRecord
+        {
+            PackagingNo = "P261227-002",
+            PackagingDate = new DateTime(2026, 8, 10),
+            ProductionBatchNo = "FLOW-PACK-OTHER",
+            AdditionalBatchNos = "FLOW-PACK-OTHER；" + saved.ProductionBatchNo,
+            PackagingDestination = PackagingDestination.FinishedGoods,
+            Weight = 100m
+        });
+        await ctx.SaveChangesAsync();
+
+        var result = await svc.GetPagedAsync(new BatchQueryParams { PageIndex = 1, PageSize = 20, Keyword = "FLOW-PACK-EARLY" });
+
+        result.Items.Should().ContainSingle();
+        result.Items.Single().FlowJudgment.Should().Be(ProductionFlowKeys.Doubt);
+        result.Items.Single().FlowJudgmentReason.Should().Be("日期错位：进度位置日期 2026-08-10 早于最晚记录日期 2026-08-15");
+    }
+
+    // ========== 流转判定虚拟补账（规则2 缺生产模式 / 规则3 变形类无主工段） ==========
+
+    /// <summary>
+    /// 虚拟补账 规则2（缺生产模式，变形类）：缺失模式直接补主工段（即使主工段不是该模式第 1 个工段），
+    /// 日期 = 批次开卡日期；预演不写库，执行写库（Remark="虚拟补账"、DataSource=MANUAL、Operator="系统"），
+    /// 只补内部生产记录（不补工段委外）；执行后流转判定恢复正常、再次预演为空（幂等）。
+    /// </summary>
+    [Fact]
+    public async Task VirtualBackfillFlowJudgmentAsync_缺生产模式_变形类补主工段并按开卡日期()
+    {
+        var ctx = CreateDbContext();
+        var prodRecordMock = new Mock<IProductionRecordService>();
+        var workOrderExecMock = new Mock<IWorkOrderExecutionService>();
+        var listSummaryMock = new Mock<IWorkOrderListSummaryRefreshService>();
+        var svc = CreateService(ctx, prodRecordMock, workOrderExecMock, listSummaryMock: listSummaryMock);
+
+        var openingDate = new DateTime(2026, 8, 5);
+        var batch = await svc.CreateAsync(new CreateProductionBatchRequest
+        {
+            WorkOrderNo = "非工单",
+            TagNo = "BACKFILL-SKIP-DEFORM",
+            ProductionType = ProductionType.RoughTube,
+            ManufacturingItem = OrderMatch.Order,
+            PlantGrade = "20#",
+            Specification = "219×8",
+            OpeningDate = openingDate,
+            DeliveryState = DeliveryState.SolutionAnnealedAndPickled,
+            ManufacturingStatus = DeliveryState.SolutionAnnealedAndPickled,
+            MaterialName = PipeManufacturingType.SeamlessPipe,
+            LengthStatus = LengthStatus.NonFixed,
+            TotalWeight = 1000m,
+            ProductionRatio = 1,
+            SourcePlantGrade = "20#",
+            SourceSpecification = "219×8",
+            SourceLengthStatus = LengthStatus.NonFixed,
+            InputWeight = 1200m,
+            InputQuantity = 100,
+            ProcessGroups = new List<CreateProcessGroupRequest>
+            {
+                // 缺失模式（变形类冷拔）：主工段「冷拔」故意排第 2 位，验证补主工段而非第 1 个工段
+                new() { ProcessName = ProcessKeys.ColdDraw, ManufacturingSpec = "219×8", EndCutting = 1, ColdDraw = 2 },
+                new() { ProcessName = ProcessKeys.ColdRoll60, ManufacturingSpec = "219×8", ColdRolling = 1 },
+                new() { ProcessName = ProcessKeys.ColdRoll30, ManufacturingSpec = "219×8", ColdRolling = 1 }
+            }
+        });
+
+        var pgs = await ctx.ProcessGroups.Where(p => p.ProductionBatchId == batch.Id)
+            .OrderBy(p => p.SequenceNumber).ToListAsync();
+        pgs.Should().HaveCount(3);
+        var saved = await ctx.ProductionBatches.SingleAsync(b => b.Id == batch.Id);
+
+        // 模式2、模式3 有记录（08-10）；模式1（冷拔）无任何记录
+        var execDate = new DateTime(2026, 8, 10);
+        ctx.ProductionRecords.AddRange(
+            new ProductionRecord
+            {
+                ProductionBatchId = batch.Id, ProcessGroupId = pgs[1].Id, ProcessName = pgs[1].ProcessName,
+                SectionName = SectionKeys.ColdRolling, SequenceNumber = 1, ExecDate = execDate
+            },
+            new ProductionRecord
+            {
+                ProductionBatchId = batch.Id, ProcessGroupId = pgs[2].Id, ProcessName = pgs[2].ProcessName,
+                SectionName = SectionKeys.ColdRolling, SequenceNumber = 1, ExecDate = execDate
+            });
+        await ctx.SaveChangesAsync();
+
+        // 预演：返回候选但不写库
+        var preview = await svc.VirtualBackfillFlowJudgmentAsync(dryRun: true);
+        preview.DryRun.Should().BeTrue();
+        preview.InsertedCount.Should().Be(0);
+        preview.Items.Should().ContainSingle();
+        var item = preview.Items.Single();
+        item.ProductionBatchId.Should().Be(batch.Id);
+        item.ProductionBatchNo.Should().Be(saved.ProductionBatchNo);
+        item.ProcessGroupId.Should().Be(pgs[0].Id);
+        item.ModeSequence.Should().Be(1);
+        item.ProcessName.Should().Be("冷拔");
+        item.ReasonType.Should().Be("缺生产模式");
+        item.SectionName.Should().Be(SectionKeys.ColdDraw);
+        item.SectionNameDisplay.Should().Be("冷拔");
+        item.SequenceNumber.Should().Be(2);
+        item.ExecDate.Should().Be(openingDate.Date);
+        item.Quantity.Should().Be(100);
+        item.Weight.Should().Be(1200m);
+        (await ctx.ProductionRecords.CountAsync(r => r.ProductionBatchId == batch.Id)).Should().Be(2);
+
+        // 执行
+        var executed = await svc.VirtualBackfillFlowJudgmentAsync(dryRun: false);
+        executed.DryRun.Should().BeFalse();
+        executed.InsertedCount.Should().Be(1);
+        executed.Items.Should().HaveCount(1);
+        executed.Warnings.Should().BeEmpty();
+
+        var inserted = await ctx.ProductionRecords.SingleAsync(r => r.Remark == "虚拟补账");
+        inserted.ProductionBatchId.Should().Be(batch.Id);
+        inserted.ProcessGroupId.Should().Be(pgs[0].Id);
+        inserted.ProcessName.Should().Be(pgs[0].ProcessName);
+        inserted.ManufacturingSpec.Should().Be("219×8");
+        inserted.SectionName.Should().Be(SectionKeys.ColdDraw);
+        inserted.SequenceNumber.Should().Be(2);
+        inserted.ExecDate.Should().Be(openingDate.Date);
+        inserted.Quantity.Should().Be(100);
+        inserted.Weight.Should().Be(1200m);
+        inserted.ProductStatus.Should().Be(ProductStatuses.Finished);
+        inserted.ProductionBatchNo.Should().Be(saved.ProductionBatchNo);
+        inserted.TagNo.Should().Be("BACKFILL-SKIP-DEFORM");
+        inserted.PlantGrade.Should().Be("20#");
+        inserted.DataSource.Should().Be(DataSourceKeys.Manual);
+        inserted.Operator.Should().Be("系统");
+        inserted.EquipmentName.Should().BeNull();
+        inserted.Shift.Should().BeNull();
+
+        // 只补内部生产记录，不补工段委外
+        (await ctx.SectionOutsources.CountAsync(o => o.ProductionBatchId == batch.Id)).Should().Be(0);
+
+        // 刷新链路：批次跟踪字段 + 工单执行读模型 + 用料计划总览
+        prodRecordMock.Verify(x => x.BatchUpdateBatchTrackingAsync(
+            It.Is<ICollection<int>>(ids => ids.Contains(batch.Id))), Times.Once);
+        workOrderExecMock.Verify(x => x.RefreshAllAsync(), Times.Once);
+        listSummaryMock.Verify(x => x.RefreshAllAsync(), Times.Once);
+
+        // 执行后流转判定恢复正常；再次预演为空（幂等）
+        var paged = await svc.GetPagedAsync(new BatchQueryParams { PageIndex = 1, PageSize = 20, Keyword = "BACKFILL-SKIP-DEFORM" });
+        paged.Items.Should().ContainSingle();
+        paged.Items.Single().FlowJudgment.Should().Be(ProductionFlowKeys.Normal);
+        paged.Items.Single().FlowJudgmentReason.Should().BeNull();
+
+        var second = await svc.VirtualBackfillFlowJudgmentAsync(dryRun: true);
+        second.Items.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// 虚拟补账 规则2（缺生产模式，非变形类）：补该生产模式第 1 个工段（按工段序号升序），日期 = 开卡日期。
+    /// </summary>
+    [Fact]
+    public async Task VirtualBackfillFlowJudgmentAsync_缺生产模式_非变形类补第1个工段()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var openingDate = new DateTime(2026, 8, 6);
+        var batch = await svc.CreateAsync(new CreateProductionBatchRequest
+        {
+            WorkOrderNo = "非工单",
+            TagNo = "BACKFILL-SKIP-NORMAL",
+            ProductionType = ProductionType.RoughTube,
+            ManufacturingItem = OrderMatch.Order,
+            PlantGrade = "20#",
+            Specification = "219×8",
+            OpeningDate = openingDate,
+            DeliveryState = DeliveryState.SolutionAnnealedAndPickled,
+            ManufacturingStatus = DeliveryState.SolutionAnnealedAndPickled,
+            MaterialName = PipeManufacturingType.SeamlessPipe,
+            LengthStatus = LengthStatus.NonFixed,
+            TotalWeight = 1000m,
+            ProductionRatio = 1,
+            SourcePlantGrade = "20#",
+            SourceSpecification = "219×8",
+            SourceLengthStatus = LengthStatus.NonFixed,
+            InputWeight = 1200m,
+            InputQuantity = 100,
+            ProcessGroups = new List<CreateProcessGroupRequest>
+            {
+                // 荒管处理在测试配置中无主工段映射（非变形类），含两个工段：去油(1) / 外抛(2)
+                new() { ProcessName = ProcessKeys.RoughTubeProcessing, ManufacturingSpec = "219×8", Degrease = 1, OuterPolish = 2 },
+                new() { ProcessName = ProcessKeys.ColdRoll60, ManufacturingSpec = "219×8", ColdRolling = 1 }
+            }
+        });
+
+        var pgs = await ctx.ProcessGroups.Where(p => p.ProductionBatchId == batch.Id)
+            .OrderBy(p => p.SequenceNumber).ToListAsync();
+        pgs.Should().HaveCount(2);
+
+        // 模式2 有记录；模式1（荒管处理）无任何记录
+        ctx.ProductionRecords.Add(new ProductionRecord
+        {
+            ProductionBatchId = batch.Id, ProcessGroupId = pgs[1].Id, ProcessName = pgs[1].ProcessName,
+            SectionName = SectionKeys.ColdRolling, SequenceNumber = 1, ExecDate = new DateTime(2026, 8, 10)
+        });
+        await ctx.SaveChangesAsync();
+
+        var preview = await svc.VirtualBackfillFlowJudgmentAsync(dryRun: true);
+        preview.Items.Should().ContainSingle();
+        var item = preview.Items.Single();
+        item.ProcessGroupId.Should().Be(pgs[0].Id);
+        item.ProcessName.Should().Be("荒管处理");
+        item.ReasonType.Should().Be("缺生产模式");
+        item.SectionName.Should().Be(SectionKeys.Degrease);
+        item.SectionNameDisplay.Should().Be("去油");
+        item.SequenceNumber.Should().Be(1);
+        item.ExecDate.Should().Be(openingDate.Date);
+    }
+
+    /// <summary>
+    /// 虚拟补账 规则3（变形类无主工段）：补主工段生产记录，日期取「同一生产模式内主工段之后工段」的最近日期
+    /// （不跨到后续生产模式）；执行后流转判定恢复正常、再次预演为空。
+    /// </summary>
+    [Fact]
+    public async Task VirtualBackfillFlowJudgmentAsync_缺主工段_取同模式下游最近日期()
+    {
+        var ctx = CreateDbContext();
+        var prodRecordMock = new Mock<IProductionRecordService>();
+        var workOrderExecMock = new Mock<IWorkOrderExecutionService>();
+        var svc = CreateService(ctx, prodRecordMock, workOrderExecMock);
+
+        var openingDate = new DateTime(2026, 8, 5);
+        var batch = await svc.CreateAsync(new CreateProductionBatchRequest
+        {
+            WorkOrderNo = "非工单",
+            TagNo = "BACKFILL-NO-MAIN",
+            ProductionType = ProductionType.RoughTube,
+            ManufacturingItem = OrderMatch.Order,
+            PlantGrade = "20#",
+            Specification = "219×8",
+            OpeningDate = openingDate,
+            DeliveryState = DeliveryState.SolutionAnnealedAndPickled,
+            ManufacturingStatus = DeliveryState.SolutionAnnealedAndPickled,
+            MaterialName = PipeManufacturingType.SeamlessPipe,
+            LengthStatus = LengthStatus.NonFixed,
+            TotalWeight = 1000m,
+            ProductionRatio = 1,
+            SourcePlantGrade = "20#",
+            SourceSpecification = "219×8",
+            SourceLengthStatus = LengthStatus.NonFixed,
+            InputWeight = 1200m,
+            InputQuantity = 100,
+            ProcessGroups = new List<CreateProcessGroupRequest>
+            {
+                new() { ProcessName = ProcessKeys.ColdDraw, ManufacturingSpec = "219×8", ColdDraw = 1, EndCutting = 2 }
+            }
+        });
+
+        var pg = await ctx.ProcessGroups.SingleAsync(p => p.ProductionBatchId == batch.Id);
+
+        // 只有「定尺」生产记录（08-10），缺主工段「冷拔」记录
+        ctx.ProductionRecords.Add(new ProductionRecord
+        {
+            ProductionBatchId = batch.Id, ProcessGroupId = pg.Id, ProcessName = pg.ProcessName,
+            SectionName = SectionKeys.EndCutting, SequenceNumber = 2, ExecDate = new DateTime(2026, 8, 10)
+        });
+        await ctx.SaveChangesAsync();
+
+        // 补账前判疑问
+        var before = await svc.GetPagedAsync(new BatchQueryParams { PageIndex = 1, PageSize = 20, Keyword = "BACKFILL-NO-MAIN" });
+        before.Items.Single().FlowJudgment.Should().Be(ProductionFlowKeys.Doubt);
+
+        var preview = await svc.VirtualBackfillFlowJudgmentAsync(dryRun: true);
+        preview.Items.Should().ContainSingle();
+        var item = preview.Items.Single();
+        item.ReasonType.Should().Be("缺主工段");
+        item.SectionName.Should().Be(SectionKeys.ColdDraw);
+        item.SectionNameDisplay.Should().Be("冷拔");
+        item.SequenceNumber.Should().Be(1);
+        item.ExecDate.Should().Be(new DateTime(2026, 8, 10));
+        item.ProcessName.Should().Be("冷拔");
+        (await ctx.ProductionRecords.CountAsync(r => r.ProductionBatchId == batch.Id)).Should().Be(1);
+
+        var executed = await svc.VirtualBackfillFlowJudgmentAsync(dryRun: false);
+        executed.InsertedCount.Should().Be(1);
+        executed.Warnings.Should().BeEmpty();
+
+        var inserted = await ctx.ProductionRecords.SingleAsync(r => r.Remark == "虚拟补账");
+        inserted.SectionName.Should().Be(SectionKeys.ColdDraw);
+        inserted.SequenceNumber.Should().Be(1);
+        inserted.ExecDate.Should().Be(new DateTime(2026, 8, 10));
+        (await ctx.SectionOutsources.CountAsync(o => o.ProductionBatchId == batch.Id)).Should().Be(0);
+
+        var after = await svc.GetPagedAsync(new BatchQueryParams { PageIndex = 1, PageSize = 20, Keyword = "BACKFILL-NO-MAIN" });
+        after.Items.Single().FlowJudgment.Should().Be(ProductionFlowKeys.Normal);
+        after.Items.Single().FlowJudgmentReason.Should().BeNull();
+
+        var second = await svc.VirtualBackfillFlowJudgmentAsync(dryRun: true);
+        second.Items.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// 虚拟补账 规则3 日期回退：同模式内主工段之后无任何工段证据时，回退「同模式最大证据日期」。
+    /// 构造：冷拔模式工段顺序 表检(1) → 冷拔(2)，仅有一条「表检」检验记录(08-08) → 补「冷拔」取 08-08。
+    /// </summary>
+    [Fact]
+    public async Task VirtualBackfillFlowJudgmentAsync_缺主工段_无下游证据回退同模式最大证据日期()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var batch = await svc.CreateAsync(new CreateProductionBatchRequest
+        {
+            WorkOrderNo = "非工单",
+            TagNo = "BACKFILL-NO-DOWNSTREAM",
+            ProductionType = ProductionType.RoughTube,
+            ManufacturingItem = OrderMatch.Order,
+            PlantGrade = "20#",
+            Specification = "219×8",
+            OpeningDate = new DateTime(2026, 8, 5),
+            DeliveryState = DeliveryState.SolutionAnnealedAndPickled,
+            ManufacturingStatus = DeliveryState.SolutionAnnealedAndPickled,
+            MaterialName = PipeManufacturingType.SeamlessPipe,
+            LengthStatus = LengthStatus.NonFixed,
+            TotalWeight = 1000m,
+            ProductionRatio = 1,
+            SourcePlantGrade = "20#",
+            SourceSpecification = "219×8",
+            SourceLengthStatus = LengthStatus.NonFixed,
+            InputWeight = 1200m,
+            InputQuantity = 100,
+            ProcessGroups = new List<CreateProcessGroupRequest>
+            {
+                new() { ProcessName = ProcessKeys.ColdDraw, ManufacturingSpec = "219×8", Inspection = 1, ColdDraw = 2 }
+            }
+        });
+
+        var pg = await ctx.ProcessGroups.SingleAsync(p => p.ProductionBatchId == batch.Id);
+
+        // 仅「表检」检验记录（08-08，主工段之前），无主工段生产记录、无下游工段证据
+        ctx.QualityInspectionRecords.Add(new QualityInspectionRecord
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = pg.Id,
+            ProcessName = pg.ProcessName,
+            ManufacturingSpec = pg.ManufacturingSpec,
+            SectionName = SectionKeys.Inspection,
+            SequenceNumber = 1,
+            InspectionDate = new DateTime(2026, 8, 8),
+            Quantity = 100,
+            DefectTotalQuantity = 0
+        });
+        await ctx.SaveChangesAsync();
+
+        var preview = await svc.VirtualBackfillFlowJudgmentAsync(dryRun: true);
+        preview.Items.Should().ContainSingle();
+        var item = preview.Items.Single();
+        item.ReasonType.Should().Be("缺主工段");
+        item.SectionName.Should().Be(SectionKeys.ColdDraw);
+        item.SequenceNumber.Should().Be(2);
+        // 无下游证据 → 回退同模式最大证据日期（表检 08-08），而非开卡日期 08-05
+        item.ExecDate.Should().Be(new DateTime(2026, 8, 8));
+    }
+
+    /// <summary>
+    /// 虚拟补账 强制完成批次跳过：人控短路（流转判定视为正常、不产生任何补账候选、不写库）。
+    /// </summary>
+    [Fact]
+    public async Task VirtualBackfillFlowJudgmentAsync_强制完成批次跳过()
+    {
+        var ctx = CreateDbContext();
+        var prodRecordMock = new Mock<IProductionRecordService>();
+        var svc = CreateService(ctx, prodRecordMock);
+
+        var batch = await svc.CreateAsync(new CreateProductionBatchRequest
+        {
+            WorkOrderNo = "非工单",
+            TagNo = "BACKFILL-FORCE-DONE",
+            ProductionType = ProductionType.RoughTube,
+            ManufacturingItem = OrderMatch.Order,
+            PlantGrade = "20#",
+            Specification = "219×8",
+            OpeningDate = new DateTime(2026, 8, 5),
+            DeliveryState = DeliveryState.SolutionAnnealedAndPickled,
+            ManufacturingStatus = DeliveryState.SolutionAnnealedAndPickled,
+            MaterialName = PipeManufacturingType.SeamlessPipe,
+            LengthStatus = LengthStatus.NonFixed,
+            TotalWeight = 1000m,
+            ProductionRatio = 1,
+            SourcePlantGrade = "20#",
+            SourceSpecification = "219×8",
+            SourceLengthStatus = LengthStatus.NonFixed,
+            InputWeight = 1200m,
+            InputQuantity = 100,
+            ProcessGroups = new List<CreateProcessGroupRequest>
+            {
+                new() { ProcessName = ProcessKeys.ColdDraw, ManufacturingSpec = "219×8", ColdDraw = 1, EndCutting = 2 }
+            }
+        });
+
+        var pg = await ctx.ProcessGroups.SingleAsync(p => p.ProductionBatchId == batch.Id);
+        ctx.ProductionRecords.Add(new ProductionRecord
+        {
+            ProductionBatchId = batch.Id, ProcessGroupId = pg.Id, ProcessName = pg.ProcessName,
+            SectionName = SectionKeys.EndCutting, SequenceNumber = 2, ExecDate = new DateTime(2026, 8, 10)
+        });
+        var saved = await ctx.ProductionBatches.SingleAsync(b => b.Id == batch.Id);
+        saved.IsForceCompleted = true;
+        await ctx.SaveChangesAsync();
+
+        var preview = await svc.VirtualBackfillFlowJudgmentAsync(dryRun: true);
+        preview.Items.Should().BeEmpty();
+        preview.Warnings.Should().BeEmpty();
+
+        var executed = await svc.VirtualBackfillFlowJudgmentAsync(dryRun: false);
+        executed.InsertedCount.Should().Be(0);
+        (await ctx.ProductionRecords.CountAsync(r => r.ProductionBatchId == batch.Id)).Should().Be(1);
+        prodRecordMock.Verify(x => x.BatchUpdateBatchTrackingAsync(It.IsAny<ICollection<int>>()), Times.Never);
     }
 
     #region 制造状态 / 制态附录 业务规则（CreateAsync）

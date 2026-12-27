@@ -83,7 +83,7 @@
                         </div>
                     }
                     <div style="display:flex; flex-direction:column; flex:1 1 160px; min-width:0;">
-                        <!-- 源生产批号已改为「编号拆分」来源行溯源，不再手工录入，此处仅作历史值展示；拆分模式固定显示为原批次号 -->
+                        <!-- 源生产批号已改为「编号拆分」来源行溯源，不再手工录入，此处仅作历史值展示；拆分模式固定显示为原生产批号 -->
                         <span style="font-size:12px; line-height:1.5; color:var(--mud-palette-text-secondary); margin-bottom:2px;">源生产批号</span>
                         <MudTextField T="string" Value="@(_isSplitMode ? originalBatch.ProductionBatchNo : request.SourceProductionNo)" Disabled="true" Dense="true" Variant="Variant.Outlined" Size="Size.Small" FullWidth="true" />
                     </div>
@@ -692,6 +692,10 @@
                         <MudTextField T="string" @bind-Value="request.TagNo" Dense="true" Variant="Variant.Outlined" Size="Size.Small" FullWidth="true" />
                     </div>
                     <div style="display:flex; flex-direction:column; flex:1 1 160px; min-width:0;">
+                        <span style="font-size:12px; line-height:1.5; color:var(--mud-palette-text-secondary); margin-bottom:2px;">开卡日期</span>
+                        <MudTextField T="string" @bind-Value="editOpeningDateStr" Placeholder="yyyy-MM-dd" Dense="true" Variant="Variant.Outlined" Size="Size.Small" FullWidth="true" />
+                    </div>
+                    <div style="display:flex; flex-direction:column; flex:1 1 160px; min-width:0;">
                         <span style="font-size:12px; line-height:1.5; color:var(--mud-palette-text-secondary); margin-bottom:2px;">生产类型</span>
                         <MudSelect T="ProductionType" @bind-Value="formProductionType" Dense="true" Variant="Variant.Outlined" Size="Size.Small" FullWidth="true">
                             @foreach (var opt in DisplayHelper.GetEnumOptions<ProductionType>())
@@ -734,17 +738,19 @@
                         <span style="font-size:12px; line-height:1.5; color:var(--mud-palette-text-secondary); margin-bottom:2px;">制成倍数</span>
                         <MudNumericField T="int?" @bind-Value="request.ProductionRatio" Dense="true" Variant="Variant.Outlined" Size="Size.Small" HideSpinButtons="true" FullWidth="true" Min="0" />
                     </div>
-                    <div style="display:flex; flex-direction:column; flex:1 1 240px; min-width:0;">
-                        <span style="font-size:12px; line-height:1.5; color:var(--mud-palette-text-secondary); margin-bottom:2px;">备注</span>
-                        <MudTextField T="string" @bind-Value="request.Remark" Dense="true" Variant="Variant.Outlined" Size="Size.Small" FullWidth="true" />
-                    </div>
-                    <div style="display:flex; flex-direction:column; flex:1 1 240px; min-width:0;">
-                        <span style="font-size:12px; line-height:1.5; color:var(--mud-palette-text-secondary); margin-bottom:2px;">备注2</span>
-                        <MudTextField T="string" @bind-Value="request.Remark2" Dense="true" Variant="Variant.Outlined" Size="Size.Small" FullWidth="true" />
-                    </div>
-                    <div style="display:flex; flex-direction:column; flex:1 1 240px; min-width:0;">
-                        <span style="font-size:12px; line-height:1.5; color:var(--mud-palette-text-secondary); margin-bottom:2px;">备注3</span>
-                        <MudTextField T="string" @bind-Value="request.Remark3" Dense="true" Variant="Variant.Outlined" Size="Size.Small" FullWidth="true" />
+                    <div style="display:flex; flex-wrap:wrap; gap:4px 10px; flex:1 1 100%;">
+                        <div style="display:flex; flex-direction:column; flex:1 1 240px; min-width:0;">
+                            <span style="font-size:12px; line-height:1.5; color:var(--mud-palette-text-secondary); margin-bottom:2px;">备注</span>
+                            <MudTextField T="string" @bind-Value="request.Remark" Dense="true" Variant="Variant.Outlined" Size="Size.Small" FullWidth="true" />
+                        </div>
+                        <div style="display:flex; flex-direction:column; flex:1 1 240px; min-width:0;">
+                            <span style="font-size:12px; line-height:1.5; color:var(--mud-palette-text-secondary); margin-bottom:2px;">备注2</span>
+                            <MudTextField T="string" @bind-Value="request.Remark2" Dense="true" Variant="Variant.Outlined" Size="Size.Small" FullWidth="true" />
+                        </div>
+                        <div style="display:flex; flex-direction:column; flex:1 1 240px; min-width:0;">
+                            <span style="font-size:12px; line-height:1.5; color:var(--mud-palette-text-secondary); margin-bottom:2px;">备注3</span>
+                            <MudTextField T="string" @bind-Value="request.Remark3" Dense="true" Variant="Variant.Outlined" Size="Size.Small" FullWidth="true" />
+                        </div>
                     </div>
                 </div>
             </MudCardContent>
@@ -1002,6 +1008,17 @@
     private bool _copyBatchLoading;
 
     // ========== 工单日期辅助 ==========
+    private string? editOpeningDateStr
+    {
+        get => request.OpeningDate?.ToString("yyyy-MM-dd");
+        set
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                request.OpeningDate = null;
+            else if (DateTime.TryParse(value, out var dt))
+                request.OpeningDate = dt.Date;
+        }
+    }
     private string? editSignDateStr
     {
         get => request.SignDate is DateTime d && d.Year > 1900 ? d.ToString("yyyy-MM-dd") : null;
@@ -1119,8 +1136,6 @@
 
     private bool _hasSourceInventoryBatchNo => !string.IsNullOrEmpty(request.SourceInventoryBatchNo);
 
-    // ========== 可用批次（仅用于初始化同步） ==========
-    private List<AvailableBatchDto> availableBatches = new();
     private bool workOrderLoading;
     private bool lastBatchLoading;
 
@@ -1221,7 +1236,6 @@
         await Task.WhenAll(
             LoadDataAsync(),
             LoadAppendixOptionsAsync(),
-            LoadAvailableBatchesAsync(),
             InitWorkOrderColumnsAsync(),
             InitTechReqColumnsAsync(),
             InitProcessGroupColumnsAsync(),
@@ -1307,6 +1321,7 @@
 
         // 基础信息
         request.TagNo = originalBatch.TagNo;
+        request.OpeningDate = originalBatch.OpeningDate;
         request.ProductionType = originalBatch.ProductionType;
         request.ManufacturingItem = originalBatch.ManufacturingItem;
         request.ManufacturingStatusAppendix = originalBatch.ManufacturingStatusAppendix;
@@ -1463,19 +1478,6 @@
     }
 
     // ========== 投料信息填充 ==========
-
-    private async Task LoadAvailableBatchesAsync()
-    {
-        try
-        {
-            var result = await BatchService.GetAvailableBatchesAsync();
-            if (result.Success && result.Data != null)
-                availableBatches = result.Data;
-        }
-        catch
-        {
-        }
-    }
 
     private void FillFromWarehouse()
     {
@@ -2552,6 +2554,9 @@
         // 制成倍数必须大于0
         if (effectiveProductionRatio <= 0)
             errors.Add("制成倍数必须大于0");
+        // 开卡日期必填（不可清空）
+        if (request.OpeningDate == null)
+            errors.Add("开卡日期不能为空或格式无效（应为 yyyy-MM-dd）");
         if (string.IsNullOrWhiteSpace(effectiveSourceGrade))
             errors.Add("投料信息：工厂牌号不能为空");
         if (string.IsNullOrWhiteSpace(effectiveSourceSpec))
@@ -2799,7 +2804,7 @@
             && splitNo[prefix.Length] >= 'A' && splitNo[prefix.Length] <= 'Z';
         if (!validFormat)
         {
-            Snackbar.Add($"拆分生产批号必须为原批次号「{prefix}」后加单个大写字母（A-Z）", Severity.Warning);
+            Snackbar.Add($"拆分生产批号必须为原生产批号「{prefix}」后加单个大写字母（A-Z）", Severity.Warning);
             return;
         }
         if (request.InputQuantity == null || request.InputQuantity <= 0)
@@ -2810,6 +2815,11 @@
         if (request.InputWeight == null || request.InputWeight <= 0)
         {
             Snackbar.Add("拆分批次领料重量必须大于0", Severity.Warning);
+            return;
+        }
+        if (request.OpeningDate == null)
+        {
+            Snackbar.Add("开卡日期不能为空或格式无效（应为 yyyy-MM-dd）", Severity.Warning);
             return;
         }
 
@@ -2858,6 +2868,7 @@
     private T BuildBatchSaveRequest<T>(T saveRequest) where T : SaveBatchRequest
     {
         saveRequest.TagNo = request.TagNo;
+        saveRequest.OpeningDate = request.OpeningDate;
         saveRequest.ProductionType = request.ProductionType;
         saveRequest.ManufacturingItem = request.ManufacturingItem;
         saveRequest.ManufacturingStatusAppendix = request.ManufacturingStatusAppendix;

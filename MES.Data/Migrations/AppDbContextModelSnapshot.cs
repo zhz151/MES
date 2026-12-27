@@ -902,6 +902,9 @@ namespace MES.Data.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
+                    b.Property<DateTime?>("OpeningDate")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("OtherRequirement")
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");

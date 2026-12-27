@@ -12,6 +12,9 @@ public class SaveBatchRequest
     [MaxLength(50)]
     public string? TagNo { get; set; }
 
+    /// <summary>开卡日期（必填不可清空，传 null 保持原值）</summary>
+    public DateTime? OpeningDate { get; set; }
+
     [MaxLength(500)]
     public string? Remark3 { get; set; }
 

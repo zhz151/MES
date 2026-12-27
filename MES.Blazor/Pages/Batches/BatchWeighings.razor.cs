@@ -631,7 +631,7 @@ public partial class BatchWeighings
                     builder.AddAttribute(2, "Variant", Variant.Outlined);
                     builder.AddAttribute(3, "Size", Size.Small);
                     builder.AddAttribute(4, "CoerceValue", true);
-                    builder.AddAttribute(5, "ResetValueOnEmptyText", false);
+                    builder.AddAttribute(5, "ResetValueOnEmptyText", true);
                     builder.AddAttribute(6, "SearchFuncWithCancel", (Func<string?, CancellationToken, Task<IEnumerable<string>>>)SearchWeighManAsync);
                     builder.AddAttribute(7, "Value", cache.WeighMan);
                     builder.AddAttribute(8, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.WeighMan = v));

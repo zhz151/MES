@@ -13,6 +13,8 @@ public class ProductionBatchDetailDto
     public string ProductionBatchNo { get; set; } = null!;
     public BatchStatus Status { get; set; }
     public string? TagNo { get; set; }
+    /// <summary>开卡日期</summary>
+    public DateTime? OpeningDate { get; set; }
     public ProductionType? ProductionType { get; set; }
     /// <summary>制造物品（批次列为空/非法值时为 null，显示层不得用 default 伪造）</summary>
     public OrderMatch? ManufacturingItem { get; set; }

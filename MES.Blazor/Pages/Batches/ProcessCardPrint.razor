@@ -344,7 +344,7 @@
     // ========== 批次列表列定义（同首页） ==========
 
     /// <summary>列偏好版本键：改默认列显隐/分组后 +1，使旧 localStorage 偏好失效一次以应用新默认</summary>
-    private const string ColumnPrefsVersion = "v2"; // v2：当前规格列移至当前生产模式后（2026-09-09）
+    private const string ColumnPrefsVersion = "v3"; // v3：挂牌号之后新增「开卡日期」列（2026-12-27）；v2：当前规格列移至当前生产模式后（2026-09-09）
 
     private List<ColumnDef> _allColumns = new();
     private List<ColumnDef> _visibleColumns =>
@@ -355,6 +355,7 @@
         // ===== Group 1: 批次基本信息 =====
         new() { Key = "ProductionBatchNo",            Label = "生产批号", SortKey = "productionbatchno", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "批次基本信息" },
         new() { Key = "TagNo",              Label = "挂牌号",   SortKey = "tagno", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "批次基本信息" },
+        new() { Key = "OpeningDate",        Label = "开卡日期", SortKey = "openingdate", FilterType = "date", Width = "60", GroupKey = 1, GroupName = "批次基本信息" },
         new() { Key = "Status",             Label = "状态",     SortKey = "status", FilterType = "enum", Width = "60", GroupKey = 1, GroupName = "批次基本信息",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<BatchStatus>() },
         new() { Key = "ProductionType",     Label = "生产类型", SortKey = "productiontype", FilterType = "enum", Width = "60", GroupKey = 1, GroupName = "批次基本信息",
@@ -430,6 +431,7 @@
         new() { BlockKey = "BatchInfo", Key = "Remark2", Label = "备注2", Visible = true, RowIndex = 1, ColumnIndex = 8, ColumnWeight = 8 },
         new() { BlockKey = "BatchInfo", Key = "Remark3", Label = "备注3", Visible = true, RowIndex = 1, ColumnIndex = 9, ColumnWeight = 8 },
         new() { BlockKey = "BatchInfo", Key = "CreatedBy", Label = "创建人", Visible = false, RowIndex = 1, ColumnIndex = 10, ColumnWeight = 4 },
+        new() { BlockKey = "BatchInfo", Key = "OpeningDate", Label = "开卡日期", Visible = true, RowIndex = 1, ColumnIndex = 23, ColumnWeight = 4 },
         new() { BlockKey = "BatchInfo", Key = "CreatedTime", Label = "创建时间", Visible = false, RowIndex = 1, ColumnIndex = 11, ColumnWeight = 4 },
         // 批次基本信息 行2（全隐藏）
         new() { BlockKey = "BatchInfo", Key = "Status", Label = "状态", Visible = false, RowIndex = 2, ColumnIndex = 12, ColumnWeight = 3 },
@@ -1107,6 +1109,7 @@
     private static string GetColumnValue(ProductionBatchListDto item, string key) => key switch
     {
         "TagNo" => item.TagNo ?? "",
+        "OpeningDate" => item.OpeningDate?.ToString("yyyy-MM-dd") ?? "",
         "WorkOrderNo" => item.WorkOrderNo,
         "SalesOrderNo" => item.SalesOrderNo,
         "ProductionType" => DisplayHelper.GetProductionTypeText(item.ProductionType?.ToString()),

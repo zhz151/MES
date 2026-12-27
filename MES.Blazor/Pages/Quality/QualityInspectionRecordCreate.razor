@@ -1406,7 +1406,7 @@
                 builder.AddAttribute(2, "Variant", Variant.Outlined);
                 builder.AddAttribute(3, "Size", Size.Small);
                 builder.AddAttribute(4, "CoerceValue", true);
-                builder.AddAttribute(5, "ResetValueOnEmptyText", false);
+                builder.AddAttribute(5, "ResetValueOnEmptyText", true);
                 builder.AddAttribute(6, "MaxItems", int.MaxValue);
                 builder.AddAttribute(7, "Class", "compact-input");
                 builder.AddAttribute(8, "SearchFunc", (Func<string?, Task<IEnumerable<string>>>)(kw => SearchEquipmentAsync(r, kw)));

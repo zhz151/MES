@@ -223,11 +223,11 @@ public class BatchService : IBatchService
             }
         }
 
-        // 创建时间（登记日期）范围筛选：To 端含当天（2026-09-09 修复：原 <= to 当日 00:00 会把"至"当天全部排除）
+        // 开卡日期范围筛选：To 端含当天（2026-12-27 由「登记日期 CreatedTime」改为「开卡日期 OpeningDate」，参数名保持不变）
         if (query.StartDateFrom.HasValue)
-            queryable = queryable.Where(b => b.CreatedTime >= query.StartDateFrom.Value);
+            queryable = queryable.Where(b => b.OpeningDate >= query.StartDateFrom.Value);
         if (query.StartDateTo.HasValue)
-            queryable = queryable.Where(b => b.CreatedTime < query.StartDateTo.Value.AddDays(1));
+            queryable = queryable.Where(b => b.OpeningDate < query.StartDateTo.Value.AddDays(1));
 
         // ===== 关联工单状态派生字段筛选（工单关注 ScheduleStage / 执行匹配 ExecutionMatch） =====
         // 非实体属性，ApplyFilters 反射无法处理，需拦截后按关联子查询过滤
@@ -246,6 +246,7 @@ public class BatchService : IBatchService
         }
 
         // 执行匹配：错误=工单关注为"无此工单"，或工单关注为"工单完成"但批次现执行状态≠完成；其余正常
+        // 强制完成批次一律视为正常（与列表显示口径一致）
         var derivedMatchFilter = query.Filters?.FirstOrDefault(f => f.Field.Equals("ExecutionMatch", StringComparison.OrdinalIgnoreCase));
         if (derivedMatchFilter != null && derivedMatchFilter.Operator == "in" && derivedMatchFilter.Values?.Count > 0)
         {
@@ -253,12 +254,38 @@ public class BatchService : IBatchService
             var hasError = derivedMatchFilter.Values.Contains(ExecutionMatchError, StringComparer.Ordinal);
             var hasNormal = derivedMatchFilter.Values.Contains(ProductionFlowKeys.Normal, StringComparer.Ordinal);
             queryable = queryable.Where(b =>
-                (hasError && (
+                (hasError && !b.IsForceCompleted && (
                     (b.WorkOrderNo != NotWorkOrder && !exec.Where(e => e.WorkOrderNo == b.WorkOrderNo).Any())
                     || (b.WorkOrderNo != NotWorkOrder && exec.Where(e => e.WorkOrderNo == b.WorkOrderNo && e.ScheduleStage == 1).Any() && b.Status != BatchStatus.Completed)))
-                || (hasNormal && !(
+                || (hasNormal && (b.IsForceCompleted || !(
                     (b.WorkOrderNo != NotWorkOrder && !exec.Where(e => e.WorkOrderNo == b.WorkOrderNo).Any())
-                    || (b.WorkOrderNo != NotWorkOrder && exec.Where(e => e.WorkOrderNo == b.WorkOrderNo && e.ScheduleStage == 1).Any() && b.Status != BatchStatus.Completed))));
+                    || (b.WorkOrderNo != NotWorkOrder && exec.Where(e => e.WorkOrderNo == b.WorkOrderNo && e.ScheduleStage == 1).Any() && b.Status != BatchStatus.Completed)))));
+        }
+
+        // 支数均衡筛选：强制完成批次一律视为「正常」（与列表显示口径一致）
+        var derivedBalanceFilter = query.Filters?.FirstOrDefault(f => f.Field.Equals("QuantityBalance", StringComparison.OrdinalIgnoreCase));
+        if (derivedBalanceFilter != null && derivedBalanceFilter.Operator == "in" && derivedBalanceFilter.Values?.Count > 0)
+        {
+            query.Filters!.Remove(derivedBalanceFilter);
+            var hasNormal = derivedBalanceFilter.Values.Contains(nameof(BatchQuantityBalanceStatus.Normal), StringComparer.OrdinalIgnoreCase);
+            var hasDoubt = derivedBalanceFilter.Values.Contains(nameof(BatchQuantityBalanceStatus.Doubt), StringComparer.OrdinalIgnoreCase);
+            queryable = queryable.Where(b =>
+                (hasNormal && (b.IsForceCompleted || b.QuantityBalance == BatchQuantityBalanceStatus.Normal))
+                || (hasDoubt && !b.IsForceCompleted && b.QuantityBalance == BatchQuantityBalanceStatus.Doubt));
+        }
+
+        // 是否存疑筛选：强制完成批次一律视为「正常」（与列表显示口径一致）
+        var derivedCutDoubtFilter = query.Filters?.FirstOrDefault(f => f.Field.Equals("CutDoubt", StringComparison.OrdinalIgnoreCase));
+        if (derivedCutDoubtFilter != null && derivedCutDoubtFilter.Operator == "in" && derivedCutDoubtFilter.Values?.Count > 0)
+        {
+            query.Filters!.Remove(derivedCutDoubtFilter);
+            var hasNormal = derivedCutDoubtFilter.Values.Contains(nameof(CutDoubtType.Normal), StringComparer.OrdinalIgnoreCase);
+            var hasMismatch = derivedCutDoubtFilter.Values.Contains(nameof(CutDoubtType.QuantityMismatch), StringComparer.OrdinalIgnoreCase);
+            var hasMissing = derivedCutDoubtFilter.Values.Contains(nameof(CutDoubtType.MissingRecords), StringComparer.OrdinalIgnoreCase);
+            queryable = queryable.Where(b =>
+                (hasNormal && (b.IsForceCompleted || b.CutDoubt == CutDoubtType.Normal))
+                || (hasMismatch && !b.IsForceCompleted && b.CutDoubt == CutDoubtType.QuantityMismatch)
+                || (hasMissing && !b.IsForceCompleted && b.CutDoubt == CutDoubtType.MissingRecords));
         }
 
         // ===== 流转判定派生字段拦截（内存路径，依赖 6 表复杂计算，无法 SQL 下推） =====
@@ -286,14 +313,17 @@ public class BatchService : IBatchService
         }
         else if (!needFlowSort && sortBy.Equals("ExecutionMatch", StringComparison.OrdinalIgnoreCase))
         {
+            // 强制完成批次视为正常（错误档 0 / 正常档 1）
             queryable = query.IsDescending
                 ? queryable.OrderByDescending(b =>
-                    (b.WorkOrderNo != NotWorkOrder && !exec.Where(e => e.WorkOrderNo == b.WorkOrderNo).Any())
-                    || (b.WorkOrderNo != NotWorkOrder && exec.Where(e => e.WorkOrderNo == b.WorkOrderNo && e.ScheduleStage == 1).Any() && b.Status != BatchStatus.Completed)
+                    (!b.IsForceCompleted && (
+                        (b.WorkOrderNo != NotWorkOrder && !exec.Where(e => e.WorkOrderNo == b.WorkOrderNo).Any())
+                        || (b.WorkOrderNo != NotWorkOrder && exec.Where(e => e.WorkOrderNo == b.WorkOrderNo && e.ScheduleStage == 1).Any() && b.Status != BatchStatus.Completed)))
                         ? 0 : 1)
                 : queryable.OrderBy(b =>
-                    (b.WorkOrderNo != NotWorkOrder && !exec.Where(e => e.WorkOrderNo == b.WorkOrderNo).Any())
-                    || (b.WorkOrderNo != NotWorkOrder && exec.Where(e => e.WorkOrderNo == b.WorkOrderNo && e.ScheduleStage == 1).Any() && b.Status != BatchStatus.Completed)
+                    (!b.IsForceCompleted && (
+                        (b.WorkOrderNo != NotWorkOrder && !exec.Where(e => e.WorkOrderNo == b.WorkOrderNo).Any())
+                        || (b.WorkOrderNo != NotWorkOrder && exec.Where(e => e.WorkOrderNo == b.WorkOrderNo && e.ScheduleStage == 1).Any() && b.Status != BatchStatus.Completed)))
                         ? 0 : 1);
         }
         else if (!needFlowSort && sortBy.Equals("manufacturingitem", StringComparison.OrdinalIgnoreCase))
@@ -314,12 +344,13 @@ public class BatchService : IBatchService
             // 内存路径：全量加载 → 批量算流转判定 → 内存筛选 → 内存排序（疑问在前） → 内存分页
             var allItems = await queryable.ToListAsync();
             var flowMap = await BuildFlowJudgmentMapAsync(allItems.Select(b => b.Id).ToList());
+            string FlowJudgmentOf(int id) => flowMap.TryGetValue(id, out var fj) ? fj.Judgment : ProductionFlowKeys.Normal;
 
             if (needFlowFilter)
             {
                 var flowValues = flowFilter!.Values!;
                 allItems = allItems
-                    .Where(b => flowValues.Contains(flowMap.GetValueOrDefault(b.Id, ProductionFlowKeys.Normal), StringComparer.OrdinalIgnoreCase))
+                    .Where(b => flowValues.Contains(FlowJudgmentOf(b.Id), StringComparer.OrdinalIgnoreCase))
                     .ToList();
             }
 
@@ -327,8 +358,8 @@ public class BatchService : IBatchService
             {
                 // 疑问在前（0）正常在后（1），与执行匹配同向；同档按 Id 稳定
                 allItems = query.IsDescending
-                    ? allItems.OrderByDescending(b => flowMap.GetValueOrDefault(b.Id, ProductionFlowKeys.Normal) == ProductionFlowKeys.Doubt ? 0 : 1).ThenByDescending(b => b.Id).ToList()
-                    : allItems.OrderBy(b => flowMap.GetValueOrDefault(b.Id, ProductionFlowKeys.Normal) == ProductionFlowKeys.Doubt ? 0 : 1).ThenBy(b => b.Id).ToList();
+                    ? allItems.OrderByDescending(b => FlowJudgmentOf(b.Id) == ProductionFlowKeys.Doubt ? 0 : 1).ThenByDescending(b => b.Id).ToList()
+                    : allItems.OrderBy(b => FlowJudgmentOf(b.Id) == ProductionFlowKeys.Doubt ? 0 : 1).ThenBy(b => b.Id).ToList();
             }
 
             var totalCountFlow = allItems.Count;
@@ -354,7 +385,7 @@ public class BatchService : IBatchService
         // 关联工单状态映射：一次加载全量 WorkOrderNo→ScheduleStage（避免逐条 N+1；同一工单号摘要仅一条）
         var summaryMap = await LoadScheduleStageMapAsync();
 
-        // 流转判定映射：规则1（日期归因）+ 规则2（序列连续）+ 入库特判，按页面批次一次批量计算
+        // 流转判定映射：规则1（日期归因）+ 规则2（生产模式不跳档）+ 规则3（变形类无主工段）+ 入库特判，按页面批次一次批量计算
         var flowJudgmentMap = await BuildFlowJudgmentMapAsync(items.Select(b => b.Id).ToList());
 
         var mappedItems = MapBatchList(items, summaryMap, flowJudgmentMap);
@@ -369,18 +400,19 @@ public class BatchService : IBatchService
     }
 
     /// <summary>
-    /// 批次列表 DTO 映射：关联工单状态（ScheduleStage/ExecutionMatch）+ 流转判定（FlowJudgment）
+    /// 批次列表 DTO 映射：关联工单状态（ScheduleStage/ExecutionMatch）+ 流转判定（FlowJudgment / FlowJudgmentReason）
     /// </summary>
     private static List<ProductionBatchListDto> MapBatchList(
         IEnumerable<ProductionBatch> items,
         Dictionary<string, int> summaryMap,
-        Dictionary<int, string> flowJudgmentMap)
+        Dictionary<int, (string Judgment, string? Reason)> flowJudgmentMap)
     {
         return items.Select(b => new ProductionBatchListDto
         {
             Id = b.Id,
             ProductionBatchNo = b.ProductionBatchNo,
             TagNo = b.TagNo,
+            OpeningDate = b.OpeningDate,
             CreatedTime = b.CreatedTime,
             UpdatedTime = b.UpdatedTime,
             WorkOrderNo = b.WorkOrderNo,
@@ -442,7 +474,8 @@ public class BatchService : IBatchService
             ProcessInspectionDefectQty = b.ProcessInspectionDefectQty,
             CutQuantity = b.CutQuantity,
             UncutRemainderRemark = b.UncutRemainderRemark,
-            CutDoubt = b.CutDoubt,
+            // 强制完成：人控短路，是否存疑一律视为「正常」
+            CutDoubt = b.IsForceCompleted ? CutDoubtType.Normal : b.CutDoubt,
             OuterDiameterNegative = b.OuterDiameterNegative,
             OuterDiameterPositive = b.OuterDiameterPositive,
             WallThicknessNegative = b.WallThicknessNegative,
@@ -464,12 +497,19 @@ public class BatchService : IBatchService
             RealtimeTheoreticalOutputWeight = b.RealtimeTheoreticalOutputWeight,
             RealtimeTheoreticalDefectQty = b.RealtimeTheoreticalDefectQty,
             RealtimeTheoreticalDefectWeight = b.RealtimeTheoreticalDefectWeight,
-            QuantityBalance = b.QuantityBalance,
+            // 强制完成：人控短路，支数均衡一律视为「正常」
+            QuantityBalance = b.IsForceCompleted ? BatchQuantityBalanceStatus.Normal : b.QuantityBalance,
             ScheduleStage = b.WorkOrderNo == NotWorkOrder ? null
                 : summaryMap.TryGetValue(b.WorkOrderNo, out var batchStage) ? batchStage : -1,
-            ExecutionMatch = b.WorkOrderNo == NotWorkOrder ? ProductionFlowKeys.Normal
+            // 强制完成：人控短路，执行匹配一律视为「正常」
+            ExecutionMatch = b.IsForceCompleted ? ProductionFlowKeys.Normal
+                : b.WorkOrderNo == NotWorkOrder ? ProductionFlowKeys.Normal
                 : (!summaryMap.TryGetValue(b.WorkOrderNo, out var matchStage) || (matchStage == 1 && b.Status != BatchStatus.Completed)) ? ExecutionMatchError : ProductionFlowKeys.Normal,
-            FlowJudgment = flowJudgmentMap.GetValueOrDefault(b.Id, ProductionFlowKeys.Normal)
+            // 强制完成：人控短路，流转判定一律视为「正常」（原因置空）
+            FlowJudgment = b.IsForceCompleted ? ProductionFlowKeys.Normal
+                : flowJudgmentMap.TryGetValue(b.Id, out var flow) ? flow.Judgment : ProductionFlowKeys.Normal,
+            FlowJudgmentReason = b.IsForceCompleted ? null
+                : flowJudgmentMap.TryGetValue(b.Id, out var flowReason) ? flowReason.Reason : null
         }).ToList();
     }
 
@@ -732,6 +772,8 @@ public class BatchService : IBatchService
             ProductionBatchNo = batchNo,
             Status = BatchStatus.None,
             TagNo = request.TagNo,
+            // 开卡日期（必填不可清空；未传时默认系统当天）
+            OpeningDate = (request.OpeningDate ?? DateTime.Today).Date,
             ProductionType = request.ProductionType?.ToString() ?? "",
             ManufacturingItem = request.ManufacturingItem.Value,
             ProductionRatio = request.ProductionRatio,
@@ -920,6 +962,7 @@ public class BatchService : IBatchService
             ProductionBatchNo = entity.ProductionBatchNo,
             Status = entity.Status,
             TagNo = entity.TagNo,
+            OpeningDate = entity.OpeningDate,
             WorkOrderNo = entity.WorkOrderNo,
             ProcessingOrderNo = entity.ProcessingOrderNo,
             CreatedTime = entity.CreatedTime,
@@ -1064,6 +1107,7 @@ public class BatchService : IBatchService
 
         // 更新可修改字段（所有可空 DTO 字段用 ?? entity.Field 防止空值覆盖）
         entity.TagNo = request.TagNo ?? entity.TagNo;
+        entity.OpeningDate = request.OpeningDate?.Date ?? entity.OpeningDate;
         entity.ProductionType = request.ProductionType?.ToString() ?? entity.ProductionType;
         entity.ManufacturingItem = request.ManufacturingItem ?? entity.ManufacturingItem;
         entity.Remark3 = request.Remark3 ?? entity.Remark3;
@@ -1615,6 +1659,7 @@ public class BatchService : IBatchService
         var oldSalesOrderNo = entity.SalesOrderNo;
 
         entity.TagNo = request.TagNo ?? entity.TagNo;
+        entity.OpeningDate = request.OpeningDate?.Date ?? entity.OpeningDate;
         entity.Remark3 = request.Remark3 ?? entity.Remark3;
         entity.Remark2 = request.Remark2 ?? entity.Remark2;
         entity.ProductionType = request.ProductionType?.ToString() ?? entity.ProductionType;
@@ -2277,14 +2322,14 @@ public class BatchService : IBatchService
         if (source == null)
             throw new BusinessException($"源生产批次不存在 (Id={sourceBatchId})");
 
-        // 批号规则：原批次号 + 单个大写字母（A-Z）
+        // 批号规则：原生产批号 + 单个大写字母（A-Z）
         var splitNo = (request.ProductionBatchNo ?? "").Trim();
         var prefix = source.ProductionBatchNo;
         var validNo = splitNo.Length == prefix.Length + 1
             && splitNo.StartsWith(prefix, StringComparison.Ordinal)
             && splitNo[prefix.Length] >= 'A' && splitNo[prefix.Length] <= 'Z';
         if (!validNo)
-            throw new BusinessException($"拆分生产批号必须为原批次号「{prefix}」后加单个大写字母（A-Z）");
+            throw new BusinessException($"拆分生产批号必须为原生产批号「{prefix}」后加单个大写字母（A-Z）");
         if (await _context.ProductionBatches.AsNoTracking().AnyAsync(b => b.ProductionBatchNo == splitNo))
             throw new BusinessException($"生产批号「{splitNo}」已存在");
 
@@ -2305,6 +2350,7 @@ public class BatchService : IBatchService
             ProductionBatchNo = splitNo,
             Status = BatchStatus.None,
             TagNo = source.TagNo,
+            OpeningDate = source.OpeningDate,
             ProductionType = source.ProductionType,
             ManufacturingItem = source.ManufacturingItem,
             ProductionRatio = source.ProductionRatio,
@@ -2384,6 +2430,7 @@ public class BatchService : IBatchService
 
         // ===== 请求字段覆盖（语义同 SaveAllAsync 头部覆盖：null = 保留原批次值） =====
         child.TagNo = request.TagNo ?? child.TagNo;
+        child.OpeningDate = request.OpeningDate?.Date ?? child.OpeningDate;
         child.Remark3 = request.Remark3 ?? child.Remark3;
         child.Remark2 = request.Remark2 ?? child.Remark2;
         child.ProductionType = request.ProductionType?.ToString() ?? child.ProductionType;
@@ -2651,6 +2698,7 @@ public class BatchService : IBatchService
             ProductionBatchNo = child.ProductionBatchNo,
             Status = child.Status,
             TagNo = child.TagNo,
+            OpeningDate = child.OpeningDate,
             WorkOrderNo = child.WorkOrderNo,
             ProcessingOrderNo = child.ProcessingOrderNo,
             CreatedTime = child.CreatedTime,
@@ -3146,6 +3194,7 @@ public class BatchService : IBatchService
         {
             new() { Key = "ProductionBatchNo", Label = "生产批号" },
             new() { Key = "TagNo", Label = "挂牌号" },
+            new() { Key = "OpeningDate", Label = "开卡日期" },
             new() { Key = "CreatedTime", Label = "创建时间" },
             new() { Key = "WorkOrderNo", Label = "工单号" },
             new() { Key = "SalesOrderNo", Label = "订单号" },
@@ -3168,6 +3217,7 @@ public class BatchService : IBatchService
             {
                 ["ProductionBatchNo"] = entity.ProductionBatchNo,
                 ["TagNo"] = entity.TagNo ?? "",
+                ["OpeningDate"] = entity.OpeningDate?.ToString("yyyy-MM-dd") ?? "",
                 ["CreatedTime"] = entity.CreatedTime,
                 ["WorkOrderNo"] = entity.WorkOrderNo,
                 ["SalesOrderNo"] = entity.SalesOrderNo,
@@ -3211,6 +3261,18 @@ public class BatchService : IBatchService
     }
 
     /// <summary>
+    /// 流转判定原因用生产模式显示名：ProcessGroup.ProcessName 先经 ProcessKeys.ToKey 归一后查配置映射
+    /// （兼容存量中文/别名写法；配置表未命中回退规范中文，再回退原值，保证文案不出现空串）
+    /// </summary>
+    private static string FlowModeDisplayName(string? processName, IReadOnlyDictionary<string, string>? processNameMap)
+    {
+        var pgKey = ProcessKeys.ToKey(processName) ?? processName;
+        if (!string.IsNullOrEmpty(pgKey) && processNameMap != null && processNameMap.TryGetValue(pgKey!, out var cn) && !string.IsNullOrEmpty(cn))
+            return cn;
+        return ProcessKeys.ToChinese(processName) ?? processName ?? "";
+    }
+
+    /// <summary>
     /// 关联工单状态映射源：一次加载全量 WorkOrderNo→ScheduleStage（同一工单号摘要仅一条）
     /// </summary>
     private async Task<Dictionary<string, int>> LoadScheduleStageMapAsync()
@@ -3222,26 +3284,130 @@ public class BatchService : IBatchService
     }
 
     /// <summary>
-    /// 流转判定映射（批次Id → 正常/疑问）。判定规则：
+    /// 流转判定映射（批次Id → (判定, 判定原因)）。判定规则：
     /// 规则1（日期归因一致性）：现最大执行序对应的位置日期（按「日」比较，忽略时刻）≠ 全量max日期 → 疑问；
-    /// 规则2（序列连续性）：最大执行序N存在时，N-1/N-2 两个都缺失 → 疑问（允许缺一个；补位≤0 跳过）；未产 → 正常。
+    /// 规则2（生产模式不跳档，2026-12-27 取代原工段级 N-1/N-2 缺档）：存在严格更靠前的生产模式未执行、
+    /// 其后有生产模式已执行 → 疑问（「已执行」= 该模式有生产记录 / 检验记录(ProcessGroupId 非空) / 被委外区间覆盖 /
+    /// 成品包装记录(该模式含「包装入库」工段且命中最晚包装日)；并列序号不互相前置）；未产 → 正常；
+    /// 规则3（变形类无主工段）：变形类生产模式（冷轧类→冷轧 / 冷拔类→冷拔 / 其它变形类→其它变形，取生产模式配置）
+    /// 有执行记录但主工段既无生产记录也无委外覆盖 → 疑问。
     /// 附加特判：仓库入库为终点覆盖，位置日期=InboundDate；委外按「起始工段→截止工段」区间展开覆盖全部中间工位
     /// （多工段委外时加工实际贯穿区间），区间展开为空则回退截止单点；委外日期口径：已回收取回收日，未回收取发出日；
-    /// 去油/酸洗行已并入生产记录：已出缸取完工日，未出缸取入缸（执行）日。
+    /// 去油/酸洗行已并入生产记录：已出缸取完工日，未出缸取入缸（执行）日；
+    /// 成品包装记录（2026-12-27）：批次生产模式含「包装入库」工段时，取最晚包装日按该工位全局序号参与规则1序号/日期比较
+    /// （与进度跟踪 ComputeBatchTrackingCore 同源：主批号相等或附加批次「；」精确拆分命中）。
+    /// 判定原因（Reason）：仅疑问时有值，多条以「；」拼接，供前端「疑问」Chip 悬停提示。
     /// </summary>
-    private async Task<Dictionary<int, string>> BuildFlowJudgmentMapAsync(List<int> batchIds)
+    private async Task<Dictionary<int, (string Judgment, string? Reason)>> BuildFlowJudgmentMapAsync(List<int> batchIds)
     {
-        var map = new Dictionary<int, string>();
+        var map = new Dictionary<int, (string Judgment, string? Reason)>();
         if (batchIds.Count == 0) return map;
+
+        var evidenceMap = await BuildFlowEvidenceMapAsync(batchIds);
+        foreach (var e in evidenceMap.Values)
+        {
+            // 强制完成：人控短路，流转判定一律视为「正常」（与列表显示口径一致）
+            if (e.IsForceCompleted)
+            {
+                map[e.BatchId] = (ProductionFlowKeys.Normal, null);
+                continue;
+            }
+            var modes = e.Modes
+                .Select(m => (m.SequenceNumber, m.Executed, m.MainSectionMissingWithOther, m.ModeName, m.RequiredSectionName))
+                .ToList();
+            map[e.BatchId] = ComputeFlowJudgment(e.SeqRecords, e.InboundDate, modes);
+        }
+        return map;
+    }
+
+    /// <summary>虚拟补账写入的备注标记（一次性维护入口；幂等：已有该工段记录即不再补）</summary>
+    private const string VirtualBackfillRemark = "虚拟补账";
+
+    /// <summary>虚拟补账写入的操作人（系统自动补录）</summary>
+    private const string VirtualBackfillOperator = "系统";
+
+    /// <summary>流转判定单批证据（内部）：承载流转判定与虚拟补账共享的取数结果</summary>
+    private sealed class FlowBatchEvidence
+    {
+        public int BatchId { get; set; }
+        public string ProductionBatchNo { get; set; } = null!;
+        public string? TagNo { get; set; }
+        public string PlantGrade { get; set; } = null!;
+        public OrderMatch ManufacturingItem { get; set; }
+        public string Specification { get; set; } = null!;
+        public DateTime? OpeningDate { get; set; }
+        public int? InputQuantity { get; set; }
+        public decimal? InputWeight { get; set; }
+        public int? CurrentValidQty { get; set; }
+        public int? CurrentValidWeight { get; set; }
+        public bool IsForceCompleted { get; set; }
+        public List<ProcessGroup> ProcessGroups { get; set; } = new();
+        public Dictionary<(int ProcessGroupId, string SectionKey), int> GlobalSeqMap { get; set; } = new();
+        public List<(int Seq, DateTime Date)> SeqRecords { get; set; } = new();
+        public DateTime? InboundDate { get; set; }
+        public List<FlowModeEvidence> Modes { get; set; } = new();
+        /// <summary>该批已有证据的 (生产模式Id, 工段 Key)：生产记录 / 检验记录 / 委外覆盖 / 成品包装（补账去重用）</summary>
+        public HashSet<(int ProcessGroupId, string SectionKey)> RecordSections { get; set; } = new();
+    }
+
+    /// <summary>流转判定单模式证据（内部）</summary>
+    private sealed class FlowModeEvidence
+    {
+        public int ProcessGroupId { get; set; }
+        public int SequenceNumber { get; set; }
+        public bool Executed { get; set; }
+        public bool MainSectionMissingWithOther { get; set; }
+        public string? ModeName { get; set; }
+        /// <summary>变形类主工段 Key（冷轧类→冷轧 / 冷拔类→冷拔 / 其它变形类→其它变形）；非变形类为 null</summary>
+        public string? RequiredSectionKey { get; set; }
+        /// <summary>变形类主工段显示名</summary>
+        public string? RequiredSectionName { get; set; }
+        /// <summary>该模式内已落证据的工段：(工段 Key, 全局工位号, 日期)</summary>
+        public List<(string SectionKey, int GlobalSeq, DateTime Date)> Evidence { get; set; } = new();
+    }
+
+    /// <summary>工段名归一为稳定 Key（SectionKeys 优先，检验项老枚举名兜底）</summary>
+    private static string NormalizeFlowSectionKey(string? sectionName)
+        => SectionKeys.ToKey(sectionName) ?? InspectionItemDefs.ToSectionKey(sectionName) ?? (sectionName ?? string.Empty);
+
+    /// <summary>
+    /// 流转判定/虚拟补账共享证据加载（分片 1000）：生产记录（含去油/酸洗行）+ 工段委外（区间展开）+
+    /// 全部检验记录 + 仓库入库（含多批号合并入库）+ 成品包装记录，按批次聚合为 <see cref="FlowBatchEvidence"/>。
+    /// </summary>
+    private async Task<Dictionary<int, FlowBatchEvidence>> BuildFlowEvidenceMapAsync(List<int> batchIds)
+    {
+        var map = new Dictionary<int, FlowBatchEvidence>();
+        if (batchIds.Count == 0) return map;
+
+        // 生产模式配置：前置/主工段映射（冷轧类→冷轧 / 冷拔类→冷拔 / 其它变形类→其它变形），
+        // 供规则3判定「变形类模式有执行但主工段缺失」与规则2补主工段（与生产记录前置校验、成检顺序校验同源；服务内已缓存）
+        var sectionPrereqMap = await _processDefService.GetSectionPrerequisiteMapAsync();
+        // 判定原因文案用显示名（配置表为权威）
+        var processNameMap = await _processDefService.GetProcessNameMapAsync();
+        var sectionNameMap = await _sectionNameDisplay.GetSectionNameMapAsync();
 
         foreach (var chunk in batchIds.Chunk(1000))
         {
             var ids = chunk.ToList();
 
-            // 批次元数据：批号 + 制造物品 + 有效重量（用于仓库入库动态匹配）
+            // 批次元数据：批号 + 挂牌号 + 工厂牌号 + 制造物品 + 规格 + 开卡日期 + 投料/有效量 + 强制完成
             var batchMeta = await _context.ProductionBatches.AsNoTracking()
                 .Where(b => ids.Contains(b.Id))
-                .Select(b => new { b.Id, b.ProductionBatchNo, b.ManufacturingItem, b.CurrentValidWeight })
+                .Select(b => new
+                {
+                    b.Id,
+                    b.ProductionBatchNo,
+                    b.TagNo,
+                    b.PlantGrade,
+                    b.ManufacturingItem,
+                    b.Specification,
+                    b.OpeningDate,
+                    b.InputQuantity,
+                    b.InputWeight,
+                    b.CurrentValidQty,
+                    b.CurrentValidWeight,
+                    b.IsForceCompleted
+                })
                 .ToListAsync();
 
             // 0. 生产模式（用于把组内序号换算为跨模式可比的「全局工位号」）
@@ -3325,45 +3491,194 @@ public class BatchService : IBatchService
                 .GroupBy(ib => ib.ProductionBatchNo!, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
 
+            // 6. 成品包装：「包装入库」工位的数据源（与进度跟踪 ComputeBatchTrackingCore 同源、同口径）：
+            //    命中原主批号相等，或附加批次（「；」/「;」分隔）含该生产批号；工位日期取最晚包装日
+            var packagingDateByNo = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+            if (batchNos.Count > 0)
+            {
+                var packagingRows = await _context.FinishedPackagingRecords.AsNoTracking()
+                    .Where(r => (r.ProductionBatchNo != null && batchNos.Contains(r.ProductionBatchNo))
+                                || r.AdditionalBatchNos != null)
+                    .Select(r => new { r.ProductionBatchNo, r.AdditionalBatchNos, r.PackagingDate })
+                    .ToListAsync();
+
+                foreach (var row in packagingRows)
+                {
+                    var matchedNos = new List<string>();
+                    if (!string.IsNullOrWhiteSpace(row.ProductionBatchNo) && batchNoSet.Contains(row.ProductionBatchNo))
+                        matchedNos.Add(row.ProductionBatchNo);
+                    if (!string.IsNullOrWhiteSpace(row.AdditionalBatchNos))
+                    {
+                        foreach (var extra in row.AdditionalBatchNos.Split(new[] { '；', ';' },
+                            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                        {
+                            if (batchNoSet.Contains(extra))
+                                matchedNos.Add(extra);
+                        }
+                    }
+                    foreach (var no in matchedNos)
+                    {
+                        if (!packagingDateByNo.TryGetValue(no, out var prev) || row.PackagingDate > prev)
+                            packagingDateByNo[no] = row.PackagingDate;
+                    }
+                }
+            }
+
             var prodsByBatch = prods.GroupBy(r => r.ProductionBatchId).ToDictionary(g => g.Key, g => g.ToList());
             var outByBatch = outsources.GroupBy(o => o.ProductionBatchId).ToDictionary(g => g.Key, g => g.ToList());
             var inspByBatch = inspections.GroupBy(i => i.ProductionBatchId).ToDictionary(g => g.Key, g => g.ToList());
 
             foreach (var meta in batchMeta)
             {
-                // 生产模式内部工段序号各自从 1 开始 → 统一换算为全局工位号后再比较
                 var pgs = pgsByBatch.GetValueOrDefault(meta.Id) ?? new List<ProcessGroup>();
+                var evidence = new FlowBatchEvidence
+                {
+                    BatchId = meta.Id,
+                    ProductionBatchNo = meta.ProductionBatchNo ?? string.Empty,
+                    TagNo = meta.TagNo,
+                    PlantGrade = meta.PlantGrade,
+                    ManufacturingItem = meta.ManufacturingItem,
+                    Specification = meta.Specification,
+                    OpeningDate = meta.OpeningDate,
+                    InputQuantity = meta.InputQuantity,
+                    InputWeight = meta.InputWeight,
+                    CurrentValidQty = meta.CurrentValidQty,
+                    CurrentValidWeight = meta.CurrentValidWeight,
+                    IsForceCompleted = meta.IsForceCompleted,
+                    ProcessGroups = pgs
+                };
+
+                // 强制完成：人控短路（流转判定视为「正常」、虚拟补账跳过）
+                if (meta.IsForceCompleted)
+                {
+                    map[meta.Id] = evidence;
+                    continue;
+                }
+
+                // 生产模式内部工段序号各自从 1 开始 → 统一换算为全局工位号后再比较
                 var globalSeqMap = pgs.BuildGlobalSectionSequenceMap();
+                evidence.GlobalSeqMap = globalSeqMap;
+                var batchProds = prodsByBatch.GetValueOrDefault(meta.Id) ?? new();
+                var batchOuts = outByBatch.GetValueOrDefault(meta.Id) ?? new();
+                var batchInsps = inspByBatch.GetValueOrDefault(meta.Id) ?? new();
+                var evidenceByPg = new Dictionary<int, List<(string SectionKey, int GlobalSeq, DateTime Date)>>();
+
+                // 记录（生产记录/检验记录/委外覆盖/成品包装）落入证据：登记已有工段（补账去重）+ 同模式工段日期（规则3 取日期）
+                void AddEvidence(int pgId, string? sectionName, DateTime date)
+                {
+                    if (pgId <= 0 || string.IsNullOrWhiteSpace(sectionName)) return;
+                    var key = NormalizeFlowSectionKey(sectionName);
+                    if (string.IsNullOrEmpty(key)) return;
+                    evidence.RecordSections.Add((pgId, key));
+                    if (globalSeqMap.GetGlobalSectionSequence(pgId, sectionName) is not { } seq) return;
+                    if (!evidenceByPg.TryGetValue(pgId, out var list))
+                        evidenceByPg[pgId] = list = new List<(string, int, DateTime)>();
+                    list.Add((key, seq, date));
+                }
+
+                // 成品包装：「包装入库」工位（与进度跟踪 ComputeBatchTrackingCore 同源、同口径）——
+                // 批次生产模式含该工段且在包装记录中命中（主批号相等或附加批次含该批号）才计入，日期取最晚包装日
+                DateTime? packagingDate = null;
+                (int ProcessGroupId, int Sequence)? packingSection = null;
+                if (meta.ProductionBatchNo != null && packagingDateByNo.TryGetValue(meta.ProductionBatchNo, out var packDate))
+                {
+                    packagingDate = packDate;
+                    foreach (var pg in pgs.OrderBy(p => p.SequenceNumber).ThenBy(p => p.Id))
+                    {
+                        if (globalSeqMap.TryGetValue((pg.Id, SectionKeys.Packing), out var packSeq))
+                        {
+                            packingSection = (pg.Id, packSeq);
+                            break;
+                        }
+                    }
+                }
 
                 var seqRecords = new List<(int Seq, DateTime Date)>();
+                var executedPgIds = new HashSet<int>();
+                var coveredSections = new HashSet<(int ProcessGroupId, string SectionKey)>();
                 // CompletedDate 仅去油/酸洗行有值（出缸日）；为空表示仍在浸泡中，回退入缸（执行）日
-                foreach (var r in prodsByBatch.GetValueOrDefault(meta.Id) ?? new())
-                    seqRecords.Add((globalSeqMap.GetGlobalSectionSequence(r.ProcessGroupId, r.SectionName) ?? r.SequenceNumber,
-                        r.CompletedDate ?? r.ExecDate));
-                foreach (var o in outByBatch.GetValueOrDefault(meta.Id) ?? new())
+                foreach (var r in batchProds)
                 {
-                    // 委外区间 [起始工段, 截止工段]：加工贯穿区间内全部工位 → 逐工位落记录，
-                    // 避免「中间工位无记录」被规则2误判为序列断层；区间展开为空时回退截止单点
+                    var recordDate = r.CompletedDate ?? r.ExecDate;
+                    seqRecords.Add((globalSeqMap.GetGlobalSectionSequence(r.ProcessGroupId, r.SectionName) ?? r.SequenceNumber,
+                        recordDate));
+                    executedPgIds.Add(r.ProcessGroupId);
+                    AddEvidence(r.ProcessGroupId, r.SectionName, recordDate);
+                }
+                foreach (var o in batchOuts)
+                {
+                    // 委外区间 [起始工段, 截止工段]：加工贯穿区间内全部工位 → 逐工位落记录并覆盖模式/工段
                     var outsourceDate = o.RecoveryCount > 0 && o.MaxRecoveryDate is { } rd ? rd : o.SendOutDate;
                     var endPgId = o.EndProcessGroupId > 0 ? o.EndProcessGroupId : o.ProcessGroupId;
                     var endSection = string.IsNullOrEmpty(o.EndSectionName) ? o.SectionName : o.EndSectionName;
-                    var range = globalSeqMap.EnumerateSectionRange(
-                        o.ProcessGroupId, o.SectionName, endPgId, endSection);
-                    if (range.Count > 0)
+                    var covered = ProcessModeExecutionHelper.ExpandCoveredSections(
+                        globalSeqMap, o.ProcessGroupId, o.SectionName, o.EndProcessGroupId, o.EndSectionName);
+                    foreach (var (pgId, sectionKey) in covered)
                     {
-                        foreach (var (pgId, sectionKey) in range)
-                            if (globalSeqMap.GetGlobalSectionSequence(pgId, sectionKey) is { } seq)
-                                seqRecords.Add((seq, outsourceDate));
+                        executedPgIds.Add(pgId);
+                        coveredSections.Add((pgId, sectionKey));
+                        if (globalSeqMap.GetGlobalSectionSequence(pgId, sectionKey) is { } seq)
+                            seqRecords.Add((seq, outsourceDate));
+                        AddEvidence(pgId, sectionKey, outsourceDate);
                     }
-                    else
+                    // 兜底：截止工位不在批次映射内（全局序号缺失）时用委外记录自带的截止序号
+                    if (covered.Count == 0 || globalSeqMap.GetGlobalSectionSequence(endPgId, endSection) == null)
                     {
-                        seqRecords.Add((
-                            globalSeqMap.GetGlobalSectionSequence(endPgId, endSection) ?? o.EndSequenceNumber,
-                            outsourceDate));
+                        seqRecords.Add((o.EndSequenceNumber, outsourceDate));
+                        if (covered.Count == 0) AddEvidence(endPgId, endSection, outsourceDate);
                     }
                 }
-                foreach (var i in inspByBatch.GetValueOrDefault(meta.Id) ?? new())
+                foreach (var i in batchInsps)
+                {
                     seqRecords.Add((globalSeqMap.GetGlobalSectionSequence(i.ProcessGroupId ?? 0, i.SectionName) ?? i.SequenceNumber, i.InspectionDate));
+                    if (i.ProcessGroupId is { } inspPgId)
+                    {
+                        executedPgIds.Add(inspPgId);
+                        AddEvidence(inspPgId, i.SectionName, i.InspectionDate);
+                    }
+                }
+                // 成品包装：计入全局序号/日期（规则1）与该模式执行集（规则2/3）+ 已有工段（补账去重）
+                if (packingSection.HasValue && packagingDate.HasValue)
+                {
+                    executedPgIds.Add(packingSection.Value.ProcessGroupId);
+                    seqRecords.Add((packingSection.Value.Sequence, packagingDate.Value));
+                    AddEvidence(packingSection.Value.ProcessGroupId, SectionKeys.Packing, packagingDate.Value);
+                }
+
+                // 生产模式级状态：已执行（任一生产/检验记录或委外覆盖）+ 变形类主工段缺失
+                // （该模式有执行记录，但主工段既无生产记录也无委外覆盖；主工段映射来自生产模式配置）
+                var modes = new List<FlowModeEvidence>(pgs.Count);
+                foreach (var pg in pgs.OrderBy(p => p.SequenceNumber).ThenBy(p => p.Id))
+                {
+                    var executed = executedPgIds.Contains(pg.Id);
+                    var mainMissing = false;
+                    string? requiredSectionKey = null;
+                    string? requiredSectionDisplay = null;
+                    var pgKey = ProcessKeys.ToKey(pg.ProcessName) ?? pg.ProcessName;
+                    if (!string.IsNullOrEmpty(pgKey) && sectionPrereqMap.TryGetValue(pgKey!, out var prereqSection))
+                    {
+                        requiredSectionKey = prereqSection;
+                        requiredSectionDisplay = SectionDisplayText(prereqSection, sectionNameMap);
+                    }
+                    if (executed && requiredSectionKey != null)
+                    {
+                        var hasMain = coveredSections.Contains((pg.Id, requiredSectionKey))
+                            || batchProds.Any(r => r.ProcessGroupId == pg.Id
+                                && string.Equals(SectionKeys.ToKey(r.SectionName) ?? r.SectionName, requiredSectionKey, StringComparison.OrdinalIgnoreCase));
+                        mainMissing = !hasMain;
+                    }
+                    modes.Add(new FlowModeEvidence
+                    {
+                        ProcessGroupId = pg.Id,
+                        SequenceNumber = pg.SequenceNumber,
+                        Executed = executed,
+                        MainSectionMissingWithOther = mainMissing,
+                        ModeName = FlowModeDisplayName(pg.ProcessName, processNameMap),
+                        RequiredSectionKey = requiredSectionKey,
+                        RequiredSectionName = requiredSectionDisplay,
+                        Evidence = evidenceByPg.GetValueOrDefault(pg.Id) ?? new()
+                    });
+                }
 
                 // 入库特判：有效投料>0 时需「成品 + 合格」入库（2026-11-16 阶段 6：制造物品三档均为成品）
                 DateTime? inboundDate = null;
@@ -3376,20 +3691,277 @@ public class BatchService : IBatchService
                         inboundDate = matched.Max(i => i.InboundDate);
                 }
 
-                map[meta.Id] = ComputeFlowJudgment(seqRecords, inboundDate);
+                evidence.SeqRecords = seqRecords;
+                evidence.InboundDate = inboundDate;
+                evidence.Modes = modes;
+                map[meta.Id] = evidence;
             }
         }
         return map;
     }
 
     /// <summary>
-    /// 单批次流转判定（纯内存计算，便于测试）：正常/疑问。入库特判：有入库则位置日期=InboundDate（终点覆盖）。
+    /// 流转判定虚拟补账（一次性维护入口）：针对规则2「跳生产模式」与规则3「变形类无主工段」自动补插内部生产记录
+    /// （Remark="虚拟补账"，不补工段委外；规则1 日期错位不处理，由人工调整）。幂等：候选由库内现有证据实时推导。
     /// </summary>
-    private static string ComputeFlowJudgment(IReadOnlyList<(int Seq, DateTime Date)> seqRecords, DateTime? inboundDate)
+    public async Task<FlowJudgmentBackfillResult> VirtualBackfillFlowJudgmentAsync(bool dryRun = false)
+    {
+        var result = new FlowJudgmentBackfillResult { DryRun = dryRun };
+
+        var sectionPrereqMap = await _processDefService.GetSectionPrerequisiteMapAsync();
+        var sectionNameMap = await _sectionNameDisplay.GetSectionNameMapAsync();
+        var processNameMap = await _processDefService.GetProcessNameMapAsync();
+
+        var batchIds = await _context.ProductionBatches.AsNoTracking()
+            .Where(b => !b.IsForceCompleted)
+            .Select(b => b.Id)
+            .ToListAsync();
+
+        var evidenceMap = await BuildFlowEvidenceMapAsync(batchIds);
+
+        var records = new List<ProductionRecord>();
+        var plannedKeys = new HashSet<(int BatchId, int ProcessGroupId, string SectionKey)>();
+
+        string ModeDisplayOf(FlowBatchEvidence e, FlowModeEvidence mode)
+        {
+            if (!string.IsNullOrEmpty(mode.ModeName)) return mode.ModeName!;
+            var pg = e.ProcessGroups.FirstOrDefault(p => p.Id == mode.ProcessGroupId);
+            return pg != null ? FlowModeDisplayName(pg.ProcessName, processNameMap) : $"第{mode.SequenceNumber}道";
+        }
+
+        void AddCandidate(FlowBatchEvidence e, ProcessGroup pg, string sectionKey, int sectionSequence,
+            DateTime execDate, string reasonType, string modeDisplay)
+        {
+            if (!plannedKeys.Add((e.BatchId, pg.Id, sectionKey))) return;
+
+            var productStatus = ProductStatusHelper.Calculate(
+                pg.ProcessName, pg.ManufacturingSpec, e.ManufacturingItem, e.ProcessGroups, e.Specification);
+            var qty = e.CurrentValidQty ?? e.InputQuantity;
+            var weight = (decimal?)e.CurrentValidWeight ?? e.InputWeight;
+
+            records.Add(new ProductionRecord
+            {
+                ProductionBatchId = e.BatchId,
+                ProcessGroupId = pg.Id,
+                ProcessName = pg.ProcessName,
+                ManufacturingSpec = pg.ManufacturingSpec,
+                SectionName = sectionKey,
+                SequenceNumber = sectionSequence,
+                ExecDate = execDate.Date,
+                Quantity = qty,
+                Weight = weight,
+                ProductStatus = productStatus,
+                ProductionBatchNo = e.ProductionBatchNo,
+                TagNo = e.TagNo,
+                PlantGrade = e.PlantGrade,
+                Remark = VirtualBackfillRemark,
+                DataSource = DataSourceKeys.Manual,
+                Operator = VirtualBackfillOperator
+            });
+
+            result.Items.Add(new FlowJudgmentBackfillItem
+            {
+                ProductionBatchId = e.BatchId,
+                ProductionBatchNo = e.ProductionBatchNo,
+                ProcessGroupId = pg.Id,
+                ModeSequence = pg.SequenceNumber,
+                ProcessName = modeDisplay,
+                ReasonType = reasonType,
+                SectionName = sectionKey,
+                SectionNameDisplay = SectionDisplayText(sectionKey, sectionNameMap),
+                SequenceNumber = sectionSequence,
+                ExecDate = execDate.Date,
+                Quantity = qty,
+                Weight = weight
+            });
+        }
+
+        foreach (var e in evidenceMap.Values
+            .OrderBy(x => x.ProductionBatchNo, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(x => x.BatchId))
+        {
+            if (e.IsForceCompleted) continue;
+
+            // ---------- 规则2（缺生产模式）：严格更靠前且未执行的模式 → 补 1 条生产记录 ----------
+            var maxExecutedSeq = e.Modes.Where(m => m.Executed).Select(m => (int?)m.SequenceNumber).DefaultIfEmpty(null).Max();
+            if (maxExecutedSeq.HasValue)
+            {
+                foreach (var mode in e.Modes
+                    .Where(m => m.SequenceNumber < maxExecutedSeq.Value && !m.Executed)
+                    .OrderBy(m => m.SequenceNumber).ThenBy(m => m.ProcessGroupId))
+                {
+                    var modeDisplay = ModeDisplayOf(e, mode);
+                    var pg = e.ProcessGroups.FirstOrDefault(p => p.Id == mode.ProcessGroupId);
+                    if (pg == null)
+                    {
+                        result.Warnings.Add($"批次 {e.ProductionBatchNo} {modeDisplay}：生产模式行不存在，跳过补账");
+                        continue;
+                    }
+                    var sections = pg.GetNonEmptySectionKeys();
+                    if (sections.Count == 0)
+                    {
+                        result.Warnings.Add($"批次 {e.ProductionBatchNo} {modeDisplay}：生产模式未配置工段，跳过补账");
+                        continue;
+                    }
+
+                    // 变形类模式（有主工段配置）直接补主工段；其余补该模式第 1 个工段
+                    (string SectionKey, int SequenceNumber) chosen;
+                    if (!string.IsNullOrEmpty(mode.RequiredSectionKey))
+                    {
+                        var mainIdx = sections.FindIndex(s => string.Equals(s.SectionKey, mode.RequiredSectionKey, StringComparison.OrdinalIgnoreCase));
+                        if (mainIdx >= 0)
+                        {
+                            chosen = sections[mainIdx];
+                        }
+                        else
+                        {
+                            chosen = sections[0];
+                            result.Warnings.Add($"批次 {e.ProductionBatchNo} {modeDisplay}：主工段「{SectionDisplayText(mode.RequiredSectionKey, sectionNameMap)}」未在该生产模式工段中配置，改补第1个工段");
+                        }
+                    }
+                    else
+                    {
+                        chosen = sections[0];
+                    }
+
+                    if (e.RecordSections.Contains((pg.Id, chosen.SectionKey)))
+                    {
+                        result.Warnings.Add($"批次 {e.ProductionBatchNo} {modeDisplay}：工段「{SectionDisplayText(chosen.SectionKey, sectionNameMap)}」已有记录，跳过补账");
+                        continue;
+                    }
+                    if (!e.OpeningDate.HasValue)
+                    {
+                        result.Warnings.Add($"批次 {e.ProductionBatchNo} {modeDisplay}：开卡日期为空，跳过补账");
+                        continue;
+                    }
+                    AddCandidate(e, pg, chosen.SectionKey, chosen.SequenceNumber, e.OpeningDate.Value.Date, "缺生产模式", modeDisplay);
+                }
+            }
+
+            // ---------- 规则3（变形类无主工段）：补主工段生产记录 ----------
+            foreach (var mode in e.Modes
+                .Where(m => m.MainSectionMissingWithOther)
+                .OrderBy(m => m.SequenceNumber).ThenBy(m => m.ProcessGroupId))
+            {
+                var modeDisplay = ModeDisplayOf(e, mode);
+                var pg = e.ProcessGroups.FirstOrDefault(p => p.Id == mode.ProcessGroupId);
+                if (pg == null || string.IsNullOrEmpty(mode.RequiredSectionKey))
+                {
+                    result.Warnings.Add($"批次 {e.ProductionBatchNo} {modeDisplay}：主工段配置缺失，跳过补账");
+                    continue;
+                }
+                var sections = pg.GetNonEmptySectionKeys();
+                var mainIdx = sections.FindIndex(s => string.Equals(s.SectionKey, mode.RequiredSectionKey, StringComparison.OrdinalIgnoreCase));
+                if (mainIdx < 0)
+                {
+                    result.Warnings.Add($"批次 {e.ProductionBatchNo} {modeDisplay}：主工段「{SectionDisplayText(mode.RequiredSectionKey, sectionNameMap)}」未在该生产模式工段中配置，跳过补账");
+                    continue;
+                }
+                var mainSection = sections[mainIdx];
+                if (e.RecordSections.Contains((pg.Id, mainSection.SectionKey)))
+                {
+                    result.Warnings.Add($"批次 {e.ProductionBatchNo} {modeDisplay}：主工段「{SectionDisplayText(mainSection.SectionKey, sectionNameMap)}」已有记录，跳过补账");
+                    continue;
+                }
+
+                // 日期：同一生产模式内、主工段之后工段证据的最大日期（不跨到后续生产模式）
+                DateTime? execDate = null;
+                if (e.GlobalSeqMap.TryGetValue((pg.Id, mainSection.SectionKey), out var mainGlobalSeq))
+                {
+                    var downstream = mode.Evidence
+                        .Where(x => x.GlobalSeq > mainGlobalSeq)
+                        .Select(x => x.Date)
+                        .ToList();
+                    if (downstream.Count > 0)
+                        execDate = downstream.Max();
+                }
+                // 同模式内无下游证据 → 回退同模式最大证据日期 → 再回退开卡日期
+                if (!execDate.HasValue && mode.Evidence.Count > 0)
+                    execDate = mode.Evidence.Max(x => x.Date);
+                if (!execDate.HasValue)
+                    execDate = e.OpeningDate;
+                if (!execDate.HasValue)
+                {
+                    result.Warnings.Add($"批次 {e.ProductionBatchNo} {modeDisplay}：主工段补账无可用日期（同模式无下游证据且开卡日期为空），跳过补账");
+                    continue;
+                }
+
+                AddCandidate(e, pg, mainSection.SectionKey, mainSection.SequenceNumber, execDate.Value.Date, "缺主工段", modeDisplay);
+            }
+        }
+
+        if (dryRun || records.Count == 0)
+        {
+            if (dryRun)
+                _logger.LogInformation("流转判定虚拟补账预演：候选 {Count} 条，告警 {Warn} 条", result.Items.Count, result.Warnings.Count);
+            return result;
+        }
+
+        var affectedBatchIds = records.Select(r => r.ProductionBatchId).Distinct().ToList();
+        await using var transaction = await _context.Database.BeginTransactionAsync();
+        try
+        {
+            _context.ProductionRecords.AddRange(records);
+            await _context.SaveChangesAsync();
+            // 刷新受影响批次的跟踪字段（当前工段/推进状态等），同事务内完成
+            await _productionRecordService.BatchUpdateBatchTrackingAsync(affectedBatchIds);
+            if (_context.ChangeTracker.HasChanges())
+                await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
+            result.InsertedCount = records.Count;
+            _logger.LogInformation("流转判定虚拟补账完成：新增 {Count} 条生产记录（涉及 {BatchCount} 个批次）", records.Count, affectedBatchIds.Count);
+        }
+        catch (Exception ex)
+        {
+            await transaction.RollbackAsync();
+            _logger.LogError(ex, "流转判定虚拟补账失败，已回滚");
+            throw;
+        }
+
+        // 事务提交后全量刷新工单执行读模型（+ 用料计划总览）：
+        // RefreshAllAsync 内部经 IServiceScopeFactory 新建作用域/连接，必须排在提交之后（见 DataFixService 同款注释）
+        try
+        {
+            await _workOrderExecutionService.RefreshAllAsync();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "流转判定虚拟补账后刷新工单执行读模型失败");
+            result.Warnings.Add("工单执行读模型刷新失败，请手动重新生成摘要");
+        }
+        if (_listSummaryService != null)
+        {
+            try
+            {
+                await _listSummaryService.RefreshAllAsync();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "流转判定虚拟补账后刷新用料计划总览失败");
+                result.Warnings.Add("用料计划总览刷新失败，请手动重新生成摘要");
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// 单批次流转判定（纯内存计算，便于测试）：(正常/疑问, 判定原因)。入库特判：有入库则位置日期=InboundDate（终点覆盖）。
+    /// 规则1（日期归因一致性）：位置日期（按日比较）≠ 全量 max 日期 → 疑问；
+    /// 规则2（生产模式不跳档，取代原工段级 N-1/N-2 缺档）：存在严格更靠前的生产模式未执行、其后有生产模式已执行 → 疑问
+    /// （「已执行」= 该模式有生产记录 / 检验记录(ProcessGroupId 非空) / 被委外区间覆盖 / 成品包装记录；并列序号不互相前置）；
+    /// 规则3（变形类无主工段）：变形类生产模式有执行记录但主工段既无生产记录也无委外覆盖 → 疑问；
+    /// 未产/无模式记录 → 正常。
+    /// 原因 Reason：仅疑问时有值（多条以「；」拼接），正常时为 null。
+    /// </summary>
+    private static (string Judgment, string? Reason) ComputeFlowJudgment(
+        IReadOnlyList<(int Seq, DateTime Date)> seqRecords,
+        DateTime? inboundDate,
+        IReadOnlyList<(int SequenceNumber, bool Executed, bool MainSectionMissingWithOther, string? ModeName, string? RequiredSectionName)>? modes = null)
     {
         bool hasWarehouse = inboundDate.HasValue;
         bool hasAny = seqRecords.Count > 0 || hasWarehouse;
-        if (!hasAny) return ProductionFlowKeys.Normal; // 未产
+        if (!hasAny) return (ProductionFlowKeys.Normal, null); // 未产
 
         // 6 表全量 max 日期（含入库）
         DateTime? globalMax = null;
@@ -3410,23 +3982,51 @@ public class BatchService : IBatchService
             positionDate = seqRecords.Where(r => r.Seq == maxSeq).Max(r => r.Date);
         }
 
-        bool doubt = false;
+        var reasons = new List<string>();
 
         // 规则1：位置日期 ≠ 全量 max（按日比较，同一交易日的不同时刻视为一致）→ 疑问
         if (positionDate!.Value.Date != globalMax!.Value.Date)
-            doubt = true;
+            reasons.Add($"日期错位：进度位置日期 {positionDate.Value:yyyy-MM-dd} 早于最晚记录日期 {globalMax.Value:yyyy-MM-dd}");
 
-        // 规则2：最大执行序 N 存在，N-1/N-2 至少一个存在（允许一个无值，V5.12 放宽；补位≤0 跳过），两个都缺失 → 疑问
-        if (seqRecords.Count > 0)
+        if (modes is { Count: > 0 })
         {
-            var maxSeq = seqRecords.Max(r => r.Seq);
-            var seqSet = new HashSet<int>(seqRecords.Select(r => r.Seq));
-            var needed = new List<int> { maxSeq - 1, maxSeq - 2 }.Where(p => p > 0).ToList();
-            if (needed.Count > 0 && !needed.Any(p => seqSet.Contains(p)))
-                doubt = true;
+            // 规则2：生产模式不跳档 —— 存在严格更靠前的模式未执行，而其后已存在已执行模式 → 疑问
+            // （只认严格更小序号为前序：并列号异常存量按同一道处理，不互相前置）
+            var maxExecutedSeq = int.MinValue;
+            foreach (var m in modes)
+                if (m.Executed && m.SequenceNumber > maxExecutedSeq) maxExecutedSeq = m.SequenceNumber;
+            if (maxExecutedSeq != int.MinValue)
+            {
+                var missingModes = modes
+                    .Where(m => m.SequenceNumber < maxExecutedSeq && !m.Executed)
+                    .OrderBy(m => m.SequenceNumber)
+                    .Select(m => string.IsNullOrEmpty(m.ModeName)
+                        ? $"第{m.SequenceNumber}道"
+                        : $"第{m.SequenceNumber}道「{m.ModeName}」")
+                    .ToList();
+                if (missingModes.Count > 0)
+                    reasons.Add($"跳生产模式：{string.Join("、", missingModes)}未执行");
+            }
+
+            // 规则3：变形类生产模式有执行记录但主工段缺失 → 疑问
+            var missingMains = modes
+                .Where(m => m.MainSectionMissingWithOther)
+                .OrderBy(m => m.SequenceNumber)
+                .Select(m =>
+                {
+                    var mode = string.IsNullOrEmpty(m.ModeName) ? $"第{m.SequenceNumber}道" : $"第{m.SequenceNumber}道「{m.ModeName}」";
+                    return string.IsNullOrEmpty(m.RequiredSectionName)
+                        ? $"{mode}缺主工段记录"
+                        : $"{mode}缺「{m.RequiredSectionName}」记录";
+                })
+                .ToList();
+            if (missingMains.Count > 0)
+                reasons.Add($"变形类无主工段：{string.Join("、", missingMains)}");
         }
 
-        return doubt ? ProductionFlowKeys.Doubt : ProductionFlowKeys.Normal;
+        return reasons.Count > 0
+            ? (ProductionFlowKeys.Doubt, string.Join("；", reasons))
+            : (ProductionFlowKeys.Normal, null);
     }
 
     public async Task<byte[]> PrintBatchSelectedAsync(int[] ids, List<PrintColumnDef> columns)
@@ -3442,7 +4042,8 @@ public class BatchService : IBatchService
 
         var cols = columns?.Count > 0 ? columns : GetDefaultBatchPrintColumns();
         var summaryMap = await LoadScheduleStageMapAsync();
-        var flowJudgmentMap = await BuildFlowJudgmentMapAsync(entities.Select(b => b.Id).ToList());
+        var flowJudgmentMap = (await BuildFlowJudgmentMapAsync(entities.Select(b => b.Id).ToList()))
+            .ToDictionary(kv => kv.Key, kv => kv.Value.Judgment);
         // ⚠️ 必须传显示映射：工段/生产模式显示名以配置表为权威，
         // 仅靠 SectionKeys 兜底会让配置表自定义工段（冷拔/切头尾/喷印/色标/倒角/其它变形，不在 SectionKeys.All）
         // 与改过名的工段在批量打印里显示英文 Key（与单条打印 PrintBatchAsync 口径一致）
@@ -3456,6 +4057,7 @@ public class BatchService : IBatchService
     {
         new() { Key = "ProductionBatchNo", Label = "生产批号" },
         new() { Key = "TagNo", Label = "挂牌号" },
+        new() { Key = "OpeningDate", Label = "开卡日期" },
         new() { Key = "CreatedTime", Label = "创建时间" },
         new() { Key = "WorkOrderNo", Label = "工单号" },
         new() { Key = "SalesOrderNo", Label = "订单号" },
@@ -3493,6 +4095,7 @@ public class BatchService : IBatchService
             // 批次基本信息
             "ProductionBatchNo" => b.ProductionBatchNo,
             "TagNo" => (object?)b.TagNo ?? "",
+            "OpeningDate" => (object?)(b.OpeningDate?.ToString("yyyy-MM-dd") ?? ""),
             "Status" => EnumHelper.GetDisplayName(b.Status),
             "ProductionType" => TryGetEnumDisplay<ProductionType>(b.ProductionType),
             "ManufacturingItem" => EnumHelper.GetDisplayName(b.ManufacturingItem),
@@ -3513,7 +4116,7 @@ public class BatchService : IBatchService
             "CutQuantity" => (object?)b.CutQuantity ?? DBNull.Value,
             // 2026-11-12：余料未切量（纯标识文本，空值输出空串，不参与任何判定）
             "UncutRemainderRemark" => (object?)b.UncutRemainderRemark ?? "",
-            "CutDoubt" => b.CutDoubt.HasValue ? EnumHelper.GetDisplayName(b.CutDoubt.Value) : "",
+            "CutDoubt" => b.IsForceCompleted ? EnumHelper.GetDisplayName(CutDoubtType.Normal) : b.CutDoubt.HasValue ? EnumHelper.GetDisplayName(b.CutDoubt.Value) : "",
             "RemainingWorkDays" => b.RemainingWorkDays,
             "TotalWorkDays" => b.TotalWorkDays,
 
@@ -3582,7 +4185,7 @@ public class BatchService : IBatchService
             "RealtimeTheoreticalOutputWeight" => b.RealtimeTheoreticalOutputWeight?.ToString() ?? "",
             "RealtimeTheoreticalDefectQty" => (object?)b.RealtimeTheoreticalDefectQty ?? DBNull.Value,
             "RealtimeTheoreticalDefectWeight" => (object?)b.RealtimeTheoreticalDefectWeight ?? DBNull.Value,
-            "QuantityBalance" => b.QuantityBalance.HasValue ? EnumHelper.GetDisplayName(b.QuantityBalance.Value) : "",
+            "QuantityBalance" => b.IsForceCompleted ? EnumHelper.GetDisplayName(BatchQuantityBalanceStatus.Normal) : b.QuantityBalance.HasValue ? EnumHelper.GetDisplayName(b.QuantityBalance.Value) : "",
 
             // 质量（与列表 DTO 显示口径一致）
             "ProductUnitWeight" => (object?)b.ProductUnitWeight ?? DBNull.Value,
@@ -3592,7 +4195,7 @@ public class BatchService : IBatchService
             // 关联工单状态（派生自工单执行状况读模型，与列表 DTO 显示口径一致）
             "ScheduleStage" => BuildScheduleStagePrintDisplay(b, summaryMap),
             "ExecutionMatch" => BuildExecutionMatchPrintDisplay(b, summaryMap),
-            "FlowJudgment" => flowJudgmentMap != null && flowJudgmentMap.TryGetValue(b.Id, out var fj) ? ProductionFlowKeys.ToChinese(fj) ?? "正常" : "正常",
+            "FlowJudgment" => b.IsForceCompleted ? "正常" : flowJudgmentMap != null && flowJudgmentMap.TryGetValue(b.Id, out var fj) ? ProductionFlowKeys.ToChinese(fj) ?? "正常" : "正常",
 
             // 默认
             _ => ""
@@ -3611,6 +4214,7 @@ public class BatchService : IBatchService
     /// <summary>打印：执行匹配显示（错误=无此工单，或工单完成但批次现执行状态≠完成；其余正常）</summary>
     private static string BuildExecutionMatchPrintDisplay(ProductionBatch b, Dictionary<string, int>? summaryMap)
     {
+        if (b.IsForceCompleted) return "正常";
         if (b.WorkOrderNo == NotWorkOrder) return "正常";
         if (summaryMap == null || !summaryMap.TryGetValue(b.WorkOrderNo, out var stage)) return "错误";
         return (stage == 1 && b.Status != BatchStatus.Completed) ? "错误" : "正常";
@@ -3800,6 +4404,7 @@ public class BatchService : IBatchService
                 {
                     b.ProductionBatchNo,
                     b.TagNo,
+                    b.OpeningDate,
                     b.WorkOrderNo,
                     b.ProcessingOrderNo,
                     b.SalesOrderNo,
@@ -3842,6 +4447,8 @@ public class BatchService : IBatchService
             {
                 ["ProductionBatchNo"] = results.Select(x => x.ProductionBatchNo).Distinct().OrderBy(x => x).ToList(),
                 ["TagNo"] = results.Select(x => x.TagNo).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
+                ["OpeningDate"] = results.Where(x => x.OpeningDate.HasValue)
+                    .Select(x => x.OpeningDate!.Value.ToString("yyyy-MM-dd")).Distinct().OrderBy(x => x).ToList(),
                 ["WorkOrderNo"] = results.Select(x => x.WorkOrderNo).Distinct().OrderBy(x => x).ToList(),
                 ["ProcessingOrderNo"] = results.Select(x => x.ProcessingOrderNo).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["SalesOrderNo"] = results.Select(x => x.SalesOrderNo).Distinct().OrderBy(x => x).ToList(),
@@ -4487,6 +5094,7 @@ public class BatchService : IBatchService
             ProductionBatchNo = entity.ProductionBatchNo,
             Status = entity.Status,
             TagNo = entity.TagNo,
+            OpeningDate = entity.OpeningDate,
             ProductionType = EnumHelper.TryParse<MES.Core.Enums.ProductionType>(entity.ProductionType),
             ManufacturingItem = entity.ManufacturingItem,
             ProductionRatio = entity.ProductionRatio,
@@ -4584,7 +5192,8 @@ public class BatchService : IBatchService
             RealtimeTheoreticalOutputWeight = entity.RealtimeTheoreticalOutputWeight,
             RealtimeTheoreticalDefectQty = entity.RealtimeTheoreticalDefectQty,
             RealtimeTheoreticalDefectWeight = entity.RealtimeTheoreticalDefectWeight,
-            QuantityBalance = entity.QuantityBalance,
+            // 强制完成：人控短路，支数均衡/是否存疑一律视为「正常」
+            QuantityBalance = entity.IsForceCompleted ? BatchQuantityBalanceStatus.Normal : entity.QuantityBalance,
 
             // 定尺跟踪
             CutRequirement = entity.CutRequirement,
@@ -4592,7 +5201,7 @@ public class BatchService : IBatchService
             ProcessInspectionDefectQty = entity.ProcessInspectionDefectQty,
             CutQuantity = entity.CutQuantity,
             UncutRemainderRemark = entity.UncutRemainderRemark,
-            CutDoubt = entity.CutDoubt,
+            CutDoubt = entity.IsForceCompleted ? CutDoubtType.Normal : entity.CutDoubt,
 
             // 审计
             CreatedTime = entity.CreatedTime,
@@ -4868,7 +5477,8 @@ public class BatchService : IBatchService
         if (current == target) return true;
         return current switch
         {
-            BatchStatus.None => target is BatchStatus.InProgress,
+            // 未产支持直接强制完成（人工跳过全部工段）
+            BatchStatus.None => target is BatchStatus.InProgress or BatchStatus.Completed,
             BatchStatus.InProgress => target is BatchStatus.InFinalInspection or BatchStatus.Suspended or BatchStatus.Completed,
             BatchStatus.InFinalInspection => target is BatchStatus.Completed or BatchStatus.Suspended,
             BatchStatus.Suspended => target is BatchStatus.InProgress or BatchStatus.InFinalInspection or BatchStatus.Completed,

@@ -273,7 +273,7 @@
                                                          Value="@row.SelectedSupplier"
                                                          ValueChanged="@(v => { row.SelectedSupplier = v; if (v != null) row.SupplierName = v.MatchName; })"
                                                          Text="@row.SupplierName"
-                                                         TextChanged="@(t => { if (row.SelectedSupplier == null) row.SupplierName = t ?? string.Empty; })"
+                                                         TextChanged="@(t => OnSupplierTextChanged(row, t))"
                                                          SearchFunc="@(search => FilterSuppliers(row, search))"
                                                          ToStringFunc="@FormatSupplier"
                                                          Dense="true" Variant="Variant.Outlined" Size="Size.Small"
@@ -547,6 +547,15 @@
 
     private string FormatSupplier(SupplierProfileDto? s) =>
         s == null ? "" : $"{s.MaterialCategoryDisplay ?? DisplayHelper.GetMaterialFormText(s.MaterialCategory)} - {s.MatchName}";
+
+    /// <summary>供应商文本变更：与当前选中项显示文本一致=下拉回填（忽略），否则视为改选/手输并脱离选中态</summary>
+    private void OnSupplierTextChanged(PurchaseOrderRow row, string? text)
+    {
+        if (row.SelectedSupplier != null && string.Equals(FormatSupplier(row.SelectedSupplier), text, StringComparison.Ordinal))
+            return;
+        row.SelectedSupplier = null;
+        row.SupplierName = text ?? string.Empty;
+    }
 
     private Task<IEnumerable<SupplierProfileDto>> FilterSuppliers(PurchaseOrderRow row, string search)
     {

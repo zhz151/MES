@@ -455,7 +455,7 @@ public class DataFixServiceTests : TestBase
 
         var prodRecordMock = new Mock<IProductionRecordService>();
         prodRecordMock.Setup(x => x.BatchUpdateBatchTrackingAsync(It.IsAny<ICollection<int>>()))
-            .Returns(Task.CompletedTask);
+            .ReturnsAsync(1);
 
         var svc = CreateService(ctx, prodRecordMock: prodRecordMock.Object);
         var report = await svc.FixAllAsync();
@@ -620,7 +620,7 @@ public class DataFixServiceTests : TestBase
         // ===== Mocks =====
         var prodRecordMock = new Mock<IProductionRecordService>();
         prodRecordMock.Setup(x => x.BatchUpdateBatchTrackingAsync(It.IsAny<ICollection<int>>()))
-            .Returns(Task.CompletedTask);
+            .ReturnsAsync(1);
         var purchaseMock = new Mock<IPurchaseOrderService>();
         purchaseMock.Setup(x => x.SyncAllAsync()).Returns(Task.CompletedTask);
         var subcontractMock = new Mock<ISubcontractOrderService>();

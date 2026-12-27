@@ -3735,6 +3735,49 @@ public class ProductionRecordServiceTests : TestBase
     }
 
     [Fact]
+    public async Task BatchUpdateBatchTrackingAsync_返回真实变更数_无变化复跑为0()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx, "BATCH-CHANGECOUNT");
+        await SeedProcessGroupAsync(ctx, batch.Id);
+
+        var svc = CreateService(ctx);
+        await svc.BatchUpdateBatchTrackingAsync(new[] { batch.Id });
+
+        // 首次刷新已收敛 → 复跑无真实变更，计数应为 0（不是处理的批次数）
+        var second = await svc.BatchUpdateBatchTrackingAsync(new[] { batch.Id });
+        second.Should().Be(0);
+
+        // 人为把状态改错 → 刷新回正并计 1
+        var tracked = await ctx.ProductionBatches.FirstAsync(b => b.Id == batch.Id);
+        tracked.Status = BatchStatus.Completed;
+        await ctx.SaveChangesAsync();
+
+        var third = await svc.BatchUpdateBatchTrackingAsync(new[] { batch.Id });
+        third.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task BatchUpdateBatchTrackingAsync_并发令牌RowVersion内容相同不同实例_不计数为变更()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx, "BATCH-ROWVERSION");
+        await SeedProcessGroupAsync(ctx, batch.Id);
+        var svc = CreateService(ctx);
+        await svc.BatchUpdateBatchTrackingAsync(new[] { batch.Id });
+
+        // 模拟 SQL Server rowversion：CurrentValue 与 OriginalValue 是内容相同、实例不同的 byte[]
+        var tracked = await ctx.ProductionBatches.FirstAsync(b => b.Id == batch.Id);
+        var entry = ctx.Entry(tracked);
+        entry.Property(b => b.RowVersion).CurrentValue = new byte[] { 1, 2, 3, 4 };
+        entry.Property(b => b.RowVersion).OriginalValue = new byte[] { 1, 2, 3, 4 };
+        entry.State = EntityState.Unchanged;
+
+        var again = await svc.BatchUpdateBatchTrackingAsync(new[] { batch.Id });
+        again.Should().Be(0);
+    }
+
+    [Fact]
     public async Task BatchUpdateBatchTrackingAsync_混合场景_强制完成批次理论成品被回填()
     {
         var ctx = CreateDbContext();

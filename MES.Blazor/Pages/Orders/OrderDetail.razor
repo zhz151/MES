@@ -1359,7 +1359,7 @@
                     builder.AddAttribute(2, "Variant", Variant.Outlined);
                     builder.AddAttribute(3, "Size", Size.Small);
                     builder.AddAttribute(4, "CoerceValue", true);
-                    builder.AddAttribute(5, "ResetValueOnEmptyText", false);
+                    builder.AddAttribute(5, "ResetValueOnEmptyText", true);
                     builder.AddAttribute(6, "SearchFunc", (Func<string?, Task<IEnumerable<string>>>)SearchStandardNoAsync);
                     builder.AddAttribute(7, "Value", item.StandardNo);
                     builder.AddAttribute(8, "ValueChanged", EventCallback.Factory.Create<string>(this, v => item.StandardNo = v ?? string.Empty));
@@ -1429,7 +1429,7 @@
                     builder.AddAttribute(2, "Variant", Variant.Outlined);
                     builder.AddAttribute(3, "Size", Size.Small);
                     builder.AddAttribute(4, "CoerceValue", true);
-                    builder.AddAttribute(5, "ResetValueOnEmptyText", false);
+                    builder.AddAttribute(5, "ResetValueOnEmptyText", true);
                     builder.AddAttribute(6, "SearchFunc", (Func<string?, Task<IEnumerable<string>>>)SearchStandardGradeAsync);
                     builder.AddAttribute(7, "Value", item.StandardGrade);
                     builder.AddAttribute(8, "ValueChanged", EventCallback.Factory.Create<string>(this, v => item.StandardGrade = v ?? string.Empty));

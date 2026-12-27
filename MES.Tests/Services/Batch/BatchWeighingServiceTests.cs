@@ -34,7 +34,7 @@ public class BatchWeighingServiceTests : TestBase
         _records.Setup(r => r.RefreshBatchTrackingFieldsAsync(It.IsAny<int>()))
             .Returns(Task.CompletedTask);
         _records.Setup(r => r.BatchUpdateBatchTrackingAsync(It.IsAny<ICollection<int>>()))
-            .Returns(Task.CompletedTask);
+            .ReturnsAsync(0);
     }
 
     private BatchWeighingService CreateService(AppDbContext ctx)

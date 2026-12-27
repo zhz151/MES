@@ -755,9 +755,7 @@ window.syncTableHeaderAlign = function () {
         pending = setTimeout(run, 60);
     }
 
-    window.balanceTableHeaders = run;
-
-    function install() {
+        function install() {
         new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true, characterData: true });
         window.addEventListener('resize', schedule);
         schedule();

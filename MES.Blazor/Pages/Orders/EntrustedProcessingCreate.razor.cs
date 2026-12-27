@@ -255,6 +255,15 @@ public partial class EntrustedProcessingCreate
         if (value != null) _customerText = FormatCustomer(value);
     }
 
+    /// <summary>委托客户文本变更：与当前选中项显示文本一致=下拉回填（忽略），否则视为改选/手输并脱离选中态</summary>
+    private void OnCustomerTextChanged(string? text)
+    {
+        if (_selectedCustomer != null && string.Equals(FormatCustomer(_selectedCustomer), text, StringComparison.Ordinal))
+            return;
+        _selectedCustomer = null;
+        _customerText = text ?? string.Empty;
+    }
+
     private static string FormatCustomer(CustomerProfileDto? c)
         => c == null ? string.Empty : (string.IsNullOrWhiteSpace(c.CustomerShortName) ? c.CustomerUnit : c.CustomerShortName);
 

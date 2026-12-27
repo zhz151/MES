@@ -14,6 +14,9 @@ public class CreateProductionBatchRequest
     [MaxLength(50)]
     public string? TagNo { get; set; }
 
+    /// <summary>开卡日期（必填不可清空，未传时由服务端默认系统当天）</summary>
+    public DateTime? OpeningDate { get; set; }
+
     public ProductionType? ProductionType { get; set; }
 
     public OrderMatch? ManufacturingItem { get; set; }

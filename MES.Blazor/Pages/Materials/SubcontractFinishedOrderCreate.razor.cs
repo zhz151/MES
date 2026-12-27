@@ -246,10 +246,13 @@ public partial class SubcontractFinishedOrderCreate
         if (value != null) row.SupplierName = value.MatchName;
     }
 
+    /// <summary>供应商文本变更：与当前选中项显示文本一致=下拉回填（忽略），否则视为改选/手输并脱离选中态</summary>
     private void OnSupplierTextChanged(FinishedOrderRow row, string? value)
     {
-        if (row.SelectedSupplier == null)
-            row.SupplierName = value ?? string.Empty;
+        if (row.SelectedSupplier != null && string.Equals(FormatSupplier(row.SelectedSupplier), value, StringComparison.Ordinal))
+            return;
+        row.SelectedSupplier = null;
+        row.SupplierName = value ?? string.Empty;
     }
 
     private static string FormatSupplier(SupplierProfileDto? s)

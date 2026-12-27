@@ -266,7 +266,8 @@ public partial class OrderProgressTree
     }
 
     /// <summary>
-    /// 长度数值（仅定尺/多种定尺，用户 2026-12 需求）：定尺取最大长度（缺则最小），多种定尺「最小-最大」；其余返回 null。
+    /// 长度数值（用户 2026-12 需求）：定尺取最大长度（缺则最小），多种定尺/范围尺「最小-最大」；其余返回 null。
+    /// 范围尺要求 Min/Max 均存在才显示（半个区间无意义）。
     /// </summary>
     private static string? LengthValueText(OrderWorkOrderProgressDto wo)
     {
@@ -283,6 +284,10 @@ public partial class OrderProgressTree
                     return $"{wo.MinLength.Value.ToString("G29")}-{wo.MaxLength.Value.ToString("G29")} mm";
                 var single = wo.MaxLength ?? wo.MinLength;
                 return single.HasValue ? $"{single.Value.ToString("G29")} mm" : null;
+            case LengthStatus.Range:
+                if (wo.MinLength.HasValue && wo.MaxLength.HasValue)
+                    return $"{wo.MinLength.Value.ToString("G29")}-{wo.MaxLength.Value.ToString("G29")} mm";
+                return null;
             default:
                 return null;
         }

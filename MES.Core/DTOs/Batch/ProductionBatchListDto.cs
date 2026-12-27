@@ -11,6 +11,8 @@ public class ProductionBatchListDto
     public int Id { get; set; }
     public string ProductionBatchNo { get; set; } = null!;
     public string? TagNo { get; set; }
+    /// <summary>开卡日期</summary>
+    public DateTime? OpeningDate { get; set; }
     public DateTimeOffset CreatedTime { get; set; }
     public DateTimeOffset UpdatedTime { get; set; }
     public string WorkOrderNo { get; set; } = null!;
@@ -169,7 +171,13 @@ public class ProductionBatchListDto
     public string? ExecutionMatch { get; set; }
 
     /// <summary>
-    /// 流转判定英文 Key（稳定值，前端转中文显示）：Normal/Doubt（复用 ProductionFlowKeys）。Doubt=规则1（现最大执行序对应日期 ≠ 6表全量最大日期）或规则2（最大执行序N存在时 N-1/N-2/N-3 任一缺失）；未产/入库特判 → Normal
+    /// 流转判定英文 Key（稳定值，前端转中文显示）：Normal/Doubt（复用 ProductionFlowKeys）。
+    /// Doubt=规则1（进度位置日期 ≠ 全量最晚记录日期）或规则2（跳过更靠前的生产模式）或规则3（变形类生产模式缺主工段记录）；未产/强制完成 → Normal
     /// </summary>
     public string? FlowJudgment { get; set; }
+
+    /// <summary>
+    /// 流转判定原因（派生字段，不落库；仅 FlowJudgment=Doubt 时有值，多条以「；」拼接）：前端「疑问」Chip 悬停提示用；Normal/强制完成 → null
+    /// </summary>
+    public string? FlowJudgmentReason { get; set; }
 }

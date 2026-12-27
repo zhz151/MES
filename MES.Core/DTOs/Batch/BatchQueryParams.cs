@@ -33,12 +33,12 @@ public class BatchQueryParams : QueryParams
     public string? SalesOrderNo { get; set; }
 
     /// <summary>
-    /// 开始日期范围起始
+    /// 开卡日期范围起始（参数名沿用 StartDateFrom，2026-12-27 起语义为 OpeningDate）
     /// </summary>
     public DateTime? StartDateFrom { get; set; }
 
     /// <summary>
-    /// 开始日期范围结束
+    /// 开卡日期范围结束（参数名沿用 StartDateTo，2026-12-27 起语义为 OpeningDate）
     /// </summary>
     public DateTime? StartDateTo { get; set; }
 }

@@ -592,7 +592,7 @@ public partial class OutsourceRecoveries
                     builder.AddAttribute(2, "Variant", Variant.Outlined);
                     builder.AddAttribute(3, "Size", Size.Small);
                     builder.AddAttribute(4, "CoerceValue", true);
-                    builder.AddAttribute(5, "ResetValueOnEmptyText", false);
+                    builder.AddAttribute(5, "ResetValueOnEmptyText", true);
                     builder.AddAttribute(6, "Class", "compact-input");
                     builder.AddAttribute(7, "SearchFunc", (Func<string?, Task<IEnumerable<string>>>)SearchOperatorAsync);
                     builder.AddAttribute(8, "Value", cache.OperatorName);

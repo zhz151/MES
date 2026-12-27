@@ -729,10 +729,8 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
                         .Where(o => o.ProductionBatchId == prodBatch!.Id)
                         .ToListAsync();
                     var rangeMap = processGroups.BuildGlobalSectionSequenceMap();
-                    hasPrerequisite = batchOutsources.Any(o => rangeMap.EnumerateSectionRange(
-                            o.ProcessGroupId, o.SectionName,
-                            o.EndProcessGroupId > 0 ? o.EndProcessGroupId : o.ProcessGroupId,
-                            string.IsNullOrEmpty(o.EndSectionName) ? o.SectionName : o.EndSectionName)
+                    hasPrerequisite = batchOutsources.Any(o => ProcessModeExecutionHelper.ExpandCoveredSections(
+                            rangeMap, o.ProcessGroupId, o.SectionName, o.EndProcessGroupId, o.EndSectionName)
                         .Any(k => k.ProcessGroupId == processGroupId
                             && string.Equals(k.SectionKey, requiredSection, StringComparison.OrdinalIgnoreCase)));
                 }
@@ -760,12 +758,7 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             // 不要求整模式完工，只要求该模式已开始，防止「跳生产模式」直接做成品检验。
             // 只把「严格更小序号」视为前序：并列号（异常存量）按同一道处理，不互相前置
             var finalGroup = processGroups.FirstOrDefault(p => p.Id == processGroupId!.Value);
-            var priorGroups = finalGroup == null
-                ? new List<ProcessGroup>()
-                : processGroups
-                    .Where(p => p.SequenceNumber < finalGroup.SequenceNumber)
-                    .OrderBy(p => p.SequenceNumber).ThenBy(p => p.Id)
-                    .ToList();
+            var priorGroups = ProcessModeExecutionHelper.GetPriorProcessGroups(processGroups, finalGroup);
             if (priorGroups.Count > 0)
             {
                 var executedPgIds = (await _context.ProductionRecords
@@ -790,10 +783,8 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
                 var rangeMap = processGroups.BuildGlobalSectionSequenceMap();
                 foreach (var o in batchOutsources)
                 {
-                    foreach (var k in rangeMap.EnumerateSectionRange(
-                                 o.ProcessGroupId, o.SectionName,
-                                 o.EndProcessGroupId > 0 ? o.EndProcessGroupId : o.ProcessGroupId,
-                                 string.IsNullOrEmpty(o.EndSectionName) ? o.SectionName : o.EndSectionName))
+                    foreach (var k in ProcessModeExecutionHelper.ExpandCoveredSections(
+                                 rangeMap, o.ProcessGroupId, o.SectionName, o.EndProcessGroupId, o.EndSectionName))
                         executedPgIds.Add(k.ProcessGroupId);
                 }
 
@@ -1441,10 +1432,8 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             var rangeMap = group.BuildGlobalSectionSequenceMap();
             foreach (var o in outsourcesByBatchId.GetValueOrDefault(group.Key, new List<SectionOutsource>()))
             {
-                foreach (var (pgId, sectionKey) in rangeMap.EnumerateSectionRange(
-                             o.ProcessGroupId, o.SectionName,
-                             o.EndProcessGroupId > 0 ? o.EndProcessGroupId : o.ProcessGroupId,
-                             string.IsNullOrEmpty(o.EndSectionName) ? o.SectionName : o.EndSectionName))
+                foreach (var (pgId, sectionKey) in ProcessModeExecutionHelper.ExpandCoveredSections(
+                             rangeMap, o.ProcessGroupId, o.SectionName, o.EndProcessGroupId, o.EndSectionName))
                 {
                     executedSet.Add(pgId);
                     outsourcedSectionKeySet.Add($"{group.Key}|{pgId}|{sectionKey}");
@@ -1602,9 +1591,7 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
                     var batchGroups = processGroupsByBatchId.GetValueOrDefault(batchId) ?? new List<ProcessGroup>();
                     // 只把「严格更小序号」视为前序：并列号（异常存量）按同一道处理，不互相前置
                     var finalGroup = batchGroups.FirstOrDefault(p => p.Id == effectiveMode.PgId.Value);
-                    var priorGroups = finalGroup == null
-                        ? new List<ProcessGroup>()
-                        : batchGroups.Where(p => p.SequenceNumber < finalGroup.SequenceNumber).ToList();
+                    var priorGroups = ProcessModeExecutionHelper.GetPriorProcessGroups(batchGroups, finalGroup);
                     if (priorGroups.Count > 0)
                     {
                         var executedPgIds = executedPgIdsByBatchId.GetValueOrDefault(batchId);

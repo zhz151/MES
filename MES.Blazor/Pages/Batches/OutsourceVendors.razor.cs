@@ -771,7 +771,7 @@ public partial class OutsourceVendors
                         builder.AddAttribute(1, "Dense", true);
                         builder.AddAttribute(2, "Variant", Variant.Outlined);
                         builder.AddAttribute(3, "CoerceValue", true);
-                        builder.AddAttribute(4, "ResetValueOnEmptyText", false);
+                        builder.AddAttribute(4, "ResetValueOnEmptyText", true);
                         builder.AddAttribute(5, "SearchFunc", (Func<string?, Task<IEnumerable<string>>>)SearchWorkshopAreaAsync);
                         builder.AddAttribute(6, "Value", cache.VendorName);
                         builder.AddAttribute(7, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.VendorName = v ?? ""));

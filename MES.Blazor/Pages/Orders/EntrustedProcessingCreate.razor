@@ -35,7 +35,7 @@
                                          Value="@_selectedCustomer"
                                          ValueChanged="@OnCustomerChanged"
                                          Text="@_customerText"
-                                         TextChanged="@((string? v) => _customerText = v ?? string.Empty)"
+                                         TextChanged="@((string? v) => OnCustomerTextChanged(v))"
                                          SearchFunc="@FilterCustomers"
                                          ToStringFunc="@FormatCustomer"
                                          Label="委托客户"

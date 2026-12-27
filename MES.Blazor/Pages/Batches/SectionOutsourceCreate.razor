@@ -62,7 +62,7 @@
                                          @bind-Value="_issueOperatorName"
                                          SearchFunc="SearchIssueOperatorAsync"
                                          CoerceValue="true"
-                                         ResetValueOnEmptyText="false"
+                                         ResetValueOnEmptyText="true"
                                          Label="发出人"
                                          Variant="Variant.Outlined" Size="Size.Small" Dense="true"
                                          Style="width:200px;" />
@@ -1190,6 +1190,7 @@
                 builder.AddAttribute(8, "MinCharacters", 0); // 点击/聚焦即列出全部候选，不必先打字
                 builder.AddAttribute(9, "CoerceValue", false);
                 builder.AddAttribute(10, "DebounceInterval", 200);
+                builder.AddAttribute(11, "ResetValueOnEmptyText", true);
                 builder.CloseComponent();
                 break;
             case "SendOutDate":

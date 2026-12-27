@@ -1090,7 +1090,7 @@ public class FinishedPackagingServiceTests : TestBase
         var recordSvc = new Mock<IProductionRecordService>();
         recordSvc.Setup(s => s.BatchUpdateBatchTrackingAsync(It.IsAny<ICollection<int>>()))
             .Callback<ICollection<int>>(ids => refreshed = ids.ToList())
-            .Returns(Task.CompletedTask);
+            .ReturnsAsync(0);
 
         var svc = CreateService(ctx, recordSvc.Object);
         await svc.CreateAsync(NewRequest("PB-1", additionalBatchNos: "PB-2"));
@@ -1113,7 +1113,7 @@ public class FinishedPackagingServiceTests : TestBase
         var recordSvc = new Mock<IProductionRecordService>();
         recordSvc.Setup(s => s.BatchUpdateBatchTrackingAsync(It.IsAny<ICollection<int>>()))
             .Callback<ICollection<int>>(ids => captured.Add(ids.ToList()))
-            .Returns(Task.CompletedTask);
+            .ReturnsAsync(0);
 
         var svc = CreateService(ctx, recordSvc.Object);
         var created = await svc.CreateAsync(NewRequest("PB-1", additionalBatchNos: "PB-2"));
@@ -1139,7 +1139,7 @@ public class FinishedPackagingServiceTests : TestBase
         var recordSvc = new Mock<IProductionRecordService>();
         recordSvc.Setup(s => s.BatchUpdateBatchTrackingAsync(It.IsAny<ICollection<int>>()))
             .Callback<ICollection<int>>(ids => captured.Add(ids.ToList()))
-            .Returns(Task.CompletedTask);
+            .ReturnsAsync(0);
 
         var svc = CreateService(ctx, recordSvc.Object);
         var created = await svc.CreateAsync(NewRequest("PB-1"));

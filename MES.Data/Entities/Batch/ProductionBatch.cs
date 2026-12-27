@@ -33,6 +33,11 @@ public class ProductionBatch : BaseEntity
     public string? TagNo { get; set; }
 
     /// <summary>
+    /// 开卡日期（工艺卡开卡日期，独立于登记时间 CreatedTime；必填不可清空，新建默认系统当天）
+    /// </summary>
+    public DateTime? OpeningDate { get; set; }
+
+    /// <summary>
     /// 生产类型（荒管生产/半成品生产/库料改制/库料成检/外购成检/委外成检/对外加工）
     /// </summary>
     public string? ProductionType { get; set; }

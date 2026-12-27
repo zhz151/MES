@@ -55,7 +55,7 @@ public class EntrustedInventoryBatch : BaseEntity
     public int Sequence { get; set; }
 
     /// <summary>
-    /// 生产批号（成品区行记录其来源生产批次号文本快照；来料区为空）
+    /// 生产批号（成品区行记录其来源生产批号文本快照；来料区为空）
     /// </summary>
     public string? ProcessingBatchNo { get; set; }
 
