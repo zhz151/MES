@@ -208,6 +208,31 @@ public class EmployeeServiceTests : TestBase
     }
 
     [Fact]
+    public async Task SaveAsync_新增_工号已存在_抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        await SeedEmployeeAsync(ctx, "EMP001", "张三");
+        var svc = CreateService(ctx);
+
+        var act = () => svc.SaveAsync(new EmployeeDto { Code = "EMP001", Name = "李四" });
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*已存在*");
+    }
+
+    [Fact]
+    public async Task SaveAsync_更新_工号改为他人已存在_抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        await SeedEmployeeAsync(ctx, "EMP001", "张三");
+        var emp2 = await SeedEmployeeAsync(ctx, "EMP002", "李四");
+        var svc = CreateService(ctx);
+
+        var act = () => svc.SaveAsync(new EmployeeDto { Id = emp2.Id, Code = "EMP001", Name = "李四" });
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*已存在*");
+    }
+
+    [Fact]
     public async Task SaveAsync_更新_成功修改()
     {
         var ctx = CreateDbContext();

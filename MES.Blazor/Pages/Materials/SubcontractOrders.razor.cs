@@ -107,7 +107,6 @@ public partial class SubcontractOrders : IAsyncDisposable
         new() { Key = "CreatedBy",           Label = "创建人",     SortKey = "createdby",   FilterType = "string", Width = "60", Visible = false },
         new() { Key = "CreatedTime",         Label = "创建时间",   SortKey = "createdtime",  FilterType = "date",   Width = "60", Visible = false },
         new() { Key = "UpdatedBy",           Label = "更新人",     SortKey = "updatedby",   FilterType = "string", Width = "60", Visible = false },
-        new() { Key = "UpdatedTime",         Label = "更新时间",   SortKey = "updatedtime",  FilterType = "date",   Width = "60", Visible = false },
     };
 
     // ========== 列选择操作 ==========
@@ -526,9 +525,6 @@ public partial class SubcontractOrders : IAsyncDisposable
             case "UpdatedBy":
                 builder.AddContent(0, string.IsNullOrEmpty(item.UpdatedBy) ? "-" : item.UpdatedBy);
                 break;
-            case "UpdatedTime":
-                builder.AddContent(0, item.UpdatedTime == default ? "-" : item.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm"));
-                break;
         }
     };
 
@@ -562,7 +558,6 @@ public partial class SubcontractOrders : IAsyncDisposable
         "CreatedBy" => string.IsNullOrEmpty(item.CreatedBy) ? "-" : item.CreatedBy,
         "CreatedTime" => item.CreatedTime == default ? "-" : item.CreatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm"),
         "UpdatedBy" => string.IsNullOrEmpty(item.UpdatedBy) ? "-" : item.UpdatedBy,
-        "UpdatedTime" => item.UpdatedTime == default ? "-" : item.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm"),
         _ => null
     };
 

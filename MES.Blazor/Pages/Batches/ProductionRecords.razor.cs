@@ -316,10 +316,9 @@ public partial class ProductionRecords
         new() { Key = "ManufacturingSpec", Label = "制造规格",   SortKey = "manufacturingspec", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "执行信息" },
         new() { Key = "AttachmentCount",   Label = "照片",       Width = "60", GroupKey = 1, GroupName = "执行信息" },
         new() { Key = "SequenceNumber",    Label = "执行序号",   SortKey = "sequencenumber", Width = "60", GroupKey = 1, GroupName = "执行信息", Visible = false },
-        // 2026-11-03：记录来源（入缸环节，扫码/手工）+ 系统更新时间，默认隐藏、可筛选
+        // 2026-11-03：记录来源（入缸环节，扫码/手工），默认隐藏、可筛选
         new() { Key = "DataSource",        Label = "数据来源",   SortKey = "datasource",        FilterType = "enum", Width = "60", GroupKey = 1, GroupName = "执行信息", Visible = false,
             EnumOptions = DisplayHelper.GetDataSourceOptions() },
-        new() { Key = "UpdatedTime",       Label = "更新时间",   SortKey = "updatedtime",       FilterType = "date", Width = "60", GroupKey = 1, GroupName = "执行信息", Visible = false },
 
         // ===== Group 2: 产出数据 =====
         new() { Key = "EquipmentName",     Label = "设备名称",   SortKey = "equipmentname",     FilterType = "string", Width = "60", GroupKey = 2, GroupName = "产出数据" },
@@ -1310,15 +1309,12 @@ public partial class ProductionRecords
             case "CompletedRemark":
                 CellClampHelper.AddClampedText(builder, item.CompletedRemark);
                 break;
-            // ===== 数据来源（记录/完工两环节各自独立）+ 系统更新时间 =====
+            // ===== 数据来源（记录/完工两环节各自独立） =====
             case "DataSource":
                 builder.AddContent(0, DisplayHelper.GetDataSourceText(item.DataSource));
                 break;
             case "CompletedDataSource":
                 builder.AddContent(0, item.CompletedDataSource == null ? "-" : DisplayHelper.GetDataSourceText(item.CompletedDataSource));
-                break;
-            case "UpdatedTime":
-                builder.AddContent(0, item.UpdatedTime.ToString("yyyy-MM-dd HH:mm"));
                 break;
             default:
                 builder.AddContent(0, "");

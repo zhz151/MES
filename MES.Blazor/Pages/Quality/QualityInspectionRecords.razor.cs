@@ -203,8 +203,6 @@ public partial class QualityInspectionRecords
         new() { Key = "DataSource",             Label = "数据来源",   SortKey = "datasource", FilterType = "enum", Width = "60", Visible = false,
             GroupKey = 1, GroupName = "检验执行",
             EnumOptions = DisplayHelper.GetDataSourceOptions() },
-        new() { Key = "UpdatedTime",            Label = "更新时间",   SortKey = "updatedtime", Width = "60",
-            GroupKey = 1, GroupName = "检验执行", Visible = false },
 
         // G2: 生产批次（2026-11-02 新增「制造规格」「产类」，共 8 列，全部取检验记录快照）
         // 2026-11-03 三轮：挂牌号/来料单位/炉号 默认隐藏；可见段按「工单号 → 订单号 → 工厂牌号 → 制造规格 → 产类」承接生产记录身份链
@@ -1845,9 +1843,6 @@ public partial class QualityInspectionRecords
                 break;
             case "DataSource":
                 builder.AddContent(0, DisplayHelper.GetDataSourceText(item.DataSource));
-                break;
-            case "UpdatedTime":
-                builder.AddContent(0, item.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm"));
                 break;
             default:
                 builder.AddContent(0, "");

@@ -92,7 +92,6 @@ public partial class ChemicalAnalyses
         new() { Key = "Al", Label = "Al%", SortKey = "al", Width = "60" },
         new() { Key = "W",  Label = "W%",  SortKey = "w",  Width = "60" },
         new() { Key = "V",  Label = "V%",  SortKey = "v",  Width = "60" },
-        new() { Key = "UpdatedTime",      Label = "更新日期",   SortKey = "updatedtime", Width = "60", Visible = false },
     };
 
     // ========== 服务端数据加载 ==========
@@ -613,9 +612,6 @@ public partial class ChemicalAnalyses
             case "W":
             case "V":
                 RenderEditableDecimal(builder, isEditing, cache, col.Key, item);
-                break;
-            case "UpdatedTime":
-                builder.AddContent(0, item.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm"));
                 break;
             default:
                 builder.AddContent(0, "");

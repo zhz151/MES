@@ -85,7 +85,6 @@ public partial class FurnaceRegistrations
         new() { Key = "Vanadium",         Label = "V",            SortKey = "vanadium",         FilterType = "number", Width = "60" },
         new() { Key = "PREN",             Label = "PREN腐蚀当量",  SortKey = "pren",             FilterType = "number", Width = "60" },
         new() { Key = "Remark",           Label = "备注",         SortKey = "remark", FilterType = "string", Width = "60" },
-        new() { Key = "UpdatedTime",      Label = "更新日期",   SortKey = "updatedtime", Width = "60", Visible = false },
     };
 
     // ========== 服务端数据加载 ==========
@@ -916,9 +915,6 @@ public partial class FurnaceRegistrations
                     RenderEditField(builder, true, cache.Remark, v => { if (cache != null) cache.Remark = v; }, item.Remark);
                 else
                     CellClampHelper.AddClampedText(builder, item.Remark);
-                break;
-            case "UpdatedTime":
-                builder.AddContent(0, item.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm"));
                 break;
             default:
                 builder.AddContent(0, "");

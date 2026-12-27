@@ -168,7 +168,6 @@ public partial class OutsourceRecoveries
         new() { Key = "Remark",              Label = "回收备注",       SortKey = "remark",              FilterType = "string", Width = "60", GroupKey = 2, GroupName = "回收信息" },
         new() { Key = "DataSource",          Label = "数据来源",       SortKey = "datasource",          FilterType = "enum",   Width = "60",  GroupKey = 2, GroupName = "回收信息", Visible = false,
             EnumOptions = DisplayHelper.GetDataSourceOptions() },
-        new() { Key = "UpdatedTime",         Label = "更新时间",       SortKey = "updatedtime",         FilterType = "date",   Width = "60", GroupKey = 2, GroupName = "回收信息", Visible = false },
     };
 
     // ========== 分页汇总计算 ==========
@@ -637,9 +636,6 @@ public partial class OutsourceRecoveries
                 break;
             case "DataSource":
                 builder.AddContent(0, DisplayHelper.GetDataSourceText(item.DataSource));
-                break;
-            case "UpdatedTime":
-                builder.AddContent(0, item.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm"));
                 break;
             case "ProductionBatchNo":
                 // 生产批号 → 弹「批次执行进度」（不跳批次详情页）

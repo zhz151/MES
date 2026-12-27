@@ -87,17 +87,21 @@ public class UserRoleDisplayHelperTests
     }
 
     [Fact]
-    public void MenuTiers_系统参数为超管专属_不参与角色分配()
+    public void MenuTiers_系统参数为超管专属_仅超管可分配()
     {
-        // 2026-12-22 系统参数整组改为超级管理员专属（AdminOnly）：不渲染档位行、BuildRoles 不输出该组角色
+        // 2026-12-22 系统参数整组改为超级管理员专属（AdminOnly）；
+        // 2026-12-28 随「单位菜单授权」恢复三档策略，仅超级管理员操作者可分配（includeAdminOnly:true）
         var config = UserRoleDisplayHelper.MenuTiers.Single(m => m.Prefix == "Configuration");
         config.AdminOnly.Should().BeTrue();
         UserRoleDisplayHelper.MenuTiers.Where(m => m.AdminOnly).Should().ContainSingle();
 
         var tiers = UserRoleDisplayHelper.GetDefaultTiers();
         tiers["Configuration"] = UserRoleDisplayHelper.TierFull;
-        var roles = UserRoleDisplayHelper.BuildRoles(tiers, isAdmin: false);
-        roles.Should().NotContain(r => r.StartsWith("Configuration"));
+        var rolesToNonAdmin = UserRoleDisplayHelper.BuildRoles(tiers, isAdmin: false);
+        rolesToNonAdmin.Should().NotContain(r => r.StartsWith("Configuration"));
+
+        var rolesByAdmin = UserRoleDisplayHelper.BuildRoles(tiers, isAdmin: false, includeAdminOnly: true);
+        rolesByAdmin.Should().Contain("ConfigurationFull");
     }
 
     [Fact]

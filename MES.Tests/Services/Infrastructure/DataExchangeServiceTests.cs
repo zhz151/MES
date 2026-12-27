@@ -8,6 +8,7 @@ using MES.Core.Exceptions;
 using MES.Core.Helpers;
 using MES.Core.Constants;
 using MES.Core.Interfaces.Configuration;
+using MES.Core.Interfaces.Infrastructure;
 using MES.Data;
 using MES.Services.DataExchange;
 using MES.Tests.Tests;
@@ -40,7 +41,14 @@ public class DataExchangeServiceTests : TestBase
             .ReturnsAsync(SectionKeys.KeyToChinese);
         var exportService = new DataExportService(ctx, sectionNameDisplayMock.Object, CreateProcessDefinitionServiceMock());
         var importService = new DataImportService(ctx, importLoggerMock.Object);
-        return new DataExchangeService(importService, exportService, fixServiceMock.Object);
+        // 2026-12-28：单位授权过滤 —— 本类测试以超级管理员身份跑（不限制实体）
+        var unitAccessMock = new Mock<IUnitAccessConfigService>();
+        unitAccessMock.Setup(x => x.GetSnapshotAsync()).ReturnsAsync((UnitAccessConfigSnapshot?)null);
+        var currentUserMock = new Mock<ICurrentUser>();
+        currentUserMock.Setup(x => x.IsAdmin()).Returns(true);
+        currentUserMock.Setup(x => x.GetUserName()).Returns("admin");
+        return new DataExchangeService(importService, exportService, fixServiceMock.Object,
+            unitAccessMock.Object, currentUserMock.Object);
     }
 
     // ========== Registry 验证 ==========
@@ -2224,6 +2232,78 @@ public class DataExchangeServiceTests : TestBase
             .Where(p => p.ProductionBatchId == batch.Id).ToListAsync();
         rows.Should().ContainSingle("重复上传按生产批号整组先删后插，不得累加");
         rows[0].InputQuantity.Should().Be(20);
+    }
+
+    // ========== 单位授权：数据工具实体白名单过滤（2026-12-28） ==========
+
+    private static DataExchangeService CreateUnitRestrictedService(
+        string userName, bool isAdmin = false, IEnumerable<string>? allowedEntityKeys = null)
+    {
+        var unitAccessMock = new Mock<IUnitAccessConfigService>();
+        unitAccessMock.Setup(x => x.GetSnapshotAsync()).ReturnsAsync(new UnitAccessConfigSnapshot
+        {
+            UnitAdminUserName = "SN",
+            AllowedDataEntities = (allowedEntityKeys ?? Array.Empty<string>()).ToList(),
+        });
+        var currentUserMock = new Mock<ICurrentUser>();
+        currentUserMock.Setup(x => x.IsAdmin()).Returns(isAdmin);
+        currentUserMock.Setup(x => x.GetUserName()).Returns(userName);
+        return new DataExchangeService(
+            new Mock<IDataImportService>().Object,
+            new Mock<IDataExportService>().Object,
+            new Mock<IDataFixService>().Object,
+            unitAccessMock.Object,
+            currentUserMock.Object);
+    }
+
+    [Fact]
+    public async Task GetEntitiesAsync_非管理员_按单位授权实体清单过滤()
+    {
+        var svc = CreateUnitRestrictedService("SN", allowedEntityKeys: new[] { "CustomerProfile", "ProductionBatch" });
+
+        var entities = await svc.GetEntitiesAsync();
+
+        entities.Select(e => e.Key).Should().BeEquivalentTo(new[] { "CustomerProfile", "ProductionBatch" });
+    }
+
+    [Fact]
+    public async Task ExportAsync_实体未向单位开放_抛BusinessException()
+    {
+        var svc = CreateUnitRestrictedService("SN", allowedEntityKeys: new[] { "CustomerProfile" });
+
+        Func<Task> act = () => svc.ExportAsync("ProductionBatch");
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*该数据类型未向使用单位开放*");
+    }
+
+    [Fact]
+    public async Task GetEntitiesAsync_超级管理员_不受单位授权限制()
+    {
+        var svc = CreateUnitRestrictedService("admin@mes.com", isAdmin: true, allowedEntityKeys: new[] { "CustomerProfile" });
+
+        var entities = await svc.GetEntitiesAsync();
+
+        entities.Should().HaveCount(92);
+    }
+
+    [Fact]
+    public async Task GetEntitiesAsync_系统内部调用_用户名system_不受限制()
+    {
+        var svc = CreateUnitRestrictedService("system", allowedEntityKeys: new[] { "CustomerProfile" });
+
+        var entities = await svc.GetEntitiesAsync();
+
+        entities.Should().HaveCount(92);
+    }
+
+    [Fact]
+    public async Task GetEntitiesAsync_已登录用户但用户名解析为空_仍按白名单过滤_不fail_open()
+    {
+        var svc = CreateUnitRestrictedService("", allowedEntityKeys: new[] { "CustomerProfile" });
+
+        var entities = await svc.GetEntitiesAsync();
+
+        entities.Select(e => e.Key).Should().BeEquivalentTo(new[] { "CustomerProfile" });
     }
 }
 

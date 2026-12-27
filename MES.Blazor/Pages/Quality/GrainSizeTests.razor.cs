@@ -67,7 +67,6 @@ public partial class GrainSizeTests
         new() { Key = "Magnification",     Label = "观察倍数",   SortKey = "magnification", FilterType = "string", Width = "60" },
         new() { Key = "GrainSizeGrade",    Label = "晶粒度级别", SortKey = "grainsizegrade", FilterType = "string", Width = "60" },
         new() { Key = "Judgment",          Label = "判定",       SortKey = "judgment", FilterType = "string", Width = "60" },
-        new() { Key = "UpdatedTime",       Label = "更新日期",   SortKey = "updatedtime", Width = "60", Visible = false },
     };
 
     private async Task<TableData<GrainSizeTestDto>> LoadDataFromServer(TableState state)
@@ -346,7 +345,6 @@ public partial class GrainSizeTests
             case "GrainSizeMethod": RenderStr(builder, isEditing, cache?.GrainSizeMethod, v => { if (cache != null) cache.GrainSizeMethod = v; }, item.GrainSizeMethod); break;
             case "Magnification": RenderStr(builder, isEditing, cache?.Magnification, v => { if (cache != null) cache.Magnification = v; }, item.Magnification); break;
             case "Judgment": RenderStr(builder, isEditing, cache?.Judgment, v => { if (cache != null) cache.Judgment = v; }, item.Judgment); break;
-            case "UpdatedTime": builder.AddContent(0, item.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")); break;
             default: builder.AddContent(0, ""); break;
         }
     };

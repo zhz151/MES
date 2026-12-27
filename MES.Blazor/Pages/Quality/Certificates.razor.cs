@@ -78,7 +78,6 @@ public partial class Certificates
         new() { Key = "createdby",     Label = "创建人",     SortKey = "createdby",     FilterType = "string", Width = "60", Visible = false },
         new() { Key = "createdtime",   Label = "创建时间",   SortKey = "createdtime",   FilterType = "string", Width = "60", Visible = false },
         new() { Key = "updatedby",     Label = "更新人",     SortKey = "updatedby",     FilterType = "string", Width = "60", Visible = false },
-        new() { Key = "updatedtime",   Label = "更新时间",   SortKey = "updatedtime",   FilterType = "string", Width = "60", Visible = false },
     };
 
     // ========== 分页汇总 ==========
@@ -445,9 +444,6 @@ public partial class Certificates
             case "updatedby":
                 builder.AddContent(0, string.IsNullOrEmpty(item.UpdatedBy) ? "-" : item.UpdatedBy);
                 break;
-            case "updatedtime":
-                builder.AddContent(0, item.UpdatedTime == default ? "-" : item.UpdatedTime.ToString("yyyy-MM-dd HH:mm"));
-                break;
         }
     };
 
@@ -470,7 +466,6 @@ public partial class Certificates
         "createdby" => string.IsNullOrEmpty(item.CreatedBy) ? "-" : item.CreatedBy,
         "createdtime" => item.CreatedTime == default ? "-" : item.CreatedTime.ToString("yyyy-MM-dd HH:mm"),
         "updatedby" => string.IsNullOrEmpty(item.UpdatedBy) ? "-" : item.UpdatedBy,
-        "updatedtime" => item.UpdatedTime == default ? "-" : item.UpdatedTime.ToString("yyyy-MM-dd HH:mm"),
         _ => null
     };
 

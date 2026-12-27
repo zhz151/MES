@@ -216,6 +216,8 @@ public static class AppMenu
             new() { Label = "系统-附件保留期", Href = "/attachment-retention" },
             new() { Label = "系统-打印配置", Href = "/print-config" },
             new() { Label = "系统-单据编号规则", Href = "/numbering-rules" },
+            // 2026-12-28：单位授权配置页（仅超级管理员可见；不进单位白名单候选，见 UnitAccessCatalog.AdminOnlyRoute）
+            new() { Label = "系统-单位授权", Href = "/unit-access", Policy = Roles.Admin },
         ] },
 
         // ─── 数据工具（单项，非分组；2026-09-10 用户决策移至参数表之后）───

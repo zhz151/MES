@@ -151,7 +151,7 @@ public static class ColumnWidthDefaults
         ["totalrecoveredweight"] = 60,         ["totalremainingworkdays"] = 60,         ["totalrequirement"] = 60,         ["totalunprocessedquantity"] = 60,         ["totalunprocessedweight"] = 60,         ["totalweight"] = 60,
         ["totalworkdays"] = 60,         ["tungsten"] = 60,         ["ultrasonictest"] = 60,         ["uncutremainderremark"] = 60,         ["underwaterpressure"] = 60,         ["unitprice"] = 60,
         ["unitpricestr"] = 60,         ["unitweight"] = 60,         ["unplannedinputrate"] = 60,         ["unprocessed"] = 60,         ["unprocessedquantity"] = 60,         ["unprocessedreturnsummary"] = 60,
-        ["unprocessedweight"] = 60,         ["unpurchasedweight"] = 60,         ["updatedby"] = 60,         ["updatedtime"] = 60,         ["urgencylevel"] = 60,         ["usagedestination"] = 60,
+        ["unprocessedweight"] = 60,         ["unpurchasedweight"] = 60,         ["updatedby"] = 60,         ["urgencylevel"] = 60,         ["usagedestination"] = 60,
         ["usagetype"] = 60,         ["username"] = 60,         ["v"] = 60,         ["validoutputqty"] = 60,         ["validoutputweight"] = 60,         ["value"] = 60,
         ["vanadium"] = 60,         ["vendorcode"] = 60,         ["vendorfullname"] = 60,         ["vendorname"] = 60,         ["verifyresult"] = 60,         ["vmax"] = 60,
         ["vmin"] = 60,         ["w"] = 60,         ["wallthickness"] = 60,         ["wallthicknessnegative"] = 60,         ["wallthicknesspositive"] = 60,         ["wallthicknessrange"] = 60,

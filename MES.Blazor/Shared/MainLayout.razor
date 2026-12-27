@@ -36,8 +36,9 @@
     @* 抽屉宽度 260px：菜单项（如「受托加工库-来料区」9 字）需容纳「缩进 + 标题 + 展开图标」，200px 会被挤成两行 *@
     <MudDrawer @bind-Open="_drawerOpen" Variant="DrawerVariant.Responsive" Elevation="1" Width="260px">
         <MudNavMenu>
-            @* 菜单树单一数据源：与手机版共用 AppMenu.Root，见 Shared/AppMenu.cs *@
-            @foreach (var menuNode in AppMenu.Root)
+            @* 菜单树单一数据源：与手机版共用 AppMenu.Root，见 Shared/AppMenu.cs；
+               2026-12-28 按单位授权白名单（JWT claim unit_routes）过滤叶子 *@
+            @foreach (var menuNode in UnitAccessHelper.FilterMenu(AppMenu.Root, mainMenu.User))
             {
                 <DesktopMenuNode Node="menuNode" />
             }

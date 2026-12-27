@@ -145,15 +145,17 @@ public static class UserRoleDisplayHelper
         return (tierByMenu, isAdmin);
     }
 
-    /// <summary>根据「每菜单档位」+「是否 Admin」构建角色列表（供创建/更新请求提交）。</summary>
-    public static List<string> BuildRoles(Dictionary<string, string> tierByMenu, bool isAdmin)
+    /// <summary>根据「每菜单档位」+「是否 Admin」构建角色列表（供创建/更新请求提交）。
+    /// includeAdminOnly=true（2026-12-28 超级管理员操作者）= 连 AdminOnly 菜单（系统参数三档）一并输出；
+    /// 默认 false = 非超管操作者不输出 AdminOnly 菜单角色（服务端同样拦截分配）。</summary>
+    public static List<string> BuildRoles(Dictionary<string, string> tierByMenu, bool isAdmin, bool includeAdminOnly = false)
     {
         var roles = new List<string>();
         if (isAdmin) roles.Add(Roles.Admin);
         foreach (var menu in MenuTiers)
         {
-            // 超管专属菜单（系统参数整组）不再参与角色分配：非 Admin 持有也无权限
-            if (menu.AdminOnly) continue;
+            // 超管专属菜单（系统参数三档）：仅超级管理员操作者可分配（2026-12-22 起为 AdminOnly）
+            if (menu.AdminOnly && !includeAdminOnly) continue;
             if (HasTier(tierByMenu.GetValueOrDefault(menu.Prefix)))
                 roles.Add(menu.Prefix + tierByMenu[menu.Prefix]);
         }

@@ -844,9 +844,6 @@ public partial class InboundHistory
             case "UpdatedBy":
                 builder.AddContent(0, string.IsNullOrEmpty(item.UpdatedBy) ? "-" : item.UpdatedBy);
                 break;
-            case "UpdatedTime":
-                builder.AddContent(0, item.UpdatedTime == default ? "-" : item.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm"));
-                break;
             default:
                 var val = GetCellStringValue(item, col.Key);
                 if (!string.IsNullOrEmpty(val))
@@ -907,7 +904,6 @@ public partial class InboundHistory
         "CreatedBy" => item.CreatedBy,
         "CreatedTime" => item.CreatedTime == default ? "" : item.CreatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm"),
         "UpdatedBy" => item.UpdatedBy,
-        "UpdatedTime" => item.UpdatedTime == default ? "" : item.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm"),
         _ => null
     };
 

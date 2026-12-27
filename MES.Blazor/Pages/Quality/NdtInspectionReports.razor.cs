@@ -89,7 +89,6 @@ public partial class NdtInspectionReports
         new() { Key = "DetectionSensitivity",  Label = "检测灵敏度",       SortKey = "detectionsensitivity", FilterType = "string", Width = "60", Visible = false, GroupKey = 3, GroupName = "参数信息" },
         new() { Key = "DetectionPhase",        Label = "检测相位",         SortKey = "detectionphase", FilterType = "string", Width = "60", Visible = false, GroupKey = 3, GroupName = "参数信息" },
         new() { Key = "DetectionSpeed",        Label = "检测速度",         SortKey = "detectionspeed", FilterType = "string", Width = "60", Visible = false, GroupKey = 3, GroupName = "参数信息" },
-        new() { Key = "UpdatedTime",           Label = "更新日期",         SortKey = "updatedtime", Width = "60", Visible = false },
     };
 
     // ========== 分组表头 ==========
@@ -557,7 +556,6 @@ public partial class NdtInspectionReports
             case "DetectionSensitivity": RenderStr(builder, isEditing, cache?.DetectionSensitivity, v => { if (cache != null) cache.DetectionSensitivity = v; }, item.DetectionSensitivity); break;
             case "DetectionPhase": RenderStr(builder, isEditing, cache?.DetectionPhase, v => { if (cache != null) cache.DetectionPhase = v; }, item.DetectionPhase); break;
             case "DetectionSpeed": RenderStr(builder, isEditing, cache?.DetectionSpeed, v => { if (cache != null) cache.DetectionSpeed = v; }, item.DetectionSpeed); break;
-            case "UpdatedTime": builder.AddContent(0, item.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")); break;
             default: builder.AddContent(0, ""); break;
         }
     };

@@ -84,7 +84,6 @@ public partial class ColdRollDrawFirstInspections
         new() { Key = "OnSiteAction",             Label = "现场处理",     SortKey = "onsiteaction", Width = "60" },
         new() { Key = "AttachmentCount",          Label = "照片",         SortKey = "attachmentcount", Width = "60" },
         new() { Key = "DataSource",               Label = "数据来源",     SortKey = "datasource", FilterType = "string", Width = "60", Visible = false },
-        new() { Key = "UpdatedTime",              Label = "更新时间",     SortKey = "updatedtime", Width = "60", Visible = false },
     };
 
     private async Task<TableData<ColdRollDrawFirstInspectionDto>> LoadDataFromServer(TableState state)
@@ -283,7 +282,6 @@ public partial class ColdRollDrawFirstInspections
                 else builder.AddContent(0, "-");
                 break;
             case "DataSource": builder.AddContent(0, DisplayHelper.GetDataSourceText(item.DataSource)); break;
-            case "UpdatedTime": builder.AddContent(0, item.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")); break;
             default: builder.AddContent(0, ""); break;
         }
     };

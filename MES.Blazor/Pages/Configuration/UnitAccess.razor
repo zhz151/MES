@@ -1,0 +1,124 @@
+@page "/unit-access"
+@attribute [Authorize(Roles = Roles.Admin)]
+@inject UnitAccessConfigService UnitAccessConfigService
+@inject DataExchangeService DataExchangeService
+@inject ISnackbar Snackbar
+
+<MudContainer MaxWidth="MaxWidth.False" Class="mt-4 pl-0">
+    <MudCard>
+        <MudCardHeader>
+            <CardHeaderContent>
+                <MudText Typo="Typo.h5" Class="font-weight-bold">
+                    <MudIcon Icon="@Icons.Material.Filled.AdminPanelSettings" Class="mr-2" Color="Color.Primary" />
+                    系统-单位授权
+                </MudText>
+                <MudText Typo="Typo.body2" Class="text-hint mt-1">
+                    仅超级管理员可见。设置本单位管理员账号、允许其访问的页面白名单及数据工具可见的数据类型；
+                    保存时自动为单位管理员账号补齐白名单内菜单的最低档（查看）角色（已有更高档位不降级；如需编辑/删除权限请到用户管理分配）。
+                    保存后需重新登录（或刷新令牌）生效。超级管理员不受此配置限制。
+                </MudText>
+            </CardHeaderContent>
+        </MudCardHeader>
+
+        <MudCardContent>
+            @if (_loading)
+            {
+                <MudProgressLinear Indeterminate="true" />
+            }
+            else if (_formData != null)
+            {
+                <MudGrid>
+                    <MudItem xs="12" md="4">
+                        <MudTextField T="string"
+                                      Label="单位管理员用户名（不可为超级管理员）"
+                                      Value="_formData.UnitAdminUserName"
+                                      ValueChanged="@(v => _formData.UnitAdminUserName = v)"
+                                      ValueExpression="@(() => _formData.UnitAdminUserName)"
+                                      Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="8">
+                        <MudTextField T="string"
+                                      Label="备注"
+                                      Value="_formData.Remark"
+                                      ValueChanged="@(v => _formData.Remark = v)"
+                                      ValueExpression="@(() => _formData.Remark)"
+                                      Variant="Variant.Outlined" />
+                    </MudItem>
+
+                    <MudItem xs="12" md="6">
+                        <MudText Typo="Typo.subtitle2" Class="mb-1">
+                            页面白名单（已选 @_selectedRoutes.Count 项；未勾选的主菜单在登录时自动剔除角色权限）
+                        </MudText>
+                        <MudPaper Elevation="0" Class="pa-2" Style="border: 1px solid #e0e0e0; max-height: 520px; overflow-y: auto;">
+                            @foreach (var section in _sections)
+                            {
+                                <div class="mb-1">
+                                    @if (section.IsSingleLeaf)
+                                    {
+                                        var leaf = section.Leaves[0];
+                                        <MudCheckBox T="bool" Dense="true" Color="Color.Primary"
+                                                     Value="@IsRouteSelected(leaf.Route)"
+                                                     ValueChanged="@(v => SetRouteSelected(leaf.Route, v))"
+                                                     Label="@leaf.Label" />
+                                    }
+                                    else
+                                    {
+                                        <MudCheckBox T="bool" Dense="true" Color="Color.Primary"
+                                                     Value="@IsSectionSelected(section)"
+                                                     ValueChanged="@(v => SetSectionSelected(section, v))"
+                                                     Label="@($"{section.Label}（{CountSectionSelected(section)}/{section.Leaves.Count}）")" />
+                                        @foreach (var leaf in section.Leaves)
+                                        {
+                                            <div style="@($"padding-left:{(16 + leaf.Depth * 16)}px")">
+                                                <MudCheckBox T="bool" Dense="true" Color="Color.Primary"
+                                                             Value="@IsRouteSelected(leaf.Route)"
+                                                             ValueChanged="@(v => SetRouteSelected(leaf.Route, v))"
+                                                             Label="@leaf.Label" />
+                                            </div>
+                                        }
+                                    }
+                                </div>
+                            }
+                        </MudPaper>
+                    </MudItem>
+
+                    <MudItem xs="12" md="6">
+                        <MudText Typo="Typo.subtitle2" Class="mb-1">
+                            数据工具可见数据类型（已选 @_selectedEntities.Count / @_entities.Count 项；取消勾选后该单位不可见且不可导出/导入）
+                        </MudText>
+                        <MudPaper Elevation="0" Class="pa-2" Style="border: 1px solid #e0e0e0; max-height: 520px; overflow-y: auto;">
+                            @foreach (var group in _entityGroups)
+                            {
+                                <div class="mb-1">
+                                    <MudCheckBox T="bool" Dense="true" Color="Color.Primary"
+                                                 Value="@IsGroupSelected(group)"
+                                                 ValueChanged="@(v => SetGroupSelected(group, v))"
+                                                 Label="@($"{group.Context}（{CountGroupSelected(group)}/{group.Entities.Count}）")" />
+                                    @foreach (var entity in group.Entities)
+                                    {
+                                        <div style="padding-left:16px">
+                                            <MudCheckBox T="bool" Dense="true" Color="Color.Primary"
+                                                         Value="@IsEntitySelected(entity.Key)"
+                                                         ValueChanged="@(v => SetEntitySelected(entity.Key, v))"
+                                                         Label="@entity.Name" />
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        </MudPaper>
+                    </MudItem>
+
+                    <MudItem xs="12">
+                        <MudButton Variant="Variant.Filled"
+                                   Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.Save"
+                                   OnClick="SaveAsync"
+                                   Disabled="@_saving">
+                            保存
+                        </MudButton>
+                    </MudItem>
+                </MudGrid>
+            }
+        </MudCardContent>
+    </MudCard>
+</MudContainer>

@@ -43,7 +43,6 @@ public partial class ColdRollCapacities
         new() { Key = "DailyOutput", Width = "60",   Label = "单机单日量(kg)", SortKey = "dailyoutput" },
         new() { Key = "SampleCount", Width = "60",   Label = "样本次数",   SortKey = "samplecount" },
         new() { Key = "LastConfirmedAt", Width = "60", Label = "最近确认", SortKey = "lastconfirmedat" },
-        new() { Key = "UpdatedTime", Width = "60",   Label = "更新时间",   SortKey = "updatedtime" },
     };
 
     // ========== 服务端数据加载 ==========

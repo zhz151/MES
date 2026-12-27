@@ -70,7 +70,6 @@ public partial class MetallographicTests
         new() { Key = "Magnification",      Label = "检测观察倍数",     SortKey = "magnification", FilterType = "string", Width = "60" },
         new() { Key = "FerriteContent",     Label = "铁素体含量(%)",   SortKey = "ferritecontent", Width = "60" },
         new() { Key = "Judgment",           Label = "判定",             SortKey = "judgment", FilterType = "string", Width = "60" },
-        new() { Key = "UpdatedTime",        Label = "更新日期",         SortKey = "updatedtime", Width = "60", Visible = false },
     };
 
     private async Task<TableData<MetallographicTestDto>> LoadDataFromServer(TableState state)
@@ -358,7 +357,6 @@ public partial class MetallographicTests
             case "Magnification": RenderStr(builder, isEditing, cache?.Magnification, v => { if (cache != null) cache.Magnification = v; }, item.Magnification); break;
             case "FerriteContent": RenderDecimal(builder, isEditing, cache?.FerriteContent, v => { if (cache != null) cache.FerriteContent = v; }, item.FerriteContent, "F0", DisplayHelper.FormatDecimalIntRounded); break;
             case "Judgment": RenderStr(builder, isEditing, cache?.Judgment, v => { if (cache != null) cache.Judgment = v; }, item.Judgment); break;
-            case "UpdatedTime": builder.AddContent(0, item.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")); break;
             default: builder.AddContent(0, ""); break;
         }
     };

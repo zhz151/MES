@@ -219,9 +219,6 @@ public partial class WarehouseInventory
             case "UpdatedBy":
                 builder.AddContent(0, item.UpdatedBy);
                 break;
-            case "UpdatedTime":
-                builder.AddContent(0, item.UpdatedTime.ToString("yyyy-MM-dd HH:mm"));
-                break;
             case "AdditionalBatchEntries":
                 RenderAdditionalBatchEntriesCell(builder, item);
                 break;

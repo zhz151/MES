@@ -286,10 +286,6 @@ public partial class Ncrs
         new() { Key = "Status",               Label = "状态",        SortKey = "status",              FilterType = "enum",   Width = "60",
                GroupKey = 6, GroupName = "状态",
                EnumOptions = DisplayHelper.GetEnumFilterOptions<NcrStatus>() },
-
-        // 审计
-        new() { Key = "UpdatedTime",          Label = "更新日期",    SortKey = "updatedtime",         Width = "60",
-               GroupKey = 6, GroupName = "状态", Visible = false },
     };
 
     // ========== 生命周期 ==========
@@ -1159,9 +1155,6 @@ public partial class Ncrs
             case "PersonCompleteDate":
                 builder.AddContent(0, GetDateValue(item, col.Key));
                 break;
-            case "UpdatedTime":
-                builder.AddContent(0, item.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm"));
-                break;
             case "ProblemDescription":
                 CellClampHelper.AddClampedText(builder, item.ProblemDescription);
                 break;
@@ -1223,7 +1216,6 @@ public partial class Ncrs
         "ActionPlanDate" => item.ActionPlanDate?.ToString("yyyy-MM-dd"),
         "ActionVerifyDate" => item.ActionVerifyDate?.ToString("yyyy-MM-dd"),
         "PersonCompleteDate" => item.PersonCompleteDate?.ToString("yyyy-MM-dd"),
-        "UpdatedTime" => item.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm"),
         _ => GetPropertyValue(item, key)
     };
 

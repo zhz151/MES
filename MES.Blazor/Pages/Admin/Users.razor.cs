@@ -312,6 +312,7 @@ public partial class Users
             ["Title"] = "编辑用户",
             ["Model"] = model,
             ["IsCreate"] = false,
+            ["TargetUserName"] = item.UserName,
         };
         var dialog = DialogService.Show<UserEditDialog>("编辑用户", parameters, new DialogOptions
         {

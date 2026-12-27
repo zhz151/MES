@@ -6,7 +6,9 @@
 {
     <MobileLayout>
         <CascadingAuthenticationState>
-            @Body
+            <UnitRouteGuard>
+                @Body
+            </UnitRouteGuard>
         </CascadingAuthenticationState>
     </MobileLayout>
 }
@@ -14,7 +16,9 @@ else
 {
     <MainLayout>
         <CascadingAuthenticationState>
-            @Body
+            <UnitRouteGuard>
+                @Body
+            </UnitRouteGuard>
         </CascadingAuthenticationState>
     </MainLayout>
 }

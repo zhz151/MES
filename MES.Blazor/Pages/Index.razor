@@ -1,5 +1,6 @@
 @page "/"
 @attribute [Authorize]
+@using MES.Blazor.Helpers
 
 @* 手机端（MobileLayout 下传 IsMobile=true）走 mh-* 手机看板（常用入口磁贴 + 两张查询卡，纵向堆叠）；
    桌面端走下方 stack（常用入口 + 两张查询卡）。 *@
@@ -13,17 +14,22 @@
             <MudIcon Icon="@Icons.Material.Filled.Apps" Class="mr-1" Color="Color.Primary" />
             <MudText Typo="Typo.subtitle1" Class="font-weight-bold">常用入口</MudText>
         </div>
-        @* 与桌面同一份清单（Shared/AppShortcuts.cs），仅样式在手机断点下更紧凑（三列） *@
+        @* 与桌面同一份清单（Shared/AppShortcuts.cs），仅样式在手机断点下更紧凑（三列）；
+           2026-12-28 按单位授权白名单（JWT claim unit_routes）过滤 *@
         <div class="shortcut-grid">
-            @foreach (var shortcut in AppShortcuts.Items)
-            {
-                <AuthorizeView @key="shortcut.Href" Roles="@shortcut.Policy">
-                    <a href="@shortcut.Href" class="shortcut-tile">
-                        <MudIcon Icon="@shortcut.Icon" Size="Size.Small" Style="@($"color:{shortcut.Accent}")" />
-                        <span>@shortcut.Label</span>
-                    </a>
-                </AuthorizeView>
-            }
+            <AuthorizeView Context="idxMobileAuth">
+                <Authorized>
+                    @foreach (var shortcut in UnitAccessHelper.FilterShortcuts(AppShortcuts.Items, idxMobileAuth.User))
+                    {
+                        <AuthorizeView @key="shortcut.Href" Roles="@shortcut.Policy">
+                            <a href="@shortcut.Href" class="shortcut-tile">
+                                <MudIcon Icon="@shortcut.Icon" Size="Size.Small" Style="@($"color:{shortcut.Accent}")" />
+                                <span>@shortcut.Label</span>
+                            </a>
+                        </AuthorizeView>
+                    }
+                </Authorized>
+            </AuthorizeView>
         </div>
     </MudPaper>
 
@@ -42,16 +48,21 @@ else
                 <MudText Typo="Typo.h6" Class="font-weight-bold">常用入口</MudText>
             </div>
             <div class="shortcut-grid">
-                @foreach (var shortcut in AppShortcuts.Items)
-                {
-                    @* @key：确保每项独立实例，避免 AuthorizeView 按顺序复用导致角色判定串位 *@
-                    <AuthorizeView @key="shortcut.Href" Roles="@shortcut.Policy">
-                        <a href="@shortcut.Href" class="shortcut-tile">
-                            <MudIcon Icon="@shortcut.Icon" Size="Size.Small" Style="@($"color:{shortcut.Accent}")" />
-                            <span>@shortcut.Label</span>
-                        </a>
-                    </AuthorizeView>
-                }
+                <AuthorizeView Context="idxDesktopAuth">
+                    <Authorized>
+                        @* 2026-12-28 按单位授权白名单（JWT claim unit_routes）过滤 *@
+                        @foreach (var shortcut in UnitAccessHelper.FilterShortcuts(AppShortcuts.Items, idxDesktopAuth.User))
+                        {
+                            @* @key：确保每项独立实例，避免 AuthorizeView 按顺序复用导致角色判定串位 *@
+                            <AuthorizeView @key="shortcut.Href" Roles="@shortcut.Policy">
+                                <a href="@shortcut.Href" class="shortcut-tile">
+                                    <MudIcon Icon="@shortcut.Icon" Size="Size.Small" Style="@($"color:{shortcut.Accent}")" />
+                                    <span>@shortcut.Label</span>
+                                </a>
+                            </AuthorizeView>
+                        }
+                    </Authorized>
+                </AuthorizeView>
             </div>
         </MudPaper>
 

@@ -1,0 +1,109 @@
+@* 委外单位选择弹窗（员工管理「添加委外单位」打开）。
+   展示启用且非本厂车间（IsWorkshop）的委外单位档案行（行 = 单位 × 工段，由操作人自行选择）；
+   已存在于员工表（工号 = VendorCode）的行标记「已添加」不可点。
+   选中后关闭并返回 OutsourceVendorProfileDto，由宿主页面调用 EmployeeService.SaveAsync 创建员工（自动建号）。 *@
+@namespace MES.Blazor.Shared
+@using MES.Blazor.Helpers
+@using MES.Core.DTOs.Batch
+
+<MudDialog>
+    <TitleContent>
+        <div class="d-flex align-center" style="gap:8px;">
+            <MudIcon Icon="@Icons.Material.Filled.Business" Size="Size.Small" Color="Color.Primary" />
+            <MudText Typo="Typo.h6">添加委外单位</MudText>
+        </div>
+    </TitleContent>
+    <DialogContent>
+        <MudTextField T="string" @bind-Value="_search" Immediate="true"
+                      Label="搜索（编码 / 单位简称 / 单位全称）"
+                      Variant="Variant.Outlined"
+                      Adornment="Adornment.Start"
+                      AdornmentIcon="@Icons.Material.Filled.Search"
+                      Class="mb-2" />
+
+        @if (Filtered.Count == 0)
+        {
+            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="pa-4" Style="text-align:center;">
+                没有匹配的委外单位
+            </MudText>
+        }
+        else
+        {
+            <div style="max-height: 55vh; overflow-y: auto;">
+                <MudTable T="OutsourceVendorProfileDto"
+                          Items="Filtered"
+                          Dense="true"
+                          Hover="true"
+                          Elevation="0"
+                          Class="auto-table"
+                          Breakpoint="Breakpoint.None">
+                    <HeaderContent>
+                        <MudTh>编码</MudTh>
+                        <MudTh>单位简称</MudTh>
+                        <MudTh>单位全称</MudTh>
+                        <MudTh>工段</MudTh>
+                        <MudTh Style="width: 90px;">操作</MudTh>
+                    </HeaderContent>
+                    <RowTemplate Context="v">
+                        <MudTd><span class="font-weight-bold">@v.VendorCode</span></MudTd>
+                        <MudTd>@v.VendorName</MudTd>
+                        <MudTd>@(string.IsNullOrWhiteSpace(v.VendorFullName) ? "-" : v.VendorFullName)</MudTd>
+                        <MudTd>@(v.IsAllSections ? "全工段" : SectionDisplayHelper.GetSectionNameText(v.SectionName))</MudTd>
+                        <MudTd>
+                            @if (IsExisting(v))
+                            {
+                                <MudChip T="string" Size="Size.Small" Color="Color.Default">已添加</MudChip>
+                            }
+                            else
+                            {
+                                <MudButton Variant="Variant.Filled"
+                                           Color="Color.Primary"
+                                           Size="Size.Small"
+                                           OnClick="() => Pick(v)">
+                                    添加
+                                </MudButton>
+                            }
+                        </MudTd>
+                    </RowTemplate>
+                </MudTable>
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Text" OnClick="Cancel">取消</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private MudDialogInstance MudDialog { get; set; } = default!;
+
+    /// <summary>可选委外单位档案行（宿主已过滤启用 + 排除本厂车间）</summary>
+    [Parameter] public List<OutsourceVendorProfileDto> Vendors { get; set; } = new();
+
+    /// <summary>员工表已有工号集合（OrdinalIgnoreCase），用于标记「已添加」</summary>
+    [Parameter] public HashSet<string> ExistingCodes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    private string? _search;
+
+    private List<OutsourceVendorProfileDto> Filtered
+    {
+        get
+        {
+            var keyword = _search?.Trim();
+            if (string.IsNullOrEmpty(keyword)) return Vendors;
+            return Vendors.Where(v =>
+                (v.VendorCode?.Contains(keyword, StringComparison.OrdinalIgnoreCase) ?? false)
+                || (v.VendorName?.Contains(keyword, StringComparison.OrdinalIgnoreCase) ?? false)
+                || (v.VendorFullName?.Contains(keyword, StringComparison.OrdinalIgnoreCase) ?? false))
+                .ToList();
+        }
+    }
+
+    private bool IsExisting(OutsourceVendorProfileDto v)
+        => !string.IsNullOrWhiteSpace(v.VendorCode)
+           && ExistingCodes.Contains(v.VendorCode.Trim());
+
+    private void Pick(OutsourceVendorProfileDto v) => MudDialog.Close(DialogResult.Ok(v));
+
+    private void Cancel() => MudDialog.Cancel();
+}

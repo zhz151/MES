@@ -11,11 +11,11 @@ namespace MES.Tests;
 public class WarehouseBatchColumnTemplateTests
 {
     [Fact]
-    public void Build_列表页_共42列且按7分组顺序声明()
+    public void Build_列表页_共41列且按7分组顺序声明()
     {
         var cols = WarehouseBatchColumnTemplate.Build(isCreatePage: false);
 
-        cols.Should().HaveCount(42);
+        cols.Should().HaveCount(41);
 
         // 分组号必须单调不减（声明顺序即显示顺序）
         var groupKeys = cols.Select(c => c.GroupKey ?? 0).ToList();
@@ -35,7 +35,7 @@ public class WarehouseBatchColumnTemplateTests
         {
             "InventoryBatchNo", "StandardGrade", "OrderMatch",
             "RemainingQuantity", "RemainingWeight", "RemainingMeters",
-            "CreatedBy", "CreatedTime", "UpdatedBy", "UpdatedTime"
+            "CreatedBy", "CreatedTime", "UpdatedBy"
         });
     }
 
@@ -105,7 +105,7 @@ public class WarehouseBatchColumnTemplateTests
             "InitialQuantity", "InitialWeight", "UnitWeight", "Meters",
             "RemainingQuantity", "RemainingWeight", "RemainingMeters",
             "LocationArea", "LocationRack", "Remark",
-            "CreatedBy", "CreatedTime", "UpdatedBy", "UpdatedTime");
+            "CreatedBy", "CreatedTime", "UpdatedBy");
     }
 
     [Fact]
@@ -177,7 +177,7 @@ public class WarehouseBatchColumnTemplateTests
     }
 
     [Fact]
-    public void ApplyInventory_剩余支数与重量默认显示_审计四列默认隐藏()
+    public void ApplyInventory_剩余支数与重量默认显示_审计三列默认隐藏()
     {
         var warehouses = new[]
         {
@@ -196,8 +196,8 @@ public class WarehouseBatchColumnTemplateTests
             cols.First(c => c.Key == "RemainingQuantity").Visible.Should().BeTrue($"{wh} 剩余支数默认显示");
             cols.First(c => c.Key == "RemainingWeight").Visible.Should().BeTrue($"{wh} 剩余重量默认显示");
 
-            // 审计四列为新增列，默认隐藏
-            foreach (var key in new[] { "CreatedBy", "CreatedTime", "UpdatedBy", "UpdatedTime" })
+            // 审计三列为新增列，默认隐藏
+            foreach (var key in new[] { "CreatedBy", "CreatedTime", "UpdatedBy" })
                 cols.First(c => c.Key == key).Visible.Should().BeFalse($"{wh} {key} 默认隐藏");
         }
     }
@@ -612,12 +612,12 @@ public class WarehouseBatchColumnTemplateTests
     }
 
     [Fact]
-    public void Apply_审计四列列表页默认隐藏()
+    public void Apply_审计三列列表页默认隐藏()
     {
         var cols = WarehouseBatchColumnTemplate.Build(isCreatePage: false);
         WarehouseBatchColumnTemplate.Apply(cols, WarehouseCodes.FinishedGoods, isCreatePage: false);
 
-        foreach (var key in new[] { "CreatedBy", "CreatedTime", "UpdatedBy", "UpdatedTime" })
+        foreach (var key in new[] { "CreatedBy", "CreatedTime", "UpdatedBy" })
         {
             var c = cols.First(x => x.Key == key);
             c.Visible.Should().BeFalse();

@@ -67,7 +67,6 @@ public partial class HardnessTests
         new() { Key = "SampleSize",        Label = "试样尺寸",   SortKey = "samplesize", FilterType = "string", Width = "60" },
         new() { Key = "HardnessValue",     Label = "硬度测定值", SortKey = "hardnessvalue", FilterType = "string", Width = "60" },
         new() { Key = "Judgment",          Label = "判定",       SortKey = "judgment", FilterType = "string", Width = "60" },
-        new() { Key = "UpdatedTime",       Label = "更新日期",   SortKey = "updatedtime", Width = "60", Visible = false },
     };
 
     private async Task<TableData<HardnessTestDto>> LoadDataFromServer(TableState state)
@@ -344,7 +343,6 @@ public partial class HardnessTests
                 else CellClampHelper.AddClampedText(builder, item.HardnessValue);
                 break;
             case "Judgment": RenderStr(builder, isEditing, cache?.Judgment, v => { if (cache != null) cache.Judgment = v; }, item.Judgment); break;
-            case "UpdatedTime": builder.AddContent(0, item.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")); break;
             default: builder.AddContent(0, ""); break;
         }
     };

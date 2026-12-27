@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using MES.Auth.Services;
 using MES.Core.DTOs.Auth;
+using MES.Core.Interfaces.Configuration;
 using MES.Data;
 using MES.Data.Entities.Auth;
 using MES.Shared.Constants;
@@ -32,6 +33,7 @@ public class UserManagementServiceTests
         public AppDbContext Context { get; }
         public UserManager<AppUser> UserManager { get; }
         public RoleManager<IdentityRole> RoleManager { get; }
+        public Mock<IUnitAccessConfigService> UnitAccessMock { get; } = new();
         public UserManagementService Service { get; }
 
         public Harness(bool isCurrentAdmin)
@@ -53,14 +55,42 @@ public class UserManagementServiceTests
             UserManager = _scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
             RoleManager = _scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
             _accessor.SetupGet(a => a.HttpContext).Returns(() => _httpContext);
-            Service = new UserManagementService(UserManager, Context, _accessor.Object);
-            SetCurrentUser(isCurrentAdmin);
+            // 2026-12-28：单位授权配置无行 = 不限制（本类测试聚焦权限隔离，不涉及单位白名单）
+            UnitAccessMock.Setup(x => x.GetSnapshotAsync()).ReturnsAsync((UnitAccessConfigSnapshot?)null);
+            Service = new UserManagementService(UserManager, Context, _accessor.Object, UnitAccessMock.Object);
+            // 2026-12-28：非超管操作者默认具备 OrderFull / UserFull / DataToolViewer（满足既有用例的分配档位）
+            SetCurrentUser(isCurrentAdmin,
+                isCurrentAdmin ? Array.Empty<string>() : new[]
+                {
+                    Roles.Menus.OrderFull, Roles.Menus.UserFull, Roles.Menus.DataToolViewer
+                });
         }
 
-        public void SetCurrentUser(bool isAdmin)
+        public void SetCurrentUser(bool isAdmin, params string[] roles)
         {
             var claims = new List<Claim> { new(ClaimTypes.Name, "tester") };
             if (isAdmin) claims.Add(new Claim(ClaimTypes.Role, Roles.Admin));
+            foreach (var role in roles)
+            {
+                if (!string.IsNullOrWhiteSpace(role))
+                    claims.Add(new Claim(ClaimTypes.Role, role));
+            }
+            _httpContext = new DefaultHttpContext
+            {
+                User = new ClaimsPrincipal(new ClaimsIdentity(claims, "Test"))
+            };
+        }
+
+        /// <summary>模拟真实 JWT 形态：用户名声明为短名 "name"（JwtService 实际签发方式；2026-12-28）</summary>
+        public void SetCurrentUserWithRawNameClaim(bool isAdmin, string userName, params string[] roles)
+        {
+            var claims = new List<Claim> { new("name", userName) };
+            if (isAdmin) claims.Add(new Claim(ClaimTypes.Role, Roles.Admin));
+            foreach (var role in roles)
+            {
+                if (!string.IsNullOrWhiteSpace(role))
+                    claims.Add(new Claim(ClaimTypes.Role, role));
+            }
             _httpContext = new DefaultHttpContext
             {
                 User = new ClaimsPrincipal(new ClaimsIdentity(claims, "Test"))
@@ -75,6 +105,16 @@ public class UserManagementServiceTests
                 var result = await RoleManager.CreateAsync(new IdentityRole(name));
                 result.Succeeded.Should().BeTrue(string.Join("；", result.Errors.Select(e => e.Description)));
             }
+        }
+
+        /// <summary>设置单位授权快照（单位管理员用户名 + 允许菜单前缀）</summary>
+        public void SetUnitSnapshot(string unitAdminUserName, params string[] allowedMenus)
+        {
+            UnitAccessMock.Setup(x => x.GetSnapshotAsync()).ReturnsAsync(new UnitAccessConfigSnapshot
+            {
+                UnitAdminUserName = unitAdminUserName,
+                AllowedMenus = new HashSet<string>(allowedMenus, StringComparer.OrdinalIgnoreCase),
+            });
         }
 
         public async Task<AppUser> SeedUserAsync(string userName, bool isActive = true, params string[] roles)
@@ -108,7 +148,8 @@ public class UserManagementServiceTests
         var h = new Harness(isCurrentAdmin);
         await h.EnsureRolesAsync(
             Roles.Admin, Roles.Menus.UserFull, Roles.Menus.UserEditor, Roles.Menus.UserViewer,
-            Roles.Menus.OrderViewer, Roles.Menus.OrderFull,
+            Roles.Menus.OrderViewer, Roles.Menus.OrderEditor, Roles.Menus.OrderFull,
+            Roles.Menus.WarehouseViewer, Roles.Menus.WarehouseEditor, Roles.Menus.WarehouseFull,
             Roles.Menus.DataToolViewer, Roles.Menus.DataToolEditor, Roles.Menus.DataToolFull,
             Roles.Menus.ConfigurationViewer, Roles.Menus.ConfigurationEditor, Roles.Menus.ConfigurationFull);
         return h;
@@ -156,15 +197,16 @@ public class UserManagementServiceTests
     public async Task CreateAsync_非超管创建普通用户_成功()
     {
         using var h = await CreateHarnessAsync(isCurrentAdmin: false);
+        // 用户管理角色不可分配给普通员工（2026-12-28）
         var result = await h.Service.CreateAsync(new CreateUserRequest
         {
             UserName = "worker1",
             Password = "Test123!",
-            Roles = new List<string> { Roles.Menus.OrderViewer, Roles.Menus.UserFull }
+            Roles = new List<string> { Roles.Menus.OrderViewer, Roles.Menus.OrderEditor }
         });
 
         result.Success.Should().BeTrue(result.Message);
-        result.Data!.Roles.Should().Contain(Roles.Menus.OrderViewer).And.Contain(Roles.Menus.UserFull);
+        result.Data!.Roles.Should().Contain(Roles.Menus.OrderViewer).And.Contain(Roles.Menus.OrderEditor);
     }
 
     [Fact]
@@ -300,6 +342,8 @@ public class UserManagementServiceTests
         using var h = await CreateHarnessAsync(isCurrentAdmin: false);
         // 操作者本身是甲方管理员（UserFull），系统里唯一启用的 UserFull
         var operatorUser = await h.SeedUserAsync("clientadmin", true, Roles.Menus.UserFull);
+        // 单位为该账号本身（用户管理角色仅单位管理员可持有；2026-12-28）
+        h.SetUnitSnapshot("clientadmin", "Order", "User");
         var other = await h.SeedUserAsync("worker1", true, Roles.Menus.OrderViewer);
 
         var disable = await h.Service.UpdateAsync(operatorUser.Id, new UpdateUserRequest
@@ -336,6 +380,8 @@ public class UserManagementServiceTests
         using var h = await CreateHarnessAsync(isCurrentAdmin: false);
         var userAdmin = await h.SeedUserAsync("clientadmin", true, Roles.Menus.UserFull);
         await h.SeedUserAsync("clientadmin2", true, Roles.Menus.UserFull);
+        // 被降级账号为单位管理员本人（用户管理角色仅单位管理员可持有；2026-12-28）
+        h.SetUnitSnapshot("clientadmin", "User");
 
         var result = await h.Service.UpdateAsync(userAdmin.Id, new UpdateUserRequest
         {
@@ -382,6 +428,55 @@ public class UserManagementServiceTests
         using var h = await CreateHarnessAsync(isCurrentAdmin: false);
         var target = await h.SeedUserAsync("worker1", true, Roles.Menus.OrderViewer);
         var result = await h.Service.ResetPasswordAsync(target.Id, new ResetPasswordRequest { NewPassword = "NewPass123!" });
+
+        result.Success.Should().BeTrue(result.Message);
+    }
+
+    [Fact]
+    public async Task ResetPasswordAsync_非超管重置权限档位高于自己的账号_拒绝()
+    {
+        using var h = await CreateHarnessAsync(isCurrentAdmin: false);
+        // 当前操作者默认 OrderFull / UserFull / DataToolViewer，无 Warehouse 角色；目标持 WarehouseFull
+        var target = await h.SeedUserAsync("shopboss", true, Roles.Menus.WarehouseFull);
+        var result = await h.Service.ResetPasswordAsync(target.Id, new ResetPasswordRequest { NewPassword = "NewPass123!" });
+
+        result.Success.Should().BeFalse();
+        result.Message.Should().Contain("不能重置权限高于自己的账号的密码");
+    }
+
+    [Fact]
+    public async Task ResetPasswordAsync_已配置单位授权_非超管重置权限档位高于自己的普通账号_拒绝()
+    {
+        using var h = await CreateHarnessAsync(isCurrentAdmin: false);
+        h.SetUnitSnapshot("tester", "Order", "Warehouse");
+        // WarehouseFull 不是受限角色（AllowedMenus 含 Warehouse），仅按档位比较拒绝
+        var target = await h.SeedUserAsync("worker2", true, Roles.Menus.WarehouseFull);
+        var result = await h.Service.ResetPasswordAsync(target.Id, new ResetPasswordRequest { NewPassword = "NewPass123!" });
+
+        result.Success.Should().BeFalse();
+        result.Message.Should().Contain("不能重置权限高于自己的账号的密码");
+    }
+
+    [Fact]
+    public async Task ResetPasswordAsync_非超管重置自己账号_允许_即使持有受限角色()
+    {
+        using var h = await CreateHarnessAsync(isCurrentAdmin: false);
+        // 操作者 claim Name = "tester"；单位管理员账号自带系统参数（受限角色），本人改密不受限制（2026-12-28）
+        var self = await h.SeedUserAsync("tester", true, Roles.Menus.UserFull, Roles.Menus.ConfigurationFull);
+        var result = await h.Service.ResetPasswordAsync(self.Id, new ResetPasswordRequest { NewPassword = "NewPass123!" });
+
+        result.Success.Should().BeTrue(result.Message);
+    }
+
+    [Fact]
+    public async Task ResetPasswordAsync_非超管重置自己账号_真实JWT短名name声明_允许()
+    {
+        using var h = await CreateHarnessAsync(isCurrentAdmin: false);
+        // 回归：JwtService 签发用户名用短名 "name"，只读 ClaimTypes.Name 会恒 null 导致本人改密被误拦
+        var self = await h.SeedUserAsync("tester", true, Roles.Menus.UserFull, Roles.Menus.ConfigurationFull);
+        h.SetCurrentUserWithRawNameClaim(false, "tester", Roles.Menus.UserFull, Roles.Menus.ConfigurationFull);
+
+        var result = await h.Service.ResetPasswordAsync(self.Id, new ResetPasswordRequest { NewPassword = "NewPass123!" });
 
         result.Success.Should().BeTrue(result.Message);
     }
@@ -529,5 +624,322 @@ public class UserManagementServiceTests
         result.Success.Should().BeTrue();
         result.Data!.TotalCount.Should().Be(2);
         result.Data.Items.Should().Contain(u => u.UserName == "ADMIN01");
+    }
+
+    // ========== 档位封顶（2026-12-28：单位管理员分配权限最高 = 自身权限） ==========
+
+    [Fact]
+    public async Task CreateAsync_非超管分配超出自身档位的角色_拒绝()
+    {
+        // 操作者自身仅 OrderFull / UserFull / DataToolViewer
+        using var h = await CreateHarnessAsync(isCurrentAdmin: false);
+        var result = await h.Service.CreateAsync(new CreateUserRequest
+        {
+            UserName = "worker1",
+            Password = "Test123!",
+            Roles = new List<string> { Roles.Menus.OrderViewer, Roles.Menus.WarehouseFull }
+        });
+
+        result.Success.Should().BeFalse();
+        result.Message.Should().Contain("不能分配超出自己权限档位");
+        result.Message.Should().Contain(Roles.Menus.WarehouseFull);
+        h.Context.Users.Any(u => u.UserName == "worker1").Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task CreateAsync_非超管分配自身档位及以下_成功()
+    {
+        using var h = await CreateHarnessAsync(isCurrentAdmin: false);
+        h.SetCurrentUser(false, Roles.Menus.OrderFull, Roles.Menus.WarehouseEditor);
+        var result = await h.Service.CreateAsync(new CreateUserRequest
+        {
+            UserName = "worker1",
+            Password = "Test123!",
+            Roles = new List<string> { Roles.Menus.OrderEditor, Roles.Menus.OrderViewer, Roles.Menus.WarehouseEditor }
+        });
+
+        result.Success.Should().BeTrue(result.Message);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_非超管提升超出自身档位_拒绝()
+    {
+        using var h = await CreateHarnessAsync(isCurrentAdmin: false);
+        var target = await h.SeedUserAsync("worker1", true, Roles.Menus.OrderViewer);
+        var result = await h.Service.UpdateAsync(target.Id, new UpdateUserRequest
+        {
+            FullName = "worker1",
+            IsActive = true,
+            Roles = new List<string> { Roles.Menus.OrderViewer, Roles.Menus.WarehouseEditor }
+        });
+
+        result.Success.Should().BeFalse();
+        result.Message.Should().Contain("不能分配超出自己权限档位");
+        result.Message.Should().Contain(Roles.Menus.WarehouseEditor);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_非超管编辑已持有更高档位账号且不提升_允许()
+    {
+        using var h = await CreateHarnessAsync(isCurrentAdmin: false);
+        h.SetCurrentUser(false, Roles.Menus.UserFull, Roles.Menus.OrderViewer);
+        var target = await h.SeedUserAsync("worker1", true, Roles.Menus.OrderViewer, Roles.Menus.WarehouseFull);
+
+        // 不改角色、仅改名：已持有更高档位未变动时不阻断
+        var result = await h.Service.UpdateAsync(target.Id, new UpdateUserRequest
+        {
+            FullName = "worker1新",
+            IsActive = true,
+            Roles = new List<string> { Roles.Menus.OrderViewer, Roles.Menus.WarehouseFull }
+        });
+
+        result.Success.Should().BeTrue(result.Message);
+    }
+
+    // ========== 超管受单位管理员有效权限封顶（2026-12-28） ==========
+
+    [Fact]
+    public async Task CreateAsync_超管分配超出单位管理员档位的角色_拒绝()
+    {
+        using var h = await CreateHarnessAsync(isCurrentAdmin: true);
+        await h.SeedUserAsync("SN", true, Roles.Menus.OrderViewer);
+        h.SetUnitSnapshot("SN", "Order");
+
+        var result = await h.Service.CreateAsync(new CreateUserRequest
+        {
+            UserName = "worker1",
+            Password = "Test123!",
+            Roles = new List<string> { Roles.Menus.OrderEditor }
+        });
+
+        result.Success.Should().BeFalse();
+        result.Message.Should().Contain("不能分配超出单位管理员权限档位");
+        result.Message.Should().Contain(Roles.Menus.OrderEditor);
+        h.Context.Users.Any(u => u.UserName == "worker1").Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task CreateAsync_超管分配白名单外菜单角色_拒绝()
+    {
+        using var h = await CreateHarnessAsync(isCurrentAdmin: true);
+        await h.SeedUserAsync("SN", true, Roles.Menus.OrderFull);
+        h.SetUnitSnapshot("SN", "Order");
+
+        var result = await h.Service.CreateAsync(new CreateUserRequest
+        {
+            UserName = "worker1",
+            Password = "Test123!",
+            Roles = new List<string> { Roles.Menus.OrderViewer, Roles.Menus.WarehouseViewer }
+        });
+
+        result.Success.Should().BeFalse();
+        result.Message.Should().Contain("不能分配超出单位管理员权限档位");
+        result.Message.Should().Contain(Roles.Menus.WarehouseViewer);
+    }
+
+    [Fact]
+    public async Task CreateAsync_超管创建Admin账号_不受单位管理员档位封顶()
+    {
+        using var h = await CreateHarnessAsync(isCurrentAdmin: true);
+        await h.SeedUserAsync("SN", true, Roles.Menus.OrderViewer);
+        h.SetUnitSnapshot("SN", "Order");
+
+        var result = await h.Service.CreateAsync(new CreateUserRequest
+        {
+            UserName = "admin2",
+            Password = "Test123!",
+            Roles = new List<string> { Roles.Admin }
+        });
+
+        result.Success.Should().BeTrue(result.Message);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_超管为员工授予超出单位管理员档位_拒绝()
+    {
+        using var h = await CreateHarnessAsync(isCurrentAdmin: true);
+        await h.SeedUserAsync("SN", true, Roles.Menus.OrderViewer);
+        h.SetUnitSnapshot("SN", "Order");
+        var target = await h.SeedUserAsync("worker1", true, Roles.Menus.OrderViewer);
+
+        var result = await h.Service.UpdateAsync(target.Id, new UpdateUserRequest
+        {
+            FullName = "worker1",
+            IsActive = true,
+            Roles = new List<string> { Roles.Menus.OrderViewer, Roles.Menus.OrderEditor }
+        });
+
+        result.Success.Should().BeFalse();
+        result.Message.Should().Contain("不能分配超出单位管理员权限档位");
+        result.Message.Should().Contain(Roles.Menus.OrderEditor);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_超管编辑已持有更高档位且不新增_允许()
+    {
+        using var h = await CreateHarnessAsync(isCurrentAdmin: true);
+        await h.SeedUserAsync("SN", true, Roles.Menus.OrderViewer);
+        h.SetUnitSnapshot("SN", "Order");
+        var target = await h.SeedUserAsync("worker1", true, Roles.Menus.OrderViewer, Roles.Menus.OrderFull);
+
+        var result = await h.Service.UpdateAsync(target.Id, new UpdateUserRequest
+        {
+            FullName = "worker1新",
+            IsActive = true,
+            Roles = new List<string> { Roles.Menus.OrderViewer, Roles.Menus.OrderFull }
+        });
+
+        result.Success.Should().BeTrue(result.Message);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_超管为单位管理员本人调整角色_豁免封顶()
+    {
+        using var h = await CreateHarnessAsync(isCurrentAdmin: true);
+        var sn = await h.SeedUserAsync("SN", true, Roles.Menus.OrderViewer);
+        h.SetUnitSnapshot("SN", "Order");
+
+        var result = await h.Service.UpdateAsync(sn.Id, new UpdateUserRequest
+        {
+            FullName = "SN",
+            IsActive = true,
+            Roles = new List<string> { Roles.Menus.OrderFull }
+        });
+
+        result.Success.Should().BeTrue(result.Message);
+    }
+
+    [Fact]
+    public async Task CreateAsync_超管创建账号时单位管理员账号不可为Admin()
+    {
+        using var h = await CreateHarnessAsync(isCurrentAdmin: true);
+        h.SetUnitSnapshot("SN", "Order");
+
+        var result = await h.Service.CreateAsync(new CreateUserRequest
+        {
+            UserName = "SN",
+            Password = "Test123!",
+            Roles = new List<string> { Roles.Admin }
+        });
+
+        result.Success.Should().BeFalse();
+        result.Message.Should().Contain("单位管理员账号不可为超级管理员");
+    }
+
+    // ========== 用户管理权限仅超管与单位管理员可持有（2026-12-28） ==========
+
+    [Theory]
+    [InlineData("UserViewer")]
+    [InlineData("UserEditor")]
+    [InlineData("UserFull")]
+    public async Task CreateAsync_非超管为非单位管理员分配用户管理角色_拒绝(string userRole)
+    {
+        using var h = await CreateHarnessAsync(isCurrentAdmin: false);
+        var result = await h.Service.CreateAsync(new CreateUserRequest
+        {
+            UserName = "worker1",
+            Password = "Test123!",
+            Roles = new List<string> { Roles.Menus.OrderViewer, userRole }
+        });
+
+        result.Success.Should().BeFalse();
+        result.Message.Should().Contain("用户管理权限仅限超级管理员与单位管理员");
+        h.Context.Users.Any(u => u.UserName == "worker1").Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task CreateAsync_单位管理员为其它账号分配用户管理角色_拒绝()
+    {
+        using var h = await CreateHarnessAsync(isCurrentAdmin: false);
+        h.SetUnitSnapshot("tester", "Order", "User");
+        var result = await h.Service.CreateAsync(new CreateUserRequest
+        {
+            UserName = "worker1",
+            Password = "Test123!",
+            Roles = new List<string> { Roles.Menus.OrderViewer, Roles.Menus.UserFull }
+        });
+
+        result.Success.Should().BeFalse();
+        result.Message.Should().Contain("用户管理权限仅限超级管理员与单位管理员");
+    }
+
+    [Fact]
+    public async Task CreateAsync_超管为非单位管理员分配用户管理角色_拒绝()
+    {
+        using var h = await CreateHarnessAsync(isCurrentAdmin: true);
+        h.SetUnitSnapshot("SN", "Order", "User");
+        var result = await h.Service.CreateAsync(new CreateUserRequest
+        {
+            UserName = "worker1",
+            Password = "Test123!",
+            Roles = new List<string> { Roles.Menus.OrderViewer, Roles.Menus.UserFull }
+        });
+
+        result.Success.Should().BeFalse();
+        result.Message.Should().Contain("用户管理权限仅限超级管理员与单位管理员");
+    }
+
+    [Fact]
+    public async Task CreateAsync_超管为单位管理员账号分配用户管理角色_允许()
+    {
+        using var h = await CreateHarnessAsync(isCurrentAdmin: true);
+        h.SetUnitSnapshot("SN", "Order", "User");
+        var result = await h.Service.CreateAsync(new CreateUserRequest
+        {
+            UserName = "SN",
+            Password = "Test123!",
+            Roles = new List<string> { Roles.Menus.OrderViewer, Roles.Menus.UserFull }
+        });
+
+        result.Success.Should().BeTrue(result.Message);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_非超管为其它账号授予用户管理角色_拒绝()
+    {
+        using var h = await CreateHarnessAsync(isCurrentAdmin: false);
+        var target = await h.SeedUserAsync("worker1", true, Roles.Menus.OrderViewer);
+        var result = await h.Service.UpdateAsync(target.Id, new UpdateUserRequest
+        {
+            FullName = "worker1",
+            IsActive = true,
+            Roles = new List<string> { Roles.Menus.OrderViewer, Roles.Menus.UserEditor }
+        });
+
+        result.Success.Should().BeFalse();
+        result.Message.Should().Contain("用户管理权限仅限超级管理员与单位管理员");
+    }
+
+    [Fact]
+    public async Task UpdateAsync_单位管理员为其它账号授予用户管理角色_拒绝()
+    {
+        using var h = await CreateHarnessAsync(isCurrentAdmin: false);
+        h.SetUnitSnapshot("tester", "Order", "User");
+        var target = await h.SeedUserAsync("worker1", true, Roles.Menus.OrderViewer);
+        var result = await h.Service.UpdateAsync(target.Id, new UpdateUserRequest
+        {
+            FullName = "worker1",
+            IsActive = true,
+            Roles = new List<string> { Roles.Menus.OrderViewer, Roles.Menus.UserFull }
+        });
+
+        result.Success.Should().BeFalse();
+        result.Message.Should().Contain("用户管理权限仅限超级管理员与单位管理员");
+    }
+
+    [Fact]
+    public async Task UpdateAsync_超管为单位管理员账号授予用户管理角色_允许()
+    {
+        using var h = await CreateHarnessAsync(isCurrentAdmin: true);
+        h.SetUnitSnapshot("SN", "Order", "User");
+        var target = await h.SeedUserAsync("SN", true, Roles.Menus.OrderViewer);
+        var result = await h.Service.UpdateAsync(target.Id, new UpdateUserRequest
+        {
+            FullName = "SN",
+            IsActive = true,
+            Roles = new List<string> { Roles.Menus.OrderViewer, Roles.Menus.UserFull }
+        });
+
+        result.Success.Should().BeTrue(result.Message);
     }
 }

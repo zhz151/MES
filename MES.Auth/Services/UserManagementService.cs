@@ -1,8 +1,10 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using MES.Core.DTOs.Auth;
 using MES.Core.Interfaces.Auth;
+using MES.Core.Interfaces.Configuration;
 using MES.Core.Models;
 using MES.Data;
 using MES.Data.Entities.Auth;
@@ -15,15 +17,41 @@ public class UserManagementService : IUserManagementService
     private readonly UserManager<AppUser> _userManager;
     private readonly AppDbContext _context;
     private readonly IHttpContextAccessor _httpContextAccessor;
+    private readonly IUnitAccessConfigService _unitAccessConfigService;
 
     public UserManagementService(
         UserManager<AppUser> userManager,
         AppDbContext context,
-        IHttpContextAccessor httpContextAccessor)
+        IHttpContextAccessor httpContextAccessor,
+        IUnitAccessConfigService unitAccessConfigService)
     {
         _userManager = userManager;
         _context = context;
         _httpContextAccessor = httpContextAccessor;
+        _unitAccessConfigService = unitAccessConfigService;
+    }
+
+    /// <summary>目标用户名是否为单位管理员账号（单位授权配置中的 UnitAdminUserName）</summary>
+    private static bool IsUnitAdminUserName(string? userName, UnitAccessConfigSnapshot? snapshot)
+        => snapshot != null
+           && !string.IsNullOrWhiteSpace(snapshot.UnitAdminUserName)
+           && string.Equals(userName?.Trim(), snapshot.UnitAdminUserName.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// 找出指定角色中「所属菜单未在单位白名单内」的角色名（非菜单角色/单位无配置行不拦截）。
+    /// </summary>
+    private static List<string> FindRolesOutsideUnitWhitelist(IEnumerable<string> roles, UnitAccessConfigSnapshot? snapshot)
+    {
+        if (snapshot == null) return new List<string>();
+        var result = new List<string>();
+        foreach (var role in roles)
+        {
+            var prefix = UnitAccessCatalog.GetMenuPrefixByRole(role);
+            if (prefix == null || snapshot.AllowedMenus.Contains(prefix)) continue;
+            if (!result.Contains(role, StringComparer.OrdinalIgnoreCase))
+                result.Add(role);
+        }
+        return result;
     }
 
     /// <summary>当前操作者是否为超级管理员（无 HttpContext 时按非超管处理，fail-closed）</summary>
@@ -33,6 +61,102 @@ public class UserManagementService : IUserManagementService
     /// <summary>角色集合是否含超管专属/受限角色（系统参数 Configuration*、数据工具写档）</summary>
     private static bool ContainsRestrictedRole(IEnumerable<string> roles)
         => roles.Any(Roles.IsRestrictedRole);
+
+    /// <summary>角色档位等级：None=0 / Viewer=1 / Editor=2 / Full=3</summary>
+    private static int GetTierRank(string? tier) => tier?.ToUpperInvariant() switch
+    {
+        "VIEWER" => 1,
+        "EDITOR" => 2,
+        "FULL" => 3,
+        _ => 0,
+    };
+
+    /// <summary>当前操作者自身的角色名清单（取自 JWT 角色 claim）</summary>
+    private List<string> GetCurrentUserRoles()
+        => _httpContextAccessor.HttpContext?.User?.FindAll(ClaimTypes.Role)
+               .Select(c => c.Value)
+               .Where(v => !string.IsNullOrWhiteSpace(v))
+               .ToList()
+           ?? new List<string>();
+
+    /// <summary>按主菜单取角色档位等级（同一菜单多角色取最高；非菜单角色忽略）</summary>
+    private static Dictionary<string, int> BuildMenuTierRanks(IEnumerable<string> roles)
+    {
+        var map = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var role in roles)
+        {
+            var prefix = UnitAccessCatalog.GetMenuPrefixByRole(role);
+            if (prefix == null) continue;
+            var rank = GetTierRank(role[prefix.Length..]);
+            if (!map.TryGetValue(prefix, out var current) || rank > current)
+                map[prefix] = rank;
+        }
+        return map;
+    }
+
+    /// <summary>找出分配档位超出当前操作者自身该菜单档位的角色（2026-12-28：单位管理员分配权限最高 = 自身权限）</summary>
+    private List<string> FindRolesExceedingCurrentUser(IEnumerable<string> roles)
+    {
+        var ownRanks = BuildMenuTierRanks(GetCurrentUserRoles());
+        var exceeded = new List<string>();
+        foreach (var role in roles)
+        {
+            var prefix = UnitAccessCatalog.GetMenuPrefixByRole(role);
+            if (prefix == null) continue;
+            var requestedRank = GetTierRank(role[prefix.Length..]);
+            var ownRank = ownRanks.TryGetValue(prefix, out var r) ? r : 0;
+            if (requestedRank > ownRank && !exceeded.Contains(role, StringComparer.OrdinalIgnoreCase))
+                exceeded.Add(role);
+        }
+        return exceeded;
+    }
+
+    /// <summary>
+    /// 单位管理员的有效最高权限档位（2026-12-28）：白名单内菜单取「单位管理员账号该菜单档位」，
+    /// 账号不存在/未配任何菜单角色时白名单内按全档（3）封顶；白名单外菜单不在字典内（视为 0 档，不可分配）。
+    /// 未配置单位授权或白名单为空 → 返回 null = 不封顶。
+    /// </summary>
+    private async Task<Dictionary<string, int>?> GetUnitAdminCapRanksAsync(UnitAccessConfigSnapshot? snapshot)
+    {
+        if (snapshot == null || snapshot.AllowedMenus.Count == 0) return null;
+
+        var capRanks = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var unitAdminName = snapshot.UnitAdminUserName?.Trim();
+        var unitAdmin = string.IsNullOrWhiteSpace(unitAdminName)
+            ? null
+            : await _userManager.FindByNameAsync(unitAdminName);
+        var unitAdminMenuRanks = unitAdmin == null
+            ? new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+            : BuildMenuTierRanks(await _userManager.GetRolesAsync(unitAdmin));
+
+        if (unitAdminMenuRanks.Count == 0)
+        {
+            // 账号不存在或一个菜单角色都没有：白名单内不封顶
+            foreach (var menu in snapshot.AllowedMenus)
+                capRanks[menu] = 3;
+            return capRanks;
+        }
+
+        foreach (var menu in snapshot.AllowedMenus)
+            capRanks[menu] = unitAdminMenuRanks.TryGetValue(menu, out var rank) ? rank : 0;
+        return capRanks;
+    }
+
+    /// <summary>找出分配档位超出单位管理员有效档位（capRanks，缺省 0 档）的角色</summary>
+    private static List<string> FindRolesExceedingRanks(IEnumerable<string> roles, IReadOnlyDictionary<string, int> capRanks)
+    {
+        var exceeded = new List<string>();
+        foreach (var role in roles)
+        {
+            var prefix = UnitAccessCatalog.GetMenuPrefixByRole(role);
+            if (prefix == null) continue;
+            var requestedRank = GetTierRank(role[prefix.Length..]);
+            var capRank = capRanks.TryGetValue(prefix, out var r) ? r : 0;
+            if (requestedRank > capRank && !exceeded.Contains(role, StringComparer.OrdinalIgnoreCase))
+                exceeded.Add(role);
+        }
+        return exceeded;
+    }
 
     /// <summary>受限角色中文提示（用于报错）</summary>
     private static string DescribeRestrictedRoles(IEnumerable<string> roles)
@@ -51,6 +175,12 @@ public class UserManagementService : IUserManagementService
 
     private static bool HasRole(IEnumerable<string> roles, string role)
         => roles.Any(r => string.Equals(r, role, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>是否用户管理菜单角色（UserViewer/UserEditor/UserFull；2026-12-28）</summary>
+    private static bool IsUserMenuRole(string? role)
+        => string.Equals(role, Roles.Menus.UserViewer, StringComparison.OrdinalIgnoreCase)
+           || string.Equals(role, Roles.Menus.UserEditor, StringComparison.OrdinalIgnoreCase)
+           || string.Equals(role, Roles.Menus.UserFull, StringComparison.OrdinalIgnoreCase);
 
     public async Task<ApiResponse<PagedResult<UserDto>>> GetPagedAsync(
         int pageIndex, int pageSize,
@@ -164,13 +294,49 @@ public class UserManagementService : IUserManagementService
         if (invalidRoles.Count > 0)
             return ApiResponse<UserDto>.Fail($"角色不存在：{string.Join("、", invalidRoles)}");
 
+        var isCurrentUserAdmin = IsCurrentUserAdmin();
+
         // 超级管理员身份与受限角色（系统参数整组 + 数据工具写档）仅超级管理员可授予
-        if (!IsCurrentUserAdmin())
+        if (!isCurrentUserAdmin)
         {
             if (HasRole(requestedRoles, Roles.Admin))
                 return ApiResponse<UserDto>.Fail("仅超级管理员可创建超级管理员账号");
             if (ContainsRestrictedRole(requestedRoles))
                 return ApiResponse<UserDto>.Fail($"仅超级管理员可授予受限角色：{DescribeRestrictedRoles(requestedRoles)}");
+
+            // 单位管理员等非超管：分配的角色档位不得超过自己该菜单的档位（最高权限 = 自身权限）
+            var exceededRoles = FindRolesExceedingCurrentUser(requestedRoles);
+            if (exceededRoles.Count > 0)
+                return ApiResponse<UserDto>.Fail($"不能分配超出自己权限档位的角色：{string.Join("、", exceededRoles)}");
+        }
+
+        // 单位授权校验：单位管理员账号不可为超级管理员；非超级管理员分配角色须在单位菜单白名单内；
+        // 超级管理员为单位员工分配角色不得超过单位管理员的有效权限档位（2026-12-28）
+        var unitSnapshot = await _unitAccessConfigService.GetSnapshotAsync();
+        if (HasRole(requestedRoles, Roles.Admin) && IsUnitAdminUserName(userName, unitSnapshot))
+            return ApiResponse<UserDto>.Fail("单位管理员账号不可为超级管理员");
+        // 用户管理权限仅超级管理员与单位管理员持有：其他账号不可分配用户管理角色（2026-12-28）
+        if (!HasRole(requestedRoles, Roles.Admin) && !IsUnitAdminUserName(userName, unitSnapshot))
+        {
+            var disallowedUserRoles = requestedRoles.Where(IsUserMenuRole).ToList();
+            if (disallowedUserRoles.Count > 0)
+                return ApiResponse<UserDto>.Fail($"用户管理权限仅限超级管理员与单位管理员，不能分配给其他账号：{string.Join("、", disallowedUserRoles)}");
+        }
+        if (!isCurrentUserAdmin)
+        {
+            var outsideRoles = FindRolesOutsideUnitWhitelist(requestedRoles, unitSnapshot);
+            if (outsideRoles.Count > 0)
+                return ApiResponse<UserDto>.Fail($"以下角色所属菜单未向使用单位开放，不能分配：{string.Join("、", outsideRoles)}");
+        }
+        else if (!HasRole(requestedRoles, Roles.Admin) && !IsUnitAdminUserName(userName, unitSnapshot))
+        {
+            var unitCapRanks = await GetUnitAdminCapRanksAsync(unitSnapshot);
+            if (unitCapRanks != null)
+            {
+                var exceededUnitCap = FindRolesExceedingRanks(requestedRoles, unitCapRanks);
+                if (exceededUnitCap.Count > 0)
+                    return ApiResponse<UserDto>.Fail($"不能分配超出单位管理员权限档位的角色：{string.Join("、", exceededUnitCap)}");
+            }
         }
 
         var user = new AppUser
@@ -239,9 +405,14 @@ public class UserManagementService : IUserManagementService
             return ApiResponse<UserDto>.Fail($"角色不存在：{string.Join("、", invalidRoles)}");
 
         var currentRoles = await _userManager.GetRolesAsync(user);
+        var isCurrentUserAdmin = IsCurrentUserAdmin();
+        // 仅校验「新授予」的角色档位（目标账号原本已持有更高档位且未变动时允许保存，不阻断改名/停用等普通维护）
+        var newlyGrantedRoles = requestedRoles
+            .Where(r => !currentRoles.Contains(r, StringComparer.OrdinalIgnoreCase))
+            .ToList();
 
         // 超级管理员身份与受限角色仅超级管理员可操作/授予
-        if (!IsCurrentUserAdmin())
+        if (!isCurrentUserAdmin)
         {
             if (HasRole(currentRoles, Roles.Admin))
                 return ApiResponse<UserDto>.Fail("仅超级管理员可修改超级管理员账号");
@@ -251,6 +422,43 @@ public class UserManagementService : IUserManagementService
                 return ApiResponse<UserDto>.Fail("仅超级管理员可授予超级管理员身份");
             if (ContainsRestrictedRole(requestedRoles))
                 return ApiResponse<UserDto>.Fail($"仅超级管理员可授予受限角色：{DescribeRestrictedRoles(requestedRoles)}");
+
+            // 单位管理员等非超管：新授予的角色档位不得超过自己该菜单的档位（最高权限 = 自身权限）
+            var exceededRoles = FindRolesExceedingCurrentUser(newlyGrantedRoles);
+            if (exceededRoles.Count > 0)
+                return ApiResponse<UserDto>.Fail($"不能分配超出自己权限档位的角色：{string.Join("、", exceededRoles)}");
+        }
+
+        // 单位授权校验：单位管理员账号不可为超级管理员；非超级管理员分配角色须在单位菜单白名单内；
+        // 超级管理员为单位员工分配角色不得超过单位管理员的有效权限档位
+        // （单位管理员本人 / 目标已是超管 / 请求含超管 豁免）
+        var unitSnapshot = await _unitAccessConfigService.GetSnapshotAsync();
+        if (HasRole(requestedRoles, Roles.Admin) && IsUnitAdminUserName(user.UserName, unitSnapshot))
+            return ApiResponse<UserDto>.Fail("单位管理员账号不可为超级管理员");
+        // 用户管理权限仅超级管理员与单位管理员持有：其他账号不可新授予用户管理角色（2026-12-28）
+        if (!IsUnitAdminUserName(user.UserName, unitSnapshot) && !HasRole(requestedRoles, Roles.Admin))
+        {
+            var disallowedUserRoles = newlyGrantedRoles.Where(IsUserMenuRole).ToList();
+            if (disallowedUserRoles.Count > 0)
+                return ApiResponse<UserDto>.Fail($"用户管理权限仅限超级管理员与单位管理员，不能分配给其他账号：{string.Join("、", disallowedUserRoles)}");
+        }
+        if (!isCurrentUserAdmin)
+        {
+            var outsideRoles = FindRolesOutsideUnitWhitelist(requestedRoles, unitSnapshot);
+            if (outsideRoles.Count > 0)
+                return ApiResponse<UserDto>.Fail($"以下角色所属菜单未向使用单位开放，不能分配：{string.Join("、", outsideRoles)}");
+        }
+        else if (!IsUnitAdminUserName(user.UserName, unitSnapshot)
+                 && !HasRole(currentRoles, Roles.Admin)
+                 && !HasRole(requestedRoles, Roles.Admin))
+        {
+            var unitCapRanks = await GetUnitAdminCapRanksAsync(unitSnapshot);
+            if (unitCapRanks != null)
+            {
+                var exceededUnitCap = FindRolesExceedingRanks(newlyGrantedRoles, unitCapRanks);
+                if (exceededUnitCap.Count > 0)
+                    return ApiResponse<UserDto>.Fail($"不能分配超出单位管理员权限档位的角色：{string.Join("、", exceededUnitCap)}");
+            }
         }
 
         // 末位启用管理员保护：不能把最后一个启用的超级管理员 / 用户管理员降级或停用
@@ -337,12 +545,35 @@ public class UserManagementService : IUserManagementService
         if (user == null)
             return ApiResponse<object>.Fail("用户不存在");
 
-        // 超管/受限角色账号的密码仅超级管理员可重置
-        if (!IsCurrentUserAdmin())
+        // 本人改密不受限制（单位管理员账号自带系统参数等受限角色；2026-12-28）
+        // JwtService 用短名 "name" 签发用户名，须同时兼容 ClaimTypes.Name 与原始 "name"
+        var currentUser = _httpContextAccessor.HttpContext?.User;
+        var currentUserName = currentUser?.FindFirst(ClaimTypes.Name)?.Value
+            ?? currentUser?.FindFirst("name")?.Value
+            ?? currentUser?.Identity?.Name;
+        var isSelf = !string.IsNullOrWhiteSpace(currentUserName)
+            && string.Equals(user.UserName?.Trim(), currentUserName.Trim(), StringComparison.OrdinalIgnoreCase);
+
+        // 超管/受限角色账号的密码仅超级管理员可重置；非超管不得重置权限档位高于自己的账号（2026-12-28）
+        if (!IsCurrentUserAdmin() && !isSelf)
         {
             var targetRoles = await _userManager.GetRolesAsync(user);
             if (HasRole(targetRoles, Roles.Admin) || ContainsRestrictedRole(targetRoles))
                 return ApiResponse<object>.Fail("仅超级管理员可重置该账号的密码");
+
+            var ownRanks = BuildMenuTierRanks(GetCurrentUserRoles());
+            var exceededRoles = new List<string>();
+            foreach (var role in targetRoles)
+            {
+                var prefix = UnitAccessCatalog.GetMenuPrefixByRole(role);
+                if (prefix == null) continue;
+                var targetRank = GetTierRank(role[prefix.Length..]);
+                var ownRank = ownRanks.TryGetValue(prefix, out var r) ? r : 0;
+                if (targetRank > ownRank && !exceededRoles.Contains(role, StringComparer.OrdinalIgnoreCase))
+                    exceededRoles.Add(role);
+            }
+            if (exceededRoles.Count > 0)
+                return ApiResponse<object>.Fail($"不能重置权限高于自己的账号的密码：{string.Join("、", exceededRoles)}");
         }
 
         var token = await _userManager.GeneratePasswordResetTokenAsync(user);

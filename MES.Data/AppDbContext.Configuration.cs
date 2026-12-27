@@ -126,6 +126,20 @@ public partial class AppDbContext
         });
     }
 
+    /// <summary>单位授权配置（2026-12-28，「系统-单位授权」单行：单位管理员账号 + 页面白名单 + 数据工具实体清单）</summary>
+    private static void ConfigureUnitAccessConfig(ModelBuilder builder)
+    {
+        builder.Entity<UnitAccessConfig>(entity =>
+        {
+            entity.ToTable("UnitAccessConfigs");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.UnitAdminUserName).IsRequired().HasMaxLength(100);
+            entity.Property(e => e.AllowedRoutes).IsRequired().HasMaxLength(4000);
+            entity.Property(e => e.AllowedDataEntities).IsRequired().HasMaxLength(4000);
+            entity.Property(e => e.Remark).HasMaxLength(200);
+        });
+    }
+
     /// <summary>打印配置全局配置（2026-12-20，「系统-打印配置」单行：统一页脚/列表打印约定；2026-12-23 删统一标题前缀/备注）</summary>
     private static void ConfigurePrintTitleGlobalConfig(ModelBuilder builder)
     {

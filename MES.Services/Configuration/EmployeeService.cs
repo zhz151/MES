@@ -200,6 +200,15 @@ public class EmployeeService : IEmployeeService
         var isNew = dto.Id <= 0;
         var code = (dto.Code ?? string.Empty).Trim();
 
+        // 工号唯一（UK_Emp_Code）：新增/改为已存在工号前给中文业务提示，避免撞唯一索引
+        if (!string.IsNullOrWhiteSpace(code))
+        {
+            var codeTaken = await _context.Employees
+                .AnyAsync(e => e.Code == code && (isNew || e.Id != dto.Id));
+            if (codeTaken)
+                throw new BusinessException($"工号「{code}」已存在");
+        }
+
         // 与账号创建同一 DbContext 事务，保证「建同步建」原子性（账号创建失败回滚员工新增）
         await using var tx = await _context.Database.BeginTransactionAsync();
 

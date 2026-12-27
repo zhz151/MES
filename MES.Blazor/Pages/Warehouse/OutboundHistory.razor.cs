@@ -120,7 +120,6 @@ public partial class OutboundHistory
         new() { Key = "CreatedBy",        Label = "创建人",   SortKey = "createdby", FilterType = "string", Width = "60", Visible = false },
         new() { Key = "CreatedTime",      Label = "创建时间", SortKey = "createdtime", FilterType = "string", Width = "60", Visible = false },
         new() { Key = "UpdatedBy",        Label = "更新人",   SortKey = "updatedby", FilterType = "string", Width = "60", Visible = false },
-        new() { Key = "UpdatedTime",      Label = "更新时间", SortKey = "updatedtime", FilterType = "string", Width = "60", Visible = false },
     };
 
     private static void ApplyWarehouseDefaults(List<ColumnDef> cols)
@@ -136,7 +135,7 @@ public partial class OutboundHistory
         foreach (var c in cols)
         {
             if (c.Key is "InventoryBatchNo" or "OutboundMeters" or "UsageDestination"
-                or "CreatedBy" or "CreatedTime" or "UpdatedBy" or "UpdatedTime")
+                or "CreatedBy" or "CreatedTime" or "UpdatedBy")
                 c.Visible = false;
         }
     }
@@ -394,7 +393,7 @@ public partial class OutboundHistory
 
     private static bool IsReadOnlyField(string key) => key switch
     {
-        "InventoryBatchNo" or "SourceOrderNo" or "UsageDestination" or "CreatedBy" or "CreatedTime" or "UpdatedBy" or "UpdatedTime" => true,
+        "InventoryBatchNo" or "SourceOrderNo" or "UsageDestination" or "CreatedBy" or "CreatedTime" or "UpdatedBy" => true,
         "MaterialForm" or "PlantGrade" or "Specification" or "HeatNo" => true,
         "TargetWarehouseName" => true,
         _ => false
@@ -485,9 +484,6 @@ public partial class OutboundHistory
                 break;
             case "UpdatedBy":
                 builder.AddContent(0, string.IsNullOrEmpty(item.UpdatedBy) ? "-" : item.UpdatedBy);
-                break;
-            case "UpdatedTime":
-                builder.AddContent(0, item.UpdatedTime == default ? "-" : item.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm"));
                 break;
         }
     };

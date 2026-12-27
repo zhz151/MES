@@ -21,7 +21,10 @@
         <AuthorizeView>
             <Authorized>
                 <MudIconButton Icon="@Icons.Material.Filled.Home" Color="Color.Inherit" Size="Size.Small" OnClick="@(() => Navigation.NavigateTo("/"))" />
-                <MudIconButton Icon="@Icons.Material.Filled.QrCodeScanner" Color="Color.Inherit" Size="Size.Small" OnClick="@(() => Navigation.NavigateTo("/mobile-report"))" />
+                @if (UnitAccessHelper.IsRouteAllowed(context.User, "/mobile-report"))
+                {
+                    <MudIconButton Icon="@Icons.Material.Filled.QrCodeScanner" Color="Color.Inherit" Size="Size.Small" OnClick="@(() => Navigation.NavigateTo("/mobile-report"))" />
+                }
                 <MudIconButton Icon="@Icons.Material.Filled.MoreVert" Color="Color.Inherit" Size="Size.Small" OnClick="@(() => _moreOpen = !_moreOpen)" />
                 <MudText Typo="Typo.body2" Style="color: #ccc; margin-left: 4px; margin-right: 4px; max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">@context.User.Identity?.Name</MudText>
                 <MudIconButton Icon="@Icons.Material.Filled.Logout" Color="Color.Inherit" Size="Size.Small" OnClick="Logout" />
@@ -42,7 +45,7 @@
             {
                 <div @onclick="CloseMore" style="position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.45); z-index: 1300;"></div>
                 <div style="position: fixed; top: 64px; right: 8px; width: 220px; max-width: calc(100vw - 16px); background: #fff; border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,0.25); z-index: 1301; overflow: hidden;">
-                    @foreach (var item in AppShortcuts.Items)
+                    @foreach (var item in UnitAccessHelper.FilterShortcuts(AppShortcuts.Items, mobileMore.User))
                     {
                         <AuthorizeView @key="item.Href" Roles="@item.Policy">
                             <a href="@item.Href" @onclick="CloseMore" style="display: flex; align-items: center; gap: 8px; padding: 12px 14px; color: #333; text-decoration: none; border-bottom: 1px solid #f0f0f0;">
@@ -112,22 +115,29 @@
         _moreOpen = false;
     }
 
-    private void EnsureMobileRouteAllowed()
+    private async Task EnsureMobileRouteAllowedAsync()
     {
         var rel = Navigation.ToBaseRelativePath(Navigation.Uri);
         var cut = rel.IndexOfAny(new[] { '?', '#' });
         if (cut >= 0) rel = rel[..cut];
         rel = rel.Trim('/');
-        if (MobileAllowedPaths.Contains(rel)) return;
-        Navigation.NavigateTo("/", replace: true);
+        if (!MobileAllowedPaths.Contains(rel))
+        {
+            Navigation.NavigateTo("/", replace: true);
+            return;
+        }
+        // 2026-12-28 单位授权白名单（JWT claim unit_routes）叠加软拦：白名单外路由拦回首页
+        var state = await AuthProvider.GetAuthenticationStateAsync();
+        if (!UnitAccessHelper.IsRouteAllowed(state.User, "/" + rel))
+            Navigation.NavigateTo("/", replace: true);
     }
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
     {
-        _ = InvokeAsync(() =>
+        _ = InvokeAsync(async () =>
         {
             _moreOpen = false;
-            EnsureMobileRouteAllowed();
+            await EnsureMobileRouteAllowedAsync();
             StateHasChanged();
         });
     }
@@ -143,7 +153,7 @@
         // 与所有被改过名的工段/生产模式/枚举/字典在手机端全部显示英文或旧名。
         await DisplayMapPreloader.InitializeAsync(Services);
 
-        EnsureMobileRouteAllowed();
+        await EnsureMobileRouteAllowedAsync();
     }
 
     private void OnAuthenticationStateChanged(Task<AuthenticationState> task)

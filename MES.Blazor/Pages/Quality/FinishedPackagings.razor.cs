@@ -105,7 +105,6 @@ public partial class FinishedPackagings
         // 组4 其他
         new() { Key = "DataSource",           Label = "数据来源", SortKey = "datasource", FilterType = "enum", Width = "60", Visible = false, GroupKey = 4, GroupName = "其他",
             EnumOptions = DisplayHelper.GetDataSourceOptions() },
-        new() { Key = "UpdatedTime",          Label = "更新时间", SortKey = "updatedtime", Width = "60", Visible = false, GroupKey = 4, GroupName = "其他" },
     };
 
     private async Task<TableData<FinishedPackagingDto>> LoadDataFromServer(TableState state)
@@ -632,7 +631,6 @@ public partial class FinishedPackagings
                 }
                 break;
             case "DataSource": builder.AddContent(0, DisplayHelper.GetDataSourceText(item.DataSource)); break;
-            case "UpdatedTime": builder.AddContent(0, item.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")); break;
             default: builder.AddContent(0, ""); break;
         }
     };

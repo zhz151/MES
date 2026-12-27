@@ -122,7 +122,6 @@ public partial class WorkOrders : IAsyncDisposable
         new() { Key = "CreatedBy",         Label = "创建人",   SortKey = "CreatedBy",         FilterType = "string", Width = "60", Visible = false },
         new() { Key = "CreatedTime",       Label = "创建时间", SortKey = "CreatedTime",       FilterType = "date", Width = "60", Visible = false },
         new() { Key = "UpdatedBy",         Label = "更新人",   SortKey = "UpdatedBy",         FilterType = "string", Width = "60", Visible = false },
-        new() { Key = "UpdatedTime",       Label = "更新时间", SortKey = "UpdatedTime",       FilterType = "date", Width = "60", Visible = false },
     };
 
     // ========== 分页汇总 ==========
@@ -573,9 +572,6 @@ public partial class WorkOrders : IAsyncDisposable
             case "UpdatedBy":
                 builder.AddContent(0, string.IsNullOrEmpty(item.UpdatedBy) ? "-" : item.UpdatedBy);
                 break;
-            case "UpdatedTime":
-                builder.AddContent(0, item.UpdatedTime == default ? "-" : item.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm"));
-                break;
         }
     };
 
@@ -948,7 +944,6 @@ public partial class WorkOrders : IAsyncDisposable
         "CreatedBy" => string.IsNullOrEmpty(item.CreatedBy) ? "-" : item.CreatedBy,
         "CreatedTime" => item.CreatedTime == default ? "-" : item.CreatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm"),
         "UpdatedBy" => string.IsNullOrEmpty(item.UpdatedBy) ? "-" : item.UpdatedBy,
-        "UpdatedTime" => item.UpdatedTime == default ? "-" : item.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm"),
         _ => "-"
     };
 

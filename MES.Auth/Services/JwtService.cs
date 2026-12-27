@@ -45,6 +45,10 @@ public class JwtService : IJwtService
         if (!string.IsNullOrEmpty(request.SecurityStamp))
             claims.Add(new Claim("sstamp", request.SecurityStamp));
 
+        // 单位授权白名单（叶子页面路由逗号串；无配置行/超级管理员不写入 = 不限制）
+        if (!string.IsNullOrEmpty(request.UnitRoutes))
+            claims.Add(new Claim("unit_routes", request.UnitRoutes));
+
         // Add role claims
         foreach (var role in request.Roles)
         {

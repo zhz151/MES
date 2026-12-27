@@ -157,11 +157,11 @@ public static class Roles
         public const string StandardEdit = "StandardEditor,StandardFull,Admin";
         public const string StandardDelete = "StandardFull,Admin";
 
-        // 系统参数（2026-12-22 改为超级管理员专属：整组 8 页仅 Admin 可访问，对甲方完全隐藏/不可见；
-        //   Configuration* 三档角色保留在 AspNetRoles 中兼容存量数据，但不再授予任何权限、不可再分配）
-        public const string ConfigurationView = "Admin";
-        public const string ConfigurationEdit = "Admin";
-        public const string ConfigurationDelete = "Admin";
+        // 系统参数（2026-12-28 随「单位菜单授权」恢复：可按单位白名单放开给持 Configuration 三档的非超管用户，
+        //   如 SN 仅开放「系统-单据编号规则」页；系统管理员（Admin）仍隐式全权）
+        public const string ConfigurationView = "ConfigurationViewer,ConfigurationEditor,ConfigurationFull,Admin";
+        public const string ConfigurationEdit = "ConfigurationEditor,ConfigurationFull,Admin";
+        public const string ConfigurationDelete = "ConfigurationFull,Admin";
 
         /// <summary>生产参数（周期类配置：工段天数 / 规格日产预估 / 默认天数；非报表域）</summary>
         public const string ProductionParamView = "ProductionParamViewer,ProductionParamEditor,ProductionParamFull,Admin";
@@ -181,10 +181,6 @@ public static class Roles
         public const string DataToolView = "DataToolViewer,DataToolEditor,DataToolFull,Admin";
         public const string DataToolEdit = "DataToolEditor,DataToolFull,Admin";
         public const string DataToolDelete = "DataToolFull,Admin";
-
-        public const string ScanView = "ScanViewer,ScanEditor,ScanFull,Admin";
-        public const string ScanEdit = "ScanEditor,ScanFull,Admin";
-        public const string ScanDelete = "ScanFull,Admin";
 
         public const string UserView = "UserViewer,UserEditor,UserFull,Admin";
         public const string UserEdit = "UserEditor,UserFull,Admin";
@@ -220,8 +216,8 @@ public static class Roles
     }
 
     /// <summary>
-    /// 超管专属角色（系统参数整组 Configuration* 三档）：仅超级管理员可访问系统参数页面与接口，
-    /// 非 Admin 不可授予/持有。
+    /// 超级管理员专属授予角色（系统参数整组 Configuration* 三档）：仅 Admin 可分配/收回；
+    /// 非超管不可分配（2026-12-28 随单位菜单授权恢复：由 Admin 授予并随单位白名单放开的用户可正常使用系统参数页）。
     /// </summary>
     public static bool IsAdminOnlyRole(string? role)
     {

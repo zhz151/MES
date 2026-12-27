@@ -315,7 +315,6 @@
             new() { Key = "createdby", Label = "创建人", Visible = false, Width = "60", GroupKey = 7, GroupName = "记录信息" },
             new() { Key = "createdtime", Label = "创建时间", Visible = false, Width = "60", GroupKey = 7, GroupName = "记录信息" },
             new() { Key = "updatedby", Label = "更新人", Visible = false, Width = "60", GroupKey = 7, GroupName = "记录信息" },
-            new() { Key = "updatedtime", Label = "更新时间", Visible = false, Width = "60", GroupKey = 7, GroupName = "记录信息" },
         };
     }
 
@@ -1184,9 +1183,6 @@
                 break;
             case "updatedby":
                 builder.AddContent(0, string.IsNullOrEmpty(item.UpdatedBy) ? "-" : item.UpdatedBy);
-                break;
-            case "updatedtime":
-                builder.AddContent(0, FormatDateTime(item.UpdatedTime));
                 break;
         }
     };

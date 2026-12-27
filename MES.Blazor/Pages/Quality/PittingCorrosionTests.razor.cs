@@ -72,7 +72,6 @@ public partial class PittingCorrosionTests
         new() { Key = "CorrosionRate",        Label = "腐蚀率",       SortKey = "corrosionrate", Width = "60" },
         new() { Key = "MaxPitDepth",          Label = "腐蚀最大孔深", SortKey = "maxpitdepth", Width = "60" },
         new() { Key = "Judgment",             Label = "判定",         SortKey = "judgment", FilterType = "string", Width = "60" },
-        new() { Key = "UpdatedTime",          Label = "更新日期",     SortKey = "updatedtime", Width = "60", Visible = false },
     };
 
     private async Task<TableData<PittingCorrosionTestDto>> LoadDataFromServer(TableState state)
@@ -373,7 +372,6 @@ public partial class PittingCorrosionTests
             case "CorrosionRate": RenderDecimal(builder, isEditing, cache?.CorrosionRate, v => { if (cache != null) cache.CorrosionRate = v; }, item.CorrosionRate); break;
             case "MaxPitDepth": RenderDecimal(builder, isEditing, cache?.MaxPitDepth, v => { if (cache != null) cache.MaxPitDepth = v; }, item.MaxPitDepth); break;
             case "Judgment": RenderStr(builder, isEditing, cache?.Judgment, v => { if (cache != null) cache.Judgment = v; }, item.Judgment); break;
-            case "UpdatedTime": builder.AddContent(0, item.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")); break;
             default: builder.AddContent(0, ""); break;
         }
     };

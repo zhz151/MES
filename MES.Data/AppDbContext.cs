@@ -169,6 +169,8 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
     /// <summary>工作日历（2026-12-09）：逐日是否工作日，供工期按工作日折算</summary>
     public DbSet<WorkCalendarDay> WorkCalendarDays { get; set; } = null!;
     public DbSet<AttachmentRetentionConfig> AttachmentRetentionConfigs { get; set; } = null!;
+    /// <summary>单位授权配置（2026-12-28，单行：单位管理员账号 + 页面白名单 + 数据工具实体清单）</summary>
+    public DbSet<UnitAccessConfig> UnitAccessConfigs { get; set; } = null!;
     /// <summary>打印标题全局配置（「系统-打印配置」单行：统一前缀）</summary>
     public DbSet<PrintTitleGlobalConfig> PrintTitleGlobalConfigs { get; set; } = null!;
     /// <summary>打印标题细类覆盖（「系统-打印配置」明细）</summary>
@@ -310,6 +312,7 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
         ConfigureProcessCycleDefault(builder);
         ConfigureWorkCalendarDay(builder);
         ConfigureAttachmentRetentionConfig(builder);
+        ConfigureUnitAccessConfig(builder);
         ConfigurePrintTitleGlobalConfig(builder);
         ConfigurePrintTitleConfig(builder);
         ConfigureProcessDefinition(builder);

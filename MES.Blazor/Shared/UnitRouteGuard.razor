@@ -1,0 +1,42 @@
+@* 单位菜单授权 · 叶子页面路由守卫（2026-12-28，软拦）：
+   路由不在当前用户单位白名单内（JWT claim unit_routes）→ 重定向回首页。
+   超级管理员 / 无白名单（无配置行或未登录）放行。 *@
+@using MES.Blazor.Helpers
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider AuthProvider
+@implements IDisposable
+
+@ChildContent
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Navigation.LocationChanged += OnLocationChanged;
+        await CheckRouteAsync();
+    }
+
+    private async Task CheckRouteAsync()
+    {
+        var state = await AuthProvider.GetAuthenticationStateAsync();
+        if (state.User?.Identity?.IsAuthenticated != true) return;
+        var path = Navigation.ToBaseRelativePath(Navigation.Uri);
+        if (UnitAccessHelper.IsRouteAllowed(state.User, path)) return;
+        Navigation.NavigateTo("/", replace: true);
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        _ = InvokeAsync(async () =>
+        {
+            await CheckRouteAsync();
+            StateHasChanged();
+        });
+    }
+
+    public void Dispose()
+    {
+        Navigation.LocationChanged -= OnLocationChanged;
+    }
+}

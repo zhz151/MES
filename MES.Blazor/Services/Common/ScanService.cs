@@ -200,18 +200,6 @@ public class ScanService
         }
     }
 
-    /// <summary>删除巡检照片</summary>
-    public async Task<ApiResponse<object>> DeletePatrolAttachmentAsync(int id, int attachmentId)
-    {
-        try
-        {
-            return await _http.DeleteFromJsonAsync<ApiResponse<object>>(
-                       $"{QualityUrl}/inspection-patrol/{id}/attachments/{attachmentId}")
-                   ?? ApiResponse<object>.Fail("删除失败");
-        }
-        catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
-    }
-
     // ---------- 自检反馈 ----------
 
     /// <summary>按生产批号调取批次信息（生产模式/工段下拉）</summary>
@@ -270,18 +258,6 @@ public class ScanService
         }
     }
 
-    /// <summary>删除问题照片</summary>
-    public async Task<ApiResponse<object>> DeleteFeedbackAttachmentAsync(int id, int attachmentId)
-    {
-        try
-        {
-            return await _http.DeleteFromJsonAsync<ApiResponse<object>>(
-                       $"{QualityUrl}/nonconforming-feedback/{id}/attachments/{attachmentId}")
-                   ?? ApiResponse<object>.Fail("删除失败");
-        }
-        catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
-    }
-
     // ---------- 轧拉首检 ----------
 
     /// <summary>按生产批号调取批次信息（生产模式/规格下拉）</summary>
@@ -338,18 +314,6 @@ public class ScanService
             Console.WriteLine($"读取首检照片失败: {ex.Message}");
             return null;
         }
-    }
-
-    /// <summary>删除首检照片</summary>
-    public async Task<ApiResponse<object>> DeleteFirstInspectionAttachmentAsync(int id, int attachmentId)
-    {
-        try
-        {
-            return await _http.DeleteFromJsonAsync<ApiResponse<object>>(
-                       $"{QualityUrl}/cold-roll-draw-first-inspection/{id}/attachments/{attachmentId}")
-                   ?? ApiResponse<object>.Fail("删除失败");
-        }
-        catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     // ======================================================================

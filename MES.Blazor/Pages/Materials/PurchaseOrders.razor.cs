@@ -192,7 +192,6 @@ public partial class PurchaseOrders : IAsyncDisposable
             new() { Key = "CreatedBy",           Label = "创建人",       SortKey = "createdby", FilterType = "string", Width = "60", GroupKey = 5, GroupName = "审计信息", Visible = false },
             new() { Key = "CreatedTime",         Label = "创建时间",     SortKey = "createdtime", FilterType = "date", Width = "60", GroupKey = 5, GroupName = "审计信息", Visible = false },
             new() { Key = "UpdatedBy",           Label = "更新人",       SortKey = "updatedby", FilterType = "string", Width = "60", GroupKey = 5, GroupName = "审计信息", Visible = false },
-            new() { Key = "UpdatedTime",         Label = "更新时间",     SortKey = "updatedtime", FilterType = "date", Width = "60", GroupKey = 5, GroupName = "审计信息", Visible = false },
         };
 
         var all = new List<ColumnDef>();
@@ -755,9 +754,6 @@ public partial class PurchaseOrders : IAsyncDisposable
                 break;
             case "UpdatedBy":
                 builder.AddContent(0, string.IsNullOrEmpty(item.UpdatedBy) ? "-" : item.UpdatedBy);
-                break;
-            case "UpdatedTime":
-                builder.AddContent(0, item.UpdatedTime == default ? "-" : item.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm"));
                 break;
         }
     };

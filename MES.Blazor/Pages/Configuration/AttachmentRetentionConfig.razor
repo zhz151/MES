@@ -150,12 +150,6 @@
                                    Disabled="@(_saving || !_canEdit)">
                             保存
                         </MudButton>
-                        @if (_formData.UpdatedTime.HasValue)
-                        {
-                            <MudText Typo="Typo.body2" Class="text-hint d-inline-block ml-4">
-                                最后更新：@_formData.UpdatedTime.Value.ToString("yyyy-MM-dd HH:mm")
-                            </MudText>
-                        }
                     </MudItem>
                 </MudGrid>
             }

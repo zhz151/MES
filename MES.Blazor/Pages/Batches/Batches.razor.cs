@@ -142,7 +142,6 @@ public partial class Batches
         new() { Key = "Remark3",           Label = "备注3",   SortKey = "remark3", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
         new() { Key = "CreatedBy",          Label = "创建人",   SortKey = "createdby", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
         new() { Key = "CreatedTime",        Label = "创建时间", SortKey = "createdtime", Width = "60", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
-        new() { Key = "UpdatedTime",        Label = "最后更新时间", SortKey = "updatedtime", Width = "60", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
         new() { Key = "UpdatedBy",          Label = "更新人",   SortKey = "updatedby", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
 
         // ===== G2: 工单信息（含原产品要求与质量要求列）=====
@@ -942,9 +941,6 @@ public partial class Batches
                 break;
             case "CreatedTime":
                 builder.AddContent(0, item.CreatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm"));
-                break;
-            case "UpdatedTime":
-                builder.AddContent(0, item.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm"));
                 break;
             case "WorkOrderNo":
                 // 点工单号 → 弹订单进度树，只出该工单的二级卡及其下方内容（取代原跳转工单详情页）

@@ -69,7 +69,6 @@ public partial class FlaringTests
         new() { Key = "FlaringRate",       Label = "扩口率(%)",    SortKey = "flaringrate", Width = "60" },
         new() { Key = "Observation",       Label = "观察",         SortKey = "observation", FilterType = "string", Width = "60" },
         new() { Key = "Judgment",          Label = "判定",         SortKey = "judgment", FilterType = "string", Width = "60" },
-        new() { Key = "UpdatedTime",       Label = "更新日期",     SortKey = "updatedtime", Width = "60", Visible = false },
     };
 
     private async Task<TableData<FlaringTestDto>> LoadDataFromServer(TableState state)
@@ -356,7 +355,6 @@ public partial class FlaringTests
                 else CellClampHelper.AddClampedText(builder, item.Observation);
                 break;
             case "Judgment": RenderStr(builder, isEditing, cache?.Judgment, v => { if (cache != null) cache.Judgment = v; }, item.Judgment); break;
-            case "UpdatedTime": builder.AddContent(0, item.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")); break;
             default: builder.AddContent(0, ""); break;
         }
     };

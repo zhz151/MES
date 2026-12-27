@@ -8,6 +8,7 @@ using MES.Data.Entities.Auth;
 using MES.Core.DTOs.Auth;
 using MES.Core.Helpers;
 using MES.Core.Interfaces.Auth;
+using MES.Core.Interfaces.Configuration;
 using MES.Core.Models;
 using MES.Data;
 using MES.Shared.Constants;
@@ -25,6 +26,7 @@ public class AuthService : IAuthService
     private readonly IConfiguration _configuration;
     private readonly IJwtService _jwtService;
     private readonly AppDbContext _context;
+    private readonly IUnitAccessConfigService _unitAccessConfigService;
     private readonly ILogger<AuthService> _logger;
 
     public AuthService(
@@ -33,6 +35,7 @@ public class AuthService : IAuthService
         IConfiguration configuration,
         IJwtService jwtService,
         AppDbContext context,
+        IUnitAccessConfigService unitAccessConfigService,
         ILogger<AuthService> logger)
     {
         _userManager = userManager;
@@ -40,6 +43,7 @@ public class AuthService : IAuthService
         _configuration = configuration;
         _jwtService = jwtService;
         _context = context;
+        _unitAccessConfigService = unitAccessConfigService;
         _logger = logger;
     }
 
@@ -102,6 +106,10 @@ public class AuthService : IAuthService
         // Get user roles
         var roles = await _userManager.GetRolesAsync(user);
 
+        // 单位菜单授权：按单位白名单裁剪角色并写入页面白名单（超级管理员 / 无配置行不裁剪）
+        var unitResolve = await _unitAccessConfigService.ResolveRolesAsync(roles);
+        var effectiveRoles = unitResolve.Roles;
+
         // Generate JWT token
         var token = await _jwtService.GenerateTokenAsync(new JwtGenerationRequest
         {
@@ -109,12 +117,13 @@ public class AuthService : IAuthService
             Email = user.Email ?? string.Empty,
             UserName = user.UserName ?? string.Empty,
             FullName = user.FullName,
-            Roles = roles,
-            SecurityStamp = user.SecurityStamp
+            Roles = effectiveRoles,
+            SecurityStamp = user.SecurityStamp,
+            UnitRoutes = unitResolve.UnitRoutes
         });
 
-        // Update last login time
-        user.LastLoginAt = DateTime.UtcNow;
+        // Update last login time（本地时间：用户管理页直接显示，不做时区换算）
+        user.LastLoginAt = DateTime.Now;
         await _userManager.UpdateAsync(user);
 
         // Get JWT settings
@@ -130,7 +139,7 @@ public class AuthService : IAuthService
             RefreshToken = refreshToken.Token,
             Email = user.Email ?? string.Empty,
             UserName = user.UserName ?? string.Empty,
-            Roles = roles.ToList(),
+            Roles = effectiveRoles.ToList(),
             Expires = DateTime.UtcNow.AddMinutes(jwtSettings?.ExpireMinutes ?? 480),
             FullName = user.FullName ?? string.Empty
         };
@@ -245,6 +254,10 @@ public class AuthService : IAuthService
         // Get user roles
         var roles = await _userManager.GetRolesAsync(user);
 
+        // 单位菜单授权：刷新令牌时同样按最新单位白名单重签
+        var unitResolve = await _unitAccessConfigService.ResolveRolesAsync(roles);
+        var effectiveRoles = unitResolve.Roles;
+
         // Generate new access token
         var token = await _jwtService.GenerateTokenAsync(new JwtGenerationRequest
         {
@@ -252,8 +265,9 @@ public class AuthService : IAuthService
             Email = user.Email ?? string.Empty,
             UserName = user.UserName ?? string.Empty,
             FullName = user.FullName,
-            Roles = roles,
-            SecurityStamp = user.SecurityStamp
+            Roles = effectiveRoles,
+            SecurityStamp = user.SecurityStamp,
+            UnitRoutes = unitResolve.UnitRoutes
         });
 
         // Get JWT settings
@@ -268,7 +282,7 @@ public class AuthService : IAuthService
             RefreshToken = newRefreshToken.Token,
             Email = user.Email ?? string.Empty,
             UserName = user.UserName ?? string.Empty,
-            Roles = roles.ToList(),
+            Roles = effectiveRoles.ToList(),
             Expires = DateTime.UtcNow.AddMinutes(jwtSettings?.ExpireMinutes ?? 480),
             FullName = user.FullName ?? string.Empty
         };

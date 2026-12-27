@@ -52,8 +52,9 @@ public class RolesPoliciesTests
     [InlineData("Standard")]
     [InlineData("Report")]
     [InlineData("DataTool")]
-    [InlineData("Scan")]
+    // Scan 菜单无 ScanView/ScanEdit/ScanDelete 策略（扫码链端点一律 [Authorize] 仅登录，零引用策略已删）
     [InlineData("BasicData")]
+    [InlineData("Configuration")]
     [InlineData("User")]
     public void MenuTierPolicies_AreConsistent(string prefix)
     {
@@ -80,13 +81,13 @@ public class RolesPoliciesTests
         del.Should().Contain(full);
     }
 
-    /// <summary>系统参数整组（Configuration*）2026-12-22 改为超级管理员专属：三档策略均只含 Admin</summary>
+    /// <summary>系统参数三档（Configuration*）2026-12-28 随「单位菜单授权」恢复含角色：由 Admin 授予后随单位白名单放开使用</summary>
     [Fact]
-    public void ConfigurationPolicies_仅Admin()
+    public void ConfigurationPolicies_恢复含角色()
     {
-        GetPolicy("ConfigurationView").Should().Be("Admin");
-        GetPolicy("ConfigurationEdit").Should().Be("Admin");
-        GetPolicy("ConfigurationDelete").Should().Be("Admin");
+        GetPolicy("ConfigurationView").Should().Be("ConfigurationViewer,ConfigurationEditor,ConfigurationFull,Admin");
+        GetPolicy("ConfigurationEdit").Should().Be("ConfigurationEditor,ConfigurationFull,Admin");
+        GetPolicy("ConfigurationDelete").Should().Be("ConfigurationFull,Admin");
     }
 
     /// <summary>超管专属/受限角色判定：Configuration* 与 DataTool 写档受限，DataToolViewer 与普通菜单档不受限</summary>

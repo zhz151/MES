@@ -81,7 +81,6 @@
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">备注3</MudText><MudText Typo="Typo.body2">@(batch.Remark3 ?? "-")</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">状态</MudText><MudText Typo="Typo.body2">@DisplayHelper.GetBatchStatusText(batch.Status)</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">创建时间</MudText><MudText Typo="Typo.body2">@batch.CreatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")</MudText></div>
-                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">最后更新</MudText><MudText Typo="Typo.body2">@batch.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")</MudText></div>
             </div>
         </MudPaper>
 

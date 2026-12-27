@@ -7,12 +7,12 @@ namespace MES.Blazor.Helpers;
 /// <summary>
 /// 仓库入库列模板（新建入库页 / 入库历史页 / 库存查询页三处共用）。
 /// <para>
-/// 列表形态共 42 列，固定按 7 个分组声明顺序（声明顺序即最终显示顺序，无需再排序）：
+/// 列表形态共 41 列，固定按 7 个分组声明顺序（声明顺序即最终显示顺序，无需再排序）：
 /// 1 来源信息 9 / 2 工单信息 5 / 3 物料信息 11 / 4 长度信息 3 /
-/// 5 计量信息 7 / 6 库位管理 3 / 7 审计信息 4。
+/// 5 计量信息 7 / 6 库位管理 3 / 7 审计信息 3。
 /// </para>
 /// <para>
-/// 新建页 29 列（去掉列表专有的 入库号 / 来源工单 / 订单号 / 项次 / 标准牌号 / 成品归属 / 剩余三列 / 审计四列）。
+/// 新建页 29 列（去掉列表专有的 入库号 / 来源工单 / 订单号 / 项次 / 标准牌号 / 成品归属 / 剩余三列 / 审计三列）。
 /// </para>
 /// <para>
 /// 列表页两套默认显隐：入库历史用 <see cref="Apply"/>（剩余三列默认隐藏），
@@ -66,26 +66,26 @@ public static class WarehouseBatchColumnTemplate
     private static readonly HashSet<string> ListDefaultHiddenKeys = new(StringComparer.Ordinal)
     {
         "RemainingQuantity", "RemainingWeight", "RemainingMeters", "OrderItemIds", "SourceOrderSequence",
-        "CreatedBy", "CreatedTime", "UpdatedBy", "UpdatedTime"
+        "CreatedBy", "CreatedTime", "UpdatedBy"
     };
 
     /// <summary>
     /// 库存查询页默认隐藏列（剩余三列在本页是核心信息，默认显示）。
     /// 来源备注 / 生产类型不在此列：各库口径不同，由 <see cref="InventoryHiddenKeysFor"/> 按库判定。
-    /// 「委外序号」「项次」（2026-12-08 用户要求）与审计四列一样，所有仓库默认隐藏。
+    /// 「委外序号」「项次」（2026-12-08 用户要求）与审计三列一样，所有仓库默认隐藏。
     /// </summary>
     private static readonly HashSet<string> InventoryDefaultHiddenKeys = new(StringComparer.Ordinal)
     {
         "OrderItemIds", "SourceOrderSequence",
-        "CreatedBy", "CreatedTime", "UpdatedBy", "UpdatedTime"
+        "CreatedBy", "CreatedTime", "UpdatedBy"
     };
 
     /// <summary>
-    /// 构建列定义（isCreatePage=true → 新建页 29 列；false → 列表页 42 列）。
+    /// 构建列定义（isCreatePage=true → 新建页 29 列；false → 列表页 41 列）。
     /// </summary>
     public static List<ColumnDef> Build(bool isCreatePage)
     {
-        var cols = new List<ColumnDef>(42);
+        var cols = new List<ColumnDef>(41);
 
         void Add(ColumnDef c, int groupKey)
         {
@@ -292,13 +292,12 @@ public static class WarehouseBatchColumnTemplate
         else
             Add(new() { Key = "Remark", Label = "备注", SortKey = "Remark", FilterType = "string" }, GroupLocation);
 
-        // ===== 7 审计信息 (4，仅列表页，默认隐藏) =====
+        // ===== 7 审计信息 (3，仅列表页，默认隐藏) =====
         if (!isCreatePage)
         {
             Add(new() { Key = "CreatedBy", Label = "创建人", SortKey = "CreatedBy", Visible = false }, GroupAudit);
             Add(new() { Key = "CreatedTime", Label = "创建时间", SortKey = "CreatedTime", Visible = false }, GroupAudit);
             Add(new() { Key = "UpdatedBy", Label = "更新人", SortKey = "UpdatedBy", Visible = false }, GroupAudit);
-            Add(new() { Key = "UpdatedTime", Label = "更新时间", SortKey = "UpdatedTime", Visible = false }, GroupAudit);
         }
 
         return cols;
@@ -316,7 +315,7 @@ public static class WarehouseBatchColumnTemplate
 
     /// <summary>
     /// 库存查询页（各仓库首页列表）默认显隐。
-    /// 列集合与分组同入库历史（42 列 / 7 分组），区别仅在「剩余三列」默认显示（本页核心信息）。
+    /// 列集合与分组同入库历史（41 列 / 7 分组），区别仅在「剩余三列」默认显示（本页核心信息）。
     /// 仓储侧改版：归属工单（WorkOrderNo）与来源工单（SourceWorkOrderNo）并列展示。
     /// </summary>
     public static void ApplyInventory(List<ColumnDef> cols, string? warehouseCode)

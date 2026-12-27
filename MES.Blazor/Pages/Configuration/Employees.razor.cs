@@ -8,6 +8,7 @@ using MES.Blazor.Services;
 using MES.Core.Models;
 using MES.Blazor.Shared;
 using MES.Core.DTOs.Configuration;
+using MES.Core.DTOs.Batch;
 using MES.Core.DTOs.Shared;
 using System.Text.Json;
 using MES.Core.Constants;
@@ -495,6 +496,67 @@ public partial class Employees
             _isFirstLoad = true;
             if (table != null) await table.ReloadServerData();
             Snackbar.Add("请在首页点击\"新建\"添加记录", Severity.Info);
+        }
+    }
+
+    // ========== 添加委外单位（从启用委外单位档案选一条自动建员工 + 自动建号） ==========
+
+    private async Task AddVendorEmployee()
+    {
+        try
+        {
+            // 1. 启用委外单位档案（排除本厂车间 IsWorkshop）
+            var vendorResp = await OutsourceVendorService.GetActiveAsync();
+            if (!vendorResp.Success || vendorResp.Data == null)
+            {
+                Snackbar.Add(vendorResp.Message ?? "加载委外单位失败", Severity.Error);
+                return;
+            }
+            var vendors = vendorResp.Data.Where(v => !v.IsWorkshop).ToList();
+            if (vendors.Count == 0)
+            {
+                Snackbar.Add("暂无启用的委外单位档案（本厂车间除外）", Severity.Warning);
+                return;
+            }
+
+            // 2. 现有员工工号（用于弹窗标记「已添加」，工号=VendorCode）
+            var empResp = await EmployeeService.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 5000, SortBy = "Code" });
+            var existingCodes = empResp.Success && empResp.Data != null
+                ? new HashSet<string>(empResp.Data.Items
+                    .Where(e => !string.IsNullOrWhiteSpace(e.Code))
+                    .Select(e => e.Code.Trim()), StringComparer.OrdinalIgnoreCase)
+                : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            var dialog = DialogService.Show<OutsourceVendorPickerDialog>("添加委外单位", new DialogParameters
+            {
+                ["Vendors"] = vendors,
+                ["ExistingCodes"] = existingCodes
+            }, new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true });
+
+            var dialogResult = await dialog.Result;
+            if (dialogResult.Canceled || dialogResult.Data is not OutsourceVendorProfileDto picked) return;
+
+            // 3. 仅填基本信息（工号=编码、姓名=单位简称、岗位类别=委外单位）；权限由操作人后续在用户管理配置
+            var saveResult = await EmployeeService.SaveAsync(new EmployeeDto
+            {
+                Code = picked.VendorCode,
+                Name = picked.VendorName,
+                Department = "委外单位",
+                IsActive = true
+            });
+            if (saveResult.Success)
+            {
+                Snackbar.Add($"已添加委外单位「{picked.VendorName}」（工号 {picked.VendorCode}）；登录账号已自动创建（用户名=工号，初始密码 123456），权限请到用户管理配置", Severity.Success);
+                if (table != null) await table.ReloadServerData();
+            }
+            else
+            {
+                Snackbar.Add(saveResult.Message ?? "添加失败", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"添加失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 

@@ -1,11 +1,13 @@
 @* 用户创建/编辑弹窗：17 主菜单 × 3 档（无/查/查增改/查增改删）+ Admin 隐式全权开关
    纯一级模型（2026-08-26 用户决策，取消全部二级菜单权限）*@
 @namespace MES.Blazor.Shared
+@using System.Security.Claims
 @using MES.Core.Models
 @using MES.Blazor.Helpers
 @inject ISnackbar Snackbar
 @inject UserService UserService
 @inject AuthenticationStateProvider AuthStateProvider
+@inject UnitAccessConfigService UnitAccessConfigService
 
 <MudDialog>
     <TitleContent>
@@ -99,6 +101,7 @@
                         <MudSelect T="string"
                                    Value="@_tierByMenu[menu.Prefix]"
                                    ValueChanged="@(v => OnTierChanged(menu.Prefix, v))"
+                                   ToStringFunc="@((string v) => UserRoleDisplayHelper.GetTierDisplayName(v))"
                                    Variant="Variant.Outlined"
                                    Dense="true"
                                    Style="width: 200px; flex-shrink: 0; margin: 0;">
@@ -120,7 +123,7 @@
                     </div>
                 }
                 <MudText Typo="Typo.caption" Class="mt-2 text-secondary">
-                    系统参数整组为超级管理员专属，不参与角色分配；超级管理员身份仅超级管理员可授予。
+                    超级管理员身份仅超级管理员可授予；系统参数角色仅超级管理员可分配；单位白名单外的菜单不显示、不可分配；非超级管理员可分配的档位不超过自己该菜单的档位；超级管理员为单位员工分配的档位不超过单位管理员的有效权限（单位管理员本人及超级管理员除外）；用户管理角色仅可分配给单位管理员账号（超级管理员隐式具备）。
                 </MudText>
             </MudPaper>
 
@@ -149,6 +152,8 @@
     // 创建模式传递 CreateUserRequest，编辑模式传递 UpdateUserRequest
     [Parameter] public object? Model { get; set; }
     [Parameter] public bool IsCreate { get; set; }
+    // 编辑模式传入被编辑用户的用户名（用于识别是否为单位管理员账号，预设据此决定是否含「系统参数」）
+    [Parameter] public string? TargetUserName { get; set; }
 
     private MudForm? _form;
     private bool _isSubmitting;
@@ -168,16 +173,98 @@
     private bool _originalIsAdmin;
     // 当前操作者是否超级管理员（决定是否渲染超级管理员开关/预设按钮，并净化参考用户复制）
     private bool _isCurrentUserAdmin;
+    // 单位授权白名单菜单前缀（2026-12-28）：null = 不限制（超级管理员/无配置行）
+    private HashSet<string>? _allowedMenuPrefixes;
+    // 单位授权配置中的单位管理员用户名（仅超级管理员可查；空 = 未配置或查询失败）
+    private string _unitAdminUserName = "";
+    // 单位授权白名单反推的允许菜单前缀（仅超级管理员可查；null = 未配置或查询失败 → 不裁剪）
+    private HashSet<string>? _unitAllowedMenus;
+    // 非超管操作者自身每菜单档位（2026-12-28：分配档位最高 = 自己该菜单档位；超管不限制故不使用）
+    private Dictionary<string, string> _ownTierByMenu = new(StringComparer.Ordinal);
+    // 单位管理员有效档位封顶（2026-12-28）：白名单内菜单取单位管理员账号档位、白名单外=无；
+    // null = 不封顶（非超管/未配置/白名单为空）
+    private Dictionary<string, string>? _unitAdminCapByMenu;
 
-    /// <summary>可分配档位的主菜单（排除超级管理员专属菜单：系统参数整组）</summary>
+    /// <summary>被编辑/新建的账号是否为单位管理员（单位授权配置的 UnitAdminUserName）</summary>
+    private bool IsUnitAdminTarget
+        => _isCurrentUserAdmin
+           && !string.IsNullOrWhiteSpace(_unitAdminUserName)
+           && string.Equals(
+               (IsCreate ? _userName : TargetUserName)?.Trim(),
+               _unitAdminUserName,
+               StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>是否豁免单位管理员档位封顶：目标即单位管理员本人 / 目标已是超管 / 当前勾选超管</summary>
+    private bool IsExemptFromUnitCap
+        => _unitAdminCapByMenu == null || IsUnitAdminTarget || _originalIsAdmin || _isAdmin;
+
+    private const string UserMenuPrefix = "User";
+
+    /// <summary>用户管理角色仅可分配给超级管理员或单位管理员账号（2026-12-28）</summary>
+    private bool IsUserMenuAssignable
+        => _isCurrentUserAdmin && (IsUnitAdminTarget || _originalIsAdmin || _isAdmin);
+
+    /// <summary>可分配档位的主菜单（AdminOnly 仅超管可见；单位白名单外菜单不可见、不可分配）</summary>
     private List<UserRoleDisplayHelper.MenuTier> VisibleMenus
-        => UserRoleDisplayHelper.MenuTiers.Where(m => !m.AdminOnly).ToList();
+        => UserRoleDisplayHelper.MenuTiers
+            .Where(m => (!m.AdminOnly || _isCurrentUserAdmin)
+                        && (_allowedMenuPrefixes == null || _allowedMenuPrefixes.Contains(m.Prefix)))
+            .ToList();
 
-    /// <summary>某菜单当前可选档位：非超管的数据工具只提供「无 / 查」两档（写档仅超级管理员可授予，服务端同样拦截）</summary>
+    /// <summary>档位等级：None=0 / Viewer=1 / Editor=2 / Full=3</summary>
+    private static int GetTierRank(string? tier) => tier switch
+    {
+        UserRoleDisplayHelper.TierViewer => 1,
+        UserRoleDisplayHelper.TierEditor => 2,
+        UserRoleDisplayHelper.TierFull => 3,
+        _ => 0,
+    };
+
+    /// <summary>某菜单当前可选档位：非超管的数据工具只提供「无 / 查」两档（写档仅超级管理员可授予，服务端同样拦截）；
+    /// 单位的白名单外/超自身档位不可选；非超管可分配档位最高 = 自己该菜单的档位；
+    /// 超级管理员为单位员工可分配档位最高 = 单位管理员该菜单的有效档位（目标为单位管理员本人/超管时豁免）
+    /// （目标账号原本已持有更高档位时保留该档位显示，可保持或调低，避免下拉显示空白）。</summary>
     private IReadOnlyList<string> GetTierOptions(UserRoleDisplayHelper.MenuTier menu)
-        => !_isCurrentUserAdmin && menu.Prefix == "DataTool"
-            ? new[] { UserRoleDisplayHelper.TierNone, UserRoleDisplayHelper.TierViewer }
-            : UserRoleDisplayHelper.TierOptions;
+    {
+        // 用户管理角色仅可分配给超级管理员或单位管理员账号（2026-12-28）：
+        // 其它账号只保留「无」+ 当前已有档位（可保持或降为无，不可新授或调档）
+        if (menu.Prefix == UserMenuPrefix && !IsUserMenuAssignable)
+        {
+            var userTier = _tierByMenu.GetValueOrDefault(menu.Prefix);
+            var limited = new List<string> { UserRoleDisplayHelper.TierNone };
+            if (UserRoleDisplayHelper.HasTier(userTier) && !limited.Contains(userTier!))
+                limited.Add(userTier!);
+            return limited;
+        }
+        if (_isCurrentUserAdmin)
+        {
+            if (IsExemptFromUnitCap)
+                return UserRoleDisplayHelper.TierOptions;
+            var capRank = GetTierRank(_unitAdminCapByMenu!.GetValueOrDefault(menu.Prefix));
+            var capOptions = UserRoleDisplayHelper.TierOptions
+                .Where(t => GetTierRank(t) <= capRank)
+                .ToList();
+            var capCurrent = _tierByMenu.GetValueOrDefault(menu.Prefix);
+            if (UserRoleDisplayHelper.HasTier(capCurrent)
+                && GetTierRank(capCurrent) > capRank
+                && !capOptions.Contains(capCurrent!))
+                capOptions.Add(capCurrent!);
+            return capOptions;
+        }
+        if (menu.Prefix == "DataTool")
+            return new[] { UserRoleDisplayHelper.TierNone, UserRoleDisplayHelper.TierViewer };
+
+        var ownRank = GetTierRank(_ownTierByMenu.GetValueOrDefault(menu.Prefix));
+        var options = UserRoleDisplayHelper.TierOptions
+            .Where(t => GetTierRank(t) <= ownRank)
+            .ToList();
+        var currentTier = _tierByMenu.GetValueOrDefault(menu.Prefix);
+        if (UserRoleDisplayHelper.HasTier(currentTier)
+            && GetTierRank(currentTier) > ownRank
+            && !options.Contains(currentTier!))
+            options.Add(currentTier!);
+        return options;
+    }
 
     // 参考用户复制：新建时可选一个老用户，其权限作为新用户初始权限（复用 GetPagedAsync 返回的 UserDto.Roles）
     private List<UserDto> _referenceUsers = new();
@@ -212,6 +299,56 @@
 
         var authState = await AuthStateProvider.GetAuthenticationStateAsync();
         _isCurrentUserAdmin = authState.User.IsInRole(Roles.Admin);
+        _allowedMenuPrefixes = UnitAccessHelper.GetAllowedMenus(authState.User);
+
+        // 非超管操作者自身档位（分配档位最高 = 自己该菜单档位）
+        if (!_isCurrentUserAdmin)
+        {
+            var ownRoles = authState.User.FindAll(ClaimTypes.Role).Select(c => c.Value).ToList();
+            _ownTierByMenu = UserRoleDisplayHelper.ParseRoles(ownRoles).TierByMenu;
+        }
+
+        // 超级管理员：读取单位管理员用户名与白名单菜单（预设判定是否附带「系统参数」、并按白名单裁剪白名单外菜单）
+        // 2026-12-28：同时按单位管理员账号角色构建「单位管理员有效档位」封顶
+        if (_isCurrentUserAdmin)
+        {
+            var unitConfig = await UnitAccessConfigService.GetAsync();
+            if (unitConfig.Success && unitConfig.Data?.Configured == true)
+            {
+                _unitAdminUserName = (unitConfig.Data.UnitAdminUserName ?? "").Trim();
+                _unitAllowedMenus = UnitAccessCatalog.GetAllowedMenus(unitConfig.Data.AllowedRoutes);
+                if (_unitAllowedMenus.Count > 0)
+                {
+                    var adminTierByMenu = UserRoleDisplayHelper
+                        .ParseRoles(unitConfig.Data.UnitAdminRoles ?? new List<string>()).TierByMenu;
+                    var hasAnyMenuTier = adminTierByMenu.Values.Any(UserRoleDisplayHelper.HasTier);
+                    var cap = new Dictionary<string, string>(StringComparer.Ordinal);
+                    foreach (var menu in UserRoleDisplayHelper.MenuTiers)
+                    {
+                        if (!_unitAllowedMenus.Contains(menu.Prefix))
+                            cap[menu.Prefix] = UserRoleDisplayHelper.TierNone;
+                        else if (!hasAnyMenuTier)
+                            cap[menu.Prefix] = UserRoleDisplayHelper.TierFull;
+                        else
+                        {
+                            var t = adminTierByMenu.GetValueOrDefault(menu.Prefix);
+                            cap[menu.Prefix] = UserRoleDisplayHelper.HasTier(t) ? t! : UserRoleDisplayHelper.TierNone;
+                        }
+                    }
+                    _unitAdminCapByMenu = cap;
+                }
+            }
+        }
+
+        // 2026-12-28：单位白名单外菜单档位一律置 None（不显示，保存时也不会提交白名单外角色）
+        if (_allowedMenuPrefixes != null)
+        {
+            foreach (var menu in UserRoleDisplayHelper.MenuTiers)
+            {
+                if (!_allowedMenuPrefixes.Contains(menu.Prefix))
+                    _tierByMenu[menu.Prefix] = UserRoleDisplayHelper.TierNone;
+            }
+        }
 
         // 非超管编辑时，数据工具若为写档（历史存量/异常）统一显示为「查」，避免下拉值不在可选档位内
         if (!_isCurrentUserAdmin)
@@ -220,6 +357,39 @@
             if (dataToolTier is UserRoleDisplayHelper.TierEditor or UserRoleDisplayHelper.TierFull)
                 _tierByMenu["DataTool"] = UserRoleDisplayHelper.TierViewer;
         }
+
+        // 2026-12-28：新建用户默认档位按封顶净化（编辑模式不净化，避免打开弹窗即静默降级目标已有权限）
+        if (IsCreate)
+        {
+            if (!_isCurrentUserAdmin)
+            {
+                foreach (var menu in UserRoleDisplayHelper.MenuTiers)
+                {
+                    var t = _tierByMenu.GetValueOrDefault(menu.Prefix);
+                    var own = _ownTierByMenu.GetValueOrDefault(menu.Prefix);
+                    if (GetTierRank(t) > GetTierRank(own))
+                        _tierByMenu[menu.Prefix] = UserRoleDisplayHelper.HasTier(own)
+                            ? own!
+                            : UserRoleDisplayHelper.TierNone;
+                }
+            }
+            else if (_unitAdminCapByMenu != null && !IsUnitAdminTarget)
+            {
+                foreach (var menu in UserRoleDisplayHelper.MenuTiers)
+                {
+                    var t = _tierByMenu.GetValueOrDefault(menu.Prefix);
+                    var cap = _unitAdminCapByMenu.GetValueOrDefault(menu.Prefix);
+                    if (GetTierRank(t) > GetTierRank(cap))
+                        _tierByMenu[menu.Prefix] = UserRoleDisplayHelper.HasTier(cap)
+                            ? cap!
+                            : UserRoleDisplayHelper.TierNone;
+                }
+            }
+        }
+
+        // 新建用户：用户管理角色仅可分配给超级管理员或单位管理员账号（2026-12-28）
+        if (IsCreate && !IsUserMenuAssignable)
+            _tierByMenu[UserMenuPrefix] = UserRoleDisplayHelper.TierNone;
 
         // 新建模式加载参考用户列表（供复制权限）
         if (IsCreate)
@@ -260,10 +430,13 @@
             var isAdmin = parsed.IsAdmin;
             var sanitized = false;
 
-            // 超级管理员专属菜单（系统参数整组）不参与分配
-            foreach (var menu in UserRoleDisplayHelper.MenuTiers.Where(m => m.AdminOnly))
+            // 2026-12-28：超管专属菜单仅非超管净化；单位白名单外菜单一律净化
+            foreach (var menu in UserRoleDisplayHelper.MenuTiers)
             {
-                if (tierByMenu.GetValueOrDefault(menu.Prefix) != UserRoleDisplayHelper.TierNone)
+                var blockedByAdminOnly = menu.AdminOnly && !_isCurrentUserAdmin;
+                var blockedByWhitelist = _allowedMenuPrefixes != null && !_allowedMenuPrefixes.Contains(menu.Prefix);
+                if ((blockedByAdminOnly || blockedByWhitelist)
+                    && tierByMenu.GetValueOrDefault(menu.Prefix) != UserRoleDisplayHelper.TierNone)
                 {
                     tierByMenu[menu.Prefix] = UserRoleDisplayHelper.TierNone;
                     sanitized = true;
@@ -283,6 +456,43 @@
                     tierByMenu["DataTool"] = UserRoleDisplayHelper.TierViewer;
                     sanitized = true;
                 }
+                // 按操作者自身档位封顶：超出自己该菜单档位的一律降到自己档位（自己没有该菜单则置无）
+                foreach (var menu in UserRoleDisplayHelper.MenuTiers)
+                {
+                    var t = tierByMenu.GetValueOrDefault(menu.Prefix);
+                    var own = _ownTierByMenu.GetValueOrDefault(menu.Prefix);
+                    if (GetTierRank(t) > GetTierRank(own))
+                    {
+                        tierByMenu[menu.Prefix] = UserRoleDisplayHelper.HasTier(own)
+                            ? own!
+                            : UserRoleDisplayHelper.TierNone;
+                        sanitized = true;
+                    }
+                }
+            }
+            // 2026-12-28：超管为单位员工分配时按单位管理员有效档位封顶（目标为单位管理员本人/复制超管身份时豁免）
+            else if (_unitAdminCapByMenu != null && !IsUnitAdminTarget && !isAdmin)
+            {
+                foreach (var menu in UserRoleDisplayHelper.MenuTiers)
+                {
+                    var t = tierByMenu.GetValueOrDefault(menu.Prefix);
+                    var cap = _unitAdminCapByMenu.GetValueOrDefault(menu.Prefix);
+                    if (GetTierRank(t) > GetTierRank(cap))
+                    {
+                        tierByMenu[menu.Prefix] = UserRoleDisplayHelper.HasTier(cap)
+                            ? cap!
+                            : UserRoleDisplayHelper.TierNone;
+                        sanitized = true;
+                    }
+                }
+            }
+
+            // 用户管理角色仅可分配给超级管理员或单位管理员账号（2026-12-28）
+            if (!IsUserMenuAssignable
+                && UserRoleDisplayHelper.HasTier(tierByMenu.GetValueOrDefault(UserMenuPrefix)))
+            {
+                tierByMenu[UserMenuPrefix] = UserRoleDisplayHelper.TierNone;
+                sanitized = true;
             }
 
             _tierByMenu = tierByMenu;
@@ -306,11 +516,14 @@
         }
     }
 
-    /// <summary>甲方管理员预设（仅超级管理员可用）：全部业务域 + 生产参数 + 基础资料 + 用户管理 + 扫码及看板 = 查增改删；
+    /// <summary>甲方管理员预设（仅超级管理员可用）：全部业务域 + 生产参数 + 基础资料 + 用户管理（仅单位管理员目标）+ 扫码及看板 = 查增改删；
     /// 报表/数据工具（只读）= 查；不授予系统参数整组与数据工具写档、非超级管理员。
-    /// 扫码及看板 = Full（ScanFull）→ 扫码页选工位不受员工档案归属限制（见 WorkstationController.GetOptions）。</summary>
+    /// 扫码及看板 = Full（ScanFull）→ 扫码页选工位不受员工档案归属限制（见 WorkstationController.GetOptions）。
+    /// 2026-12-28：目标账号为单位授权配置里的「单位管理员」时，额外授予系统参数 = 查增改删
+    /// （单位管理员需维护本单位配置，否则预设会把系统参数重置为「无」）；非单位管理员目标不授予用户管理角色。</summary>
     private void ApplyClientAdminPreset()
     {
+        var isUnitAdmin = IsUnitAdminTarget;
         var tiers = UserRoleDisplayHelper.MenuTiers.ToDictionary(m => m.Prefix, _ => UserRoleDisplayHelper.TierNone);
         foreach (var prefix in new[]
                  {
@@ -320,12 +533,51 @@
             tiers[prefix] = UserRoleDisplayHelper.TierFull;
         foreach (var prefix in new[] { "Report", "DataTool" })
             tiers[prefix] = UserRoleDisplayHelper.TierViewer;
+        var capped = false;
+        if (isUnitAdmin)
+        {
+            tiers["Configuration"] = UserRoleDisplayHelper.TierFull;
+            // 单位管理员预设同时遵循单位授权白名单：白名单外菜单一律置「无」
+            // （登录裁剪时白名单外角色本也会被裁掉，置「无」使界面与生效结果一致；未配置白名单则不裁剪）
+            if (_unitAllowedMenus != null)
+            {
+                foreach (var menu in UserRoleDisplayHelper.MenuTiers)
+                {
+                    if (!_unitAllowedMenus.Contains(menu.Prefix))
+                        tiers[menu.Prefix] = UserRoleDisplayHelper.TierNone;
+                }
+            }
+        }
+        else if (_unitAdminCapByMenu != null)
+        {
+            // 2026-12-28：超管为单位员工填入预设时按单位管理员有效档位封顶
+            foreach (var menu in UserRoleDisplayHelper.MenuTiers)
+            {
+                var cap = _unitAdminCapByMenu.GetValueOrDefault(menu.Prefix);
+                if (GetTierRank(tiers[menu.Prefix]) > GetTierRank(cap))
+                {
+                    tiers[menu.Prefix] = UserRoleDisplayHelper.HasTier(cap)
+                        ? cap!
+                        : UserRoleDisplayHelper.TierNone;
+                    capped = true;
+                }
+            }
+        }
+        // 用户管理角色仅可分配给超级管理员或单位管理员账号（2026-12-28）
+        if (!isUnitAdmin)
+            tiers[UserMenuPrefix] = UserRoleDisplayHelper.TierNone;
 
         _tierByMenu = tiers;
         _isAdmin = false;
         _errorMessage = "";
         StateHasChanged();
-        Snackbar.Add("已填入甲方管理员预设（业务域+生产参数+基础资料+用户管理+扫码及看板=查增改删，报表/数据工具只读），可微调", Severity.Success);
+        Snackbar.Add(isUnitAdmin
+            ? _unitAllowedMenus != null
+                ? "已填入甲方管理员预设（业务域+生产参数+基础资料+用户管理+扫码及看板=查增改删，报表/数据工具只读，单位管理员含系统参数，已按单位授权白名单剔除白名单外菜单），可微调"
+                : "已填入甲方管理员预设（业务域+生产参数+基础资料+用户管理+扫码及看板=查增改删，报表/数据工具只读，单位管理员另含系统参数=查增改删），可微调"
+            : capped
+                ? "已填入甲方管理员预设（业务域+生产参数+基础资料+扫码及看板=查增改删，报表/数据工具只读，已按单位管理员权限档位封顶），可微调"
+                : "已填入甲方管理员预设（业务域+生产参数+基础资料+扫码及看板=查增改删，报表/数据工具只读），可微调", Severity.Success);
     }
 
     /// <summary>一级档位变更：同步字典</summary>
@@ -358,7 +610,8 @@
 
         try
         {
-            var selectedRoles = UserRoleDisplayHelper.BuildRoles(_tierByMenu, _isCurrentUserAdmin && _isAdmin);
+            var selectedRoles = UserRoleDisplayHelper.BuildRoles(
+                _tierByMenu, _isCurrentUserAdmin && _isAdmin, includeAdminOnly: _isCurrentUserAdmin);
 
             if (IsCreate)
             {

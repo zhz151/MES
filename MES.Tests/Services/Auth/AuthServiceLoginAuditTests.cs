@@ -9,6 +9,7 @@ using Microsoft.Extensions.Options;
 using MES.Auth.Services;
 using MES.Core.DTOs.Auth;
 using MES.Core.Interfaces.Auth;
+using MES.Core.Interfaces.Configuration;
 using MES.Data;
 using MES.Data.Entities.Auth;
 using MES.Shared.Constants;
@@ -27,6 +28,7 @@ public class AuthServiceLoginAuditTests
             Mock.Of<IUserStore<AppUser>>(), null!, null!, null!, null!, null!, null!, null!, null!);
         public Mock<SignInManager<AppUser>> SignInManagerMock { get; }
         public Mock<IJwtService> JwtServiceMock { get; } = new();
+        public Mock<IUnitAccessConfigService> UnitAccessMock { get; } = new();
         public AuthService Service { get; }
 
         public Harness()
@@ -49,8 +51,14 @@ public class AuthServiceLoginAuditTests
 
             var configuration = new ConfigurationBuilder().Build();
             var logger = new Mock<ILogger<AuthService>>().Object;
+            UnitAccessMock.Setup(x => x.ResolveRolesAsync(It.IsAny<IEnumerable<string>>()))
+                .ReturnsAsync((IEnumerable<string> roles) => new UnitAccessResolveResult
+                {
+                    Roles = roles.ToList(),
+                    UnitRoutes = null,
+                });
             Service = new AuthService(UserManagerMock.Object, SignInManagerMock.Object, configuration,
-                JwtServiceMock.Object, Context, logger);
+                JwtServiceMock.Object, Context, UnitAccessMock.Object, logger);
         }
 
         public void Dispose() => Context.Dispose();

@@ -2,6 +2,7 @@
 @using MES.Core.Models
 @using MES.Blazor.Helpers
 @inject EmployeeService EmployeeService
+@inject OutsourceVendorService OutsourceVendorService
 @inject StandardWorkDayService StandardWorkDayService
 @inject ProcessDefinitionService ProcessDefinitionService
 @inject DictValueDefinitionService DictValueDefinitionService
@@ -30,6 +31,15 @@
                                Disabled="@_isSyncing"
                                Class="mr-2">
                         一键补齐账号
+                    </MudButton>
+                </AuthorizeView>
+                <AuthorizeView Roles="@Roles.Policies.BasicDataEdit">
+                    <MudButton Variant="Variant.Outlined"
+                               Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.Business"
+                               OnClick="AddVendorEmployee"
+                               Class="mr-2">
+                        添加委外单位
                     </MudButton>
                 </AuthorizeView>
                 <AuthorizeView Roles="@Roles.Policies.BasicDataEdit">

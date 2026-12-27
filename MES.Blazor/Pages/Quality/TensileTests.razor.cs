@@ -71,7 +71,6 @@ public partial class TensileTests
         new() { Key = "YieldStrengthRp1",   Label = "屈服强度Rp1",  SortKey = "yieldstrengthrp1", Width = "60" },
         new() { Key = "Elongation",         Label = "延伸率(%)",    SortKey = "elongation", Width = "60" },
         new() { Key = "Judgment",           Label = "判定",         SortKey = "judgment", FilterType = "string", Width = "60" },
-        new() { Key = "UpdatedTime",        Label = "更新日期",     SortKey = "updatedtime", Width = "60", Visible = false },
     };
 
     private async Task<TableData<TensileTestDto>> LoadDataFromServer(TableState state)
@@ -363,7 +362,6 @@ public partial class TensileTests
             case "YieldStrengthRp1": RenderDecimal(builder, isEditing, cache?.YieldStrengthRp1, v => { if (cache != null) cache.YieldStrengthRp1 = v; }, item.YieldStrengthRp1, "F0", DisplayHelper.FormatDecimalIntRounded); break;
             case "Elongation": RenderDecimal(builder, isEditing, cache?.Elongation, v => { if (cache != null) cache.Elongation = v; }, item.Elongation, "F0", DisplayHelper.FormatDecimalIntRounded); break;
             case "Judgment": RenderStr(builder, isEditing, cache?.Judgment, v => { if (cache != null) cache.Judgment = v; }, item.Judgment); break;
-            case "UpdatedTime": builder.AddContent(0, item.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")); break;
             default: builder.AddContent(0, ""); break;
         }
     };
