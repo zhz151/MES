@@ -1430,6 +1430,97 @@ public class DataExchangeServiceTests : TestBase
     }
 
     [Fact]
+    public async Task ImportAsync_生产模式_已有记录原地更新_生产模式Key归一为配置显示名()
+    {
+        var ctx = CreateDbContext();
+        ctx.ProcessDefinitions.Add(new ProcessDefinition
+        {
+            ProcessKey = ProcessKeys.ColdRoll60, ProcessName = "LG60",
+            DisplayOrder = 1, IsEnabled = true, MainSection = SectionKeys.ColdRolling
+        });
+        var batch = await SeedProductionBatchAsync(ctx, "B-PG3");
+        var pg = new ProcessGroup
+        {
+            ProductionBatchId = batch.Id, ProductionBatchNo = "B-PG3",
+            SequenceNumber = 1, ProcessName = "LG60", ManufacturingSpec = "48*4"
+        };
+        ctx.ProcessGroups.Add(pg);
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateTestableService(ctx);
+        var bytes = CreateTestExcel("生产执行-生产模式",
+            new() { "所属生产批号", "组内序号", "生产模式名称", "制造规格" },
+            new()
+            {
+                new() { "B-PG3", "1", ProcessKeys.ColdRoll60, "48*4" }
+            });
+
+        var result = await svc.ImportAsync("ProcessGroup", bytes, "test");
+        var detail = string.Join(" | ", result.Errors.Select(e => e.Message));
+
+        result.SuccessCount.Should().Be(1, detail);
+        result.FailedCount.Should().Be(0, detail);
+        var saved = await ctx.ProcessGroups.AsNoTracking().SingleAsync(p => p.Id == pg.Id);
+        saved.ProcessName.Should().Be("LG60", "已有生产模式走原地更新分支同样须归一为配置显示名（与新增行同口径）");
+    }
+
+    [Fact]
+    public async Task ImportAsync_工段委外_同批次多个同名生产模式_截止同起始工段按起始生产模式落定()
+    {
+        var ctx = CreateDbContext();
+        ctx.ProcessDefinitions.Add(new ProcessDefinition
+        {
+            ProcessKey = ProcessKeys.ColdRoll60, ProcessName = "LG60",
+            DisplayOrder = 1, IsEnabled = true, MainSection = SectionKeys.ColdRolling
+        });
+        var batch = await SeedProductionBatchAsync(ctx, "B-SO2");
+        ctx.ProcessGroups.AddRange(
+            new ProcessGroup
+            {
+                ProductionBatchId = batch.Id, ProductionBatchNo = "B-SO2",
+                SequenceNumber = 2, ProcessName = "LG60", ManufacturingSpec = "33.4*2.3", Degrease = 3
+            },
+            new ProcessGroup
+            {
+                ProductionBatchId = batch.Id, ProductionBatchNo = "B-SO2",
+                SequenceNumber = 3, ProcessName = "LG60", ManufacturingSpec = "33.4*2.3", Degrease = 3
+            });
+        await ctx.SaveChangesAsync();
+        var seq3Pg = await ctx.ProcessGroups.AsNoTracking()
+            .SingleAsync(p => p.ProductionBatchNo == "B-SO2" && p.SequenceNumber == 3);
+
+        var svc = CreateTestableService(ctx);
+        var bytes = CreateTestExcel("生产执行-工段委外",
+            new()
+            {
+                "生产批号", "组内序号", "起始生产模式名称", "委外规格", "制造规格",
+                "起始工段", "起始执行序号", "截止生产模式名称", "截止工段", "截止执行序号",
+                "委外单位", "发出日期", "发出重量(kg)", "状态", "是否紧急", "是否厂内", "产类"
+            },
+            new()
+            {
+                new()
+                {
+                    "B-SO2", "3", "LG60", "33.4*2.3", "33.4*2.3",
+                    "去油", "3", "LG60", "去油", "3",
+                    "武进", "2026-12-18", "697", "已回收", "否", "否", "在制"
+                }
+            });
+
+        var result = await svc.ImportAsync("SectionOutsource", bytes, "test");
+        var detail = string.Join(" | ", result.Errors.Select(e => e.Message));
+
+        result.SuccessCount.Should().Be(1, detail);
+        result.FailedCount.Should().Be(0, detail);
+        var saved = await ctx.Set<SectionOutsource>().AsNoTracking().SingleAsync();
+        saved.ProcessGroupId.Should().Be(seq3Pg.Id);
+        saved.EndProcessGroupId.Should().Be(seq3Pg.Id, "截止与起始同工段同生产模式时按单工段语义落定为起始生产模式");
+        saved.EndProcessName.Should().Be("LG60");
+        saved.EndSectionName.Should().Be(SectionKeys.Degrease);
+        saved.EndSequenceNumber.Should().Be(3);
+    }
+
+    [Fact]
     public async Task ImportAsync_称重_称重生产模式归一为配置显示名()
     {
         var ctx = CreateDbContext();

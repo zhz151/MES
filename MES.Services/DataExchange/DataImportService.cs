@@ -491,6 +491,9 @@ public class DataImportService : IDataImportService
                                             }
 
                                             var value = ConvertValue(cellValue, prop.PropertyType, colDef);
+                                            // 与常规导入路径同口径：生产模式名称归一为配置表显示名（原地更新分支绕过了 ImportRowAsync 的归一）
+                                            if (colDef.Property == "ProcessName" && value is string processNameValue)
+                                                value = NormalizeKeyList(processNameValue, ResolveProcessDisplayName);
                                             prop.SetValue(existingPg, value);
                                         }
 
@@ -2090,6 +2093,23 @@ public class DataImportService : IDataImportService
         // so.EndProcessName 与 ProcessGroup.ProcessName 均按配置表显示名存储（兼容历史英文 Key 输入）
         // → 两侧按配置显示名归一再比较
         var endProcessDisplay = ResolveProcessDisplayName(so.EndProcessName ?? "");
+        // 与 SectionOutsourceService 建单口径一致：截止位置未跨出起始生产模式（截止工段 = 起始工段、
+        // 截止生产模式 = 起始生产模式或留空、截止执行序号 = 起始执行序号或留空）时按单工段语义取起始生产模式。
+        // 同一批次可能存在多个同名生产模式（如两段 LG60 均含「去油」），仅凭「截止生产模式名称 + 截止工段」无法唯一定位。
+        var startSectionKey = SectionKeys.ToKey(so.SectionName);
+        var sameAsStart = string.Equals(endSectionKey, startSectionKey, StringComparison.OrdinalIgnoreCase)
+            && (string.IsNullOrWhiteSpace(endProcessDisplay)
+                || string.Equals(endProcessDisplay, ResolveProcessDisplayName(so.ProcessName ?? ""), StringComparison.OrdinalIgnoreCase))
+            && (so.EndSequenceNumber <= 0 || so.EndSequenceNumber == so.SequenceNumber);
+        if (sameAsStart)
+        {
+            so.EndProcessGroupId = so.ProcessGroupId;
+            so.EndProcessName = so.ProcessName!;
+            so.EndSectionName = so.SectionName;
+            so.EndSequenceNumber = so.SequenceNumber;
+            return;
+        }
+
         var processGroups = await _context.Set<ProcessGroup>()
             .Where(pg => pg.ProductionBatchId == so.ProductionBatchId)
             .ToListAsync();
