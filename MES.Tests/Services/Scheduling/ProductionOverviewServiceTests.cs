@@ -176,21 +176,29 @@ public class ProductionOverviewServiceTests : TestBase
         // 冷轧60：快照=A；主工段=A；累加=A（B 已越过冷轧60）
         r60.CurrentBatchCount.Should().Be(1);
         r60.CurrentWeightKg.Should().Be(6000m);
+        r60.CurrentBatchNos.Should().BeEquivalentTo("B-A");
         r60.UrgencyCells[UrgencyLevelKeys.APlusUrgent].Count.Should().Be(1);
         r60.UrgencyCells[UrgencyLevelKeys.APlusUrgent].WeightKg.Should().Be(6000m);
+        r60.UrgencyCells[UrgencyLevelKeys.APlusUrgent].BatchNos.Should().BeEquivalentTo("B-A");
         r60.MainSectionPendingCount.Should().Be(1);
         r60.MainSectionPendingKg.Should().Be(6000m);
+        r60.MainSectionPendingBatchNos.Should().BeEquivalentTo("B-A");
         r60.CumulativePendingCount.Should().Be(1);
         r60.CumulativePendingKg.Should().Be(6000m);
+        r60.CumulativePendingBatchNos.Should().BeEquivalentTo("B-A");
 
         // 冷轧50：快照=B；主工段=B；累加=A(未到达6000)+B(4000)=10000
         r50.CurrentBatchCount.Should().Be(1);
         r50.CurrentWeightKg.Should().Be(4000m);
+        r50.CurrentBatchNos.Should().BeEquivalentTo("B-B");
         r50.UrgencyCells[UrgencyLevelKeys.AUrgent].WeightKg.Should().Be(4000m);
+        r50.UrgencyCells[UrgencyLevelKeys.AUrgent].BatchNos.Should().BeEquivalentTo("B-B");
         r50.MainSectionPendingCount.Should().Be(1);
         r50.MainSectionPendingKg.Should().Be(4000m);
+        r50.MainSectionPendingBatchNos.Should().BeEquivalentTo("B-B");
         r50.CumulativePendingCount.Should().Be(2);
         r50.CumulativePendingKg.Should().Be(10000m);
+        r50.CumulativePendingBatchNos.Should().BeEquivalentTo("B-A", "B-B");
 
         // 合并产能池：50↔60 两行同值 ceil((6000+10000)/((10+5)*1000)) = ceil(16/15) = 2
         r60.EstDays.Should().Be(2);
@@ -435,7 +443,9 @@ public class ProductionOverviewServiceTests : TestBase
         row.CurrentWeightKg.Should().Be(10000m);
         row.UrgencyCells[UrgencyLevelKeys.APlusUrgent].Count.Should().Be(1);
         row.UrgencyCells[UrgencyLevelKeys.APlusUrgent].WeightKg.Should().Be(7000m);
+        row.UrgencyCells[UrgencyLevelKeys.APlusUrgent].BatchNos.Should().BeEquivalentTo("B-N1");
         row.NoUrgencyCount.Should().Be(1);
         row.NoUrgencyWeightKg.Should().Be(3000m);
+        row.NoUrgencyBatchNos.Should().BeEquivalentTo("B-N2");
     }
 }

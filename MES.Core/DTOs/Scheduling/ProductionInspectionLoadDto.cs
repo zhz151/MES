@@ -27,6 +27,9 @@ public class InspectionLoadRowDto
     /// <summary>当前快照重量(kg)</summary>
     public decimal CurrentWeightKg { get; set; }
 
+    /// <summary>当前快照命中生产批号（供卡片点击下钻列表；与 CurrentBatchCount 同口径，仅重量>0 的批次）</summary>
+    public List<string> CurrentBatchNos { get; set; } = new();
+
     /// <summary>
     /// 紧急性分档（键 = UrgencyLevelKeys 六值，值 = 该档批次数/重量）。
     /// 按工单号回查 WorkOrderExecutionSummary.UrgencyLevel；无工单/无紧急性值的批次不进六档分档，另计入 NoUrgencyCount/NoUrgencyWeightKg（同时计入 CurrentBatchCount/CurrentWeightKg）。
@@ -39,17 +42,26 @@ public class InspectionLoadRowDto
     /// <summary>无紧急性重量(kg)</summary>
     public decimal NoUrgencyWeightKg { get; set; }
 
+    /// <summary>无紧急性命中生产批号（供卡片点击下钻列表）</summary>
+    public List<string> NoUrgencyBatchNos { get; set; } = new();
+
     /// <summary>主工段待在产批次数：批次「下一待执行工段」正好是该生产模式的主工段（含主工段之前工段待产、上一模式完成后进入下一模式首工段=主工段的情形）</summary>
     public int MainSectionPendingCount { get; set; }
 
     /// <summary>主工段待在产(kg)</summary>
     public decimal MainSectionPendingKg { get; set; }
 
+    /// <summary>主工段待在产命中生产批号（供卡片点击下钻列表）</summary>
+    public List<string> MainSectionPendingBatchNos { get; set; } = new();
+
     /// <summary>累加待在产批次数：流水线中该生产模式主工段尚未完成的批次（含尚未到达该模式的批次）</summary>
     public int CumulativePendingCount { get; set; }
 
     /// <summary>累加待在产(kg)</summary>
     public decimal CumulativePendingKg { get; set; }
+
+    /// <summary>累加待在产命中生产批号（供卡片点击下钻列表）</summary>
+    public List<string> CumulativePendingBatchNos { get; set; } = new();
 
     /// <summary>
     /// 预产天数 = ceil(累加待在产kg ÷ (日产×1000))。
@@ -63,4 +75,6 @@ public class InspectionLoadUrgencyCellDto
 {
     public int Count { get; set; }
     public decimal WeightKg { get; set; }
+    /// <summary>该档命中生产批号（供卡片点击下钻列表）</summary>
+    public List<string> BatchNos { get; set; } = new();
 }

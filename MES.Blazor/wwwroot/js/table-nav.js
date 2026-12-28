@@ -765,3 +765,9 @@ window.syncTableHeaderAlign = function () {
     else document.addEventListener('DOMContentLoaded', install);
 })();
 
+// 平滑滚动到指定选择器元素（卡片下钻筛选后定位到列表）
+window.scrollToElement = function (selector) {
+    var el = document.querySelector(selector);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
+

@@ -479,6 +479,7 @@ public partial class BatchPlans
             _selectedSections.Add(section);
         }
         _columnFilters.Clear();
+        ResetInspectionDrillState();
         await SavePageStateAsync();
         await LoadDataAsync();
     }
@@ -490,6 +491,10 @@ public partial class BatchPlans
         try
         {
             _allItems = await BatchPlanSvc.GetAllByTabsAsync(_selectedSections.Count == 0 ? null : _selectedSections);
+            // 卡片下钻批号在最新列表中已不存在则自动清除（防列表恒空）
+            if (_inspectionDrillBatchNos != null
+                && !_allItems.Any(x => !string.IsNullOrWhiteSpace(x.ProductionBatchNo) && _inspectionDrillBatchNos.Contains(x.ProductionBatchNo)))
+                ResetInspectionDrillState();
             UpdateTabSummary();
             BuildFilterOptionsFromData();
             if (table != null) { ApplyFiltersAndSort(); StateHasChanged(); }
@@ -784,6 +789,76 @@ public partial class BatchPlans
     private bool _showInspectionLoadCard;
     private bool _isLoadingInspectionLoad;
     private ProductionInspectionLoadDto _inspectionLoad = new();
+
+    // 卡片下钻筛选（临时状态，不写入页面状态/列筛选偏好；再次点击同一格取消）
+    private string? _inspectionDrillKey;
+    private string? _inspectionDrillLabel;
+    private HashSet<string>? _inspectionDrillBatchNos;
+
+    private static string BuildInspectionDrillKey(InspectionLoadRowDto row, string colKey)
+        => $"{row.ModeKey}|{colKey}";
+
+    private bool IsInspectionDrillSelected(InspectionLoadRowDto row, string colKey)
+        => _inspectionDrillKey == BuildInspectionDrillKey(row, colKey);
+
+    /// <summary>卡片单元格样式：有数据可点（手型）；已选中的下钻格高亮加粗下划线</summary>
+    private string GetInspectionLoadCellStyle(InspectionLoadRowDto row, string colKey, bool clickable)
+    {
+        const string baseStyle = "padding:4px 10px; border:1px solid #e0e0e0; text-align:center;";
+        if (!clickable) return baseStyle;
+        var style = baseStyle + "cursor:pointer;";
+        if (IsInspectionDrillSelected(row, colKey))
+            style += "background:#e3f2fd;font-weight:700;text-decoration:underline;";
+        return style;
+    }
+
+    private static string GetUrgencyLevelLabel(string key)
+        => DictValueDisplayHelper.GetText(DictValueDefaults.UrgencyLevelKey, key) ?? key;
+
+    /// <summary>点击卡片数据值：按命中生产批号精确筛选下方列表；再次点击同一格取消</summary>
+    private async Task OnInspectionLoadCellClick(
+        InspectionLoadRowDto row, string colKey, string colLabel, IReadOnlyCollection<string>? batchNos)
+    {
+        if (batchNos == null || batchNos.Count == 0) return;
+        var key = BuildInspectionDrillKey(row, colKey);
+        if (_inspectionDrillKey == key)
+        {
+            ClearInspectionDrillFilter();
+            return;
+        }
+
+        _inspectionDrillKey = key;
+        _inspectionDrillBatchNos = new HashSet<string>(
+            batchNos.Where(v => !string.IsNullOrWhiteSpace(v)), StringComparer.OrdinalIgnoreCase);
+        _inspectionDrillLabel = $"{row.ModeName} · {colLabel}（{batchNos.Count}批）";
+
+        if (table != null)
+        {
+            table.NavigateTo(0);
+            ApplyFiltersAndSort();
+        }
+        StateHasChanged();
+        try
+        {
+            await JS.InvokeVoidAsync("scrollToElement", "#batch-plan-list-table");
+        }
+        catch { }
+    }
+
+    private void ClearInspectionDrillFilter()
+    {
+        if (_inspectionDrillBatchNos == null && _inspectionDrillKey == null) return;
+        ResetInspectionDrillState();
+        if (table != null) ApplyFiltersAndSort();
+        StateHasChanged();
+    }
+
+    private void ResetInspectionDrillState()
+    {
+        _inspectionDrillKey = null;
+        _inspectionDrillLabel = null;
+        _inspectionDrillBatchNos = null;
+    }
 
     private async Task ToggleInspectionLoadCard()
     {
@@ -1544,7 +1619,16 @@ public partial class BatchPlans
             })).ToList();
         }
 
-        // 3. 排序
+        // 3. 产检负荷总览卡片下钻（按命中生产批号精确筛选；临时状态不持久化）
+        if (_inspectionDrillBatchNos != null)
+        {
+            var drillNos = _inspectionDrillBatchNos;
+            filtered = filtered
+                .Where(x => !string.IsNullOrWhiteSpace(x.ProductionBatchNo) && drillNos.Contains(x.ProductionBatchNo))
+                .ToList();
+        }
+
+        // 4. 排序
         filtered = ApplySorting(filtered, sortColumn, sortDescending);
 
         // 4. 赋全量数据给 _filteredItems（MudTable Items 模式自动分页）

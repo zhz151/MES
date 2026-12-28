@@ -64,6 +64,7 @@ public class ProductionOverviewService : IProductionOverviewService
             .Select(b => new
             {
                 b.Id,
+                b.ProductionBatchNo,
                 b.WorkOrderNo,
                 b.Status,
                 b.CurrentValidWeight,
@@ -143,7 +144,8 @@ public class ProductionOverviewService : IProductionOverviewService
                 {
                     row.CurrentBatchCount++;
                     row.CurrentWeightKg += w;
-                    AddUrgencyCell(row, b.WorkOrderNo, w, urgencyByWo);
+                    row.CurrentBatchNos.Add(b.ProductionBatchNo);
+                    AddUrgencyCell(row, b.ProductionBatchNo, b.WorkOrderNo, w, urgencyByWo);
                 }
 
                 if (!groupsByBatch.TryGetValue(b.Id, out var pgs) || pgs.Count == 0) continue;
@@ -157,6 +159,7 @@ public class ProductionOverviewService : IProductionOverviewService
                 {
                     row.MainSectionPendingCount++;
                     row.MainSectionPendingKg += w;
+                    row.MainSectionPendingBatchNos.Add(b.ProductionBatchNo);
                 }
 
                 // 累加待在产：批次流水线中该生产模式的主工段尚未完成
@@ -169,6 +172,7 @@ public class ProductionOverviewService : IProductionOverviewService
                 {
                     row.CumulativePendingCount++;
                     row.CumulativePendingKg += w;
+                    row.CumulativePendingBatchNos.Add(b.ProductionBatchNo);
                 }
             }
 
@@ -212,7 +216,7 @@ public class ProductionOverviewService : IProductionOverviewService
 
     /// <summary>累加当前快照的紧急性分档（无工单/无紧急性值计入「无紧急性」档）</summary>
     private static void AddUrgencyCell(
-        InspectionLoadRowDto row, string? workOrderNo, decimal weight,
+        InspectionLoadRowDto row, string batchNo, string? workOrderNo, decimal weight,
         Dictionary<string, string?> urgencyByWo)
     {
         string? key = null;
@@ -222,6 +226,7 @@ public class ProductionOverviewService : IProductionOverviewService
         {
             row.NoUrgencyCount++;
             row.NoUrgencyWeightKg += weight;
+            row.NoUrgencyBatchNos.Add(batchNo);
             return;
         }
 
@@ -232,6 +237,7 @@ public class ProductionOverviewService : IProductionOverviewService
         }
         cell.Count++;
         cell.WeightKg += weight;
+        cell.BatchNos.Add(batchNo);
     }
 
     /// <summary>生产模式名归一为稳定 Key（英文 Key / 中文名 → Key，未知原样返回）</summary>

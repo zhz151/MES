@@ -482,15 +482,23 @@
                                 {
                                     <tr>
                                         <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:600;">@r.ModeName</td>
-                                        <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatLoadCountWeight(r.CurrentBatchCount, r.CurrentWeightKg)</td>
+                                        <td style="@GetInspectionLoadCellStyle(r, "Current", r.CurrentBatchCount > 0)"
+                                            @onclick='() => OnInspectionLoadCellClick(r, "Current", "批次/重量", r.CurrentBatchNos)'>@FormatLoadCountWeight(r.CurrentBatchCount, r.CurrentWeightKg)</td>
                                         @foreach (var key in UrgencyLevelKeys.All)
                                         {
                                             var cell = GetUrgencyCell(r, key);
-                                            <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatLoadCountWeight(cell?.Count ?? 0, cell?.WeightKg ?? 0m)</td>
+                                            var cellCount = cell?.Count ?? 0;
+                                            var cellKey = "Urgency:" + key;
+                                            var cellLabel = GetUrgencyLevelLabel(key);
+                                            <td style="@GetInspectionLoadCellStyle(r, cellKey, cellCount > 0)"
+                                                @onclick='() => OnInspectionLoadCellClick(r, cellKey, cellLabel, cell?.BatchNos)'>@FormatLoadCountWeight(cellCount, cell?.WeightKg ?? 0m)</td>
                                         }
-                                        <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatLoadCountWeight(r.NoUrgencyCount, r.NoUrgencyWeightKg)</td>
-                                        <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatLoadCountWeight(r.MainSectionPendingCount, r.MainSectionPendingKg)</td>
-                                        <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatLoadCountWeight(r.CumulativePendingCount, r.CumulativePendingKg)</td>
+                                        <td style="@GetInspectionLoadCellStyle(r, "NoUrgency", r.NoUrgencyCount > 0)"
+                                            @onclick='() => OnInspectionLoadCellClick(r, "NoUrgency", "无紧急性", r.NoUrgencyBatchNos)'>@FormatLoadCountWeight(r.NoUrgencyCount, r.NoUrgencyWeightKg)</td>
+                                        <td style="@GetInspectionLoadCellStyle(r, "MainPending", r.MainSectionPendingCount > 0)"
+                                            @onclick='() => OnInspectionLoadCellClick(r, "MainPending", "主工段待在产", r.MainSectionPendingBatchNos)'>@FormatLoadCountWeight(r.MainSectionPendingCount, r.MainSectionPendingKg)</td>
+                                        <td style="@GetInspectionLoadCellStyle(r, "CumulativePending", r.CumulativePendingCount > 0)"
+                                            @onclick='() => OnInspectionLoadCellClick(r, "CumulativePending", "累加待在产", r.CumulativePendingBatchNos)'>@FormatLoadCountWeight(r.CumulativePendingCount, r.CumulativePendingKg)</td>
                                         <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:600;">@(r.EstDays > 0 ? r.EstDays.ToString() : "-")</td>
                                     </tr>
                                 }
@@ -502,10 +510,25 @@
                         主工段待在产=批次「下一待执行工段」正好是该生产模式的主工段（工段完成即后移；上一生产模式完成后进入下一模式首工段为主工段时同样计入）；
                         累加待在产=流水线中该生产模式主工段尚未完成的批次（含尚未到达该模式的批次，成检因此覆盖全部仍需成检的在制批次）；
                         预产天数=累加待在产÷日产量（50↔60、20↔30 按合并产能池计算，两行同值）。成检行主工段=包装入库。
+                        点击有数据的数据值可按命中批次筛选下方列表，再次点击同一格或点「清除筛选」取消。
                     </MudText>
                 }
             </MudCardContent>
         </MudCard>
+    }
+
+    <!-- 产检负荷总览卡片下钻中提示条（临时筛选，可一键清除） -->
+    @if (_inspectionDrillBatchNos != null)
+    {
+        <div class="d-flex align-center mb-1" style="gap:8px; flex-wrap:wrap;">
+            <MudText Typo="Typo.body2">
+                已按产检负荷总览下钻筛选：<b>@_inspectionDrillLabel</b>
+            </MudText>
+            <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.Clear" OnClick="ClearInspectionDrillFilter">
+                清除筛选
+            </MudButton>
+        </div>
     }
 
     <!-- 筛选栏 -->
