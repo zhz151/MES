@@ -23,7 +23,6 @@ public class NonconformingFeedbackServiceTests : TestBase
     private readonly Mock<IAttachmentStorage> _storage = new();
     private readonly Mock<IProcessDefinitionService> _processDefinitionService = new();
     private readonly Mock<ISectionNameDisplayService> _sectionNameDisplayService = new();
-    private readonly Mock<IOperatorNameValidator> _operatorNameValidator = new();
 
     public NonconformingFeedbackServiceTests()
     {
@@ -43,12 +42,12 @@ public class NonconformingFeedbackServiceTests : TestBase
     }
 
     private NonconformingFeedbackService CreateService(
-        AppDbContext ctx, Mock<IOperatorNameValidator>? operatorNameValidator = null,
+        AppDbContext ctx,
         IConfigParameterService? configService = null)
         => new(ctx,
             new MemoryCache(new MemoryCacheOptions()), _storage.Object,
             _processDefinitionService.Object, _sectionNameDisplayService.Object,
-            (operatorNameValidator ?? _operatorNameValidator).Object, configService);
+            configService);
 
     private static IConfigParameterService CreateConfigService(Dictionary<string, decimal> map)
     {
@@ -202,24 +201,6 @@ public class NonconformingFeedbackServiceTests : TestBase
         var act = () => svc.CreateAsync(req);
 
         await act.Should().ThrowAsync<BusinessException>().WithMessage("反馈人不能为空");
-    }
-
-    [Fact]
-    public async Task CreateAsync_反馈人不在启用员工表_抛业务异常()
-    {
-        // 反馈人实名：必须命中启用员工表（与巡检人同口径）
-        var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx);
-        await SeedProcessGroupAsync(ctx, batch.Id);
-        var validatorMock = new Mock<IOperatorNameValidator>();
-        validatorMock
-            .Setup(x => x.EnsureValidOrThrowAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string>()))
-            .ThrowsAsync(new BusinessException("反馈人「李四」不在启用员工表中，请选择有效反馈人"));
-        var svc = CreateService(ctx, validatorMock);
-
-        var act = () => svc.CreateAsync(CreateRequest());
-
-        await act.Should().ThrowAsync<BusinessException>().WithMessage("*不在启用员工表*");
     }
 
     [Fact]

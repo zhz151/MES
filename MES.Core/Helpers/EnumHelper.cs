@@ -66,7 +66,8 @@ public static class EnumHelper
         ["VerifyResult"] = "纠正预防措施验证结论",
         ["UsageType"] = "设备作用类型（使用分类）",
         ["PricingUnit"] = "订单项次计价单位（元/Kg·元/米·元/支，决定总价取量）",
-        ["WallThicknessType"] = "订单项次壁厚类型（由壁厚上/下偏差自动推导：仅正公差=正、仅负公差=负、其余含双零=均）"
+        ["WallThicknessType"] = "订单项次壁厚类型（由壁厚上/下偏差自动推导：仅正公差=正、仅负公差=负、其余含双零=均）",
+        ["NumberingEditMode"] = "单据编号方式（只读=按规则系统生成不可改；编辑=新建时可手工录入自由文本编号）"
     };
 
     static EnumHelper()
@@ -327,6 +328,9 @@ public static class EnumHelper
                                              ("Doubt", "疑问"));
 
         Register<CutLengthMatchType>(("FullMatch", "完全匹配"));
+
+        Register<NumberingEditMode>(("ReadOnly", "只读"),
+                                    ("Editable", "编辑"));
     }
 
     private static void Register<T>(params (string value, string display)[] mappings) where T : Enum

@@ -275,6 +275,10 @@ public class RepairOrderService : IRepairOrderService
             .FirstOrDefaultAsync(e => e.Id == request.EquipmentId);
         if (equipment == null) throw new BusinessException("设备不存在");
 
+        // 报修人必填（挡空值）
+        if (string.IsNullOrWhiteSpace(request.ReportPerson))
+            throw new BusinessException("报修人不能为空");
+
         var orderNo = await GenerateOrderNoAsync(NumberingRuleKeys.EquipmentRepair);
 
         var entity = new RepairOrder
@@ -326,6 +330,13 @@ public class RepairOrderService : IRepairOrderService
         var entity = await _context.RepairOrders
             .FirstOrDefaultAsync(r => r.Id == id);
         if (entity == null) throw new BusinessException("维修记录不存在");
+
+        // 报修人必填（挡空值）：null = 不修改，传空白拒绝；按最终生效值（新传入值 ?? 库值）判定
+        if (request.ReportPerson != null && string.IsNullOrWhiteSpace(request.ReportPerson))
+            throw new BusinessException("报修人不能为空");
+        var effectiveReportPerson = request.ReportPerson ?? entity.ReportPerson;
+        if (string.IsNullOrWhiteSpace(effectiveReportPerson))
+            throw new BusinessException("报修人不能为空");
 
         if (request.FaultDescription != null) entity.FaultDescription = request.FaultDescription;
         if (request.Priority.HasValue) entity.Priority = request.Priority.Value.ToString();

@@ -38,7 +38,7 @@ public partial class InspectionPatrolForm : IAsyncDisposable
     private List<string> _specOptions = new();
     private List<string> _sectionOptions = new();
 
-    /// <summary>在产单位/车间 候选（区域车间档案 ∪ 委外单位档案，允许手填）</summary>
+    /// <summary>在产单位/车间 候选（区域车间档案 ∪ 委外单位档案；手输须命中档案）</summary>
     private InspectionPatrolPositionOptionsDto? _positionOptions;
 
     // ========== 照片 ==========
@@ -216,7 +216,7 @@ public partial class InspectionPatrolForm : IAsyncDisposable
         _form.Inspector = text ?? string.Empty;
     }
 
-    // ========== 在产单位候选（区域车间 ∪ 委外单位档案，允许手填） ==========
+    // ========== 在产单位候选（区域车间 ∪ 委外单位档案；手输须命中档案） ==========
 
     private static IEnumerable<string> SearchOption(List<string>? options, string? keyword)
     {
@@ -229,7 +229,7 @@ public partial class InspectionPatrolForm : IAsyncDisposable
     private Task<IEnumerable<string>> SearchOptionAsync(List<string>? options, string? keyword)
         => Task.FromResult(SearchOption(options, keyword));
 
-    /// <summary>在产单位/车间 值变更（允许手填档案外值）</summary>
+    /// <summary>在产单位/车间 值变更（可手输，提交时校验须命中档案）</summary>
     private void OnProductionUnitChanged(string? value)
     {
         _form.ProductionUnit = value;
@@ -272,7 +272,7 @@ public partial class InspectionPatrolForm : IAsyncDisposable
         _form.WorkOrderNo = response.Data.WorkOrderNo;
         _form.PlantGrade = response.Data.PlantGrade;
 
-        // 批次在产信息带出：委外单位 → 在产单位/车间。带出后仍可手改。
+        // 批次在产信息带出：委外单位 → 在产单位/车间。带出后可改选（提交须命中档案）。
         if (!string.IsNullOrWhiteSpace(response.Data.CurrentOutsource))
             _form.ProductionUnit = response.Data.CurrentOutsource;
 
@@ -426,6 +426,11 @@ public partial class InspectionPatrolForm : IAsyncDisposable
             && string.IsNullOrWhiteSpace(_form.OnSiteAction))
             errors.Add("结果判定为不合格时，现场处理不能为空");
 
+        var productionUnit = _form.ProductionUnit?.Trim();
+        if (!string.IsNullOrWhiteSpace(productionUnit)
+            && !(_positionOptions?.ProductionUnits?.Any(u => string.Equals(u, productionUnit, StringComparison.OrdinalIgnoreCase)) ?? false))
+            errors.Add($"在产单位/车间 '{productionUnit}' 不在可选列表中，请从下拉列表选择");
+
         if (errors.Count > 0)
         {
             var msg = string.Join("；", errors);
@@ -454,7 +459,7 @@ public partial class InspectionPatrolForm : IAsyncDisposable
                     ProcessName = _processName,
                     ManufacturingSpec = _manufacturingSpec,
                     SectionName = _sectionName,
-                    ProductionUnit = string.IsNullOrWhiteSpace(_form.ProductionUnit) ? null : _form.ProductionUnit.Trim(),
+                    ProductionUnit = string.IsNullOrWhiteSpace(productionUnit) ? null : productionUnit,
                     InspectionContent = _form.InspectionContent.Trim(),
                     ResultJudgment = _form.ResultJudgment,
                     OnSiteAction = onSiteAction,
@@ -480,7 +485,7 @@ public partial class InspectionPatrolForm : IAsyncDisposable
                     ProcessName = _processName,
                     ManufacturingSpec = _manufacturingSpec,
                     SectionName = _sectionName,
-                    ProductionUnit = string.IsNullOrWhiteSpace(_form.ProductionUnit) ? null : _form.ProductionUnit.Trim(),
+                    ProductionUnit = string.IsNullOrWhiteSpace(productionUnit) ? null : productionUnit,
                     InspectionContent = _form.InspectionContent.Trim(),
                     ResultJudgment = _form.ResultJudgment,
                     OnSiteAction = onSiteAction,

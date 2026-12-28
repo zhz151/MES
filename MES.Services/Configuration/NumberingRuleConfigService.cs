@@ -42,6 +42,8 @@ public class NumberingRuleConfigService : INumberingRuleConfigService
                     PrefixDateSeparator = row.PrefixDateSeparator,
                     SeqSeparator = row.SeqSeparator,
                     SeqDigits = row.SeqDigits,
+                    EditMode = effective.EditMode,
+                    SupportsEditMode = NumberingRuleKeys.IsManualEditable(def.RuleKey),
                     DisplayOrder = row.DisplayOrder,
                     Remark = row.Remark,
                     MaxLength = def.MaxLength,
@@ -60,6 +62,8 @@ public class NumberingRuleConfigService : INumberingRuleConfigService
                     PrefixDateSeparator = def.PrefixDateSeparator,
                     SeqSeparator = def.SeqSeparator,
                     SeqDigits = def.SeqDigits,
+                    EditMode = def.EditMode,
+                    SupportsEditMode = NumberingRuleKeys.IsManualEditable(def.RuleKey),
                     DisplayOrder = def.DisplayOrder,
                     Remark = def.Remark,
                     MaxLength = def.MaxLength,
@@ -94,6 +98,10 @@ public class NumberingRuleConfigService : INumberingRuleConfigService
             throw new BusinessException($"规则「{def.DisplayName}」的流水号位数须在 1~9 之间");
         if (remark != null && remark.Length > 200)
             throw new BusinessException($"规则「{def.DisplayName}」的备注最长 200 字符");
+        if (!Enum.IsDefined(typeof(NumberingEditMode), request.EditMode))
+            throw new BusinessException($"规则「{def.DisplayName}」的编号方式无效");
+        if (request.EditMode == NumberingEditMode.Editable && !NumberingRuleKeys.IsManualEditable(def.RuleKey))
+            throw new BusinessException($"规则「{def.DisplayName}」不支持设为编辑（仅销售订单与生产批号支持新建时手工录号）");
 
         // 列宽校验（按最坏情况：日期段按格式满位长度）
         var dateMaxLen = dateFormat switch { "yy" => 2, "yyMM" => 4, "yyMMdd" => 6, "yyyyMMdd" => 8, _ => 0 };
@@ -119,6 +127,7 @@ public class NumberingRuleConfigService : INumberingRuleConfigService
         entity.PrefixDateSeparator = dateMaxLen > 0 ? prefixDateSep : "";
         entity.SeqSeparator = seqSep;
         entity.SeqDigits = seqDigits;
+        entity.EditMode = NumberingRuleKeys.IsManualEditable(def.RuleKey) ? request.EditMode : NumberingEditMode.ReadOnly;
         entity.Remark = remark;
 
         await _context.SaveChangesAsync();
@@ -134,6 +143,8 @@ public class NumberingRuleConfigService : INumberingRuleConfigService
             PrefixDateSeparator = entity.PrefixDateSeparator,
             SeqSeparator = entity.SeqSeparator,
             SeqDigits = entity.SeqDigits,
+            EditMode = effective.EditMode,
+            SupportsEditMode = NumberingRuleKeys.IsManualEditable(def.RuleKey),
             DisplayOrder = entity.DisplayOrder,
             Remark = entity.Remark,
             MaxLength = def.MaxLength,
@@ -152,6 +163,21 @@ public class NumberingRuleConfigService : INumberingRuleConfigService
         return row == null ? def : BuildEffective(def, row);
     }
 
+    public async Task<Dictionary<string, NumberingEditMode>> GetEditModesAsync()
+    {
+        var rows = await _context.NumberingRuleConfigs.AsNoTracking().ToListAsync();
+        var map = rows.ToDictionary(r => r.RuleKey, StringComparer.OrdinalIgnoreCase);
+        var result = new Dictionary<string, NumberingEditMode>(StringComparer.OrdinalIgnoreCase);
+        foreach (var def in NumberingRuleKeys.Defaults)
+        {
+            var mode = map.TryGetValue(def.RuleKey, out var row)
+                ? BuildEffective(def, row).EditMode
+                : def.EditMode;
+            result[def.RuleKey] = mode;
+        }
+        return result;
+    }
+
     /// <summary>把库内行转成生效规则（非法值逐项回落默认，防脏配置永久破坏编号生成）</summary>
     private static NumberingRuleDefinition BuildEffective(NumberingRuleDefinition def, NumberingRuleConfig row)
     {
@@ -164,6 +190,9 @@ public class NumberingRuleConfigService : INumberingRuleConfigService
         var digits = row.SeqDigits is >= 1 and <= 9 ? row.SeqDigits : def.SeqDigits;
         var prefix = (row.Prefix ?? "").All(char.IsAsciiLetterOrDigit) && (row.Prefix?.Length ?? 0) <= 20
             ? (row.Prefix ?? "") : def.Prefix;
+        // 编号方式：仅白名单规则可为编辑，非白名单库内脏值回落只读
+        var editMode = row.EditMode == NumberingEditMode.Editable && NumberingRuleKeys.IsManualEditable(def.RuleKey)
+            ? NumberingEditMode.Editable : NumberingEditMode.ReadOnly;
 
         return new NumberingRuleDefinition
         {
@@ -174,6 +203,7 @@ public class NumberingRuleConfigService : INumberingRuleConfigService
             PrefixDateSeparator = prefixDateSep,
             SeqSeparator = seqSep,
             SeqDigits = digits,
+            EditMode = editMode,
             DisplayOrder = def.DisplayOrder,
             Remark = def.Remark,
             MaxLength = def.MaxLength,

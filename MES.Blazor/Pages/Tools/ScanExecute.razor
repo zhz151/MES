@@ -2870,7 +2870,7 @@
 
     /// <summary>
     /// 操作人/反馈人下拉模糊搜索：候选优先，关键字匹配时再并入「全部启用员工」命中项（按工号去重）。
-    /// 允许临时支援的非本工位人员被搜到并添加；提交仍只做启用员工实名校验，不限制工位归属。
+    /// 允许临时支援的非本工位人员被搜到并添加；提交只做非空校验，不限制工位归属。
     /// </summary>
     private async Task<IEnumerable<EmployeeDto>> SearchEmployeePoolAsync(string? keyword)
     {
@@ -3993,7 +3993,7 @@
     private void InitNewPatrolForm()
     {
         _patrolDate = DateTime.Today.ToString("yyyy-MM-dd");
-        // 在产单位默认带出批次当前委外单位（非空 = 委外在产），仍可手改
+        // 在产单位默认带出批次当前委外单位（非空 = 委外在产），可改选（提交须命中档案）
         _productionUnit = IsPatrol ? _batchGroupResult?.CurrentOutsource : null;
         _inspectionContent = null;
         _resultJudgment = InspectionResultJudgment.Pass;
@@ -4031,7 +4031,7 @@
     {
         _locatedPatrols = new();
         _patrolDate = DateTime.Today.ToString("yyyy-MM-dd");
-        // 在产单位默认带出批次当前委外单位（非空 = 委外在产），仍可手改
+        // 在产单位默认带出批次当前委外单位（非空 = 委外在产），可改选（提交须命中档案）
         _productionUnit = IsPatrol ? _batchGroupResult?.CurrentOutsource : null;
         _inspectionContent = null;
         _resultJudgment = InspectionResultJudgment.Pass;
@@ -4533,7 +4533,7 @@
                     return false;
                 }
 
-                // 发出人必填 + 实名（服务端会再校验必须命中启用员工表）
+                // 发出人必填（非空即可）
                 var issueOperatorName = _operators.FirstOrDefault()?.Name;
                 if (string.IsNullOrWhiteSpace(issueOperatorName))
                 {
@@ -4629,7 +4629,7 @@
                 if (_selectedOutsourceRecord == null || string.IsNullOrWhiteSpace(_recoveryDate))
                     return false;
 
-                // 回收人必填 + 实名（服务端会再校验必须命中启用员工表）
+                // 回收人必填（非空即可）
                 var recoverOperatorName = _operators.FirstOrDefault()?.Name;
                 if (string.IsNullOrWhiteSpace(recoverOperatorName))
                 {
@@ -4719,14 +4719,20 @@
                     Snackbar.Add("请填写巡检内容描述", Severity.Warning);
                     return false;
                 }
+                var patrolUnit = _productionUnit?.Trim();
+                if (!string.IsNullOrWhiteSpace(patrolUnit)
+                    && !_positionOptions.ProductionUnits.Any(u => string.Equals(u, patrolUnit, StringComparison.OrdinalIgnoreCase)))
+                {
+                    Snackbar.Add($"在产单位/车间 '{patrolUnit}' 不在可选列表中，请从下拉列表选择", Severity.Warning);
+                    return false;
+                }
                 if (isFail && string.IsNullOrWhiteSpace(_onSiteAction))
                 {
                     Snackbar.Add("结果判定为不合格时，请填写现场处理", Severity.Warning);
                     return false;
                 }
 
-                // 巡检人必须是已选员工：不得用登录名兜底（无员工档案账号会落登录邮箱，
-                // 撞服务端启用员工硬校验并报「巡检人「admin@mes.com」不在启用员工表中」）
+                // 巡检人必填（须从候选/员工池选择，不得用登录名兜底）
                 var inspector = _operators.FirstOrDefault()?.Name;
                 if (string.IsNullOrWhiteSpace(inspector))
                 {
@@ -4743,7 +4749,7 @@
                     ProcessName = _resolveResult.ProcessName,
                     ManufacturingSpec = _resolveResult.ManufacturingSpec,
                     SectionName = _selectedSection,
-                    ProductionUnit = string.IsNullOrWhiteSpace(_productionUnit) ? null : _productionUnit.Trim(),
+                    ProductionUnit = string.IsNullOrWhiteSpace(patrolUnit) ? null : patrolUnit,
                     InspectionContent = _inspectionContent.Trim(),
                     ResultJudgment = _resultJudgment,
                     OnSiteAction = isFail && !string.IsNullOrWhiteSpace(_onSiteAction) ? _onSiteAction.Trim() : null,
@@ -4780,7 +4786,7 @@
                     return false;
                 }
 
-                // 反馈人实名必选（服务端会再校验必须命中启用员工表）
+                // 反馈人必填（非空即可）
                 var reporter = _feedbackReporter?.Name;
                 if (string.IsNullOrWhiteSpace(reporter))
                 {

@@ -704,7 +704,7 @@
             var name = await JS.InvokeAsync<string>("eval",
                 "(function(){ try { return localStorage.getItem('userFullName') || localStorage.getItem('userName') || ''; } catch(e){ return ''; } })()");
             _currentUserName = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
-            // 仅当登录用户本身是候选员工时才预填（管理员等非员工账号留空，避免提交时被存在性校验拦下）
+            // 仅当登录用户本身是候选员工时才预填（管理员等非员工账号留空，可手输）
             _issueOperatorName = _currentUserName != null
                 && _operatorNames.Any(n => string.Equals(n, _currentUserName, StringComparison.OrdinalIgnoreCase))
                 ? _currentUserName : null;

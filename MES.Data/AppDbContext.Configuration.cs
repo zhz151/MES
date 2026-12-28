@@ -1,5 +1,6 @@
 // Auto-generated partial class for Configuration entity configurations
 using Microsoft.EntityFrameworkCore;
+using MES.Core.Enums;
 using MES.Data.Entities.Configuration;
 
 namespace MES.Data;
@@ -73,6 +74,11 @@ public partial class AppDbContext
             entity.Property(e => e.PrefixDateSeparator).IsRequired().HasMaxLength(10);
             entity.Property(e => e.SeqSeparator).IsRequired().HasMaxLength(10);
             entity.Property(e => e.SeqDigits).IsRequired();
+            entity.Property(e => e.EditMode).IsRequired()
+                .HasConversion<string>()
+                .HasMaxLength(20)
+                .HasDefaultValue(NumberingEditMode.ReadOnly)
+                .HasSentinel((NumberingEditMode)(-1));
             entity.Property(e => e.DisplayOrder).IsRequired();
             entity.Property(e => e.Remark).HasMaxLength(200);
             entity.HasIndex(e => e.RuleKey)

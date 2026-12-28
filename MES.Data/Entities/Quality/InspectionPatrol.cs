@@ -76,7 +76,7 @@ public class InspectionPatrol : BaseEntity
     public string? PlantGrade { get; set; }
 
     /// <summary>
-    /// 在产单位/车间（文本，录入时可选「区域车间」∪「委外单位档案」，允许手填）
+    /// 在产单位/车间（文本，录入时可选「区域车间」∪「委外单位档案」，提交时须命中档案）
     /// </summary>
     public string? ProductionUnit { get; set; }
 

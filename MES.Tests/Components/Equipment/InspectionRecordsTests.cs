@@ -30,6 +30,6 @@ public class InspectionRecordsTests : TestBase
     public void Render_HasColumns()
     {
         var cut = RenderPage<InspectionRecords>();
-        cut.Markup.Should().ContainAll("记录号", "设备名称", "点检人");
+        cut.Markup.Should().ContainAll("点检单号", "设备名称", "点检人");
     }
 }

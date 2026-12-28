@@ -239,6 +239,21 @@ public partial class EntrustedProcessingCreate
 
     // ========== 标准牌号选择（自动带出工厂牌号） ==========
 
+    /// <summary>标准牌号候选：按关键字模糊匹配（忽略大小写、去重），空关键字返回全部；仅档案内可选</summary>
+    private Task<IEnumerable<string>> SearchStandardGradeAsync(string? value)
+    {
+        var term = value?.Trim();
+        var candidates = _gradeMappings
+            .Select(g => g.StandardGrade)
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrEmpty(term))
+        {
+            candidates = candidates.Where(s => s.Contains(term, StringComparison.OrdinalIgnoreCase));
+        }
+        return Task.FromResult<IEnumerable<string>>(candidates.ToList());
+    }
+
     private void OnStandardGradeChanged(EntrustedProcessingRow row, string? standardGrade)
     {
         row.IncomingStandardGrade = standardGrade ?? string.Empty;
@@ -355,7 +370,7 @@ public partial class EntrustedProcessingCreate
         StateHasChanged();
     }
 
-    private static CreateEntrustedProcessingItemRequest? ValidateRow(EntrustedProcessingRow row, int seq, List<string> errors)
+    private CreateEntrustedProcessingItemRequest? ValidateRow(EntrustedProcessingRow row, int seq, List<string> errors)
     {
         var prefix = $"行{seq}: ";
         var errorCountBefore = errors.Count;
@@ -365,6 +380,8 @@ public partial class EntrustedProcessingCreate
 
         if (string.IsNullOrWhiteSpace(row.IncomingStandardGrade))
             errors.Add($"{prefix}标准牌号必填");
+        else if (!_gradeMappings.Any(g => string.Equals(g.StandardGrade, row.IncomingStandardGrade, StringComparison.OrdinalIgnoreCase)))
+            errors.Add($"{prefix}标准牌号 '{row.IncomingStandardGrade}' 不在可选列表中，请从下拉列表选择");
 
         if (string.IsNullOrWhiteSpace(row.IncomingSpecification))
             errors.Add($"{prefix}来料规格必填");

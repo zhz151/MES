@@ -13,6 +13,7 @@
 @inject GradeMappingService GradeMappingService
 @inject EntrustedInventoryService EntrustedInventoryService
 @inject ConfigParameterService ConfigParameterService
+@inject NumberingRuleConfigService NumberingRuleConfigService
 @attribute [Authorize(Roles = Roles.Policies.BatchEdit)]
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4" id="batch-create-table">
@@ -760,7 +761,14 @@
             <div style="display:flex; flex-wrap:wrap; gap:4px 10px;">
                 <div style="display:flex; flex-direction:column; flex:1 1 160px; min-width:0;">
                     <span style="font-size:12px; line-height:1.5; color:var(--mud-palette-text-secondary); margin-bottom:2px;">生产批号</span>
-                    <MudTextField T="string" Value="@batchNoDisplay" Disabled="true" Dense="true" Variant="Variant.Outlined" Size="Size.Small" FullWidth="true" Style="font-weight:700;" />
+                    @if (_batchNoEditable)
+                    {
+                        <MudTextField T="string" @bind-Value="request.ProductionBatchNo" Dense="true" Variant="Variant.Outlined" Size="Size.Small" FullWidth="true" Style="font-weight:700;" Placeholder="留空按规则自动生成" />
+                    }
+                    else
+                    {
+                        <MudTextField T="string" Value="@batchNoDisplay" Disabled="true" Dense="true" Variant="Variant.Outlined" Size="Size.Small" FullWidth="true" Style="font-weight:700;" />
+                    }
                 </div>
                 <div style="display:flex; flex-direction:column; flex:1 1 160px; min-width:0;">
                     <span style="font-size:12px; line-height:1.5; color:var(--mud-palette-text-secondary); margin-bottom:2px;">挂牌号</span>
@@ -970,6 +978,8 @@
     private bool _productionRatioManual;
     private bool workOrderLoading;
     private string batchNoDisplay = "加载中...";
+    private bool _editModeLoaded;
+    private bool _batchNoEditable;
 
     private List<AvailableBatchDto> availableBatches = new();
     private bool availableBatchesLoading;
@@ -1608,18 +1618,48 @@
 
     private async Task LoadNextBatchNoAsync()
     {
+        await EnsureBatchNoEditModeAsync();
         try
         {
             var result = await BatchService.GetNextBatchNoAsync();
             if (result.Success && result.Data != null)
+            {
                 batchNoDisplay = result.Data;
+                if (_batchNoEditable)
+                    request.ProductionBatchNo = result.Data;
+            }
             else
+            {
                 batchNoDisplay = "自动生成";
+                if (_batchNoEditable)
+                    request.ProductionBatchNo = null;
+            }
         }
         catch
         {
             batchNoDisplay = "自动生成";
+            if (_batchNoEditable)
+                request.ProductionBatchNo = null;
         }
+    }
+
+    /// <summary>加载生产批号编号方式（仅登录可读端点；失败按只读处理，只取一次）</summary>
+    private async Task EnsureBatchNoEditModeAsync()
+    {
+        if (_editModeLoaded) return;
+        try
+        {
+            var result = await NumberingRuleConfigService.GetEditModesAsync();
+            _batchNoEditable = result.Success
+                && result.Data != null
+                && result.Data.TryGetValue(NumberingRuleKeys.BatchNo, out var mode)
+                && mode == NumberingEditMode.Editable;
+        }
+        catch
+        {
+            _batchNoEditable = false;
+        }
+        _editModeLoaded = true;
     }
 
     private void ToggleAvailablePanel()

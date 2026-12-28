@@ -4,7 +4,6 @@ using MES.Core.DTOs.Batch;
 using MES.Core.Constants;
 using MES.Core.Enums;
 using MES.Core.Exceptions;
-using MES.Core.Interfaces.Configuration;
 using MES.Core.Models;
 using MES.Services.Batch;
 using MES.Tests.Tests;
@@ -23,7 +22,7 @@ public class PicklingServiceTests : TestBase
     private PicklingService CreateService(AppDbContext ctx)
     {
         var prMock = new Mock<Core.Interfaces.Batch.IProductionRecordService>();
-        return new(ctx, new MemoryCache(new MemoryCacheOptions()), prMock.Object, Mock.Of<Core.Interfaces.Configuration.ISectionNameDisplayService>(), CreateProcessDefinitionServiceMock(), Mock.Of<IOperatorNameValidator>());
+        return new(ctx, new MemoryCache(new MemoryCacheOptions()), prMock.Object, Mock.Of<Core.Interfaces.Configuration.ISectionNameDisplayService>(), CreateProcessDefinitionServiceMock());
     }
 
     private async Task<ProductionBatch> SeedBatchAsync(AppDbContext ctx, string batchNo = "BATCH001")
@@ -88,6 +87,7 @@ public class PicklingServiceTests : TestBase
             SectionName = sectionName,
             SequenceNumber = 1,
             ExecDate = DateTime.Today,
+            Operator = "张三",
             Quantity = 10,
             Weight = 1000m
         };
@@ -157,6 +157,7 @@ public class PicklingServiceTests : TestBase
             ManufacturingSpec = "219*8",
             SectionName = SectionKeys.Pickle,
             InDate = DateTime.Today,
+            Operator = "张三",
             Quantity = 20,
             Weight = 2000m
         });
@@ -256,6 +257,7 @@ public class PicklingServiceTests : TestBase
             SectionName = SectionKeys.Pickle,
             InDate = DateTime.Today,
             PlantGrade = "",
+            Operator = "张三",
             Quantity = 20,
             Weight = 2000m
         });

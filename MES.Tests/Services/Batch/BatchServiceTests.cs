@@ -38,7 +38,7 @@ public class BatchServiceTests : TestBase
         QuestPDF.Settings.License = LicenseType.Community;
     }
 
-    private BatchService CreateService(AppDbContext ctx, Mock<IProductionRecordService>? prodRecordMock = null, Mock<IWorkOrderExecutionService>? workOrderExecMock = null, Mock<IProcessCardColumnDefinitionService>? pccMock = null, Mock<IWorkOrderListSummaryRefreshService>? listSummaryMock = null, IProcessDefinitionService? processDefService = null)
+    private BatchService CreateService(AppDbContext ctx, Mock<IProductionRecordService>? prodRecordMock = null, Mock<IWorkOrderExecutionService>? workOrderExecMock = null, Mock<IProcessCardColumnDefinitionService>? pccMock = null, Mock<IWorkOrderListSummaryRefreshService>? listSummaryMock = null, IProcessDefinitionService? processDefService = null, INumberingRuleConfigService? numberingRuleService = null)
     {
         var loggerMock = new Mock<ILogger<BatchService>>();
         prodRecordMock ??= new Mock<IProductionRecordService>();
@@ -49,7 +49,7 @@ public class BatchServiceTests : TestBase
         pccMock ??= CreateProcessCardColumnDefinitionServiceMock();
         var styleMock = CreateProcessCardStyleDefinitionServiceMock();
         listSummaryMock ??= new Mock<IWorkOrderListSummaryRefreshService>();
-        return new BatchService(ctx, loggerMock.Object, prodRecordMock.Object, configMock.Object, workOrderExecMock.Object, new Mock<IOperationLogService>().Object, new Mock<ISectionNameDisplayService>().Object, processDefService ?? CreateProcessDefinitionServiceMock(), pccMock.Object, styleMock.Object, new MemoryCache(new MemoryCacheOptions()), listSummaryMock.Object);
+        return new BatchService(ctx, loggerMock.Object, prodRecordMock.Object, configMock.Object, workOrderExecMock.Object, new Mock<IOperationLogService>().Object, new Mock<ISectionNameDisplayService>().Object, processDefService ?? CreateProcessDefinitionServiceMock(), pccMock.Object, styleMock.Object, new MemoryCache(new MemoryCacheOptions()), listSummaryMock.Object, numberingRuleService: numberingRuleService);
     }
 
     /// <summary>工艺卡列布局配置服务 mock：默认返回空配置映射（打印合并时请求列全部走兜底）</summary>
@@ -186,6 +186,108 @@ public class BatchServiceTests : TestBase
         result.ProductionBatchNo.Should().Match("*??-????"); // YYMM-XXXX 格式
         result.TagNo.Should().Be("TAG-001");
         result.Status.Should().Be(BatchStatus.None);
+    }
+
+    // ========== 新建手工录号（编号规则「编辑」档） ==========
+
+    private static CreateProductionBatchRequest MinimalBatchRequest() => new()
+    {
+        WorkOrderNo = "非工单",
+        ProductionType = ProductionType.RoughTube,
+        ManufacturingItem = OrderMatch.Order,
+        PlantGrade = "20#",
+        Specification = "219×8",
+        DeliveryState = DeliveryState.SolutionAnnealedAndPickled,
+        ManufacturingStatus = DeliveryState.SolutionAnnealedAndPickled,
+        MaterialName = PipeManufacturingType.SeamlessPipe,
+        LengthStatus = LengthStatus.NonFixed,
+        TotalWeight = 1000m,
+        ProductionRatio = 1,
+        SourcePlantGrade = "20#",
+        SourceSpecification = "219×8",
+        SourceLengthStatus = LengthStatus.NonFixed,
+        InputWeight = 1200m,
+        InputQuantity = 100
+    };
+
+    private static async Task EnableBatchNoEditableAsync(AppDbContext ctx)
+    {
+        var def = NumberingRuleKeys.GetDefault(NumberingRuleKeys.BatchNo);
+        var numberingSvc = new MES.Services.Configuration.NumberingRuleConfigService(ctx);
+        await numberingSvc.SaveAsync(new NumberingRuleConfigSaveRequest
+        {
+            RuleKey = def.RuleKey,
+            Prefix = def.Prefix,
+            DateFormat = def.DateFormat,
+            PrefixDateSeparator = def.PrefixDateSeparator,
+            SeqSeparator = def.SeqSeparator,
+            SeqDigits = def.SeqDigits,
+            EditMode = NumberingEditMode.Editable,
+        });
+    }
+
+    [Fact]
+    public async Task CreateAsync_编号方式为编辑_手工生产批号生效()
+    {
+        var ctx = CreateDbContext();
+        await EnableBatchNoEditableAsync(ctx);
+        var numberingSvc = new MES.Services.Configuration.NumberingRuleConfigService(ctx);
+        var svc = CreateService(ctx, numberingRuleService: numberingSvc);
+
+        var req = MinimalBatchRequest();
+        req.ProductionBatchNo = "  补账-批号#001  ";
+        var result = await svc.CreateAsync(req);
+
+        result.ProductionBatchNo.Should().Be("补账-批号#001");
+    }
+
+    [Fact]
+    public async Task CreateAsync_编号方式为只读_手工生产批号被拒()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var req = MinimalBatchRequest();
+        req.ProductionBatchNo = "MANUAL-BATCH-001";
+
+        var act = () => svc.CreateAsync(req);
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*只读*");
+        (await ctx.ProductionBatches.CountAsync()).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task CreateAsync_编号方式为编辑_手工生产批号重复被拒()
+    {
+        var ctx = CreateDbContext();
+        await EnableBatchNoEditableAsync(ctx);
+        var numberingSvc = new MES.Services.Configuration.NumberingRuleConfigService(ctx);
+        var svc = CreateService(ctx, numberingRuleService: numberingSvc);
+
+        var first = MinimalBatchRequest();
+        first.ProductionBatchNo = "MANUAL-BATCH-DUP";
+        await svc.CreateAsync(first);
+
+        var second = MinimalBatchRequest();
+        second.ProductionBatchNo = "MANUAL-BATCH-DUP";
+        var act = () => svc.CreateAsync(second);
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*已存在*");
+    }
+
+    [Fact]
+    public async Task CreateAsync_编号方式为编辑_留空仍按规则自动生成()
+    {
+        var ctx = CreateDbContext();
+        await EnableBatchNoEditableAsync(ctx);
+        var numberingSvc = new MES.Services.Configuration.NumberingRuleConfigService(ctx);
+        var svc = CreateService(ctx, numberingRuleService: numberingSvc);
+
+        var req = MinimalBatchRequest();
+        req.ProductionBatchNo = "   ";
+        var result = await svc.CreateAsync(req);
+
+        result.ProductionBatchNo.Should().Match("*??-????");
     }
 
     /// <summary>

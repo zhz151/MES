@@ -23,7 +23,6 @@ public class ColdRollDrawFirstInspectionServiceTests : TestBase
     private readonly Mock<IAttachmentStorage> _storage = new();
     private readonly Mock<IProcessDefinitionService> _processDefinitionService = new();
     private readonly Mock<ISectionNameDisplayService> _sectionNameDisplayService = new();
-    private readonly Mock<IOperatorNameValidator> _operatorNameValidator = new();
 
     public ColdRollDrawFirstInspectionServiceTests()
     {
@@ -42,13 +41,12 @@ public class ColdRollDrawFirstInspectionServiceTests : TestBase
     }
 
     private ColdRollDrawFirstInspectionService CreateService(
-        AppDbContext ctx, Mock<IOperatorNameValidator>? operatorNameValidator = null,
+        AppDbContext ctx,
         IBatchPlanService? batchPlanService = null,
         IConfigParameterService? configService = null)
         => new(ctx,
             new MemoryCache(new MemoryCacheOptions()), _storage.Object,
             _processDefinitionService.Object, _sectionNameDisplayService.Object,
-            (operatorNameValidator ?? _operatorNameValidator).Object,
             configService: configService,
             batchPlanService: batchPlanService);
 
@@ -326,23 +324,6 @@ public class ColdRollDrawFirstInspectionServiceTests : TestBase
         dto.InnerHoleResult.Should().Be(FirstInspectionItemResult.SpotPrint);
         dto.DataSource.Should().Be("MANUAL");
         dto.InspectionTime.Should().Be(new DateTime(2026, 12, 23, 9, 30, 0));
-    }
-
-    [Fact]
-    public async Task CreateAsync_操作人不在启用员工表_抛业务异常()
-    {
-        var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx);
-        await SeedProcessGroupAsync(ctx, batch.Id);
-        var validatorMock = new Mock<IOperatorNameValidator>();
-        validatorMock
-            .Setup(x => x.EnsureValidOrThrowAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string>()))
-            .ThrowsAsync(new BusinessException("操作人「李四」不在启用员工表中"));
-        var svc = CreateService(ctx, validatorMock);
-
-        var act = () => svc.CreateAsync(CreateRequest());
-
-        await act.Should().ThrowAsync<BusinessException>().WithMessage("*不在启用员工表*");
     }
 
     // ========== UpdateAsync / DeleteAsync ==========

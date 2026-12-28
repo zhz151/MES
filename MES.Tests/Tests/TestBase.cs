@@ -348,7 +348,7 @@ public abstract class TestBase
             Def(5, ProcessKeys.ColdRoll60, "LG60", SectionKeys.ColdRolling),
             Def(6, ProcessKeys.ColdRoll50, "LG50", SectionKeys.ColdRolling),
             Def(7, ProcessKeys.ColdRoll30, "LG30", SectionKeys.ColdRolling),
-            Def(8, ProcessKeys.ColdRoll20, "LG20", SectionKeys.ColdRolling),
+            Def(8, ProcessKeys.ColdRoll20, "LG15", SectionKeys.ColdRolling),
             Def(9, ProcessKeys.LD50, "LD50", SectionKeys.ColdRolling),
             Def(10, ProcessKeys.ThreeRollColdRoll, "LD30", SectionKeys.ColdRolling),
             Def(11, ProcessKeys.LD15, "LD15", SectionKeys.ColdRolling),

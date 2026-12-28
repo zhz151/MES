@@ -185,13 +185,11 @@
                         </MudText>
                     </MudPaper>
 
-                    <MudAutocomplete T="string" @bind-Value="_reportPerson"
-                                     SearchFunc="SearchEmployeeAsync"
-                                     ResetValueOnEmptyText="true"
-                                     Label="报修人"
-                                     Variant="Variant.Outlined"
-                                     Dense="true"
-                                     Class="mb-3" />
+                    <PersonAutocomplete Value="@(string.IsNullOrEmpty(_reportPerson) ? null : _reportPerson)"
+                                        ValueChanged="@(v => _reportPerson = v ?? string.Empty)"
+                                        AllOptions="@_employeeOptions"
+                                        Label="报修人"
+                                        Class="mb-3" />
 
                     <MudSelect T="RepairPriority" @bind-Value="_reportPriority"
                                Label="优先级"
@@ -240,13 +238,11 @@
                         </MudText>
                     </MudPaper>
 
-                    <MudAutocomplete T="string" @bind-Value="_acceptPerson"
-                                     SearchFunc="SearchEmployeeAsync"
-                                     ResetValueOnEmptyText="true"
-                                     Label="接单人"
-                                     Variant="Variant.Outlined"
-                                     Dense="true"
-                                     Class="mb-3" />
+                    <PersonAutocomplete Value="@(string.IsNullOrEmpty(_acceptPerson) ? null : _acceptPerson)"
+                                        ValueChanged="@(v => _acceptPerson = v ?? string.Empty)"
+                                        AllOptions="@_employeeOptions"
+                                        Label="接单人"
+                                        Class="mb-3" />
 
                     @foreach (var order in PendingOrders)
                     {
@@ -342,21 +338,11 @@
                                 完成维修 - @_completeOrder.RepairOrderNo
                             </MudText>
 
-                            <MudSelect T="string" SelectedValues="_repairPersons"
-                                       SelectedValuesChanged="OnRepairPersonsChanged"
-                                       MultiSelection="true"
-                                       Label="维修人（可多选）"
-                                       Variant="Variant.Outlined"
-                                       Dense="true"
-                                       Class="mb-3"
-                                       MultiSelectionDelimiter="、"
-                                       PopoverClass="operator-select-popover"
-                                       ToStringFunc="@(s => s)">
-                                @foreach (var name in GetRepairPersonOptions())
-                                {
-                                    <MudSelectItem Value="@name">@name</MudSelectItem>
-                                }
-                            </MudSelect>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">维修人（可多选）</MudText>
+                            <OperatorMultiAutocomplete Value="@(string.Join("、", _repairPersons))"
+                                                       ValueChanged="@(v => _repairPersons = OperatorNameHelper.Split(v))"
+                                                       AllEmployees="@_employees"
+                                                       Class="mb-3" />
 
                             <MudTextField @bind-Value="_repairContent"
                                           Label="维修内容"

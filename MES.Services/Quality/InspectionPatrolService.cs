@@ -24,7 +24,6 @@ public class InspectionPatrolService : IInspectionPatrolService
     private readonly IAttachmentStorage _storage;
     private readonly IProcessDefinitionService _processDefinitionService;
     private readonly ISectionNameDisplayService _sectionNameDisplayService;
-    private readonly IOperatorNameValidator _operatorNameValidator;
     private readonly IConfigParameterService? _configService;
     private readonly Dictionary<string, Dictionary<string, decimal>> _configMaps = new(StringComparer.OrdinalIgnoreCase);
 
@@ -34,7 +33,6 @@ public class InspectionPatrolService : IInspectionPatrolService
         IAttachmentStorage storage,
         IProcessDefinitionService processDefinitionService,
         ISectionNameDisplayService sectionNameDisplayService,
-        IOperatorNameValidator operatorNameValidator,
         IConfigParameterService? configService = null)
     {
         _context = context;
@@ -42,7 +40,6 @@ public class InspectionPatrolService : IInspectionPatrolService
         _storage = storage;
         _processDefinitionService = processDefinitionService;
         _sectionNameDisplayService = sectionNameDisplayService;
-        _operatorNameValidator = operatorNameValidator;
         _configService = configService;
     }
 
@@ -144,9 +141,6 @@ public class InspectionPatrolService : IInspectionPatrolService
         if (string.IsNullOrWhiteSpace(request.Inspector))
             throw new BusinessException("巡检人不能为空");
 
-        // 巡检人：只校验启用员工存在性（不做职责硬校验，允许档案外自由文本）
-        await _operatorNameValidator.EnsureValidOrThrowAsync(request.Inspector, roleLabel: "巡检人");
-
         ValidateResultFields(request.InspectionContent, request.ResultJudgment, request.OnSiteAction);
 
         var batch = await _context.ProductionBatches
@@ -215,12 +209,15 @@ public class InspectionPatrolService : IInspectionPatrolService
         var pgId = ResolveProcessGroupId(request.ProcessGroupId, processName, manufacturingSpec, processGroups);
         var seqNum = ResolveSequenceNumber(request.SequenceNumber ?? 0, sectionName, pgId, processGroups);
 
-        // 巡检人：只校验启用员工存在性（不做职责硬校验）
-        if (!string.IsNullOrWhiteSpace(request.Inspector))
-            await _operatorNameValidator.EnsureValidOrThrowAsync(request.Inspector, roleLabel: "巡检人");
+        // 巡检人必填（挡空值）：null = 不修改，传空白拒绝；按最终生效值（新传入值 ?? 库值）判定
+        if (request.Inspector != null && string.IsNullOrWhiteSpace(request.Inspector))
+            throw new BusinessException("巡检人不能为空");
+        var effectiveInspector = string.IsNullOrWhiteSpace(request.Inspector) ? entity.Inspector : request.Inspector;
+        if (string.IsNullOrWhiteSpace(effectiveInspector))
+            throw new BusinessException("巡检人不能为空");
 
         entity.PatrolDate = request.PatrolDate;
-        entity.Inspector = string.IsNullOrWhiteSpace(request.Inspector) ? entity.Inspector : request.Inspector;
+        entity.Inspector = effectiveInspector;
         entity.ProductionBatchId = batch.Id;
         entity.ProductionBatchNo = batch.ProductionBatchNo;
         entity.WorkOrderNo = batch.WorkOrderNo;

@@ -25,7 +25,6 @@ public class FinishedPackagingService : IFinishedPackagingService
     private readonly IMemoryCache _cache;
     private readonly IAttachmentStorage _storage;
     private readonly IProductionRecordService _productionRecordService;
-    private readonly IOperatorNameValidator? _operatorNameValidator;
     private readonly IConfigParameterService? _configService;
     private readonly INumberingRuleConfigService? _numberingRuleService;
     private readonly Dictionary<string, Dictionary<string, decimal>> _configMaps = new(StringComparer.OrdinalIgnoreCase);
@@ -37,7 +36,6 @@ public class FinishedPackagingService : IFinishedPackagingService
         IMemoryCache cache,
         IAttachmentStorage storage,
         IProductionRecordService productionRecordService,
-        IOperatorNameValidator? operatorNameValidator = null,
         IConfigParameterService? configService = null,
         INumberingRuleConfigService? numberingRuleService = null,
         IOperationLogService? operationLogService = null,
@@ -47,7 +45,6 @@ public class FinishedPackagingService : IFinishedPackagingService
         _cache = cache;
         _storage = storage;
         _productionRecordService = productionRecordService;
-        _operatorNameValidator = operatorNameValidator;
         _configService = configService;
         _numberingRuleService = numberingRuleService;
         _operationLogService = operationLogService;
@@ -81,11 +78,11 @@ public class FinishedPackagingService : IFinishedPackagingService
             QualityThresholdKeys.PhotoMaxPerRecordKey,
             QualityThresholdKeys.PhotoMaxPerRecordDefault));
 
-    /// <summary>操作人存在性校验（只校验启用员工存在性，不做职责硬校验；未注入校验器时跳过，便于既有单测）</summary>
-    private async Task EnsureOperatorValidAsync(string? operatorText, string? rowLabel = null)
+    /// <summary>操作人必填（挡空值）</summary>
+    private static void EnsureOperatorRequired(string? operatorText, string? rowLabel = null)
     {
-        if (_operatorNameValidator == null || string.IsNullOrWhiteSpace(operatorText)) return;
-        await _operatorNameValidator.EnsureValidOrThrowAsync(operatorText, rowLabel);
+        if (string.IsNullOrWhiteSpace(operatorText))
+            throw new BusinessException(string.IsNullOrEmpty(rowLabel) ? "操作人不能为空" : $"{rowLabel}：操作人不能为空");
     }
 
     public async Task<FinishedPackagingDto?> GetByIdAsync(int id)
@@ -213,7 +210,7 @@ public class FinishedPackagingService : IFinishedPackagingService
 
     public async Task<FinishedPackagingDto> CreateAsync(CreateFinishedPackagingRequest request)
     {
-        await EnsureOperatorValidAsync(request.Operator);
+        EnsureOperatorRequired(request.Operator);
 
         var snapshots = await LoadSnapshotsAsync(new[] { request.ProductionBatchNo });
         var snapshot = RequireSnapshot(snapshots, request.ProductionBatchNo);
@@ -239,7 +236,7 @@ public class FinishedPackagingService : IFinishedPackagingService
         if (requests.Count == 0) return new List<FinishedPackagingDto>();
 
         for (var i = 0; i < requests.Count; i++)
-            await EnsureOperatorValidAsync(requests[i].Operator, $"第{i + 1}行");
+            EnsureOperatorRequired(requests[i].Operator, $"第{i + 1}行");
 
         var snapshots = await LoadSnapshotsAsync(requests.Select(r => r.ProductionBatchNo));
 
@@ -298,7 +295,12 @@ public class FinishedPackagingService : IFinishedPackagingService
         var oldMaxLength = entity.MaxLength;
         var oldMeters = entity.Meters;
         var oldCutLineCount = entity.CutLines.Count;
-        await EnsureOperatorValidAsync(request.Operator);
+        // 操作人必填（挡空值）：null = 不修改，传空白拒绝；按最终生效值（新传入值 ?? 库值）判定
+        if (request.Operator != null && string.IsNullOrWhiteSpace(request.Operator))
+            throw new BusinessException("操作人不能为空");
+        var effectiveOperator = string.IsNullOrWhiteSpace(request.Operator) ? entity.Operator : request.Operator;
+        if (string.IsNullOrWhiteSpace(effectiveOperator))
+            throw new BusinessException("操作人不能为空");
         var snapshots = await LoadSnapshotsAsync(new[] { entity.ProductionBatchNo });
         var snapshot = RequireSnapshot(snapshots, entity.ProductionBatchNo);
 
@@ -319,7 +321,8 @@ public class FinishedPackagingService : IFinishedPackagingService
 
         entity.PackagingDate = rebuilt.PackagingDate;
         entity.Shift = rebuilt.Shift;
-        entity.Operator = rebuilt.Operator;
+        // request.Operator 为 null 时表示不修改，保留库内原值（rebuilt.Operator 此时为 null）
+        entity.Operator = request.Operator != null ? rebuilt.Operator : entity.Operator;
         entity.ProductionBatchNo = rebuilt.ProductionBatchNo;
         entity.AdditionalBatchNos = rebuilt.AdditionalBatchNos;
         entity.PackagingDestination = rebuilt.PackagingDestination;

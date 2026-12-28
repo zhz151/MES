@@ -8,7 +8,7 @@ namespace MES.Core.DTOs.Order;
 /// </summary>
 public class SaveAllOrderRequest
 {
-    /// <summary>订单号（为 null 表示不修改）</summary>
+    /// <summary>订单号（仅新建时可录入；编辑时传入与库内不同的值会被拒绝）</summary>
     public string? OrderNumber { get; set; }
 
     /// <summary>签订日期（为 null 表示不修改）</summary>

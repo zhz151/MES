@@ -1,4 +1,4 @@
-@* 检验员下拉：按员工「报工职责」过滤候选（理化检验 / 无损检验），允许自由输入 *@
+@* 检验员下拉：业务候选（员工「报工职责」理化检验 / 无损检验）优先 + 全员启用员工模糊搜索 + 允许手输档案外姓名 *@
 @using System.Collections.Concurrent
 @inject EmployeeService EmployeeService
 
@@ -20,43 +20,56 @@
     /// <summary>报工职责 Key：理化检验用 LabInspection（默认），无损检验用 NdtInspection</summary>
     [Parameter] public string DutyKey { get; set; } = ReportDutyKeys.LabInspection;
 
-    // 同一会话内按职责缓存候选（列表页一页可能渲染多个本组件，避免重复请求；
+    // 同一会话内按职责缓存「职责候选 + 全员启用员工」（列表页一页可能渲染多个本组件，避免重复请求；
     // 员工档案变更后刷新页面即可重新加载）
-    private static readonly ConcurrentDictionary<string, List<string>> Cache = new();
+    private static readonly ConcurrentDictionary<string, (List<string> Candidates, List<string> All)> Cache = new();
 
-    private List<string>? _items;
+    private (List<string> Candidates, List<string> All)? _loaded;
 
     private async Task<IEnumerable<string>> SearchAsync(string? value, CancellationToken ct)
     {
-        var items = await EnsureLoadedAsync();
-        return string.IsNullOrWhiteSpace(value)
-            ? items
-            : items.Where(n => n.Contains(value.Trim(), StringComparison.OrdinalIgnoreCase));
+        var (candidates, all) = await EnsureLoadedAsync();
+        if (string.IsNullOrWhiteSpace(value)) return candidates;
+
+        var kw = value.Trim();
+        var result = candidates
+            .Where(n => n.Contains(kw, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        var seen = result.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var n in all)
+        {
+            if (!n.Contains(kw, StringComparison.OrdinalIgnoreCase)) continue;
+            if (seen.Add(n)) result.Add(n);
+        }
+        return result;
     }
 
-    private async Task<List<string>> EnsureLoadedAsync()
+    private async Task<(List<string> Candidates, List<string> All)> EnsureLoadedAsync()
     {
-        if (_items != null) return _items;
-        if (Cache.TryGetValue(DutyKey, out var cached)) return _items = cached;
+        if (_loaded != null) return _loaded.Value;
+        if (Cache.TryGetValue(DutyKey, out var cached)) return (_loaded = cached).Value;
+
+        var allResp = await EmployeeService.GetAllActiveAsync();
+        var all = ToNames(allResp.Data);
 
         var r = await EmployeeService.GetByDutyAsync(DutyKey);
-        if (!r.Success) return _items = new List<string>();
-
-        var employees = r.Data;
+        var dutyEmployees = r.Success ? r.Data : null;
         // 该职责无人配置时回退全员（与称重/巡检候选同口径）
-        if (employees is not { Count: > 0 })
-            employees = (await EmployeeService.GetAllActiveAsync()).Data;
+        var candidates = dutyEmployees is { Count: > 0 } ? ToNames(dutyEmployees) : all;
 
-        var names = (employees ?? new List<EmployeeDto>())
+        var value = (candidates, all);
+        Cache[DutyKey] = value;
+        return (_loaded = value).Value;
+    }
+
+    private static List<string> ToNames(List<EmployeeDto>? employees)
+        => (employees ?? new List<EmployeeDto>())
             .Select(e => e.Name)
             .Where(n => !string.IsNullOrWhiteSpace(n))
             .Select(n => n.Trim())
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
             .ToList();
-        Cache[DutyKey] = names;
-        return _items = names;
-    }
 
     private Task OnValueChanged(string? v) => ValueChanged.InvokeAsync(v);
 }

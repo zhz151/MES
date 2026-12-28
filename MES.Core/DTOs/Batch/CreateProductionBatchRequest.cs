@@ -8,6 +8,12 @@ namespace MES.Core.DTOs.Batch;
 /// </summary>
 public class CreateProductionBatchRequest
 {
+    /// <summary>
+    /// 手工生产批号（仅当生产批号规则设为「编辑」时允许；留空=按规则自动生成）
+    /// </summary>
+    [MaxLength(50)]
+    public string? ProductionBatchNo { get; set; }
+
     [MaxLength(50)]
     public string? WorkOrderNo { get; set; }
 

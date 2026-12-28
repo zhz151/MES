@@ -145,13 +145,16 @@
                                         </MudSelect>
                                         break;
                                     case "IncomingStandardGrade":
-                                        <MudSelect T="string" Value="row.IncomingStandardGrade" ValueChanged="@(v => OnStandardGradeChanged(row, v))" Dense="true" Variant="Variant.Outlined" Size="Size.Small">
-                                            <MudSelectItem T="string" Value="@((string?)null)">请选择</MudSelectItem>
-                                            @foreach (var grade in _gradeMappings)
-                                            {
-                                                <MudSelectItem T="string" Value="@grade.StandardGrade">@grade.StandardGrade</MudSelectItem>
-                                            }
-                                        </MudSelect>
+                                        <MudAutocomplete T="string"
+                                                         Value="row.IncomingStandardGrade"
+                                                         ValueChanged="@(v => OnStandardGradeChanged(row, v))"
+                                                         SearchFunc="@SearchStandardGradeAsync"
+                                                         CoerceValue="false"
+                                                         ResetValueOnEmptyText="true"
+                                                         MaxItems="@int.MaxValue"
+                                                         Dense="true"
+                                                         Variant="Variant.Outlined"
+                                                         Size="Size.Small" />
                                         break;
                                     case "IncomingPlantGrade":
                                         <MudTextField T="string" @bind-Value="row.IncomingPlantGrade" ReadOnly="true" Dense="true" Variant="Variant.Outlined" Size="Size.Small" />

@@ -714,6 +714,7 @@ public static class DbInitializer
                 PrefixDateSeparator = d.PrefixDateSeparator,
                 SeqSeparator = d.SeqSeparator,
                 SeqDigits = d.SeqDigits,
+                EditMode = d.EditMode,
                 DisplayOrder = d.DisplayOrder,
                 Remark = d.Remark,
             }).ToList();

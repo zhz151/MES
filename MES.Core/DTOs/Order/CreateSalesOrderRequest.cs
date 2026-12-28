@@ -8,6 +8,12 @@ namespace MES.Core.DTOs.Order;
 public class CreateSalesOrderRequest
 {
     /// <summary>
+    /// 手工订单号（仅当销售订单编号规则设为「编辑」时允许；留空=按规则自动生成）
+    /// </summary>
+    [MaxLength(50, ErrorMessage = "订单号最长 50 个字符")]
+    public string? OrderNumber { get; set; }
+
+    /// <summary>
     /// 签订日期
     /// </summary>
     [Required(ErrorMessage = "签订日期不能为空")]

@@ -1,6 +1,7 @@
 @page "/inspection-records/create"
 @using MES.Blazor.Helpers
 @inject EquipmentService EquipmentService
+@inject EmployeeService EmployeeService
 @inject InspectionRecordService InspectionRecordService
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
@@ -257,7 +258,18 @@
                 .OrderBy(l => l)
                 .ToList()!;
         }
+
+        var empResp = await EmployeeService.GetAllActiveAsync();
+        _employeeOptions = (empResp?.Data ?? new())
+            .Where(e => !string.IsNullOrWhiteSpace(e.Name))
+            .Select(e => $"{e.Name}({e.Code})")
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(n => n)
+            .ToList();
     }
+
+    /// <summary>全员启用员工「姓名(工号)」候选（模糊搜索兜底）</summary>
+    private List<string> _employeeOptions = new();
 
     /// <summary>点检人候选：所选设备的「点检负责人」（可多人），并保留当前已选值。</summary>
     private List<string> GetPersonOptions(int? equipmentId, string? current)
@@ -438,25 +450,12 @@
                 builder.CloseComponent();
                 break;
             case "Inspector":
-                builder.OpenComponent<MudSelect<string?>>(0);
-                builder.AddAttribute(1, "Dense", true);
-                builder.AddAttribute(2, "Variant", Variant.Outlined);
-                builder.AddAttribute(3, "Size", Size.Small);
-                builder.AddAttribute(4, "Value", r.Inspector);
-                builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => r.Inspector = v));
-                builder.AddAttribute(6, "ChildContent", (RenderFragment)(cb =>
-                {
-                    cb.OpenComponent<MudSelectItem<string?>>(0);
-                    cb.AddAttribute(1, "Value", (string?)null);
-                    cb.AddAttribute(2, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, "（无）")));
-                    cb.CloseComponent();
-                    foreach (var opt in GetPersonOptions(r.EquipmentId, r.Inspector))
-                    {
-                        cb.OpenComponent<MudSelectItem<string?>>(0);
-                        cb.AddAttribute(1, "Value", opt);
-                        cb.CloseComponent();
-                    }
-                }));
+                // 点检人：设备点检负责人候选优先 + 全员启用员工模糊搜索 + 允许手输
+                builder.OpenComponent<PersonAutocomplete>(0);
+                builder.AddAttribute(1, "Value", r.Inspector);
+                builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => r.Inspector = v));
+                builder.AddAttribute(3, "Candidates", GetPersonOptions(r.EquipmentId, r.Inspector));
+                builder.AddAttribute(4, "AllOptions", _employeeOptions);
                 builder.CloseComponent();
                 break;
             case "ExecutionSummary":

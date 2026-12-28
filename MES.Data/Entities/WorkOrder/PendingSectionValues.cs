@@ -35,7 +35,7 @@ public class PendingSectionValues
     /// <summary>LG30 待量(kg)</summary>
     public decimal? ColdRoll30 { get; set; }
 
-    /// <summary>LG20 待量(kg)</summary>
+    /// <summary>LG15 待量(kg)</summary>
     public decimal? ColdRoll20 { get; set; }
 
     /// <summary>LD50 待量(kg)</summary>

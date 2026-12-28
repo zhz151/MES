@@ -29,7 +29,6 @@ public class ProductionRecordService : IProductionRecordService
     private readonly IProcessDefinitionService _processDefService;
     private readonly IWorkOrderListSummaryRefreshService? _listSummaryService;
     private readonly IMemoryCache _cache;
-    private readonly IOperatorNameValidator _operatorNameValidator;
     private readonly IAttachmentStorage _storage;
     private readonly IBatchPlanScheduleService? _batchPlanScheduleService;
     private readonly IOperationLogService? _operationLogService;
@@ -71,7 +70,6 @@ public class ProductionRecordService : IProductionRecordService
         ISectionNameDisplayService sectionNameDisplay,
         IProcessDefinitionService processDefService,
         IMemoryCache cache,
-        IOperatorNameValidator operatorNameValidator,
         IAttachmentStorage storage,
         IWorkOrderListSummaryRefreshService? listSummaryService = null,
         IBatchPlanScheduleService? batchPlanScheduleService = null,
@@ -86,7 +84,6 @@ public class ProductionRecordService : IProductionRecordService
         _sectionNameDisplay = sectionNameDisplay;
         _processDefService = processDefService;
         _cache = cache;
-        _operatorNameValidator = operatorNameValidator;
         _storage = storage;
         _listSummaryService = listSummaryService;
         _batchPlanScheduleService = batchPlanScheduleService;
@@ -554,9 +551,6 @@ public class ProductionRecordService : IProductionRecordService
         // 报错文案取配置表显示名（含不在 SectionKeys 内的自定义工段）
         var sectionNameMap = await _sectionNameDisplay.GetSectionNameMapAsync();
 
-        // 操作人强制实名：预加载启用员工快照，逐行校验
-        var activeEmployees = await _operatorNameValidator.LoadActiveAsync();
-
         // 批量提交（一次含多条记录，可能跨批次）的报错行首定位：第N行（生产批号/工段），
         // 让用户不必回到原表逐行数；单条提交保持纯文案（行号与批号在单条场景是噪音）
         string BuildRowPrefix(int index)
@@ -903,15 +897,9 @@ public class ProductionRecordService : IProductionRecordService
             var batch = batchLookup[request.ProductionBatchNo];
             var batchId = batch.Id;
 
-            // 操作人必填 + 强制实名（2026-12-14 P0）：空值直接拒绝，未命中启用员工表收集进 requestErrors
+            // 操作人必填（挡空值）
             if (string.IsNullOrWhiteSpace(request.Operator))
                 requestErrors.Add($"{rowPrefix}操作人不能为空");
-            else
-            {
-                var opUnmatched = OperatorNameHelper.FindUnmatched(activeEmployees, request.Operator);
-                if (opUnmatched.Count > 0)
-                    requestErrors.Add($"{rowPrefix}操作人「{string.Join("、", opUnmatched)}」不在启用员工表中，请选择有效操作人");
-            }
 
             // 解析 ProcessGroupId（2026-11-03：去掉静默兜底/静默跳过）
             var pgId = request.ProcessGroupId;
@@ -1234,11 +1222,10 @@ public class ProductionRecordService : IProductionRecordService
                 entity.SequenceNumber = recSeq.Value;
         }
 
-        // 操作人必填 + 强制实名（2026-12-14 P0）：按最终生效值（新传入值 ?? 库值）判定，空值直接拒绝
+        // 操作人必填（挡空值）：按最终生效值（新传入值 ?? 库值）判定
         var effectiveOperator = request.Operator ?? entity.Operator;
         if (string.IsNullOrWhiteSpace(effectiveOperator))
             throw new BusinessException("操作人不能为空");
-        await _operatorNameValidator.EnsureValidOrThrowAsync(effectiveOperator);
 
         // 变更检测基准值（必须在覆写前捕获，保存后按新旧对比生成操作日志）
         var oldExecDate = entity.ExecDate;

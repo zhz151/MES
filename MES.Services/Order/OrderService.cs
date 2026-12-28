@@ -1148,13 +1148,34 @@ public class OrderService : IOrderService
             DateTime.Now);
     }
 
+    /// <summary>
+    /// 解析新建订单号：手工录入仅在规则为「编辑」时允许（自由文本，去首尾空白，查重）；
+    /// 留空则按规则自动生成。
+    /// </summary>
+    private async Task<string> ResolveCreateOrderNumberAsync(string? manualOrderNumber)
+    {
+        if (string.IsNullOrWhiteSpace(manualOrderNumber))
+            return await GetNextOrderNumberAsync();
+
+        var rule = await NumberingHelper.ResolveRuleAsync(_numberingRuleService, NumberingRuleKeys.SalesOrder);
+        if (rule.EditMode != NumberingEditMode.Editable)
+            throw new BusinessException("销售订单编号规则为只读，不允许手工录入订单号");
+
+        var manual = manualOrderNumber.Trim();
+        if (manual.Length > NumberingRuleKeys.ManualNumberMaxLength)
+            throw new BusinessException($"订单号最长 {NumberingRuleKeys.ManualNumberMaxLength} 个字符");
+        if (await _context.SalesOrders.AnyAsync(so => so.OrderNumber == manual))
+            throw new BusinessException("订单号已存在");
+        return manual;
+    }
+
     public async Task<SalesOrderListDto> CreateAsync(CreateSalesOrderRequest request)
     {
         var customer = await _context.CustomerProfiles.FirstOrDefaultAsync(c => c.Id == request.CustomerId);
         if (customer == null)
             throw new BusinessException("客户不存在");
 
-        var orderNumber = await GetNextOrderNumberAsync();
+        var orderNumber = await ResolveCreateOrderNumberAsync(request.OrderNumber);
 
         var salesOrder = new SalesOrder
         {
@@ -1248,12 +1269,9 @@ public class OrderService : IOrderService
         var oldSalesman = salesOrder.Salesman;
         var oldStatus = salesOrder.Status;
 
+        // 订单号仅允许新建时录入，编辑不可改号
         if (!string.IsNullOrEmpty(request.OrderNumber) && request.OrderNumber != salesOrder.OrderNumber)
-        {
-            if (await _context.SalesOrders.AnyAsync(so => so.OrderNumber == request.OrderNumber && so.Id != id))
-                throw new BusinessException("订单号已存在");
-            salesOrder.OrderNumber = request.OrderNumber;
-        }
+            throw new BusinessException("订单号仅允许在新建时录入，编辑时不可修改");
 
         if (request.SignDate.HasValue)
             salesOrder.SignDate = request.SignDate.Value;
@@ -1274,27 +1292,6 @@ public class OrderService : IOrderService
             salesOrder.Status = newStatus;
         }
 
-        // 订单号变更 → 级联同步冗余副本（项次 + 技术要求）
-        //   ⚠️ 两处冗余列都是数据工具复合键的实体侧来源，漂移会让导入匹配不到既有行 → 静默新增重复数据。
-        if (oldOrderNumber != salesOrder.OrderNumber)
-        {
-            var items = await _context.OrderItems
-                .Where(oi => oi.SalesOrderId == id)
-                .ToListAsync();
-            foreach (var oi in items)
-                oi.OrderNumber = salesOrder.OrderNumber;
-
-            if (items.Count > 0)
-            {
-                var orderItemIds = items.Select(oi => oi.Id).ToList();
-                var requirements = await _context.ProductRequirements
-                    .Where(pr => orderItemIds.Contains(pr.OrderItemId))
-                    .ToListAsync();
-                foreach (var pr in requirements)
-                    pr.OrderNo = salesOrder.OrderNumber;
-            }
-        }
-
         _context.Entry(salesOrder).Property(x => x.RowVersion).OriginalValue = request.RowVersion;
 
         try
@@ -1311,8 +1308,6 @@ public class OrderService : IOrderService
 
         // 记录变更日志（对比修改前值，仅记录实际变化字段）
         var updateChanges = new List<string>();
-        if (oldOrderNumber != salesOrder.OrderNumber)
-            updateChanges.Add($"订单号: {oldOrderNumber} → {salesOrder.OrderNumber}");
         if (oldSignDate != salesOrder.SignDate)
             updateChanges.Add($"签订日期: {oldSignDate:yyyy-MM-dd} → {salesOrder.SignDate:yyyy-MM-dd}");
         if (!string.Equals(oldCustomerShortName, salesOrder.CustomerShortName, StringComparison.Ordinal))
@@ -1485,7 +1480,9 @@ public class OrderService : IOrderService
             .FirstOrDefaultAsync(so => so.Id == id);
         if (salesOrder == null)
             throw new BusinessException("订单不存在");
-        var oldOrderNumber = salesOrder.OrderNumber;
+        // 订单号仅允许新建时录入，编辑不可改号
+        if (!string.IsNullOrEmpty(request.OrderNumber) && request.OrderNumber != salesOrder.OrderNumber)
+            throw new BusinessException("订单号仅允许在新建时录入，编辑时不可修改");
         // 2. RowVersion 乐观并发检查
         _context.Entry(salesOrder).Property(x => x.RowVersion).OriginalValue = request.RowVersion;
 
@@ -1665,35 +1662,13 @@ public class OrderService : IOrderService
                     allNewItems.Add((i, orderItem));
                 }
 
-                // 5d. 更新订单头
-                if (!string.IsNullOrEmpty(request.OrderNumber) && request.OrderNumber != salesOrder.OrderNumber)
-                {
-                    if (await _context.SalesOrders.AnyAsync(so => so.OrderNumber == request.OrderNumber && so.Id != id))
-                        throw new BusinessException("订单号已存在");
-                    salesOrder.OrderNumber = request.OrderNumber;
-                }
-
-                // 5d-1. 冗余订单号同步（项次 + 技术要求）
-                //   ⚠️ OrderItem.OrderNumber / ProductRequirement.OrderNo 都是数据工具复合键的实体侧来源，
-                //      必须始终等于订单头；一旦漂移，导入按「订单号|项次号」匹配不到既有行 → 静默新增重复数据。
+                // 5d. 冗余订单号同步（项次）
+                //   ⚠️ OrderItem.OrderNumber 是数据工具复合键的实体侧来源，必须始终等于订单头；
+                //      一旦漂移，导入按「订单号|项次号」匹配不到既有行 → 静默新增重复数据。
                 foreach (var oi in salesOrder.OrderItems)
                     oi.OrderNumber = salesOrder.OrderNumber;
                 foreach (var (_, newItem) in allNewItems)
                     newItem.OrderNumber = salesOrder.OrderNumber;
-
-                if (oldOrderNumber != salesOrder.OrderNumber)
-                {
-                    // 本方法未 Include ProductRequirement，按项次 ID 批量补正
-                    var orderItemIds = salesOrder.OrderItems.Select(oi => oi.Id).ToList();
-                    if (orderItemIds.Count > 0)
-                    {
-                        var requirements = await _context.ProductRequirements
-                            .Where(pr => orderItemIds.Contains(pr.OrderItemId))
-                            .ToListAsync();
-                        foreach (var pr in requirements)
-                            pr.OrderNo = salesOrder.OrderNumber;
-                    }
-                }
 
                 if (request.SignDate.HasValue)
                     salesOrder.SignDate = request.SignDate.Value;

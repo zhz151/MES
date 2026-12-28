@@ -687,29 +687,9 @@
             }
             else
             {
-                // 自动创建新委外单位档案（圆棒穿孔）
-                try
-                {
-                    var createResult = await SupplierService.CreateAsync(new CreateSupplierRequest
-                    {
-                        SupplierFullName = supplierName.Trim(),
-                        SupplierName = supplierName.Trim(),
-                        IsOutsourcePiercing = true,
-                        IsActive = true
-                    });
-                    if (createResult.Success && createResult.Data != null)
-                        supplierId = createResult.Data.Id;
-                    else
-                    {
-                        Snackbar.Add($"创建供应商失败: {createResult.Message}", Severity.Error);
-                        return;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Snackbar.Add($"创建供应商失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
-                    return;
-                }
+                // 取消未命中自动建档：必须命中委外单位档案（从下拉列表选择）
+                Snackbar.Add($"供应商 '{supplierName.Trim()}' 不在委外单位档案中，请从下拉列表选择", Severity.Warning);
+                return;
             }
         }
 

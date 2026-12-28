@@ -895,7 +895,7 @@ public class ColdRollPlanService : IColdRollPlanService
 
     /// <summary>
     /// 加载机台组定义（按产能均衡配置冷轧行 + 替代关系建池，缓存 60 秒）。
-    /// 每个可替代池（如 LG60→LG50、LG30→LG20）为一个组，其余生产模式各自独立成组。
+    /// 每个可替代池（如 LG60→LG50、LG30→LG15）为一个组，其余生产模式各自独立成组。
     /// 段落表由 SectionParagraphConfigService 同步维护，此处直读表快照；短 TTL 双保险。
     /// </summary>
     private async Task<List<MachineGroupDef>> LoadMachineGroupsAsync()
@@ -1089,8 +1089,8 @@ public class ColdRollPlanService : IColdRollPlanService
 
     /// <summary>
     /// v2 产能平衡：默认「优先急/顺位急/待料急」起步双向调整。
-    /// 需求&gt;上限 → 向窄收（优先急/顺位急 → 优先急）；需求&lt;下限 → 向宽放（加顺 → 全量）；区间内保持默认档。
-    /// 收窄/放宽均无达标档 → 矛盾标注交人（A 全量不足 / A' 优先急超上限 / 跨区间）。
+    /// 需求&gt;上限 → 向窄收（优先急/顺位急 → 优先急）；需求&lt;下限 → 一律建议全量（全量仍超上限才交人工）；区间内保持默认档。
+    /// 收窄无达标档 / 全量超上限 → 矛盾标注交人（A 收窄后不足或全量超上限 / A' 优先急超上限）。
     /// </summary>
     private static (string tier, string status, List<string> conflicts) ChooseTierBidirectional(
         string groupDisplay,
@@ -1125,20 +1125,14 @@ public class ColdRollPlanService : IColdRollPlanService
 
         if (cPartial2 < minTarget)
         {
-            // 过少 → 向宽放：Partial3 → All
-            foreach (var t in new[] { "Partial3", "All" })
-            {
-                int c = CountAtTier(groupAlloc, t, scheduleDict, capacityDict, machineConfigDict, nearDays);
-                if (c >= minTarget)
-                {
-                    if (c <= maxMachines) return (t, "OK", conflicts);
-                    conflicts.Add($"冷轧{groupDisplay}：产能平衡无法在最大 {maxMachines} 台内满足最小需求 {minTarget} 台（放宽到「{TierDisplay(t)}」后 {c} 台超上限），请人工调整产能档案或机台配置");
-                    return ("-", "A", conflicts);
-                }
-            }
+            // 不足最小机台数 → 一律建议全量（不再报「全量排程仍不足」矛盾）；仅全量超最大机台数时交人工
             int allCount = CountAtTier(groupAlloc, "All", scheduleDict, capacityDict, machineConfigDict, nearDays);
-            conflicts.Add($"冷轧{groupDisplay}：全量排程仍不足机台需求（需求 {minTarget} 台，全量仅 {allCount} 台），请人工调整产能档案或机台配置");
-            return ("-", "A", conflicts);
+            if (allCount > maxMachines)
+            {
+                conflicts.Add($"冷轧{groupDisplay}：全量排程需 {allCount} 台超最大机台数 {maxMachines} 台，请人工调整产能档案或机台配置");
+                return ("-", "A", conflicts);
+            }
+            return ("All", "OK", conflicts);
         }
 
         // 区间内 → 保持默认原始档

@@ -62,20 +62,11 @@
             </MudItem>
 
             <MudItem xs="12" sm="3">
-                <MudSelect T="EmployeeDto"
-                           Label="操作人 *"
-                           SelectedValues="_selectedOperators"
-                           SelectedValuesChanged="OnOperatorsChanged"
-                           MultiSelection="true"
-                           MultiSelectionDelimiter="、"
-                           ToStringFunc="@(e => e?.Name ?? "")"
-                           PopoverClass="operator-select-popover"
-                           Dense="true" Variant="Variant.Outlined">
-                    @foreach (var emp in _allEmployees)
-                    {
-                        <MudSelectItem Value="@emp">@($"{emp.Name}({emp.Code})")</MudSelectItem>
-                    }
-                </MudSelect>
+                <MudText Typo="Typo.caption" Color="Color.Secondary">操作人 *</MudText>
+                <OperatorMultiAutocomplete Value="@_operatorText"
+                                           ValueChanged="@(v => _operatorText = v)"
+                                           Candidates="@_allEmployees"
+                                           AllEmployees="@_allActiveEmployees" />
             </MudItem>
 
             <MudItem xs="12">
@@ -145,75 +136,29 @@
     private string? _shift;
     private bool _submitting;
 
-    // 操作人：多选（实名制，与扫码报工一致，存「姓名(工号)、姓名(工号)」）
-    private List<EmployeeDto> _selectedOperators = new();
+    // 操作人：业务候选（本工段）优先 + 全员启用员工模糊搜索 + 允许手输档案外姓名
+    private string? _operatorText;
     private List<EmployeeDto> _allEmployees = new();
+    private List<EmployeeDto> _allActiveEmployees = new();
 
     private static readonly List<(string Value, string Text)> _shiftOptions =
         DisplayHelper.GetEnumOptions<ShiftType>().Select(o => (o.Value, o.Display)).ToList();
 
     protected override async Task OnInitializedAsync()
     {
-        // 操作人限定本行工段（Pickle/Degrease），避免选到其它岗位人员
+        // 候选 = 本行工段（Pickle/Degrease）员工优先，全员启用员工作搜索兜底
         var resp = await EmployeeService.GetBySectionAsync(SectionName);
         _allEmployees = resp.Success && resp.Data != null ? resp.Data : new();
+        var allResp = await EmployeeService.GetAllActiveAsync();
+        _allActiveEmployees = allResp.Success && allResp.Data != null ? allResp.Data : new();
 
         if (IsEdit)
         {
             _completeDateStr = (CompletedDate ?? DateTime.Today).ToString("yyyy-MM-dd");
             _shift = CompletedShift?.ToString();
             _remark = CompletedRemark;
-            _selectedOperators = ParseOperators(CompletedOperator);
+            _operatorText = CompletedOperator;
         }
-    }
-
-    private void OnOperatorsChanged(IEnumerable<EmployeeDto> values)
-        => _selectedOperators = values?.Where(e => e != null).Distinct().ToList() ?? new();
-
-    /// <summary>把库中存储的多人操作人串还原为员工列表（按「、」拆分，兼容仅姓名/仅工号的历史值）</summary>
-    private List<EmployeeDto> ParseOperators(string? stored)
-    {
-        var list = new List<EmployeeDto>();
-        foreach (var seg in OperatorNameHelper.Split(stored))
-        {
-            var emp = ResolveEmployee(seg);
-            if (emp != null && !list.Contains(emp)) list.Add(emp);
-        }
-        return list;
-    }
-
-    /// <summary>解析单个「姓名(工号)」/纯姓名段为员工对象</summary>
-    private EmployeeDto? ResolveEmployee(string? segment)
-    {
-        if (string.IsNullOrWhiteSpace(segment)) return null;
-        var text = segment.Trim();
-
-        var exact = _allEmployees.FirstOrDefault(e =>
-            string.Equals($"{e.Name}({e.Code})", text, StringComparison.OrdinalIgnoreCase));
-        if (exact != null) return exact;
-
-        if (!OperatorNameHelper.TryParseSegment(text, out var name, out var code)) return null;
-
-        if (!string.IsNullOrWhiteSpace(code))
-        {
-            var byCode = _allEmployees.FirstOrDefault(e =>
-                string.Equals(e.Code, code, StringComparison.OrdinalIgnoreCase));
-            if (byCode != null) return byCode;
-        }
-
-        return string.IsNullOrWhiteSpace(name)
-            ? null
-            : _allEmployees.FirstOrDefault(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase));
-    }
-
-    /// <summary>员工多选 → 「姓名(工号)、姓名(工号)」存储串</summary>
-    private static string? FormatOperators(IEnumerable<EmployeeDto> list)
-    {
-        var arr = list.Where(e => e != null)
-            .Select(e => $"{e.Name}({e.Code})")
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        return arr.Count == 0 ? null : string.Join("、", arr);
     }
 
     private void Cancel() => MudDialog.Cancel();
@@ -226,9 +171,9 @@
             return;
         }
 
-        if (_selectedOperators.Count == 0)
+        if (string.IsNullOrWhiteSpace(_operatorText))
         {
-            Snackbar.Add("请选择完工操作人", Severity.Warning);
+            Snackbar.Add("请选择或填写完工操作人", Severity.Warning);
             return;
         }
 
@@ -242,7 +187,7 @@
                     CompleteDate = completeDate,
                     Remark = _remark?.Trim() ?? string.Empty,
                     Shift = string.IsNullOrEmpty(_shift) ? null : Enum.Parse<ShiftType>(_shift),
-                    Operator = FormatOperators(_selectedOperators)
+                    Operator = _operatorText
                 };
 
                 var updateResult = await PicklingService.UpdateOutRecordAsync(PicklingInRecordId, updateRequest);
@@ -264,7 +209,7 @@
                 CompleteDate = completeDate,
                 Remark = _remark?.Trim(),
                 Shift = string.IsNullOrEmpty(_shift) ? null : Enum.Parse<ShiftType>(_shift),
-                Operator = FormatOperators(_selectedOperators)
+                Operator = _operatorText
             };
 
             var result = await PicklingService.CreateOutRecordAsync(request);

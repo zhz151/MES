@@ -339,6 +339,15 @@ public static class DisplayHelper
     /// <summary>获取成品归属中文文本（字符串版本）</summary>
     public static string GetOrderMatchText(string? match) => EnumHelper.GetDisplayName<OrderMatch>(match);
 
+    /// <summary>获取单据编号方式中文文本（只读/编辑）</summary>
+    public static string GetNumberingEditModeText(NumberingEditMode mode) => EnumHelper.GetDisplayName(mode);
+
+    /// <summary>获取单据编号方式中文文本（可空版本）</summary>
+    public static string GetNumberingEditModeText(NumberingEditMode? mode) => mode.HasValue ? EnumHelper.GetDisplayName(mode.Value) : "-";
+
+    /// <summary>获取单据编号方式中文文本（字符串版本）</summary>
+    public static string GetNumberingEditModeText(string? mode) => EnumHelper.GetDisplayName<NumberingEditMode>(mode);
+
     /// <summary>获取成品包装入库向中文文本（成品库/备料库）</summary>
     public static string GetPackagingDestinationText(PackagingDestination destination) => EnumHelper.GetDisplayName(destination);
 

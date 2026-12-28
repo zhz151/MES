@@ -21,7 +21,6 @@ public class BatchWeighingServiceTests : TestBase
 {
     private readonly Mock<IAttachmentStorage> _storage = new();
     private readonly Mock<IProductionRecordService> _records = new();
-    private readonly Mock<IOperatorNameValidator> _operatorValidator = new();
 
     public BatchWeighingServiceTests()
     {
@@ -38,7 +37,7 @@ public class BatchWeighingServiceTests : TestBase
     }
 
     private BatchWeighingService CreateService(AppDbContext ctx)
-        => new(ctx, _storage.Object, _records.Object, CreateConfigSvc(), _operatorValidator.Object, NullLogger<BatchWeighingService>.Instance);
+        => new(ctx, _storage.Object, _records.Object, CreateConfigSvc(), NullLogger<BatchWeighingService>.Instance);
 
     /// <summary>配置服务 Mock：默认返回空映射（各消费点回落到代码默认值）。</summary>
     private static IConfigParameterService CreateConfigSvc(Dictionary<string, decimal>? map = null)
@@ -261,7 +260,8 @@ public class BatchWeighingServiceTests : TestBase
                     ProductionBatchNo = "BATCH001",
                     WeighProcessGroupId = pg1.Id,
                     Quantity = 8,
-                    Weight = 450m
+                    Weight = 450m,
+                    WeighMan = "张三"
                 }
             ]
         });
@@ -292,8 +292,8 @@ public class BatchWeighingServiceTests : TestBase
         {
             Items =
             [
-                new CreateBatchWeighingRequest { ProductionBatchNo = "BATCH001", WeighProcessGroupId = pg1.Id, Quantity = 1, Weight = 10m },
-                new CreateBatchWeighingRequest { ProductionBatchNo = "BATCH001", WeighProcessGroupId = pg1.Id, Quantity = 2, Weight = 20m }
+                new CreateBatchWeighingRequest { ProductionBatchNo = "BATCH001", WeighProcessGroupId = pg1.Id, Quantity = 1, Weight = 10m, WeighMan = "张三" },
+                new CreateBatchWeighingRequest { ProductionBatchNo = "BATCH001", WeighProcessGroupId = pg1.Id, Quantity = 2, Weight = 20m, WeighMan = "张三" }
             ]
         });
 
@@ -317,12 +317,12 @@ public class BatchWeighingServiceTests : TestBase
                 new CreateBatchWeighingRequest
                 {
                     ProductionBatchNo = "BATCH001", WeighProcessGroupId = pg1.Id,
-                    Quantity = 10, Weight = 500m, WeighDate = new DateTime(2026, 11, 5)
+                    Quantity = 10, Weight = 500m, WeighDate = new DateTime(2026, 11, 5), WeighMan = "张三"
                 },
                 new CreateBatchWeighingRequest
                 {
                     ProductionBatchNo = "BATCH001", WeighProcessGroupId = pg1.Id,
-                    Quantity = 12, Weight = 480m, WeighDate = new DateTime(2026, 11, 6)
+                    Quantity = 12, Weight = 480m, WeighDate = new DateTime(2026, 11, 6), WeighMan = "张三"
                 }
             ]
         });
@@ -348,7 +348,8 @@ public class BatchWeighingServiceTests : TestBase
                 new CreateBatchWeighingRequest
                 {
                     ProductionBatchNo = "BATCH001", WeighProcessGroupId = pg1.Id,
-                    Quantity = 20, Weight = 1050m, WeighDate = new DateTime(2026, 11, 6)
+                    Quantity = 20, Weight = 1050m, WeighDate = new DateTime(2026, 11, 6),
+                    WeighMan = "张三"
                 }
             ]
         });
@@ -372,7 +373,8 @@ public class BatchWeighingServiceTests : TestBase
                 new CreateBatchWeighingRequest
                 {
                     ProductionBatchNo = "BATCH001", WeighProcessGroupId = pg1.Id,
-                    Quantity = 20, Weight = 1050.5m, WeighDate = new DateTime(2026, 11, 6)
+                    Quantity = 20, Weight = 1050.5m, WeighDate = new DateTime(2026, 11, 6),
+                    WeighMan = "张三"
                 }
             ]
         });
@@ -488,7 +490,7 @@ public class BatchWeighingServiceTests : TestBase
         ctx.BatchWeighings.Add(new BatchWeighing
         {
             ProductionBatchId = batch.Id, ProcessGroupId = pg3.Id, ProcessName = pg3.ProcessName,
-            Quantity = 10, Weight = 500m, WeighDate = new DateTime(2026, 11, 5)
+            Quantity = 10, Weight = 500m, WeighDate = new DateTime(2026, 11, 5), WeighMan = "张三"
         });
         await ctx.SaveChangesAsync();
         var id = ctx.BatchWeighings.Single().Id;

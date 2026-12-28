@@ -5,7 +5,6 @@ using MES.Core.DTOs.WorkOrder;
 using MES.Core.Constants;
 using MES.Core.Enums;
 using MES.Core.Exceptions;
-using MES.Core.Helpers;
 using MES.Core.Models;
 using MES.Core.Interfaces.Configuration;
 using MES.Core.Interfaces.Infrastructure;
@@ -46,7 +45,6 @@ public class ProductionRecordServiceTests : TestBase
         AppDbContext ctx,
         IFixedLengthWorkOrderService? fixedLengthSvc = null,
         IProcessDefinitionService? processDefSvc = null,
-        IOperatorNameValidator? operatorValidator = null,
         IConfigParameterService? configSvc = null,
         Dictionary<string, double>? standardDays = null)
     {
@@ -56,16 +54,6 @@ public class ProductionRecordServiceTests : TestBase
         var configMock = new Mock<IConfigParameterService>();
         configMock.Setup(x => x.GetConfigMapAsync(It.IsAny<string>()))
             .ReturnsAsync(new Dictionary<string, decimal>());
-        // 默认操作人校验：启用员工集合含测试常用姓名（张三/李四），避免「操作人必填」改造后
-        // 大批量请求的默认 Operator 触发 FindUnmatched 空引用或未命中。
-        var defaultOperatorMock = new Mock<IOperatorNameValidator>();
-        var defaultActiveSet = new ActiveEmployeeSet();
-        defaultActiveSet.Names.Add("张三");
-        defaultActiveSet.Names.Add("李四");
-        defaultOperatorMock.Setup(s => s.LoadActiveAsync()).ReturnsAsync(defaultActiveSet);
-        defaultOperatorMock
-            .Setup(s => s.EnsureValidOrThrowAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string>()))
-            .Returns(Task.CompletedTask);
         return new(ctx,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<ProductionRecordService>.Instance,
             mockDaySvc.Object,
@@ -75,7 +63,6 @@ public class ProductionRecordServiceTests : TestBase
             Mock.Of<ISectionNameDisplayService>(),
             processDefSvc ?? CreateProcessDefSvcWithoutPrerequisite(),
             new MemoryCache(new MemoryCacheOptions()),
-            operatorValidator ?? defaultOperatorMock.Object,
             Mock.Of<IAttachmentStorage>());
     }
 
@@ -837,11 +824,7 @@ public class ProductionRecordServiceTests : TestBase
         batch.LengthStatus = nameof(LengthStatus.Fixed);
         await ctx.SaveChangesAsync();
         await SeedProcessGroupAsync(ctx, batch.Id);
-        var activeEmployees = new ActiveEmployeeSet();
-        activeEmployees.Names.Add("张三");
-        var operatorValidator = new Mock<IOperatorNameValidator>();
-        operatorValidator.Setup(s => s.LoadActiveAsync()).ReturnsAsync(activeEmployees);
-        var svc = CreateService(ctx, CreateFixedLengthSvcMock(), operatorValidator: operatorValidator.Object);
+        var svc = CreateService(ctx, CreateFixedLengthSvcMock());
 
         var act = () => svc.BatchCreateProductionRecordsAsync(new List<CreateProductionRecordRequest>
         {

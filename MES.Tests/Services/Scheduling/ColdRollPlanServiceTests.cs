@@ -1312,9 +1312,10 @@ public class ColdRollPlanServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetScheduleSuggestionAsync_矛盾A_全量仍不足最小机台数()
+    public async Task GetScheduleSuggestionAsync_不足最小机台数_一律建议全量()
     {
         using var ctx = CreateDbContext();
+        // 全量仅 1 台 < 最小 3 台 → 不再报矛盾，直接建议全量（1 台 ≤ 最大 5 台）
         CreateBatch(ctx, "B001", "WO001", ProcessKeys.ColdRoll60, 1,
             currentGroupName: ProcessKeys.ColdRoll60, currentSectionName: SectionKeys.ColdRolling,
             currentSectionCompleted: false, weight: 30000);
@@ -1326,8 +1327,53 @@ public class ColdRollPlanServiceTests : TestBase
         var result = await svc.GetScheduleSuggestionAsync();
 
         var group = result.Single(g => g.MachineType == "冷轧60/冷轧50");
+        group.Status.Should().Be("OK");
+        group.SuggestedTier.Should().Be("全量");
+        group.MachineCount.Should().Be(1);
+        group.Conflicts.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetScheduleSuggestionAsync_不足最小机台数_无规格排程行_仍建议全量且行标新增()
+    {
+        using var ctx = CreateDbContext();
+        // 有在产批次但 ColdRollSpecSchedule 无对应规格行 → 全量算出 0 台 ≤ 最大 5 台 → 建议全量，规格行标「新增」
+        CreateBatch(ctx, "B001", "WO001", ProcessKeys.ColdRoll60, 1,
+            currentGroupName: ProcessKeys.ColdRoll60, currentSectionName: SectionKeys.ColdRolling,
+            currentSectionCompleted: false, weight: 30000);
+        SeedMachineConfig(ctx, ProcessKeys.ColdRoll60, ownedCount: 3, minMachines: 1, maxMachines: 5);
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var result = await svc.GetScheduleSuggestionAsync();
+
+        var group = result.Single(g => g.MachineType == "冷轧60/冷轧50");
+        group.Status.Should().Be("OK");
+        group.SuggestedTier.Should().Be("全量");
+        group.Conflicts.Should().BeEmpty();
+        var item = group.Items.Single(i => i.RollingSpec == "219*8");
+        item.RowStatus.Should().Be("新增");
+        item.SuggestedCompletionType.Should().Be("All");
+        item.SuggestedRollType.Should().Be("All");
+    }
+
+    [Fact]
+    public async Task GetScheduleSuggestionAsync_矛盾A_不足最小机台数且全量超最大机台数()
+    {
+        using var ctx = CreateDbContext();
+        // 普通批次在轧 90000 → 全量 90000/(5000×6)=3 台；最小 1 台（默认档 0 台不足）→ 全量 3 台 > 最大 2 台 → 交人工
+        CreateBatch(ctx, "B001", "WO001", ProcessKeys.ThreeRollColdRoll, 1, weight: 90000);
+        SeedSchedule(ctx, ProcessKeys.ThreeRollColdRoll, "", "219*8", productStatus: ProductStatuses.Finished, dailyOutput: 5000m);
+        SeedMachineConfig(ctx, ProcessKeys.ThreeRollColdRoll, ownedCount: 4, minMachines: 1, maxMachines: 2);
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var result = await svc.GetScheduleSuggestionAsync();
+
+        var group = result.Single(g => g.MachineType == "冷轧三辊");
         group.Status.Should().Be("A");
-        group.Conflicts.Should().Contain(c => c.Contains("全量排程仍不足机台需求"));
+        group.SuggestedTier.Should().Be("-");
+        group.Conflicts.Should().ContainSingle().Which.Should().Contain("全量排程需 3 台超最大机台数 2 台");
     }
 
     [Fact]
@@ -1453,11 +1499,11 @@ public class ColdRollPlanServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetScheduleSuggestionAsync_三辊配了机台数上限_不足放宽全量仍不足_矛盾A()
+    public async Task GetScheduleSuggestionAsync_三辊配了机台数上限_不足最小机台数_一律建议全量()
     {
         using var ctx = CreateDbContext();
-        // 统一产能平衡（2026-08-29）：三辊普通批次在轧 30000，配了机台数上限（min3 max5）也走产能平衡——
-        // cPartial2=0（普通批次不命中优先急/顺位急/待料急）< min3 → 放宽 Partial3/All，All 仍仅 1 台 < 3 → 矛盾 A「全量排程仍不足机台需求」
+        // 统一产能平衡：三辊普通批次在轧 30000，配了机台数上限（min3 max5）也走产能平衡——
+        // cPartial2=0（普通批次不命中优先急/顺位急/待料急）< min3 → 一律建议全量（全量 1 台 ≤ max5）
         CreateBatch(ctx, "B001", "WO001", ProcessKeys.ThreeRollColdRoll, 1, weight: 30000);
         SeedSchedule(ctx, ProcessKeys.ThreeRollColdRoll, "", "219*8", productStatus: ProductStatuses.Finished, dailyOutput: 5000m);
         SeedMachineConfig(ctx, ProcessKeys.ThreeRollColdRoll, ownedCount: 4, minMachines: 3, maxMachines: 5);
@@ -1467,10 +1513,10 @@ public class ColdRollPlanServiceTests : TestBase
         var result = await svc.GetScheduleSuggestionAsync();
 
         var group = result.Single(g => g.MachineType == "冷轧三辊");
-        group.SuggestedTier.Should().Be("-");
-        group.MachineCount.Should().Be(1); // 矛盾无建议档位 → 现状机台（排程 CompletionType=All 命中普通批次 → 1 台）
-        group.Status.Should().Be("A");
-        group.Conflicts.Should().ContainSingle().Which.Should().Contain("全量排程仍不足机台需求");
+        group.SuggestedTier.Should().Be("全量");
+        group.MachineCount.Should().Be(1); // 30000/(5000×6)=1 台，全量档命中普通批次
+        group.Status.Should().Be("OK");
+        group.Conflicts.Should().BeEmpty();
         group.InProdTier.Should().BeNull();
         group.FinishedTier.Should().BeNull();
     }

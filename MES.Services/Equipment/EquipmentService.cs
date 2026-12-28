@@ -426,14 +426,27 @@ public class EquipmentService : IEquipmentService
         return ToDetailDto(ToDto(entity, lastInspectionDate, lastMaintDate, DateTime.Today));
     }
 
+    private async Task<string> ResolveCreateEquipmentCodeAsync(string? manualEquipmentCode)
+    {
+        if (string.IsNullOrWhiteSpace(manualEquipmentCode))
+            return await NumberingHelper.GenerateNextAsync(
+                _context.Equipment.Select(e => e.EquipmentCode), _numberingRuleService,
+                NumberingRuleKeys.Equipment, DateTime.Now);
+
+        var rule = await NumberingHelper.ResolveRuleAsync(_numberingRuleService, NumberingRuleKeys.Equipment);
+        if (rule.EditMode != NumberingEditMode.Editable)
+            throw new BusinessException("设备编号规则为只读，不允许手工录入设备编码");
+
+        var manual = manualEquipmentCode.Trim();
+        if (manual.Length > NumberingRuleKeys.ManualNumberMaxLength)
+            throw new BusinessException($"设备编码最长 {NumberingRuleKeys.ManualNumberMaxLength} 个字符");
+        return manual;
+    }
+
     public async Task<EquipmentDetailDto> CreateAsync(CreateEquipmentRequest request)
     {
         // 编码为空时按「系统-单据编号规则」的设备编号规则自动生成（新建页不预填、只读显示「自动生成」）
-        var code = string.IsNullOrWhiteSpace(request.EquipmentCode)
-            ? await NumberingHelper.GenerateNextAsync(
-                _context.Equipment.Select(e => e.EquipmentCode), _numberingRuleService,
-                NumberingRuleKeys.Equipment, DateTime.Now)
-            : request.EquipmentCode.Trim();
+        var code = await ResolveCreateEquipmentCodeAsync(request.EquipmentCode);
 
         var exists = await _context.Equipment
             .AnyAsync(e => e.EquipmentCode == code);

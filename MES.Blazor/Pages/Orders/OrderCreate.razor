@@ -11,6 +11,7 @@
 @inject IJSRuntime JS
 @inject DictValueDefinitionService DictValueDefinitionService
 @inject ColumnPrefsService ColumnPrefs
+@inject NumberingRuleConfigService NumberingRuleConfigService
 @attribute [Authorize(Roles = Roles.Policies.OrderEdit)]
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4">
@@ -50,10 +51,22 @@
                         </HeaderContent>
                         <RowTemplate>
                             <MudTd>
-                                @* 订单号按编号规则（系统-单据编号规则 SalesOrder）由后端生成，此处仅只读预览 *@
-                                <div style="min-height: 40px; display: flex; align-items: center;" class="@(string.IsNullOrEmpty(_nextOrderNumber) ? "text-hint" : "")">
-                                    @(string.IsNullOrEmpty(_nextOrderNumber) ? "保存时自动生成" : _nextOrderNumber)
-                                </div>
+                                @* 订单号按编号规则（系统-单据编号规则 SalesOrder）由后端生成；编号方式=编辑时新建可手工录入 *@
+                                @if (_orderNumberEditable)
+                                {
+                                    <MudTextField T="string"
+                                                  @bind-Value="_manualOrderNumber"
+                                                  Dense="true"
+                                                  Variant="Variant.Outlined"
+                                                  Size="Size.Small"
+                                                  Placeholder="留空按规则自动生成" />
+                                }
+                                else
+                                {
+                                    <div style="min-height: 40px; display: flex; align-items: center;" class="@(string.IsNullOrEmpty(_nextOrderNumber) ? "text-hint" : "")">
+                                        @(string.IsNullOrEmpty(_nextOrderNumber) ? "保存时自动生成" : _nextOrderNumber)
+                                    </div>
+                                }
                             </MudTd>
                             <MudTd>
                                 <MudTextField T="string"
@@ -546,6 +559,8 @@
     private List<DictValueInfoDto> appendixOptions = new();
     private int? _selectedCustomerId;
     private string? _nextOrderNumber;
+    private bool _orderNumberEditable;
+    private string? _manualOrderNumber;
     private bool isSubmitting = false;
     private bool isLoading = true;
     private bool _isArrowNavSetup;
@@ -951,7 +966,8 @@
             var gradesTask = GradeMappingService.GetAllAsync();
             var appendixTask = LoadAppendixOptionsAsync();
             var nextOrderNoTask = OrderService.GetNextOrderNumberAsync();
-            await Task.WhenAll(customersTask, standardsTask, gradesTask, appendixTask, nextOrderNoTask);
+            var editModesTask = NumberingRuleConfigService.GetEditModesAsync();
+            await Task.WhenAll(customersTask, standardsTask, gradesTask, appendixTask, nextOrderNoTask, editModesTask);
 
             // 处理客户数据
             allCustomers = await customersTask;
@@ -961,6 +977,14 @@
             _nextOrderNumber = nextOrderNoResult.Success && !string.IsNullOrWhiteSpace(nextOrderNoResult.Data)
                 ? nextOrderNoResult.Data
                 : null;
+
+            // 编号方式（仅登录可读端点；失败则按只读处理）
+            var editModesResult = await editModesTask;
+            _orderNumberEditable = editModesResult.Success
+                && editModesResult.Data != null
+                && editModesResult.Data.TryGetValue(NumberingRuleKeys.SalesOrder, out var editMode)
+                && editMode == NumberingEditMode.Editable;
+            _manualOrderNumber = _orderNumberEditable ? _nextOrderNumber : null;
 
             // 产品和牌号数据已并行完成
             var standardsResult = await standardsTask;
@@ -1189,6 +1213,9 @@
 
         var request = new CreateSalesOrderRequest
         {
+            OrderNumber = _orderNumberEditable && !string.IsNullOrWhiteSpace(_manualOrderNumber)
+                ? _manualOrderNumber.Trim()
+                : null,
             SignDate = DateTime.Parse(headerData.SignDateStr),
             CustomerId = _selectedCustomerId!.Value,
             Items = items

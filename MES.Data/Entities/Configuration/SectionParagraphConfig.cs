@@ -29,7 +29,7 @@ public class SectionParagraphConfig : BaseEntity
 
     /// <summary>
     /// 可被替代生产模式 Key（仅冷轧行使用）：本模式的活可由所填上位模式承担（有向能力替代，
-    /// 如 LG50 填 ColdRoll60 = 60 可代 50、LG20 填 ColdRoll30 = 30 可代 20）；空 = 独立不替代。
+    /// 如 LG50 填 ColdRoll60 = 60 可代 50、LG15 填 ColdRoll30 = 30 可代 20）；空 = 独立不替代。
     /// </summary>
     public string? SubstituteByMode { get; set; }
 

@@ -1,3 +1,5 @@
+using MES.Core.Enums;
+
 namespace MES.Data.Entities.Configuration;
 
 /// <summary>
@@ -28,6 +30,9 @@ public class NumberingRuleConfig : BaseEntity
 
     /// <summary>流水号位数（1~9）</summary>
     public int SeqDigits { get; set; } = 3;
+
+    /// <summary>编号方式：只读=系统生成不可改；编辑=新建时可手工录入（仅白名单规则可设）</summary>
+    public NumberingEditMode EditMode { get; set; } = NumberingEditMode.ReadOnly;
 
     /// <summary>显示顺序</summary>
     public int DisplayOrder { get; set; }

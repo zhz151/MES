@@ -20,21 +20,14 @@ namespace MES.Tests.Services;
 /// </summary>
 public class SectionOutsourceServiceTests : TestBase
 {
-    private static SectionOutsourceService CreateService(
-        AppDbContext ctx, Mock<IOperatorNameValidator>? validatorMock = null)
+    private static SectionOutsourceService CreateService(AppDbContext ctx)
     {
         var loggerMock = new Mock<ILogger<SectionOutsourceService>>();
         var prodRecSvcMock = new Mock<IProductionRecordService>();
         var configMock = new Mock<IConfigParameterService>();
         configMock.Setup(x => x.GetConfigMapAsync(It.IsAny<string>()))
             .ReturnsAsync(new Dictionary<string, decimal>());
-        validatorMock ??= new Mock<IOperatorNameValidator>();
-        // 默认启用员工表含「张三」，供各创建用例的责任人实名校验通过
-        var activeSet = new MES.Core.Helpers.ActiveEmployeeSet();
-        activeSet.Names.Add("张三");
-        activeSet.ByCode["YG001"] = "张三";
-        validatorMock.Setup(x => x.LoadActiveAsync()).ReturnsAsync(activeSet);
-        return new SectionOutsourceService(ctx, loggerMock.Object, prodRecSvcMock.Object, configMock.Object, new MemoryCache(new MemoryCacheOptions()), Mock.Of<ISectionNameDisplayService>(), CreateProcessDefinitionServiceMock(), validatorMock.Object);
+        return new SectionOutsourceService(ctx, loggerMock.Object, prodRecSvcMock.Object, configMock.Object, new MemoryCache(new MemoryCacheOptions()), Mock.Of<ISectionNameDisplayService>(), CreateProcessDefinitionServiceMock());
     }
 
     private async Task<ProductionBatch> SeedBatchAsync(AppDbContext ctx, string batchNo = "BATCH001")
@@ -253,43 +246,6 @@ public class SectionOutsourceServiceTests : TestBase
         });
 
         await act.Should().ThrowAsync<BusinessException>().WithMessage("*发出人不能为空*");
-    }
-
-    [Fact]
-    public async Task CreateAsync_发出人不在启用员工表_抛出BusinessException()
-    {
-        var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx);
-        ctx.ProcessGroups.Add(new ProcessGroup
-        {
-            ProductionBatchId = batch.Id,
-            SequenceNumber = 1,
-            ProcessName = "60冷轧",
-            ManufacturingSpec = "219*8",
-            ColdRolling = 1
-        });
-        await ctx.SaveChangesAsync();
-        await SeedVendorProfileAsync(ctx, vendor: "委外厂A", section: SectionKeys.ColdRolling);
-        var validatorMock = new Mock<IOperatorNameValidator>();
-        validatorMock
-            .Setup(x => x.EnsureValidOrThrowAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string>()))
-            .ThrowsAsync(new BusinessException("发出人「李四」不在启用员工表中，请选择有效发出人"));
-        var svc = CreateService(ctx, validatorMock);
-
-        var act = () => svc.CreateAsync(new CreateSectionOutsourceRequest
-        {
-            OperatorName = "李四",
-            ProductionBatchNo = "BATCH001",
-            ProcessName = "60冷轧",
-            ManufacturingSpec = "219*8",
-            SectionName = SectionKeys.ColdRolling,
-            OutsourceVendor = "委外厂A",
-            SendOutDate = DateTime.Today,
-            SendWeight = 1000m,
-            OutsourceSpec = "φ219×8"
-        });
-
-        await act.Should().ThrowAsync<BusinessException>().WithMessage("*不在启用员工表*");
     }
 
     [Fact]

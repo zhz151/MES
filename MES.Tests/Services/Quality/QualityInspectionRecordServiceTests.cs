@@ -8,7 +8,6 @@ using MES.Core.Interfaces.Infrastructure;
 using MES.Core.Interfaces.WorkOrder;
 using MES.Core.Constants;
 using MES.Core.Enums;
-using MES.Core.Helpers;
 using MES.Core.Exceptions;
 using MES.Core.Models;
 using MES.Services.Quality;
@@ -49,12 +48,7 @@ public class QualityInspectionRecordServiceTests : TestBase
             .ReturnsAsync(sectionPrereqMap ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
         processDefMock.Setup(s => s.GetProcessNameMapAsync())
             .ReturnsAsync(processNameMap ?? new Dictionary<string, string>());
-        // 2026-11-06 检验员必填后，批量创建会走「启用员工」校验；预置「张三」为有效操作人
-        var operatorValidatorMock = new Mock<IOperatorNameValidator>();
-        var activeEmployees = new ActiveEmployeeSet();
-        activeEmployees.Names.Add("张三");
-        operatorValidatorMock.Setup(s => s.LoadActiveAsync()).ReturnsAsync(activeEmployees);
-        return new(ctx, Microsoft.Extensions.Logging.Abstractions.NullLogger<QualityInspectionRecordService>.Instance, workOrderExecMock.Object, fixedLengthSvc ?? CreateFixedLengthSvcMock(), new MemoryCache(new MemoryCacheOptions()), operatorValidatorMock.Object, storage, productionRecordMock.Object, configMock.Object, processDefMock.Object);
+        return new(ctx, Microsoft.Extensions.Logging.Abstractions.NullLogger<QualityInspectionRecordService>.Instance, workOrderExecMock.Object, fixedLengthSvc ?? CreateFixedLengthSvcMock(), new MemoryCache(new MemoryCacheOptions()), storage, productionRecordMock.Object, configMock.Object, processDefMock.Object);
     }
 
     /// <summary>附件存储 mock（上限 5MB；保存返回固定 StoredName，读取返回 3 字节）</summary>
@@ -142,6 +136,7 @@ public class QualityInspectionRecordServiceTests : TestBase
         var entity = new QualityInspectionRecord
         {
             SectionName = sectionKey,
+            Inspector = "张三",
             InspectionDate = date ?? DateTime.Today,
             ProductionBatchNo = batchNo,
             ProductionBatchId = batch.Id,
@@ -1455,6 +1450,7 @@ public class QualityInspectionRecordServiceTests : TestBase
         ctx.QualityInspectionRecords.Add(new QualityInspectionRecord
         {
             SectionName = nameof(SectionKeys.Inspection),
+            Inspector = "张三",
             InspectionDate = DateTime.Today,
             ProductionBatchNo = batch.ProductionBatchNo,
             ProductionBatchId = batch.Id,

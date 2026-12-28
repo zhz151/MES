@@ -25,7 +25,7 @@ public static class PendingSectionColumnDefs
         (ProcessKeys.ColdRoll60,          "LG60"),
         (ProcessKeys.ColdRoll50,          "LG50"),
         (ProcessKeys.ColdRoll30,          "LG30"),
-        (ProcessKeys.ColdRoll20,          "LG20"),
+        (ProcessKeys.ColdRoll20,          "LG15"),
         (ProcessKeys.LD50,                "LD50"),
         (ProcessKeys.ThreeRollColdRoll,   "LD30"),
         (ProcessKeys.LD15,                "LD15"),

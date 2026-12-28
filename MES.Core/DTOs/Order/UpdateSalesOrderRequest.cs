@@ -10,7 +10,7 @@ namespace MES.Core.DTOs.Order;
 public class UpdateSalesOrderRequest
 {
     /// <summary>
-    /// 订单号（无格式限制，长度上限由数据库约束为 50 字符）
+    /// 订单号（仅新建时可录入；编辑时传入与库内不同的值会被拒绝）
     /// </summary>
     public string? OrderNumber { get; set; }
 

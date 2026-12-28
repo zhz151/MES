@@ -1,7 +1,9 @@
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using MES.Core.Constants;
 using MES.Core.Enums;
 using MES.Core.Exceptions;
+using MES.Core.Interfaces.Configuration;
 using MES.Data;
 using MES.Data.Entities.Equipment;
 using MES.Services.Equipment;
@@ -14,6 +16,31 @@ namespace MES.Tests.Services;
 public class EquipmentServiceTests : TestBase
 {
     private static EquipmentService CreateService(AppDbContext ctx) => new(ctx);
+
+    private static EquipmentService CreateService(AppDbContext ctx, INumberingRuleConfigService numberingRuleService)
+        => new(ctx, numberingRuleService);
+
+    private static INumberingRuleConfigService CreateEditableRuleService()
+    {
+        var def = NumberingRuleKeys.GetDefault(NumberingRuleKeys.Equipment);
+        var editable = new NumberingRuleDefinition
+        {
+            RuleKey = def.RuleKey,
+            DisplayName = def.DisplayName,
+            Prefix = def.Prefix,
+            DateFormat = def.DateFormat,
+            PrefixDateSeparator = def.PrefixDateSeparator,
+            SeqSeparator = def.SeqSeparator,
+            SeqDigits = def.SeqDigits,
+            DisplayOrder = def.DisplayOrder,
+            Remark = def.Remark,
+            EditMode = NumberingEditMode.Editable,
+            MaxLength = def.MaxLength,
+        };
+        var mock = new Mock<INumberingRuleConfigService>();
+        mock.Setup(s => s.GetRuleAsync(NumberingRuleKeys.Equipment)).ReturnsAsync(editable);
+        return mock.Object;
+    }
 
     // ========== GetPagedAsync ==========
 
@@ -262,7 +289,7 @@ public class EquipmentServiceTests : TestBase
 
         var request = new CreateEquipmentRequest
         {
-            EquipmentCode = "EQ-001",
+            EquipmentCode = "",
             EquipmentName = "数控车床",
             Location = "A区",
             ModelNumber = "CK6140",
@@ -297,7 +324,7 @@ public class EquipmentServiceTests : TestBase
             Location = "A区"
         });
         await ctx.SaveChangesAsync();
-        var svc = CreateService(ctx);
+        var svc = CreateService(ctx, CreateEditableRuleService());
 
         var request = new CreateEquipmentRequest
         {
@@ -677,5 +704,67 @@ public class EquipmentServiceTests : TestBase
         });
 
         result.EquipmentCode.Should().Be("EQ-006");
+    }
+
+    [Fact]
+    public async Task CreateAsync_编号规则只读_手工编码_抛业务异常()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var request = new CreateEquipmentRequest
+        {
+            EquipmentCode = "手工-001",
+            EquipmentName = "新设备",
+            Location = "B区",
+            LifecycleStatus = LifecycleStatus.Active,
+            UsageType = UsageType.Primary
+        };
+
+        var act = () => svc.CreateAsync(request);
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*只读*");
+        (await ctx.Equipment.CountAsync()).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task CreateAsync_编号规则编辑_手工编码_去空格并落库()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx, CreateEditableRuleService());
+
+        var result = await svc.CreateAsync(new CreateEquipmentRequest
+        {
+            EquipmentCode = "  ZD-01  ",
+            EquipmentName = "新设备",
+            Location = "B区",
+            LifecycleStatus = LifecycleStatus.Active,
+            UsageType = UsageType.Primary
+        });
+
+        result.EquipmentCode.Should().Be("ZD-01");
+        var saved = await ctx.Equipment.FirstAsync(e => e.Id == result.Id);
+        saved.EquipmentCode.Should().Be("ZD-01");
+    }
+
+    [Fact]
+    public async Task CreateAsync_编号规则编辑_手工编码超长_抛业务异常()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx, CreateEditableRuleService());
+
+        var request = new CreateEquipmentRequest
+        {
+            EquipmentCode = new string('A', NumberingRuleKeys.ManualNumberMaxLength + 1),
+            EquipmentName = "新设备",
+            Location = "B区",
+            LifecycleStatus = LifecycleStatus.Active,
+            UsageType = UsageType.Primary
+        };
+
+        var act = () => svc.CreateAsync(request);
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*最长*");
+        (await ctx.Equipment.CountAsync()).Should().Be(0);
     }
 }

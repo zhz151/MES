@@ -1,5 +1,6 @@
 using MES.Core.Constants;
 using MES.Core.DTOs.Configuration;
+using MES.Core.Enums;
 
 namespace MES.Core.Interfaces.Configuration;
 
@@ -17,4 +18,7 @@ public interface INumberingRuleConfigService
 
     /// <summary>按 RuleKey 读取生效规则（库内无行或值非法时回落默认规则）</summary>
     Task<NumberingRuleDefinition> GetRuleAsync(string ruleKey);
+
+    /// <summary>获取各规则生效编号方式（RuleKey → ReadOnly/Editable），供新建页判断是否可手工录号</summary>
+    Task<Dictionary<string, NumberingEditMode>> GetEditModesAsync();
 }

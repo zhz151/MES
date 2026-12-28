@@ -1,0 +1,68 @@
+@* 人员单选：业务候选优先 + 全员启用员工模糊搜索 + 允许手输档案外姓名。
+     候选/全员均为显示串（通常「姓名(工号)」）；输入不在候选与员工档案中的姓名时按原文本保存（纯姓名）。
+     T="string" + CoerceValue 是仓库既有「可手输」范式（MudAutocomplete 不支持 MultiSelection）。 *@
+
+<MudAutocomplete T="string"
+                 Value="Value"
+                 ValueChanged="OnValueChanged"
+                 SearchFunc="SearchAsync"
+                 CoerceValue="true"
+                 ResetValueOnEmptyText="true"
+                 Clearable="false"
+                 Dense="@Dense"
+                 Variant="Variant.Outlined"
+                 Size="@Size"
+                 Label="@Label"
+                 Placeholder="@Placeholder"
+                 Class="@Class"
+                 MaxItems="100"
+                 MinCharacters="0" />
+
+@code {
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+
+    /// <summary>业务候选（优先展示，如设备负责人、当前工段人员）</summary>
+    [Parameter] public IEnumerable<string>? Candidates { get; set; }
+
+    /// <summary>全员启用员工（搜索兜底，如「姓名(工号)」串）</summary>
+    [Parameter] public IEnumerable<string>? AllOptions { get; set; }
+
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public string Placeholder { get; set; } = "搜索姓名/工号，或直接输入姓名";
+    [Parameter] public bool Dense { get; set; } = true;
+    [Parameter] public Size Size { get; set; } = Size.Small;
+    [Parameter] public string? Class { get; set; }
+
+    private Task OnValueChanged(string? v) => ValueChanged.InvokeAsync(v);
+
+    private Task<IEnumerable<string>> SearchAsync(string? keyword)
+    {
+        var candidates = Candidates ?? Enumerable.Empty<string>();
+        var all = AllOptions ?? Enumerable.Empty<string>();
+
+        if (string.IsNullOrWhiteSpace(keyword))
+        {
+            var source = candidates.Any() ? candidates : all;
+            return Task.FromResult(source
+                .Where(s => !string.IsNullOrWhiteSpace(s))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Take(100));
+        }
+
+        var kw = keyword.Trim();
+        var result = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var s in candidates)
+        {
+            if (string.IsNullOrWhiteSpace(s) || !s.Contains(kw, StringComparison.OrdinalIgnoreCase)) continue;
+            if (seen.Add(s)) result.Add(s);
+        }
+        foreach (var s in all)
+        {
+            if (string.IsNullOrWhiteSpace(s) || !s.Contains(kw, StringComparison.OrdinalIgnoreCase)) continue;
+            if (seen.Add(s)) result.Add(s);
+        }
+        return Task.FromResult<IEnumerable<string>>(result.Take(100));
+    }
+}

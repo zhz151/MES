@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Components.Authorization;
 using MudBlazor;
 using MES.Blazor.Services;
 using MES.Core.DTOs.Configuration;
+using MES.Core.Enums;
 using MES.Shared.Constants;
 
 namespace MES.Blazor.Pages.Configuration;
@@ -33,6 +34,7 @@ public partial class NumberingRules
         public string PrefixDateSeparator { get; set; } = "";
         public string SeqSeparator { get; set; } = "";
         public int SeqDigits { get; set; }
+        public NumberingEditMode EditMode { get; set; } = NumberingEditMode.ReadOnly;
         public string? Remark { get; set; }
     }
 
@@ -65,6 +67,7 @@ public partial class NumberingRules
         new() { Key = "PrefixDateSeparator", Width = "60", Label = "前缀日期分隔符", SortKey = "prefixdateseparator" },
         new() { Key = "SeqSeparator",        Width = "60", Label = "流水分隔符",   SortKey = "seqseparator" },
         new() { Key = "SeqDigits",           Width = "60", Label = "流水位数",     SortKey = "seqdigits" },
+        new() { Key = "EditMode",            Width = "60", Label = "编号方式",     SortKey = "editmode" },
         new() { Key = "SampleText",          Width = "60", Label = "示例编号",     SortKey = "sampletext" },
         new() { Key = "MaxLength",           Width = "60", Label = "最大长度",     SortKey = "maxlength" },
         new() { Key = "Remark",              Width = "60", Label = "备注",         SortKey = "remark" },
@@ -186,6 +189,7 @@ public partial class NumberingRules
             PrefixDateSeparator = item.PrefixDateSeparator,
             SeqSeparator = item.SeqSeparator,
             SeqDigits = item.SeqDigits,
+            EditMode = item.EditMode,
             Remark = item.Remark,
         };
     }
@@ -268,6 +272,7 @@ public partial class NumberingRules
                 PrefixDateSeparator = string.IsNullOrEmpty(cache.DateFormat) ? "" : (cache.PrefixDateSeparator ?? ""),
                 SeqSeparator = cache.SeqSeparator ?? "",
                 SeqDigits = cache.SeqDigits,
+                EditMode = item.SupportsEditMode ? cache.EditMode : NumberingEditMode.ReadOnly,
                 Remark = cache.Remark,
             };
             var result = await NumberingRuleConfigService.SaveAsync(request);

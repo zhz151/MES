@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MES.Core.DTOs.Configuration;
+using MES.Core.Enums;
 using MES.Core.Interfaces.Configuration;
 using MES.Core.Models;
 using MES.Shared.Constants;
@@ -29,6 +30,17 @@ public class NumberingRuleConfigController : ControllerBase
     {
         var result = await _service.GetAllAsync();
         return Ok(ApiResponse<List<NumberingRuleConfigDto>>.Ok(result));
+    }
+
+    /// <summary>
+    /// 各规则生效编号方式（RuleKey → ReadOnly/Editable）。仅需登录：供订单/批次新建页判断单号能否手工录入。
+    /// </summary>
+    [HttpGet("edit-modes")]
+    [Authorize]
+    public async Task<ActionResult<ApiResponse<Dictionary<string, NumberingEditMode>>>> GetEditModes()
+    {
+        var result = await _service.GetEditModesAsync();
+        return Ok(ApiResponse<Dictionary<string, NumberingEditMode>>.Ok(result));
     }
 
     [HttpPost("save")]

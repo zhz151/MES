@@ -227,6 +227,10 @@ public class MaintenanceOrderService : IMaintenanceOrderService
             .FirstOrDefaultAsync(e => e.Id == request.EquipmentId);
         if (equipment == null) throw new BusinessException("设备不存在");
 
+        // 保养人必填（挡空值）
+        if (string.IsNullOrWhiteSpace(request.Executor))
+            throw new BusinessException("保养人不能为空");
+
         var orderNo = await GenerateOrderNoAsync(NumberingRuleKeys.EquipmentMaintenance);
 
         var entity = new MaintenanceOrder
@@ -270,6 +274,13 @@ public class MaintenanceOrderService : IMaintenanceOrderService
         var entity = await _context.MaintenanceOrders
             .FirstOrDefaultAsync(m => m.Id == id);
         if (entity == null) throw new BusinessException("保养记录不存在");
+
+        // 保养人必填（挡空值）：null = 不修改，传空白拒绝；按最终生效值（新传入值 ?? 库值）判定
+        if (request.Executor != null && string.IsNullOrWhiteSpace(request.Executor))
+            throw new BusinessException("保养人不能为空");
+        var effectiveExecutor = request.Executor ?? entity.Executor;
+        if (string.IsNullOrWhiteSpace(effectiveExecutor))
+            throw new BusinessException("保养人不能为空");
 
         entity.ActualDate = request.ActualDate ?? entity.ActualDate;
         if (request.Executor != null) entity.Executor = request.Executor;

@@ -4,7 +4,6 @@ using MES.Core.DTOs.Quality;
 using MES.Core.Constants;
 using MES.Core.Enums;
 using MES.Core.Exceptions;
-using MES.Core.Helpers;
 using MES.Core.Interfaces.Batch;
 using MES.Core.Interfaces.Configuration;
 using MES.Core.Interfaces.Infrastructure;
@@ -34,17 +33,11 @@ public class QualityInspectionRecordProcessInspectionTests : TestBase
         var configMock = new Mock<IConfigParameterService>();
         configMock.Setup(x => x.GetConfigMapAsync(It.IsAny<string>()))
             .ReturnsAsync(new Dictionary<string, decimal>());
-        // 2026-11-06 检验员必填后，批量创建会走「启用员工」校验；预置「张三」为有效操作人
-        var operatorValidatorMock = new Mock<IOperatorNameValidator>();
-        var activeEmployees = new ActiveEmployeeSet();
-        activeEmployees.Names.Add("张三");
-        operatorValidatorMock.Setup(x => x.LoadActiveAsync()).ReturnsAsync(activeEmployees);
         return new QualityInspectionRecordService(ctx,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<QualityInspectionRecordService>.Instance,
             new Mock<IWorkOrderExecutionService>().Object,
             new Mock<IFixedLengthWorkOrderService>().Object,
             new MemoryCache(new MemoryCacheOptions()),
-            operatorValidatorMock.Object,
             storage,
             mockProductionRecordService.Object,
             configMock.Object,
@@ -135,6 +128,7 @@ public class QualityInspectionRecordProcessInspectionTests : TestBase
         {
             ProductionBatchId = batch.Id,
             ProductionBatchNo = batchNo,
+            Inspector = "张三",
             ProcessName = processName,
             ManufacturingSpec = "219*8",
             SectionName = sectionName,

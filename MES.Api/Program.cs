@@ -346,7 +346,6 @@ builder.Services.AddScoped<IQrCodeService, QrCodeService>();
 builder.Services.AddScoped<IWorkstationService, WorkstationService>();
 builder.Services.AddScoped<IWorkshopAreaService, WorkshopAreaService>();
 builder.Services.AddScoped<IEmployeeService, MES.Services.Configuration.EmployeeService>();
-builder.Services.AddScoped<IOperatorNameValidator, OperatorNameValidator>();
 builder.Services.AddScoped<IStandardRegisterService, StandardRegisterService>();
 
 // 冷轧产能/机台/机台组配置（基础资料上下文：2026-11-04 由计划排程迁入，本上下文不反向依赖计划排程）

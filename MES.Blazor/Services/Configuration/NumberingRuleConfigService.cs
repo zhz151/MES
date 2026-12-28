@@ -1,4 +1,5 @@
 using MES.Core.DTOs.Configuration;
+using MES.Core.Enums;
 using MES.Core.Models;
 using MES.Shared.Constants;
 
@@ -27,6 +28,20 @@ public class NumberingRuleConfigService
         catch (Exception ex)
         {
             return ApiResponse<List<NumberingRuleConfigDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
+        }
+    }
+
+    /// <summary>获取各规则生效编号方式（仅需登录，供新建页判断单号能否手工录入）</summary>
+    public async Task<ApiResponse<Dictionary<string, NumberingEditMode>>> GetEditModesAsync()
+    {
+        try
+        {
+            var response = await _http.GetFromJsonAsync<ApiResponse<Dictionary<string, NumberingEditMode>>>($"{BaseUrl}/edit-modes");
+            return response ?? ApiResponse<Dictionary<string, NumberingEditMode>>.Fail("获取编号方式失败");
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<Dictionary<string, NumberingEditMode>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 

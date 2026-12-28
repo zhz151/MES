@@ -23,7 +23,6 @@ public class InspectionPatrolServiceTests : TestBase
     private readonly Mock<IAttachmentStorage> _storage = new();
     private readonly Mock<IProcessDefinitionService> _processDefinitionService = new();
     private readonly Mock<ISectionNameDisplayService> _sectionNameDisplayService = new();
-    private readonly Mock<IOperatorNameValidator> _operatorNameValidator = new();
 
     public InspectionPatrolServiceTests()
     {
@@ -46,7 +45,7 @@ public class InspectionPatrolServiceTests : TestBase
         => new(ctx,
             new MemoryCache(new MemoryCacheOptions()), _storage.Object,
             _processDefinitionService.Object, _sectionNameDisplayService.Object,
-            _operatorNameValidator.Object, configService);
+            configService);
 
     private static IConfigParameterService CreateConfigService(Dictionary<string, decimal> map)
     {

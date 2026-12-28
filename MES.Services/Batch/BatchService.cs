@@ -606,8 +606,8 @@ public class BatchService : IBatchService
 
     public async Task<ProductionBatchListDto> CreateAsync(CreateProductionBatchRequest request)
     {
-        // 生成生产批号
-        var batchNo = await GenerateBatchNoAsync();
+        // 生成生产批号（规则为「编辑」时可手工录入）
+        var batchNo = await ResolveCreateBatchNoAsync(request.ProductionBatchNo);
 
         // 对外加工批次不走工单链路（来料来自受托加工库台账，工单号按「非工单」口径维护）
         var isExternalProcessing = request.ProductionType == MES.Core.Enums.ProductionType.ExternalProcessing;
@@ -4501,6 +4501,27 @@ public class BatchService : IBatchService
         foreach (var rate in rates)
             product *= rate ?? 1;
         return product;
+    }
+
+    /// <summary>
+    /// 解析新建生产批号：手工录入仅在规则为「编辑」时允许（自由文本，去首尾空白，查重）；
+    /// 留空则按规则自动生成。
+    /// </summary>
+    private async Task<string> ResolveCreateBatchNoAsync(string? manualBatchNo)
+    {
+        if (string.IsNullOrWhiteSpace(manualBatchNo))
+            return await GenerateBatchNoAsync();
+
+        var rule = await NumberingHelper.ResolveRuleAsync(_numberingRuleService, NumberingRuleKeys.BatchNo);
+        if (rule.EditMode != MES.Core.Enums.NumberingEditMode.Editable)
+            throw new BusinessException("生产批号规则为只读，不允许手工录入生产批号");
+
+        var manual = manualBatchNo.Trim();
+        if (manual.Length > NumberingRuleKeys.ManualNumberMaxLength)
+            throw new BusinessException($"生产批号最长 {NumberingRuleKeys.ManualNumberMaxLength} 个字符");
+        if (await _context.ProductionBatches.AnyAsync(b => b.ProductionBatchNo == manual))
+            throw new BusinessException("生产批号已存在");
+        return manual;
     }
 
     private async Task<string> GenerateBatchNoAsync()

@@ -6,7 +6,6 @@
 @inject ConfigParameterService ConfigSvc
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
-@inject IDialogService DialogService
 @inject IJSRuntime JS
 @inject ColumnPrefsService ColumnPrefs
 @attribute [Authorize(Roles = Roles.Policies.MaterialEdit)]
@@ -643,27 +642,20 @@
                 s => s.Id,
                 StringComparer.OrdinalIgnoreCase);
 
-        // 供应商确认（按名称+物料分类检测是否真正需要新建）
-        var newSupplierEntries = rows
+        // 供应商必须命中档案（取消未命中自动建档，需从下拉列表选择）
+        var unmatchedSupplierEntries = rows
             .Select((r, i) => (
                 Index: i + 1,
-                Key: $"{r.SupplierName.Trim()}|{r.MaterialCategory.ToString()}",
-                Display: $"{r.SupplierName.Trim()}（{DisplayHelper.GetMaterialFormText(r.MaterialCategory)}）"))
-            .Where(x => !supplierLookup.ContainsKey(x.Key))
-            .GroupBy(x => x.Key)
-            .Select(g => g.First())
+                r,
+                Matched: r.SelectedSupplier != null || supplierLookup.ContainsKey($"{r.SupplierName.Trim()}|{r.MaterialCategory.ToString()}")))
+            .Where(x => !x.Matched)
             .ToList();
-        if (newSupplierEntries.Any())
+        if (unmatchedSupplierEntries.Any())
         {
-            var lines = string.Join("\n", newSupplierEntries.Select(s => $"行{s.Index}: {s.Display}"));
-            var dialog = DialogService.Show<ConfirmDialog>("新建供应商", new DialogParameters
-            {
-                { "ContentText", $"将自动创建以下新供应商档案：\n{lines}\n\n是否继续？" },
-                { "ConfirmText", "继续保存" },
-                { "Color", Color.Warning }
-            });
-            var result = await dialog.Result;
-            if (result.Canceled) { Snackbar.Add("已取消保存", Severity.Normal); return; }
+            var lines = string.Join("；", unmatchedSupplierEntries
+                .Select(s => $"行{s.Index}: 供应商 '{s.r.SupplierName.Trim()}' 不在供应商档案中，请从下拉列表选择"));
+            Snackbar.Add(lines, Severity.Warning);
+            return;
         }
 
         isSubmitting = true; StateHasChanged();
@@ -676,8 +668,8 @@
         {
             var r = rows[i];
             var supplierName = r.SupplierName.Trim();
-            // 键必须与上方 supplierLookup / newSupplierEntries 一致（均为枚举名而非中文显示名），
-            // 否则 TryGetValue 恒不命中 → 手打已有供应商会重复建档。
+            // 键必须与上方 supplierLookup / unmatchedSupplierEntries 一致（均为枚举名而非中文显示名），
+            // 否则 TryGetValue 恒不命中。
             var lookupKey = $"{supplierName}|{r.MaterialCategory}";
             int supplierId;
 
@@ -691,28 +683,8 @@
             }
             else
             {
-                try
-                {
-                    var createResult = await SupplierService.CreateAsync(new CreateSupplierRequest
-                    {
-                        SupplierFullName = supplierName,
-                        SupplierName = supplierName,
-                        MaterialCategory = r.MaterialCategory,
-                        IsActive = true
-                    });
-                    if (createResult.Success && createResult.Data != null)
-                        supplierId = createResult.Data.Id;
-                    else
-                    {
-                        failMessages.Add($"行{i + 1}: 创建供应商失败 - {createResult.Message}");
-                        continue;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    failMessages.Add($"行{i + 1}: 创建供应商失败 - {ErrorMessageHelper.ToChinese(ex)}");
-                    continue;
-                }
+                failMessages.Add($"行{i + 1}: 供应商 '{supplierName}' 不在供应商档案中，请从下拉列表选择");
+                continue;
             }
 
             requests.Add((i + 1, new CreatePurchaseOrderRequest

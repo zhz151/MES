@@ -24,7 +24,6 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
     private readonly IWorkOrderExecutionService _workOrderExecutionService;
     private readonly IFixedLengthWorkOrderService _fixedLengthWorkOrderService;
     private readonly IMemoryCache _cache;
-    private readonly IOperatorNameValidator _operatorNameValidator;
     private readonly IAttachmentStorage _storage;
     private readonly IProductionRecordService _productionRecordService;
     private readonly IConfigParameterService _configService;
@@ -38,7 +37,6 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
         IWorkOrderExecutionService workOrderExecutionService,
         IFixedLengthWorkOrderService fixedLengthWorkOrderService,
         IMemoryCache cache,
-        IOperatorNameValidator operatorNameValidator,
         IAttachmentStorage storage,
         IProductionRecordService productionRecordService,
         IConfigParameterService configService,
@@ -50,7 +48,6 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
         _workOrderExecutionService = workOrderExecutionService;
         _fixedLengthWorkOrderService = fixedLengthWorkOrderService;
         _cache = cache;
-        _operatorNameValidator = operatorNameValidator;
         _storage = storage;
         _productionRecordService = productionRecordService;
         _configService = configService;
@@ -903,12 +900,9 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             processName,
             batchInspections);
 
-        // 检验员必填（2026-11-06）：原「空值直接通过」会让记录没有责任人
+        // 检验员必填（挡空值）
         if (string.IsNullOrWhiteSpace(request.Inspector))
             throw new BusinessException("检验员不能为空");
-
-        // 操作人实名校验
-        await _operatorNameValidator.EnsureValidOrThrowAsync(request.Inspector);
 
         var entity = new QualityInspectionRecord
         {
@@ -1163,13 +1157,12 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
         entity.FixedLength = isFixedLength ? NormalizeFixedLength(fixedLengthValue) : null;
         entity.Shift = request.Shift ?? entity.Shift;
         entity.EquipmentName = request.EquipmentName ?? entity.EquipmentName;
-        // 检验员必填（2026-11-06）：显式传空白即拒绝；不传（null）表示保留原值
+        // 检验员必填（挡空值）：null = 不修改，传空白拒绝；按最终生效值（新传入值 ?? 库值）判定
         if (request.Inspector != null && string.IsNullOrWhiteSpace(request.Inspector))
             throw new BusinessException("检验员不能为空");
-
-        // 操作人实名校验（仅校验新传入值，非空才校验）
-        await _operatorNameValidator.EnsureValidOrThrowAsync(request.Inspector);
-        entity.Inspector = request.Inspector ?? entity.Inspector;
+        if (string.IsNullOrWhiteSpace(effectiveInspector))
+            throw new BusinessException("检验员不能为空");
+        entity.Inspector = effectiveInspector;
         entity.Quantity = request.Quantity ?? entity.Quantity;
         entity.Weight = request.Weight ?? entity.Weight;
         entity.QualifiedQuantity = request.QualifiedQuantity ?? entity.QualifiedQuantity;
@@ -1453,7 +1446,6 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
 
         // 重复校验：日期 + 批次 + 检验项目 + 操作人 → 重复
         var errors = new List<string>();
-        var activeEmployees = await _operatorNameValidator.LoadActiveAsync();
         var seenKeys = new HashSet<string>(); // 本次提交内去重（成品检验）
         var pendingProcessKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase); // 本次提交内去重（过程检验：批次|模式|工段）
 
@@ -1524,11 +1516,6 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             // 检验支数强制必填（2026-12-14 用户拍板）
             if (!request.Quantity.HasValue)
                 errors.Add($"第{i + 1}行：检验支数不能为空");
-
-            // 操作人实名校验（非空才校验，逐行收集进 errors 末尾汇总抛）
-            var unmatched = OperatorNameHelper.FindUnmatched(activeEmployees, request.Inspector);
-            if (unmatched.Count > 0)
-                errors.Add($"第{i + 1}行：操作人「{string.Join("、", unmatched)}」不在启用员工表中，请选择有效操作人");
 
             var existing = existingByBatch.GetValueOrDefault(batchId, new List<QualityInspectionRecord>());
 

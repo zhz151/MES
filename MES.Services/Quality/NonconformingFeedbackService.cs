@@ -24,7 +24,6 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
     private readonly IAttachmentStorage _storage;
     private readonly IProcessDefinitionService _processDefinitionService;
     private readonly ISectionNameDisplayService _sectionNameDisplayService;
-    private readonly IOperatorNameValidator _operatorNameValidator;
     private readonly IConfigParameterService? _configService;
     private readonly Dictionary<string, Dictionary<string, decimal>> _configMaps = new(StringComparer.OrdinalIgnoreCase);
 
@@ -34,7 +33,6 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
         IAttachmentStorage storage,
         IProcessDefinitionService processDefinitionService,
         ISectionNameDisplayService sectionNameDisplayService,
-        IOperatorNameValidator operatorNameValidator,
         IConfigParameterService? configService = null)
     {
         _context = context;
@@ -42,7 +40,6 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
         _storage = storage;
         _processDefinitionService = processDefinitionService;
         _sectionNameDisplayService = sectionNameDisplayService;
-        _operatorNameValidator = operatorNameValidator;
         _configService = configService;
     }
 
@@ -141,8 +138,6 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
         // 留在 DTO 上会在补值之前被 [ApiController] 模型校验拦下（2026-09-14 事故：扫码提交报「反馈人不能为空」）。
         if (string.IsNullOrWhiteSpace(request.Reporter))
             throw new BusinessException("反馈人不能为空");
-        // 反馈人实名：必须命中启用员工表（与巡检人同口径）
-        await _operatorNameValidator.EnsureValidOrThrowAsync(request.Reporter, roleLabel: "反馈人");
         if (string.IsNullOrWhiteSpace(request.ProblemDescription))
             throw new BusinessException("问题描述不能为空");
 
@@ -212,8 +207,15 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
         var pgId = ResolveProcessGroupId(request.ProcessGroupId, processName, manufacturingSpec, processGroups);
         var seqNum = ResolveSequenceNumber(request.SequenceNumber, sectionName, pgId, processGroups);
 
+        // 反馈人必填（挡空值）：null = 不修改，传空白拒绝；按最终生效值（新传入值 ?? 库值）判定
+        if (request.Reporter != null && string.IsNullOrWhiteSpace(request.Reporter))
+            throw new BusinessException("反馈人不能为空");
+        var effectiveReporter = string.IsNullOrWhiteSpace(request.Reporter) ? entity.Reporter : request.Reporter;
+        if (string.IsNullOrWhiteSpace(effectiveReporter))
+            throw new BusinessException("反馈人不能为空");
+
         entity.ReportDate = request.ReportDate;
-        entity.Reporter = string.IsNullOrWhiteSpace(request.Reporter) ? entity.Reporter : request.Reporter;
+        entity.Reporter = effectiveReporter;
         entity.ProductionBatchId = batch.Id;
         entity.ProductionBatchNo = batch.ProductionBatchNo;
         entity.WorkOrderNo = batch.WorkOrderNo;

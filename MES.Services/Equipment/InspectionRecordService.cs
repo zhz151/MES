@@ -245,6 +245,10 @@ public class InspectionRecordService : IInspectionRecordService
             .FirstOrDefaultAsync(e => e.Id == request.EquipmentId);
         if (equipment == null) throw new BusinessException("设备不存在");
 
+        // 点检人必填（挡空值）
+        if (string.IsNullOrWhiteSpace(request.Inspector))
+            throw new BusinessException("点检人不能为空");
+
         var recordNo = await GenerateRecordNoAsync(NumberingRuleKeys.EquipmentInspection);
 
         var entity = new InspectionRecord
@@ -288,6 +292,13 @@ public class InspectionRecordService : IInspectionRecordService
         var entity = await _context.InspectionRecords
             .FirstOrDefaultAsync(r => r.Id == id);
         if (entity == null) throw new BusinessException("点检记录不存在");
+
+        // 点检人必填（挡空值）：null = 不修改，传空白拒绝；按最终生效值（新传入值 ?? 库值）判定
+        if (request.Inspector != null && string.IsNullOrWhiteSpace(request.Inspector))
+            throw new BusinessException("点检人不能为空");
+        var effectiveInspector = request.Inspector ?? entity.Inspector;
+        if (string.IsNullOrWhiteSpace(effectiveInspector))
+            throw new BusinessException("点检人不能为空");
 
         entity.ActualDate = request.ActualDate ?? entity.ActualDate;
         if (request.Inspector != null) entity.Inspector = request.Inspector;

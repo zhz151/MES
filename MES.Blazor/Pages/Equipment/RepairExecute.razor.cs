@@ -3,6 +3,7 @@ using Microsoft.JSInterop;
 using MES.Blazor.Helpers;
 using MES.Blazor.Services;
 using MES.Blazor.Shared;
+using MES.Core.DTOs.Configuration;
 using MES.Core.DTOs.Equipment;
 using MES.Core.DTOs.Infrastructure;
 using MES.Core.Enums;
@@ -48,8 +49,9 @@ public partial class RepairExecute : IDisposable
     // 当前登录人
     private string _loginPerson = string.Empty;
 
-    // 全员候选「姓名(工号)」
+    // 全员候选「姓名(工号)」与启用员工对象（多选手输组件用）
     private List<string> _employeeOptions = new();
+    private List<EmployeeDto> _employees = new();
 
     // ===== 设备二维码损坏：按「区域 + 设备名称」选择 =====
     private bool _showEquipmentPicker;
@@ -106,7 +108,9 @@ public partial class RepairExecute : IDisposable
     private async Task LoadEmployeesAsync()
     {
         var response = await EmployeeService.GetAllActiveAsync();
-        _employeeOptions = (response?.Data ?? new())
+        var data = response?.Data ?? new();
+        _employees = data.Where(e => !string.IsNullOrWhiteSpace(e.Name)).ToList();
+        _employeeOptions = data
             .Where(e => !string.IsNullOrWhiteSpace(e.Name))
             .Select(e => $"{e.Name}({e.Code})")
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -129,18 +133,7 @@ public partial class RepairExecute : IDisposable
             string.Equals(GetNamePart(o), name.Trim(), StringComparison.OrdinalIgnoreCase));
     }
 
-    private Task<IEnumerable<string>> SearchEmployeeAsync(string value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-            return Task.FromResult<IEnumerable<string>>(_employeeOptions.Take(50));
-
-        var v = value.Trim();
-        var list = _employeeOptions
-            .Where(o => o.Contains(v, StringComparison.OrdinalIgnoreCase))
-            .Take(50)
-            .ToList();
-        return Task.FromResult<IEnumerable<string>>(list);
-    }
+    // ==================== 维修完成：默认维修人 ====================
 
     // ==================== 扫码 / 设备解析 ====================
 
@@ -452,22 +445,6 @@ public partial class RepairExecute : IDisposable
         // 维修人默认 = 扫码登录人（解析不到时回退接单人）
         var defaultPerson = MatchEmployeeOption(_loginPerson) ?? MatchEmployeeOption(order.AcceptPerson);
         _repairPersons = defaultPerson != null ? new List<string> { defaultPerson } : new List<string>();
-    }
-
-    private void OnRepairPersonsChanged(IEnumerable<string>? values)
-    {
-        _repairPersons = values?.ToList() ?? new List<string>();
-    }
-
-    private List<string> GetRepairPersonOptions()
-    {
-        var options = new List<string>(_employeeOptions);
-        foreach (var p in _repairPersons)
-        {
-            if (!options.Contains(p, StringComparer.OrdinalIgnoreCase))
-                options.Add(p);
-        }
-        return options;
     }
 
     private async Task SubmitCompleteAsync()

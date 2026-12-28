@@ -1,3 +1,5 @@
+using MES.Core.Enums;
+
 namespace MES.Core.DTOs.Configuration;
 
 /// <summary>
@@ -13,6 +15,13 @@ public class NumberingRuleConfigDto
     public string PrefixDateSeparator { get; set; } = "";
     public string SeqSeparator { get; set; } = "";
     public int SeqDigits { get; set; }
+
+    /// <summary>编号方式：只读=系统生成不可改；编辑=新建时可手工录入自由文本编号</summary>
+    public NumberingEditMode EditMode { get; set; } = NumberingEditMode.ReadOnly;
+
+    /// <summary>该规则是否允许切换编号方式（仅销售订单/生产批号白名单，其余固定只读）</summary>
+    public bool SupportsEditMode { get; set; }
+
     public int DisplayOrder { get; set; }
     public string? Remark { get; set; }
 
@@ -34,5 +43,9 @@ public class NumberingRuleConfigSaveRequest
     public string PrefixDateSeparator { get; set; } = "";
     public string SeqSeparator { get; set; } = "";
     public int SeqDigits { get; set; } = 3;
+
+    /// <summary>编号方式（仅白名单规则可传 Editable，其余规则传 Editable 会被拒绝）</summary>
+    public NumberingEditMode EditMode { get; set; } = NumberingEditMode.ReadOnly;
+
     public string? Remark { get; set; }
 }

@@ -24,18 +24,16 @@ public class PicklingService : IPicklingService
     private readonly IProductionRecordService _productionRecordService;
     private readonly ISectionNameDisplayService _sectionNameDisplay;
     private readonly IProcessDefinitionService _processDefService;
-    private readonly IOperatorNameValidator _operatorNameValidator;
 
     public PicklingService(AppDbContext context, IMemoryCache cache,
         IProductionRecordService productionRecordService, ISectionNameDisplayService sectionNameDisplay,
-        IProcessDefinitionService processDefService, IOperatorNameValidator operatorNameValidator)
+        IProcessDefinitionService processDefService)
     {
         _context = context;
         _cache = cache;
         _productionRecordService = productionRecordService;
         _sectionNameDisplay = sectionNameDisplay;
         _processDefService = processDefService;
-        _operatorNameValidator = operatorNameValidator;
     }
 
     /// <summary>酸洗类记录的工段范围（去油 / 酸洗）</summary>
@@ -387,8 +385,9 @@ public class PicklingService : IPicklingService
         // 生产模式列表用于计算产类（复用前面已加载的 batchPgs）
         var pgList = batchPgs;
 
-        // 操作人强制实名：非空才校验，未命中启用员工表即拒绝
-        await _operatorNameValidator.EnsureValidOrThrowAsync(request.Operator);
+        // 操作人必填（挡空值）
+        if (string.IsNullOrWhiteSpace(request.Operator))
+            throw new BusinessException("操作人不能为空");
 
         var entity = new ProductionRecord
         {
@@ -527,9 +526,6 @@ public class PicklingService : IPicklingService
         // 报错文案取配置表显示名（含不在 SectionKeys 内的自定义工段）
         var sectionNameMap = await _sectionNameDisplay.GetSectionNameMapAsync();
 
-        // 操作人强制实名：预加载启用员工快照，逐行校验
-        var activeEmployees = await _operatorNameValidator.LoadActiveAsync();
-
         // 收集本次提交中的变形三工段记录
         var pendingDeformation = new HashSet<(int batchId, int pgId, string sectionName)>();
         foreach (var request in requests)
@@ -558,10 +554,9 @@ public class PicklingService : IPicklingService
                 continue;
             }
 
-            // 操作人强制实名：非空才校验，未命中启用员工表收集进 errors
-            var opUnmatched = OperatorNameHelper.FindUnmatched(activeEmployees, request.Operator);
-            if (opUnmatched.Count > 0)
-                errors.Add($"第{i + 1}行：操作人「{string.Join("、", opUnmatched)}」不在启用员工表中，请选择有效操作人");
+            // 操作人必填（挡空值）
+            if (string.IsNullOrWhiteSpace(request.Operator))
+                errors.Add($"第{i + 1}行：操作人不能为空");
 
             if (!batches.TryGetValue(request.ProductionBatchNo, out var batch))
             {
@@ -727,8 +722,12 @@ public class PicklingService : IPicklingService
             .FirstOrDefaultAsync()
             ?? throw new BusinessException($"入缸记录不存在: {id}");
 
-        // 操作人强制实名：非空才校验（只校验新传入值）
-        await _operatorNameValidator.EnsureValidOrThrowAsync(request.Operator);
+        // 操作人必填（挡空值）：null = 不修改，传空白拒绝；按最终生效值（新传入值 ?? 库值）判定
+        if (request.Operator != null && string.IsNullOrWhiteSpace(request.Operator))
+            throw new BusinessException("操作人不能为空");
+        var effectiveOperator = request.Operator ?? entity.Operator;
+        if (string.IsNullOrWhiteSpace(effectiveOperator))
+            throw new BusinessException("操作人不能为空");
 
         if (request.InDate.HasValue)
             entity.ExecDate = request.InDate.Value;
@@ -1019,10 +1018,9 @@ public class PicklingService : IPicklingService
         if (entity.CompletedDate != null)
             throw new BusinessException("该入缸记录已完工，不能重复完工");
 
-        // 出缸操作人必填且实名（不得沿用入缸操作人，避免把入缸人员静默登记为出缸人员）
+        // 出缸操作人必填（不得沿用入缸操作人，避免把入缸人员静默登记为出缸人员）
         if (string.IsNullOrWhiteSpace(request.Operator))
             throw new BusinessException("出缸操作人不能为空");
-        await _operatorNameValidator.EnsureValidOrThrowAsync(request.Operator);
 
         // 入缸-出缸 1:1：出缸只补完工列，数量/重量/设备等继续沿用同一行（不另存快照）
         entity.CompletedDate = request.CompleteDate;
@@ -1068,10 +1066,9 @@ public class PicklingService : IPicklingService
             .FirstOrDefaultAsync()
             ?? throw new BusinessException($"完工记录不存在: {id}");
 
-        // 出缸操作人必填且实名，不允许更新时清空
+        // 出缸操作人必填，不允许更新时清空
         if (string.IsNullOrWhiteSpace(request.Operator))
             throw new BusinessException("出缸操作人不能为空");
-        await _operatorNameValidator.EnsureValidOrThrowAsync(request.Operator);
 
         if (request.CompleteDate.HasValue)
             entity.CompletedDate = request.CompleteDate.Value;

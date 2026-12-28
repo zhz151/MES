@@ -9,6 +9,7 @@ using MES.Blazor.Services;
 using MES.Blazor.Shared;
 using MES.Core.Constants;
 using MES.Core.Models;
+using MES.Core.DTOs.Configuration;
 using MES.Core.DTOs.Equipment;
 using MES.Core.DTOs.Shared;
 using MES.Core.Enums;
@@ -189,45 +190,8 @@ public partial class RepairOrders
 
     // ========== 多值串辅助（维修人 = 「姓名(工号)」以「、」拼接） ==========
 
-    private static List<string> SplitPersons(string? text) =>
-        string.IsNullOrWhiteSpace(text)
-            ? new List<string>()
-            : text.Split(new[] { ',', '，', '、', ';', '；' },
-                    StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
-
-    private static string? JoinPersons(IEnumerable<string>? values)
-    {
-        var list = values?
-            .Where(v => !string.IsNullOrWhiteSpace(v))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        return list == null || list.Count == 0 ? null : string.Join("、", list);
-    }
-
-    /// <summary>维修人候选：全员员工名单 + 当前已选</summary>
-    private List<string> GetPersonOptions(string? current)
-    {
-        var opts = new List<string>(_personOptions);
-        foreach (var p in SplitPersons(current))
-        {
-            if (!opts.Contains(p, StringComparer.OrdinalIgnoreCase))
-                opts.Add(p);
-        }
-        return opts;
-    }
-
-    /// <summary>单人候选：全员员工名单 + 当前值（保留历史自由录入值）</summary>
-    private List<string> GetSinglePersonOptions(string? current)
-    {
-        var opts = new List<string>(_personOptions);
-        if (!string.IsNullOrWhiteSpace(current) && !opts.Contains(current, StringComparer.OrdinalIgnoreCase))
-            opts.Add(current);
-        return opts;
-    }
-
     private List<string> _personOptions = new();
+    private List<EmployeeDto> _employeeList = new();
 
     private async Task LoadPersonOptionsAsync()
     {
@@ -235,12 +199,17 @@ public partial class RepairOrders
         {
             var r = await EmployeeService.GetAllActiveAsync();
             if (r.Success && r.Data != null)
+            {
+                _employeeList = r.Data
+                    .Where(e => !string.IsNullOrWhiteSpace(e.Name))
+                    .ToList();
                 _personOptions = r.Data
                     .Where(e => !string.IsNullOrWhiteSpace(e.Name))
                     .OrderBy(e => e.Code, StringComparer.OrdinalIgnoreCase)
                     .Select(e => $"{e.Name}({e.Code})")
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .ToList();
+            }
         }
         catch (Exception ex)
         {
@@ -627,27 +596,11 @@ public partial class RepairOrders
                 builder.CloseComponent();
                 break;
             case "ReportPerson":
-                // 报修人：员工下拉
-                builder.OpenComponent<MudSelect<string?>>(0);
-                builder.AddAttribute(1, "Dense", true);
-                builder.AddAttribute(2, "Variant", Variant.Outlined);
-                builder.AddAttribute(3, "Size", Size.Small);
-                builder.AddAttribute(4, "Value", string.IsNullOrEmpty(cache.ReportPerson) ? null : cache.ReportPerson);
-                builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.ReportPerson = v ?? string.Empty));
-                builder.AddAttribute(6, "ChildContent", (RenderFragment)(cb =>
-                {
-                    cb.OpenComponent<MudSelectItem<string?>>(0);
-                    cb.AddAttribute(1, "Value", (string?)null);
-                    cb.AddAttribute(2, "ChildContent", (RenderFragment)(b => b.AddContent(0, "（请选择）")));
-                    cb.CloseComponent();
-                    foreach (var opt in GetSinglePersonOptions(cache.ReportPerson))
-                    {
-                        cb.OpenComponent<MudSelectItem<string?>>(0);
-                        cb.AddAttribute(1, "Value", opt);
-                        cb.AddAttribute(2, "ChildContent", (RenderFragment)(b => b.AddContent(0, opt)));
-                        cb.CloseComponent();
-                    }
-                }));
+                // 报修人：全员启用员工模糊搜索 + 允许手输
+                builder.OpenComponent<PersonAutocomplete>(0);
+                builder.AddAttribute(1, "Value", string.IsNullOrEmpty(cache.ReportPerson) ? null : cache.ReportPerson);
+                builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.ReportPerson = v ?? string.Empty));
+                builder.AddAttribute(3, "AllOptions", _personOptions);
                 builder.CloseComponent();
                 break;
             case "ReportTime":
@@ -661,51 +614,19 @@ public partial class RepairOrders
                 builder.CloseComponent();
                 break;
             case "AcceptPerson":
-                // 接单人：员工下拉
-                builder.OpenComponent<MudSelect<string?>>(0);
-                builder.AddAttribute(1, "Dense", true);
-                builder.AddAttribute(2, "Variant", Variant.Outlined);
-                builder.AddAttribute(3, "Size", Size.Small);
-                builder.AddAttribute(4, "Value", string.IsNullOrEmpty(cache.AcceptPerson) ? null : cache.AcceptPerson);
-                builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.AcceptPerson = v));
-                builder.AddAttribute(6, "ChildContent", (RenderFragment)(cb =>
-                {
-                    cb.OpenComponent<MudSelectItem<string?>>(0);
-                    cb.AddAttribute(1, "Value", (string?)null);
-                    cb.AddAttribute(2, "ChildContent", (RenderFragment)(b => b.AddContent(0, "（请选择）")));
-                    cb.CloseComponent();
-                    foreach (var opt in GetSinglePersonOptions(cache.AcceptPerson))
-                    {
-                        cb.OpenComponent<MudSelectItem<string?>>(0);
-                        cb.AddAttribute(1, "Value", opt);
-                        cb.AddAttribute(2, "ChildContent", (RenderFragment)(b => b.AddContent(0, opt)));
-                        cb.CloseComponent();
-                    }
-                }));
+                // 接单人：全员启用员工模糊搜索 + 允许手输
+                builder.OpenComponent<PersonAutocomplete>(0);
+                builder.AddAttribute(1, "Value", string.IsNullOrEmpty(cache.AcceptPerson) ? null : cache.AcceptPerson);
+                builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.AcceptPerson = v));
+                builder.AddAttribute(3, "AllOptions", _personOptions);
                 builder.CloseComponent();
                 break;
             case "RepairPerson":
-                // 维修人：多选（勾选多人，存「姓名(工号)」以「、」拼接）
-                builder.OpenComponent<MudSelect<string>>(0);
-                builder.AddAttribute(1, "Dense", true);
-                builder.AddAttribute(2, "Variant", Variant.Outlined);
-                builder.AddAttribute(3, "Size", Size.Small);
-                builder.AddAttribute(4, "MultiSelection", true);
-                builder.AddAttribute(5, "SelectedValues", SplitPersons(cache.RepairPerson));
-                builder.AddAttribute(6, "SelectedValuesChanged", EventCallback.Factory.Create<IEnumerable<string>>(this, v => cache.RepairPerson = JoinPersons(v)));
-                builder.AddAttribute(7, "ToStringFunc", (Func<string, string>)(s => s));
-                builder.AddAttribute(8, "MultiSelectionDelimiter", "、");
-                builder.AddAttribute(9, "PopoverClass", "operator-select-popover");
-                builder.AddAttribute(10, "ChildContent", (RenderFragment)(cb =>
-                {
-                    foreach (var opt in GetPersonOptions(cache.RepairPerson))
-                    {
-                        cb.OpenComponent<MudSelectItem<string>>(0);
-                        cb.AddAttribute(1, "Value", opt);
-                        cb.AddAttribute(2, "ChildContent", (RenderFragment)(b => b.AddContent(0, opt)));
-                        cb.CloseComponent();
-                    }
-                }));
+                // 维修人：多选（全员模糊搜索 + 手输，存「姓名(工号)」以「、」拼接）
+                builder.OpenComponent<OperatorMultiAutocomplete>(0);
+                builder.AddAttribute(1, "Value", cache.RepairPerson);
+                builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.RepairPerson = v));
+                builder.AddAttribute(3, "AllEmployees", _employeeList);
                 builder.CloseComponent();
                 break;
             case "RepairStartTime":

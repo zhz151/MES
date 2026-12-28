@@ -1,4 +1,5 @@
 using System.Globalization;
+using MES.Core.Enums;
 
 namespace MES.Core.Constants;
 
@@ -18,6 +19,9 @@ public sealed class NumberingRuleDefinition
     public int SeqDigits { get; init; } = 3;
     public int DisplayOrder { get; init; }
     public string? Remark { get; init; }
+
+    /// <summary>编号方式：只读=系统生成不可改；编辑=新建时可手工录入（仅白名单规则可设）</summary>
+    public NumberingEditMode EditMode { get; init; } = NumberingEditMode.ReadOnly;
 
     /// <summary>编号字段的数据库列宽上限（校验拼装后长度，避免落库截断）</summary>
     public int MaxLength { get; init; } = 50;
@@ -66,6 +70,19 @@ public static class NumberingRuleKeys
 
     /// <summary>可选分隔符白名单（含空串）</summary>
     public static readonly string[] AllowedSeparators = ["", "-", "_", "/"];
+
+    /// <summary>
+    /// 允许设为「编辑（新建时可手工录号）」的规则白名单：仅销售订单 + 生产批号（补账需求）。
+    /// 其余规则固定只读。
+    /// </summary>
+    public static readonly string[] ManualEditableKeys = [SalesOrder, BatchNo];
+
+    /// <summary>手工录入单号的列宽上限（与 SalesOrder.OrderNumber / ProductionBatch.ProductionBatchNo 列宽一致）</summary>
+    public const int ManualNumberMaxLength = 50;
+
+    /// <summary>该规则是否允许设为「编辑」（新建时可手工录号）</summary>
+    public static bool IsManualEditable(string? ruleKey)
+        => ruleKey != null && ManualEditableKeys.Contains(ruleKey, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>17 条默认编号规则（新建表回填 / 无行兜底 / 种子统一数据源）</summary>
     public static readonly IReadOnlyList<NumberingRuleDefinition> Defaults = new NumberingRuleDefinition[]

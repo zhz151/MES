@@ -35,7 +35,8 @@ public class OrderServiceTests : TestBase
 
     private OrderService CreateService(AppDbContext ctx, INotificationService? notificationMock = null,
         Mock<IWorkOrderExecutionService>? woExecMock = null,
-        Mock<IWorkOrderListSummaryRefreshService>? listSummaryMock = null)
+        Mock<IWorkOrderListSummaryRefreshService>? listSummaryMock = null,
+        INumberingRuleConfigService? numberingRuleService = null)
     {
         var loggerMock = new Mock<ILogger<OrderService>>();
         notificationMock ??= Mock.Of<INotificationService>();
@@ -53,7 +54,8 @@ public class OrderServiceTests : TestBase
 
         return new OrderService(ctx, loggerMock.Object, notificationMock, configMock.Object,
             new Mock<IOperationLogService>().Object, new MemoryCache(new MemoryCacheOptions()),
-            workOrderService: null, listSummaryService: listSummaryMock.Object, scopeFactory: scopeFactory);
+            workOrderService: null, listSummaryService: listSummaryMock.Object, scopeFactory: scopeFactory,
+            numberingRuleService: numberingRuleService);
     }
 
     [Fact]
@@ -480,7 +482,7 @@ public class OrderServiceTests : TestBase
     }
 
     [Fact]
-    public async Task SaveAllAsync_订单号变更_项次与技术要求冗余订单号同步()
+    public async Task SaveAllAsync_订单号变更_拒绝编辑改号()
     {
         var ctx = CreateDbContext();
         var cust = await SeedCustomerAsync(ctx);
@@ -490,31 +492,21 @@ public class OrderServiceTests : TestBase
 
         var order = await svc.CreateAsync(CreateSampleOrderRequest(cust.Id, gm.StandardGrade));
         var detail0 = await svc.GetByIdAsync(order.Id);
-        var itemId = detail0.Items[0].Id;
-        ctx.ProductRequirements.Add(new ProductRequirement
-        {
-            OrderItemId = itemId,
-            OrderNo = order.OrderNumber,
-            ItemSequence = 1
-        });
-        await ctx.SaveChangesAsync();
 
-        await svc.SaveAllAsync(order.Id, new SaveAllOrderRequest
+        var act = () => svc.SaveAllAsync(order.Id, new SaveAllOrderRequest
         {
             RowVersion = detail0.RowVersion,
             OrderNumber = "ORD-RENAMED-001"
         });
 
-        var item = await ctx.OrderItems.AsNoTracking().SingleAsync(oi => oi.Id == itemId);
-        item.OrderNumber.Should().Be("ORD-RENAMED-001");
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("订单号仅允许在新建时录入，编辑时不可修改");
 
-        var requirement = await ctx.ProductRequirements.AsNoTracking()
-            .SingleAsync(pr => pr.OrderItemId == itemId);
-        requirement.OrderNo.Should().Be("ORD-RENAMED-001");
+        var after = await ctx.SalesOrders.AsNoTracking().SingleAsync(so => so.Id == order.Id);
+        after.OrderNumber.Should().Be(order.OrderNumber);
     }
 
     [Fact]
-    public async Task UpdateAsync_订单号变更_项次与技术要求冗余订单号同步()
+    public async Task UpdateAsync_订单号变更_拒绝编辑改号()
     {
         var ctx = CreateDbContext();
         var cust = await SeedCustomerAsync(ctx);
@@ -523,27 +515,131 @@ public class OrderServiceTests : TestBase
         var svc = CreateService(ctx);
 
         var order = await svc.CreateAsync(CreateSampleOrderRequest(cust.Id, gm.StandardGrade));
-        var item = await ctx.OrderItems.AsNoTracking().SingleAsync(oi => oi.SalesOrderId == order.Id);
-        ctx.ProductRequirements.Add(new ProductRequirement
-        {
-            OrderItemId = item.Id,
-            OrderNo = order.OrderNumber,
-            ItemSequence = item.Sequence
-        });
-        await ctx.SaveChangesAsync();
 
-        await svc.UpdateAsync(order.Id, new UpdateSalesOrderRequest
+        var act = () => svc.UpdateAsync(order.Id, new UpdateSalesOrderRequest
         {
             OrderNumber = "ORD-RENAMED-002",
             RowVersion = new byte[8]
         });
 
-        var itemAfter = await ctx.OrderItems.AsNoTracking().SingleAsync(oi => oi.Id == item.Id);
-        itemAfter.OrderNumber.Should().Be("ORD-RENAMED-002");
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("订单号仅允许在新建时录入，编辑时不可修改");
 
-        var requirement = await ctx.ProductRequirements.AsNoTracking()
-            .SingleAsync(pr => pr.OrderItemId == item.Id);
-        requirement.OrderNo.Should().Be("ORD-RENAMED-002");
+        var after = await ctx.SalesOrders.AsNoTracking().SingleAsync(so => so.Id == order.Id);
+        after.OrderNumber.Should().Be(order.OrderNumber);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_传入与库内一致订单号_允许保存()
+    {
+        var ctx = CreateDbContext();
+        var cust = await SeedCustomerAsync(ctx);
+        await SeedRegisterAsync(ctx);
+        var gm = await SeedGradeMappingAsync(ctx);
+        var svc = CreateService(ctx);
+
+        var order = await svc.CreateAsync(CreateSampleOrderRequest(cust.Id, gm.StandardGrade));
+
+        var updated = await svc.UpdateAsync(order.Id, new UpdateSalesOrderRequest
+        {
+            OrderNumber = order.OrderNumber,
+            Status = SalesOrderStatus.Confirmed,
+            RowVersion = new byte[8]
+        });
+
+        updated.OrderNumber.Should().Be(order.OrderNumber);
+        updated.Status.Should().Be(SalesOrderStatus.Confirmed);
+    }
+
+    // ========== 新建手工录号（编号规则「编辑」档） ==========
+
+    private static async Task EnableSalesOrderEditableAsync(AppDbContext ctx)
+    {
+        var numberingSvc = new MES.Services.Configuration.NumberingRuleConfigService(ctx);
+        await numberingSvc.SaveAsync(new MES.Core.DTOs.Configuration.NumberingRuleConfigSaveRequest
+        {
+            RuleKey = NumberingRuleKeys.SalesOrder,
+            Prefix = "A",
+            DateFormat = "yyMM",
+            SeqDigits = 3,
+            EditMode = NumberingEditMode.Editable,
+        });
+    }
+
+    [Fact]
+    public async Task CreateAsync_编号方式为编辑_手工订单号生效且项次冗余同步()
+    {
+        var ctx = CreateDbContext();
+        var cust = await SeedCustomerAsync(ctx);
+        await SeedRegisterAsync(ctx);
+        var gm = await SeedGradeMappingAsync(ctx);
+        await EnableSalesOrderEditableAsync(ctx);
+        var numberingSvc = new MES.Services.Configuration.NumberingRuleConfigService(ctx);
+        var svc = CreateService(ctx, numberingRuleService: numberingSvc);
+
+        var request = CreateSampleOrderRequest(cust.Id, gm.StandardGrade);
+        request.OrderNumber = "  补账-2026#001  ";
+        var created = await svc.CreateAsync(request);
+
+        created.OrderNumber.Should().Be("补账-2026#001");
+        var item = await ctx.OrderItems.AsNoTracking().SingleAsync(oi => oi.SalesOrderId == created.Id);
+        item.OrderNumber.Should().Be("补账-2026#001");
+    }
+
+    [Fact]
+    public async Task CreateAsync_编号方式为只读_手工订单号被拒()
+    {
+        var ctx = CreateDbContext();
+        var cust = await SeedCustomerAsync(ctx);
+        var gm = await SeedGradeMappingAsync(ctx);
+        var svc = CreateService(ctx);
+
+        var request = CreateSampleOrderRequest(cust.Id, gm.StandardGrade);
+        request.OrderNumber = "MANUAL-001";
+
+        var act = () => svc.CreateAsync(request);
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*只读*");
+        (await ctx.SalesOrders.CountAsync()).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task CreateAsync_编号方式为编辑_手工订单号重复被拒()
+    {
+        var ctx = CreateDbContext();
+        var cust = await SeedCustomerAsync(ctx);
+        await SeedRegisterAsync(ctx);
+        var gm = await SeedGradeMappingAsync(ctx);
+        await EnableSalesOrderEditableAsync(ctx);
+        var numberingSvc = new MES.Services.Configuration.NumberingRuleConfigService(ctx);
+        var svc = CreateService(ctx, numberingRuleService: numberingSvc);
+
+        var first = CreateSampleOrderRequest(cust.Id, gm.StandardGrade);
+        first.OrderNumber = "MANUAL-DUP";
+        await svc.CreateAsync(first);
+
+        var second = CreateSampleOrderRequest(cust.Id, gm.StandardGrade);
+        second.OrderNumber = "MANUAL-DUP";
+        var act = () => svc.CreateAsync(second);
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*已存在*");
+    }
+
+    [Fact]
+    public async Task CreateAsync_编号方式为编辑_留空仍按规则自动生成()
+    {
+        var ctx = CreateDbContext();
+        var cust = await SeedCustomerAsync(ctx);
+        await SeedRegisterAsync(ctx);
+        var gm = await SeedGradeMappingAsync(ctx);
+        await EnableSalesOrderEditableAsync(ctx);
+        var numberingSvc = new MES.Services.Configuration.NumberingRuleConfigService(ctx);
+        var svc = CreateService(ctx, numberingRuleService: numberingSvc);
+
+        var request = CreateSampleOrderRequest(cust.Id, gm.StandardGrade);
+        request.OrderNumber = "   ";
+        var created = await svc.CreateAsync(request);
+
+        created.OrderNumber.Should().MatchRegex(@"^A\d{4}001$");
     }
 
     [Fact]

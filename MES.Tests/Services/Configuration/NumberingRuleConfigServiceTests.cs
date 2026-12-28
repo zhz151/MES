@@ -2,6 +2,7 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using MES.Core.Constants;
 using MES.Core.DTOs.Configuration;
+using MES.Core.Enums;
 using MES.Core.Exceptions;
 using MES.Data;
 using MES.Data.Entities.Configuration;
@@ -20,7 +21,7 @@ public class NumberingRuleConfigServiceTests : TestBase
 
     private static NumberingRuleConfigSaveRequest Request(string ruleKey, string prefix,
         string dateFormat = "", string prefixDateSep = "", string seqSep = "", int seqDigits = 3,
-        string? remark = null)
+        string? remark = null, NumberingEditMode editMode = NumberingEditMode.ReadOnly)
         => new()
         {
             RuleKey = ruleKey,
@@ -30,6 +31,7 @@ public class NumberingRuleConfigServiceTests : TestBase
             SeqSeparator = seqSep,
             SeqDigits = seqDigits,
             Remark = remark,
+            EditMode = editMode,
         };
 
     [Fact]
@@ -232,5 +234,110 @@ public class NumberingRuleConfigServiceTests : TestBase
         }
 
         (await ctx.NumberingRuleConfigs.CountAsync()).Should().Be(17);
+    }
+
+    // ========== 编号方式（只读/编辑） ==========
+
+    [Fact]
+    public async Task GetAllAsync_默认编号方式全为只读_仅销售订单与生产批号支持编辑()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var rows = await svc.GetAllAsync();
+
+        rows.Should().OnlyContain(r => r.EditMode == NumberingEditMode.ReadOnly);
+        rows.Where(r => r.SupportsEditMode).Select(r => r.RuleKey)
+            .Should().BeEquivalentTo(new[] { NumberingRuleKeys.SalesOrder, NumberingRuleKeys.BatchNo });
+    }
+
+    [Fact]
+    public async Task SaveAsync_白名单规则设为编辑_落库并在GetRuleAsync与GetAllAsync生效()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var dto = await svc.SaveAsync(Request(NumberingRuleKeys.BatchNo, "",
+            dateFormat: "yyMM", seqSep: "-", seqDigits: 4, editMode: NumberingEditMode.Editable));
+
+        dto.EditMode.Should().Be(NumberingEditMode.Editable);
+        dto.SupportsEditMode.Should().BeTrue();
+
+        var rule = await svc.GetRuleAsync(NumberingRuleKeys.BatchNo);
+        rule.EditMode.Should().Be(NumberingEditMode.Editable);
+
+        var all = await svc.GetAllAsync();
+        all.Single(r => r.RuleKey == NumberingRuleKeys.BatchNo).EditMode.Should().Be(NumberingEditMode.Editable);
+    }
+
+    [Fact]
+    public async Task SaveAsync_非白名单规则设为编辑_抛业务异常()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var act = async () => await svc.SaveAsync(Request(NumberingRuleKeys.PurchaseOrder, "CG",
+            dateFormat: "yyMMdd", seqDigits: 3, editMode: NumberingEditMode.Editable));
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*不支持设为编辑*");
+        (await ctx.NumberingRuleConfigs.CountAsync()).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task SaveAsync_编号方式无效值_抛业务异常()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var act = async () => await svc.SaveAsync(Request(NumberingRuleKeys.SalesOrder, "A",
+            dateFormat: "yyMM", seqDigits: 3, editMode: (NumberingEditMode)99));
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*编号方式无效*");
+        (await ctx.NumberingRuleConfigs.CountAsync()).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task GetEditModesAsync_返回17条有效编号方式_默认只读()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var map = await svc.GetEditModesAsync();
+
+        map.Should().HaveCount(NumberingRuleKeys.Defaults.Count);
+        map.Values.Should().OnlyContain(m => m == NumberingEditMode.ReadOnly);
+    }
+
+    [Fact]
+    public async Task GetEditModesAsync_已保存编辑档_正确返回且非白名单脏值降级只读()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        await svc.SaveAsync(Request(NumberingRuleKeys.SalesOrder, "A",
+            dateFormat: "yyMM", seqDigits: 3, editMode: NumberingEditMode.Editable));
+        // 直插一条非白名单规则（采购订单）脏数据：编辑
+        ctx.NumberingRuleConfigs.Add(new NumberingRuleConfig
+        {
+            RuleKey = NumberingRuleKeys.PurchaseOrder,
+            DisplayName = "采购订单",
+            Prefix = "CG",
+            DateFormat = "yyMMdd",
+            PrefixDateSeparator = "",
+            SeqSeparator = "",
+            SeqDigits = 3,
+            DisplayOrder = 2,
+            EditMode = NumberingEditMode.Editable,
+        });
+        await ctx.SaveChangesAsync();
+
+        var map = await svc.GetEditModesAsync();
+
+        map[NumberingRuleKeys.SalesOrder].Should().Be(NumberingEditMode.Editable);
+        map[NumberingRuleKeys.PurchaseOrder].Should().Be(NumberingEditMode.ReadOnly);
+        map[NumberingRuleKeys.BatchNo].Should().Be(NumberingEditMode.ReadOnly);
+
+        // GetRuleAsync 同样把非白名单脏值降级
+        (await svc.GetRuleAsync(NumberingRuleKeys.PurchaseOrder)).EditMode.Should().Be(NumberingEditMode.ReadOnly);
     }
 }

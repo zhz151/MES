@@ -2367,6 +2367,13 @@ namespace MES.Data.Migrations
                     b.Property<int>("DisplayOrder")
                         .HasColumnType("int");
 
+                    b.Property<string>("EditMode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("ReadOnly");
+
                     b.Property<string>("Prefix")
                         .IsRequired()
                         .HasMaxLength(20)

@@ -25,7 +25,6 @@ public class ColdRollDrawFirstInspectionService : IColdRollDrawFirstInspectionSe
     private readonly IAttachmentStorage _storage;
     private readonly IProcessDefinitionService _processDefinitionService;
     private readonly ISectionNameDisplayService _sectionNameDisplayService;
-    private readonly IOperatorNameValidator _operatorNameValidator;
     private readonly IConfigParameterService? _configService;
     private readonly IBatchPlanService? _batchPlanService;
     private readonly Dictionary<string, Dictionary<string, decimal>> _configMaps = new(StringComparer.OrdinalIgnoreCase);
@@ -36,7 +35,6 @@ public class ColdRollDrawFirstInspectionService : IColdRollDrawFirstInspectionSe
         IAttachmentStorage storage,
         IProcessDefinitionService processDefinitionService,
         ISectionNameDisplayService sectionNameDisplayService,
-        IOperatorNameValidator operatorNameValidator,
         IConfigParameterService? configService = null,
         IBatchPlanService? batchPlanService = null)
     {
@@ -45,7 +43,6 @@ public class ColdRollDrawFirstInspectionService : IColdRollDrawFirstInspectionSe
         _storage = storage;
         _processDefinitionService = processDefinitionService;
         _sectionNameDisplayService = sectionNameDisplayService;
-        _operatorNameValidator = operatorNameValidator;
         _configService = configService;
         _batchPlanService = batchPlanService;
     }
@@ -149,8 +146,6 @@ public class ColdRollDrawFirstInspectionService : IColdRollDrawFirstInspectionSe
         // 操作人非空校验放这里而非 DTO 的 [Required]：扫码链由 ScanQualityService 先补值再调用本方法。
         if (string.IsNullOrWhiteSpace(request.Operator))
             throw new BusinessException("操作人不能为空");
-        // 操作人实名：必须命中启用员工表（与反馈人/巡检人同口径）
-        await _operatorNameValidator.EnsureValidOrThrowAsync(request.Operator, roleLabel: "操作人");
 
         ValidateResultFields(request.AppearanceResult, request.InnerHoleResult,
             request.InspectionQuantity, request.MeetsRequirement, request.OnSiteAction);
@@ -212,10 +207,12 @@ public class ColdRollDrawFirstInspectionService : IColdRollDrawFirstInspectionSe
         var entity = await _context.ColdRollDrawFirstInspections.FindAsync(id)
             ?? throw new BusinessException("轧拉首检记录不存在");
 
-        // 操作人留空保留原值；填写则做实名校验
+        // 操作人必填（挡空值）：null = 不修改，传空白拒绝；按最终生效值（新传入值 ?? 库值）判定
+        if (request.Operator != null && string.IsNullOrWhiteSpace(request.Operator))
+            throw new BusinessException("操作人不能为空");
         var operatorName = string.IsNullOrWhiteSpace(request.Operator) ? entity.Operator : request.Operator.Trim();
-        if (!string.Equals(operatorName, entity.Operator, StringComparison.Ordinal))
-            await _operatorNameValidator.EnsureValidOrThrowAsync(operatorName, roleLabel: "操作人");
+        if (string.IsNullOrWhiteSpace(operatorName))
+            throw new BusinessException("操作人不能为空");
 
         ValidateResultFields(request.AppearanceResult, request.InnerHoleResult,
             request.InspectionQuantity, request.MeetsRequirement, request.OnSiteAction);

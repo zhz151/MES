@@ -33,7 +33,6 @@ public class BatchWeighingService : IBatchWeighingService
     private readonly IAttachmentStorage _storage;
     private readonly IProductionRecordService _productionRecordService;
     private readonly IConfigParameterService _configService;
-    private readonly IOperatorNameValidator _operatorNameValidator;
     private readonly IProcessDefinitionService? _processDefService;
     private readonly Dictionary<string, Dictionary<string, decimal>> _configMaps = new();
     private readonly ILogger<BatchWeighingService> _logger;
@@ -43,7 +42,6 @@ public class BatchWeighingService : IBatchWeighingService
         IAttachmentStorage storage,
         IProductionRecordService productionRecordService,
         IConfigParameterService configService,
-        IOperatorNameValidator operatorNameValidator,
         ILogger<BatchWeighingService> logger,
         IProcessDefinitionService? processDefService = null)
     {
@@ -51,7 +49,6 @@ public class BatchWeighingService : IBatchWeighingService
         _storage = storage;
         _productionRecordService = productionRecordService;
         _configService = configService;
-        _operatorNameValidator = operatorNameValidator;
         _logger = logger;
         _processDefService = processDefService;
     }
@@ -388,18 +385,11 @@ public class BatchWeighingService : IBatchWeighingService
                 continue;
             }
 
-            // 称重人：只校验启用员工存在性（不做职责硬校验，允许档案外自由文本）
-            if (!string.IsNullOrWhiteSpace(item.WeighMan))
+            // 称重人必填（挡空值）
+            if (string.IsNullOrWhiteSpace(item.WeighMan))
             {
-                try
-                {
-                    await _operatorNameValidator.EnsureValidOrThrowAsync(item.WeighMan, $"第{rowNo}行");
-                }
-                catch (BusinessException ex)
-                {
-                    errors.Add(ex.Message);
-                    continue;
-                }
+                errors.Add($"第{rowNo}行：称重人不能为空");
+                continue;
             }
 
             if (item.Quantity <= 0)
@@ -571,9 +561,12 @@ public class BatchWeighingService : IBatchWeighingService
             throw new BusinessException(
                 $"该批次在进入生产模式「{entity.ProcessName}」前、{weighDate:yyyy-MM-dd} 已有称重记录，同一天不能重复");
 
-        // 称重人：只校验启用员工存在性（不做职责硬校验）
-        if (!string.IsNullOrWhiteSpace(request.WeighMan))
-            await _operatorNameValidator.EnsureValidOrThrowAsync(request.WeighMan);
+        // 称重人必填（挡空值）：null = 不修改，传空白拒绝；按最终生效值（新传入值 ?? 库值）判定
+        if (request.WeighMan != null && string.IsNullOrWhiteSpace(request.WeighMan))
+            throw new BusinessException("称重人不能为空");
+        var effectiveWeighMan = request.WeighMan ?? entity.WeighMan;
+        if (string.IsNullOrWhiteSpace(effectiveWeighMan))
+            throw new BusinessException("称重人不能为空");
 
         entity.Quantity = request.Quantity;
         entity.Weight = request.Weight;

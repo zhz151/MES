@@ -4,7 +4,7 @@ using MES.Core.Helpers;
 namespace MES.Tests;
 
 /// <summary>
-/// 操作人显示串 拆分/解析/匹配/格式化 纯函数测试。
+/// 操作人显示串 拆分/解析/格式化 纯函数测试。
 /// </summary>
 public class OperatorNameHelperTests
 {
@@ -82,73 +82,4 @@ public class OperatorNameHelperTests
         OperatorNameHelper.Format("张三", "1001").Should().Be("张三(1001)");
     }
 
-    // ==================== FindUnmatched ====================
-
-    private static ActiveEmployeeSet BuildActive(
-        params (string Name, string Code)[] employees)
-    {
-        var set = new ActiveEmployeeSet();
-        foreach (var (name, code) in employees)
-        {
-            set.Names.Add(name);
-            set.ByCode[code] = name;
-        }
-        return set;
-    }
-
-    [Fact]
-    public void FindUnmatched_全部命中返回空()
-    {
-        var active = BuildActive(("张三", "1001"), ("李四", "1002"));
-        OperatorNameHelper.FindUnmatched(active, "张三(1001)、李四(1002)")
-            .Should().BeEmpty();
-    }
-
-    [Fact]
-    public void FindUnmatched_空串与纯姓名命中均通过()
-    {
-        var active = BuildActive(("张三", "1001"));
-        OperatorNameHelper.FindUnmatched(active, null).Should().BeEmpty();
-        OperatorNameHelper.FindUnmatched(active, "").Should().BeEmpty();
-        OperatorNameHelper.FindUnmatched(active, "张三").Should().BeEmpty();
-    }
-
-    [Fact]
-    public void FindUnmatched_串号被拒()
-    {
-        // 工号 1001 归属张三，李四用 1001 属于串号 → 拒绝
-        var active = BuildActive(("张三", "1001"), ("李四", "1002"));
-        OperatorNameHelper.FindUnmatched(active, "李四(1001)")
-            .Should().Equal("李四(1001)");
-    }
-
-    [Fact]
-    public void FindUnmatched_未命中员工被列出()
-    {
-        var active = BuildActive(("张三", "1001"));
-        OperatorNameHelper.FindUnmatched(active, "张三(1001)、王五(9999)、切割")
-            .Should().Equal("王五(9999)", "切割");
-    }
-
-    [Fact]
-    public void FindUnmatched_工号不存在被拒()
-    {
-        var active = BuildActive(("张三", "1001"));
-        OperatorNameHelper.FindUnmatched(active, "张三(1001A)").Should().Equal("张三(1001A)");
-    }
-
-    [Fact]
-    public void FindUnmatched_Code大小写不敏感()
-    {
-        // 员工工号全大写，提交小写仍命中
-        var active = BuildActive(("张三", "1001A"));
-        OperatorNameHelper.FindUnmatched(active, "张三(1001a)").Should().BeEmpty();
-    }
-
-    [Fact]
-    public void FindUnmatched_纯姓名大小写不敏感()
-    {
-        var active = BuildActive(("ZhangSan", "1001"));
-        OperatorNameHelper.FindUnmatched(active, "zhangsan").Should().BeEmpty();
-    }
 }

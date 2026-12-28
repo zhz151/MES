@@ -1,4 +1,5 @@
 @page "/numbering-rules"
+@using MES.Blazor.Helpers
 @inject NumberingRuleConfigService NumberingRuleConfigService
 @inject ColumnPrefsService ColumnPrefs
 @inject ISnackbar Snackbar
@@ -13,7 +14,7 @@
                     系统-单据编号规则
                 </MudText>
                 <MudText Typo="Typo.body2" Class="text-hint mt-1">
-                    每类单据一行，编号拼装：前缀 + 前缀日期分隔符 + 日期 + 流水分隔符 + 补零流水；日期格式为「无」时跳过日期段。
+                    每类单据一行，编号拼装：前缀 + 前缀日期分隔符 + 日期 + 流水分隔符 + 补零流水；日期格式为「无」时跳过日期段。编号方式：只读=系统生成不可改；编辑=新建时可手工录入自由文本编号（仅销售订单、生产批号可选）。
                 </MudText>
             </CardHeaderContent>
         </MudCardHeader>
@@ -79,7 +80,7 @@
                         }
                         @foreach (var col in _visibleColumns)
                         {
-                            <MudTd Class="@(col.Key is "SeqDigits" or "MaxLength" ? "text-center" : col.GetAlignClass())">
+                            <MudTd Class="@(col.Key is "SeqDigits" or "MaxLength" or "EditMode" ? "text-center" : col.GetAlignClass())">
                                 @if (col.Key == "DisplayOrder")
                                 {
                                     @item.DisplayOrder
@@ -193,6 +194,28 @@
                                     else
                                     {
                                         @item.SeqDigits
+                                    }
+                                }
+                                else if (col.Key == "EditMode")
+                                {
+                                    if (rowEditing && rowCache != null && item.SupportsEditMode)
+                                    {
+                                        <MudSelect T="string"
+                                                   Dense="true"
+                                                   Variant="Variant.Outlined"
+                                                   Class="compact-input"
+                                                   Value="@rowCache.EditMode.ToString()"
+                                                   ValueChanged="@(v => rowCache.EditMode = Enum.TryParse<NumberingEditMode>(v, out var m) ? m : NumberingEditMode.ReadOnly)"
+                                                   ToStringFunc="@DisplayHelper.GetNumberingEditModeText">
+                                            @foreach (var opt in DisplayHelper.GetEnumOptions<NumberingEditMode>())
+                                            {
+                                                <MudSelectItem T="string" Value="@opt.Value">@opt.Display</MudSelectItem>
+                                            }
+                                        </MudSelect>
+                                    }
+                                    else
+                                    {
+                                        @DisplayHelper.GetNumberingEditModeText(item.SupportsEditMode ? item.EditMode : NumberingEditMode.ReadOnly)
                                     }
                                 }
                                 else if (col.Key == "SampleText")
