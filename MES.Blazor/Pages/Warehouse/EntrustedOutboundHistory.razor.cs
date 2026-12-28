@@ -17,7 +17,7 @@ using System.Text.Json;
 namespace MES.Blazor.Pages.Warehouse;
 
 /// <summary>
-/// 受托加工库出库历史（来料区=原料生产出库 RawIssue；成品区=成品交付出库 FinishedDeliver，共用组件，Stage 区分）。
+/// 对外加工库出库历史（来料区=原料生产出库 RawIssue；成品区=成品交付出库 FinishedDeliver，共用组件，Stage 区分）。
 /// 支持列显隐、排序、每列筛选、分页汇总与勾选打印，以及内联更正/删除出库记录（按 delta 回补台账结余）。
 /// </summary>
 public partial class EntrustedOutboundHistory
@@ -76,7 +76,7 @@ public partial class EntrustedOutboundHistory
     private bool IsFinished => Stage == EntrustedInventoryStage.Finished;
     private string StageSeg => IsFinished ? "finished" : "raw";
     private string StagePath => $"/entrusted-warehouse/{StageSeg}";
-    private string StageName => IsFinished ? "受托加工库-成品区" : "受托加工库-来料区";
+    private string StageName => IsFinished ? "对外加工库-成品区" : "对外加工库-来料区";
     private string Title => $"{StageName} - 出库历史记录查询";
     private string _prefsKey => $"entrusted_outbound_{StageSeg}_v2";
     private string _stateKey => $"entrustedoutbound{StageSeg}";

@@ -23,7 +23,7 @@ public class SourceBatchItemDto
     public int? SourceProductionBatchId { get; set; }
 
     /// <summary>
-    /// 关联受托加工库台账批次ID（对外加工投料行有值；其它类型 = null）
+    /// 关联对外加工库台账批次ID（对外加工投料行有值；其它类型 = null）
     /// </summary>
     public int? EntrustedInventoryBatchId { get; set; }
 

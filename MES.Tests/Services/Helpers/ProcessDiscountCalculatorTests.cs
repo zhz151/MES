@@ -255,4 +255,67 @@ public class ProcessDiscountCalculatorTests
         ProcessDiscountCalculator.ComputeTheoreticalQuantity(groups, groups[2], 100)
             .Should().Be(200);
     }
+
+    // ── 配置显示名双口径（2026-12-29）────────────────────────────
+
+    private static void RegisterConfigDisplayNames()
+        => ProcessKeys.RegisterDisplayNames(new[]
+        {
+            new KeyValuePair<string, string>(ProcessKeys.RoughTubeProcessing, "荒抛检"),
+            new KeyValuePair<string, string>(ProcessKeys.InProcessRepair, "在制检"),
+            new KeyValuePair<string, string>(ProcessKeys.ColdRoll60, "LG60"),
+            new KeyValuePair<string, string>(ProcessKeys.ColdRoll50, "LG50"),
+            new KeyValuePair<string, string>(ProcessKeys.ColdRoll30, "LG30"),
+            new KeyValuePair<string, string>(ProcessKeys.ColdRoll20, "LG15"),
+            new KeyValuePair<string, string>(ProcessKeys.ThreeRollColdRoll, "LD30"),
+            new KeyValuePair<string, string>(ProcessKeys.ColdDraw, "拉机"),
+            new KeyValuePair<string, string>(ProcessKeys.AdditionalFinalInspection, "成检"),
+        });
+
+    [Fact]
+    public void Compute_配置显示名_在制检不计道次_后续工序道次前移()
+    {
+        RegisterConfigDisplayNames();
+        var steps = ProcessDiscountCalculator.Compute(new[]
+        {
+            Pg(1, "荒抛检", 1),
+            Pg(2, "在制检", 2),
+            Pg(3, "LG60", 3)
+        }, 10000, Rate);
+
+        steps.Should().HaveCount(2);
+        steps.Select(s => s.ProcessGroupId).Should().Equal(1, 3);
+        steps[1].TheoreticalWeight.Should().Be(9750);
+    }
+
+    [Fact]
+    public void Compute_配置显示名_成检计入道次_其后道冻结()
+    {
+        RegisterConfigDisplayNames();
+        var steps = ProcessDiscountCalculator.Compute(new[]
+        {
+            Pg(1, "荒抛检", 1),
+            Pg(2, "成检", 2),
+            Pg(3, "拉机", 3)
+        }, 10000, Rate);
+
+        steps.Select(s => s.TheoreticalWeight).Should().Equal(10000, 9750, 9750);
+        steps[2].IsFrozen.Should().BeTrue();
+    }
+
+    [Fact]
+    public void ComputeCompletedWeights_配置显示名_在制检不扣自身损耗()
+    {
+        RegisterConfigDisplayNames();
+        var map = ProcessDiscountCalculator.ComputeCompletedWeights(new[]
+        {
+            Pg(1, "荒抛检", 1),
+            Pg(2, "在制检", 2),
+            Pg(3, "LG60", 3)
+        }, 10000, Rate);
+
+        map[1].Should().Be(9750);
+        map[2].Should().Be(9750);
+        map[3].Should().Be(9500);
+    }
 }

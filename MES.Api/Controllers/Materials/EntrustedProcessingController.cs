@@ -9,7 +9,7 @@ using MES.Shared.Constants;
 
 namespace MES.Api.Controllers.Materials;
 
-/// <summary>受托加工登记（扁平单表，单号 + 项次；不走工单）</summary>
+/// <summary>对外加工列表（扁平单表，单号 + 项次；不走工单）</summary>
 [ApiController]
 [Route("api/entrusted-processing")]
 [Authorize]
@@ -102,6 +102,6 @@ public class EntrustedProcessingController : ControllerBase
             return BadRequest(ApiResponse<string>.Fail("请求参数无效"));
 
         var pdfBytes = await _service.PrintBatchAsync(request.Ids, request.Columns);
-        return File(pdfBytes, "application/pdf", "受托加工登记.pdf");
+        return File(pdfBytes, "application/pdf", "对外加工列表.pdf");
     }
 }

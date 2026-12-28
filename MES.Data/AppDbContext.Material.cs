@@ -190,7 +190,7 @@ public partial class AppDbContext
     }
 
     /// <summary>
-    /// 受托加工登记单（扁平单表，单号 + 项次）。不走工单；仓库联动/完成判定本期暂缓。
+    /// 对外加工列表单（扁平单表，单号 + 项次）。不走工单；仓库联动/完成判定本期暂缓。
     /// </summary>
     private static void ConfigureEntrustedProcessingOrder(ModelBuilder builder)
     {

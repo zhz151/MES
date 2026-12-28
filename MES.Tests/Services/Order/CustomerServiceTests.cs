@@ -1287,7 +1287,7 @@ public class CustomerServiceTests : TestBase
         result.Items[0].BusinessType.Should().Be(CustomerBusinessType.Sales);
     }
 
-    // ========== 加工客户（业务类型=加工）8 列统计：受托加工登记项次口径 ==========
+    // ========== 加工客户（业务类型=加工）8 列统计：对外加工列表项次口径 ==========
 
     private static async Task<EntrustedProcessingOrder> SeedProcessingOrderAsync(AppDbContext ctx,
         int customerId, string customerShortName, DateTime registerDate,

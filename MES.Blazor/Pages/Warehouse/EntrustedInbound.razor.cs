@@ -8,9 +8,9 @@ using MES.Core.Enums;
 namespace MES.Blazor.Pages.Warehouse;
 
 /// <summary>
-/// 受托加工库来料区进库 / 成品区入库（列表输入模式，共用组件，Stage 区分来料区/成品区）。
+/// 对外加工库来料区进库 / 成品区入库（列表输入模式，共用组件，Stage 区分来料区/成品区）。
 /// 关键项仅需填「加工单号 + 支数 + 重量 + 备注」；
-/// 其余物料字段输入加工单号后自动带出（来自受托加工单），且均保持可手工修改。
+/// 其余物料字段输入加工单号后自动带出（来自对外加工单），且均保持可手工修改。
 /// </summary>
 public partial class EntrustedInbound
 {
@@ -24,7 +24,7 @@ public partial class EntrustedInbound
     private bool IsFinished => Stage == EntrustedInventoryStage.Finished;
     private string StageSeg => IsFinished ? "finished" : "raw";
     private string StagePath => $"/entrusted-warehouse/{StageSeg}";
-    private string Title => IsFinished ? "受托加工库-成品区 入库" : "受托加工库-来料区 进库";
+    private string Title => IsFinished ? "对外加工库-成品区 入库" : "对外加工库-来料区 进库";
 
     private readonly List<EntrustedInboundRow> _rows = new();
     private List<PackagingInboundOptionDto> _packagingOptions = new();
@@ -221,7 +221,7 @@ public partial class EntrustedInbound
         return orderNo.Length > 0;
     }
 
-    /// <summary>加工单号变化：按「单号-项次」查询受托加工单行并自动带出物料字段（可再手改）。</summary>
+    /// <summary>加工单号变化：按「单号-项次」查询对外加工单行并自动带出物料字段（可再手改）。</summary>
     private async Task OnOrderLineNoChangedAsync(EntrustedInboundRow row, string? value)
     {
         row.OrderLineNo = value ?? string.Empty;

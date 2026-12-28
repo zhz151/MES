@@ -6,7 +6,7 @@
 @inject ISnackbar Snackbar
 @inject ColumnPrefsService ColumnPrefs
 
-@* 受托加工库 出库录入页（来料区 / 成品区，按行选出库类型），仿标准仓库 WarehouseOutbound。 *@
+@* 对外加工库 出库录入页（来料区 / 成品区，按行选出库类型），仿标准仓库 WarehouseOutbound。 *@
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4">
     <MudCard>
         <MudCardHeader>
@@ -110,7 +110,7 @@
 
     private bool IsFinished => Stage == EntrustedInventoryStage.Finished;
     private string StageSeg => IsFinished ? "finished" : "raw";
-    private string StageName => IsFinished ? "受托加工库-成品区" : "受托加工库-来料区";
+    private string StageName => IsFinished ? "对外加工库-成品区" : "对外加工库-来料区";
     private string ActionText => IsFinished ? "成品区出库" : "来料区出库";
     private string StagePath => $"/entrusted-warehouse/{StageSeg}";
 

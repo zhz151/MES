@@ -152,4 +152,53 @@ public class ProductStatusHelperTests
     {
         ProductStatusHelper.IsFinishedManufacturingItem(null).Should().BeFalse();
     }
+
+    // ========== 配置显示名双口径（2026-12-29） ==========
+
+    private static void RegisterConfigDisplayNames()
+        => ProcessKeys.RegisterDisplayNames(new[]
+        {
+            new KeyValuePair<string, string>(ProcessKeys.RoughTubeProcessing, "荒抛检"),
+            new KeyValuePair<string, string>(ProcessKeys.InProcessRepair, "在制检"),
+            new KeyValuePair<string, string>(ProcessKeys.ColdRoll60, "LG60"),
+            new KeyValuePair<string, string>(ProcessKeys.ColdRoll50, "LG50"),
+            new KeyValuePair<string, string>(ProcessKeys.ColdRoll30, "LG30"),
+            new KeyValuePair<string, string>(ProcessKeys.ColdRoll20, "LG15"),
+            new KeyValuePair<string, string>(ProcessKeys.ThreeRollColdRoll, "LD30"),
+            new KeyValuePair<string, string>(ProcessKeys.ColdDraw, "拉机"),
+            new KeyValuePair<string, string>(ProcessKeys.AdditionalFinalInspection, "成检"),
+        });
+
+    [Fact]
+    public void Calculate_配置显示名_荒抛检返回RoughTube()
+    {
+        RegisterConfigDisplayNames();
+
+        var result = ProductStatusHelper.Calculate(
+            "荒抛检", Spec, OrderMatch.Stock, new List<ProcessGroup>());
+
+        result.Should().Be(ProductStatuses.RoughTube);
+    }
+
+    [Fact]
+    public void Calculate_配置显示名_在制检非末道且荒抛检规格匹配_返回RoughTube()
+    {
+        RegisterConfigDisplayNames();
+        var groups = Groups(Pg("荒抛检", 1, Spec), Pg("拉机", 2, "Φ60×3"));
+
+        var result = ProductStatusHelper.Calculate("在制检", Spec, null, groups);
+
+        result.Should().Be(ProductStatuses.RoughTube);
+    }
+
+    [Fact]
+    public void Calculate_配置显示名_在制检为末道_不返回RoughTube()
+    {
+        RegisterConfigDisplayNames();
+        var groups = Groups(Pg("荒抛检", 1, Spec), Pg("在制检", 2, "Φ60×3"));
+
+        var result = ProductStatusHelper.Calculate("在制检", "Φ60×3", null, groups);
+
+        result.Should().Be(ProductStatuses.InProgress);
+    }
 }

@@ -1,7 +1,7 @@
 namespace MES.Core.Enums;
 
 /// <summary>
-/// 受托加工登记状态。
+/// 对外加工列表状态。
 /// <para>
 /// 列表展示状态由「实时入库率(%)」与「要求交付率(%)」实时派生（见 EntrustedProcessingService），
 /// 四档：已登记 / 加工中 / 完成存疑 / 已完成。

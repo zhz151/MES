@@ -534,8 +534,8 @@ public static class DbInitializer
                 new() { Category = "SubcontractThreshold", CategoryDisplay = "物料-委外阈值", Context = "物料", ParamKey = "DefaultRecoveryRate", ParamValue = 96.5m, Remark = "工段委外新建/编辑默认要求回收率(%)" },
                 new() { Category = "SubcontractThreshold", CategoryDisplay = "物料-委外阈值", Context = "物料", ParamKey = "RecoveryProgressCompleteThreshold", ParamValue = 95m, Remark = "工段委外收回进度条完成阈值(%)：已收回重量÷发出重量×100 ≥ 此值进度条显示完成" },
 
-                // ===== 受托加工阈值（完成存疑判定）=====
-                new() { Category = "EntrustedProcessingThreshold", CategoryDisplay = "订单-受托加工阈值", Context = "订单", ParamKey = "InboundOverRatePercent", ParamValue = 105m, Remark = "受托加工完成存疑阈值(%)：实时入库率(成品入库重量÷实收来料重量×100)超过此百分比判「完成存疑」" },
+                // ===== 对外加工阈值（完成存疑判定）=====
+                new() { Category = "EntrustedProcessingThreshold", CategoryDisplay = "订单-对外加工阈值", Context = "订单", ParamKey = "InboundOverRatePercent", ParamValue = 105m, Remark = "对外加工完成存疑阈值(%)：实时入库率(成品入库重量÷实收来料重量×100)超过此百分比判「完成存疑」" },
 
                 // ===== ProductionThreshold 生产阈值（2026-11-04 补 3 个原仅写在代码默认值里的键，改为可配置） =====
                 new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "ColdRollCompleteRatio", ParamValue = 0.95m, Remark = "变形工段(冷轧/冷拔/其它变形)完工判定比率：生产重量+委外合格回收重量 ≥ 支数锚点基准重量×此比率(0.95=95%)判完工" },
@@ -672,18 +672,18 @@ public static class DbInitializer
             await context.SaveChangesAsync();
         }
 
-        // ========== 10a-补. 受托加工完成存疑阈值（存量库幂等补齐，缺失即补 105%） ==========
+        // ========== 10a-补. 对外加工完成存疑阈值（存量库幂等补齐，缺失即补 105%） ==========
         // 放在 !Any() 种子块之外：老库已有配置行时上面整块跳过，此处单独保证该键存在，便于「系统参数」自由调节。
         if (!context.ConfigParameters.Any(p => p.Category == "EntrustedProcessingThreshold" && p.ParamKey == "InboundOverRatePercent"))
         {
             await context.ConfigParameters.AddAsync(new ConfigParameter
             {
                 Category = "EntrustedProcessingThreshold",
-                CategoryDisplay = "订单-受托加工阈值",
+                CategoryDisplay = "订单-对外加工阈值",
                 Context = "订单",
                 ParamKey = "InboundOverRatePercent",
                 ParamValue = 105m,
-                Remark = "受托加工完成存疑阈值(%)：实时入库率(成品入库重量÷实收来料重量×100)超过此百分比判「完成存疑」"
+                Remark = "对外加工完成存疑阈值(%)：实时入库率(成品入库重量÷实收来料重量×100)超过此百分比判「完成存疑」"
             });
             await context.SaveChangesAsync();
         }

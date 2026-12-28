@@ -167,6 +167,8 @@ public partial class BatchPlans
     private SectionOutsourcePendingDto _outsourcePendingData = new();
 
     // ========== 段落流转分析折叠查询（纯表，无可持续天数字段，懒加载） ==========
+    /// <summary>段落流转分析卡片入口开关（2026-12-29 暂时隐藏；恢复时改为 true）</summary>
+    private static readonly bool ShowParagraphCardEntry = false;
     private bool _showParagraphCard;
     private bool _isLoadingParagraph;
     private List<SectionParagraphFlowAnalysisDto> _paragraphRows = new();

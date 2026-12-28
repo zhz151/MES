@@ -20,7 +20,7 @@ public static class UserRoleDisplayHelper
 
     public static readonly IReadOnlyList<string> TierOptions = new[] { TierNone, TierViewer, TierEditor, TierFull };
 
-    /// <summary>新建用户默认档位「查」的菜单前缀：10 业务域菜单（含 2026-12-19 新增「受托加工库」）；其余系统菜单默认「无」</summary>
+    /// <summary>新建用户默认档位「查」的菜单前缀：10 业务域菜单（含 2026-12-19 新增「对外加工库」）；其余系统菜单默认「无」</summary>
     public static readonly IReadOnlySet<string> DefaultViewerMenus = new HashSet<string>(StringComparer.Ordinal)
     {
         "Order", "WorkOrder", "Scheduling", "Batch", "Quality",
@@ -49,7 +49,7 @@ public static class UserRoleDisplayHelper
         new("Quality", "质量管理"),
         new("Material", "物料管理"),
         new("Warehouse", "仓库管理"),
-        new("EntrustedWarehouse", "受托加工库"),   // 2026-12-19 新增独立一级菜单（来料区/成品区）
+        new("EntrustedWarehouse", "对外加工库"),   // 2026-12-19 新增独立一级菜单（来料区/成品区）
         new("Equipment", "设备管理"),
         new("Standard", "产品标准"),   // 2026-09-15 原「生产标准」更名；角色代码前缀仍是 Standard，勿改
         new("Report", "报表系统"),

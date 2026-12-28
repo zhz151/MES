@@ -670,7 +670,7 @@ public partial class EntrustedProcessings
     {
         if (!selectedIds.Any())
         {
-            Snackbar.Add("请先选择要打印的受托加工项次", Severity.Warning);
+            Snackbar.Add("请先选择要打印的对外加工项次", Severity.Warning);
             return;
         }
         try
@@ -764,7 +764,7 @@ public partial class EntrustedProcessings
         var dialog = DialogService.Show<ConfirmDialog>("确认",
             new DialogParameters
             {
-                ["ContentText"] = $"确定要删除受托加工单 \"{item.FullOrderNo}\" 吗？",
+                ["ContentText"] = $"确定要删除对外加工单 \"{item.FullOrderNo}\" 吗？",
                 ["ConfirmText"] = "确认删除",
                 ["Color"] = Color.Error
             });

@@ -322,7 +322,7 @@
                                                ToStringFunc="@((string v) => ProcessDisplayHelper.GetProcessNameText(v))">
                                         @foreach (var opt in _processOptions)
                                         {
-                                            <MudSelectItem Value="@opt.ProcessKey">@(string.IsNullOrWhiteSpace(opt.ProcessName) ? opt.ProcessKey : opt.ProcessName)</MudSelectItem>
+                                            <MudSelectItem Value="@ProcessDisplayHelper.GetProcessDisplayValue(opt.ProcessKey, _processOptions)">@(string.IsNullOrWhiteSpace(opt.ProcessName) ? opt.ProcessKey : opt.ProcessName)</MudSelectItem>
                                         }
                                     </MudSelect>
                                 </MudTd>
@@ -682,7 +682,7 @@
                 {
                     Id = p.Id,
                     SequenceNumber = p.SequenceNumber,
-                    ProcessName = p.ProcessName,
+                    ProcessName = ProcessDisplayHelper.GetProcessDisplayValue(p.ProcessName, _processOptions),
                     ManufacturingSpec = p.ManufacturingSpec,
                     OuterDiameterTolerance = p.OuterDiameterTolerance,
                     WallThicknessTolerance = p.WallThicknessTolerance,
@@ -866,13 +866,14 @@
                     errors.Add($"生产模式第{rowNum}行：生产模式不能为空");
 
                 // 仅冷轧类生产模式要求填「冷轧」工段序号；冷拔的变形工段是冷拔，不应要求冷轧
-                if (ProcessKeys.IsColdRoll(pg.ProcessName))
+                if (ProcessDisplayHelper.IsColdRollProcessMode(pg.ProcessName, _processOptions))
                 {
                     if (pg.ColdRolling == null)
                         errors.Add($"生产模式第{rowNum}行：生产模式\"{ProcessDisplayHelper.GetProcessNameText(pg.ProcessName)}\"的冷轧不能为空");
                 }
 
-                if (pg.ProcessName == ProcessKeys.RoughTubeProcessing || pg.ProcessName == ProcessKeys.InProcessRepair)
+                if (ProcessDisplayHelper.IsProcessMode(pg.ProcessName, ProcessKeys.RoughTubeProcessing, _processOptions)
+                    || ProcessDisplayHelper.IsProcessMode(pg.ProcessName, ProcessKeys.InProcessRepair, _processOptions))
                 {
                     if (pg.ColdRolling != null)
                         errors.Add($"生产模式第{rowNum}行：生产模式\"{ProcessDisplayHelper.GetProcessNameText(pg.ProcessName)}\"的冷轧必须为空");
@@ -944,7 +945,7 @@
     {
         pgItems.Add(new SavePlanProcessGroupItem
         {
-            ProcessName = ProcessKeys.RoughTubeProcessing
+            ProcessName = ProcessDisplayHelper.GetProcessDisplayValue(ProcessKeys.RoughTubeProcessing, _processOptions)
         });
         ApplyProcessGroupDefaults(pgItems.Last());
     }
@@ -956,7 +957,7 @@
             SetSectionValue(pg, key, null);
 
         // 配置驱动：从生产模式配置表（ProcessDefinitions.DefaultSections）读取默认工段，新增生产模式/改默认工段无需改代码
-        var opt = _processOptions.FirstOrDefault(o => string.Equals(o.ProcessKey, pg.ProcessName, StringComparison.OrdinalIgnoreCase));
+        var opt = _processOptions.FirstOrDefault(o => ProcessDisplayHelper.IsProcessMode(pg.ProcessName, o.ProcessKey, _processOptions));
         if (opt?.DefaultSections is { Count: > 0 })
         {
             foreach (var key in opt.DefaultSections)

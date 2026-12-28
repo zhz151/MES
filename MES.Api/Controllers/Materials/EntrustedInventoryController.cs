@@ -9,7 +9,7 @@ using MES.Shared.Constants;
 
 namespace MES.Api.Controllers.Materials;
 
-/// <summary>受托加工库台账（一张台账表，Stage 区分来料区/成品区）</summary>
+/// <summary>对外加工库台账（一张台账表，Stage 区分来料区/成品区）</summary>
 [ApiController]
 [Route("api/entrusted-inventory")]
 [Authorize]
@@ -234,7 +234,7 @@ public class EntrustedInventoryController : ControllerBase
             return BadRequest(ApiResponse<string>.Fail("请求参数无效"));
 
         var pdfBytes = await _service.PrintStockSelectedAsync(request);
-        return File(pdfBytes, "application/pdf", "受托加工库-库存.pdf");
+        return File(pdfBytes, "application/pdf", "对外加工库-库存.pdf");
     }
 
     [HttpPost("print-inbound-selected-file")]
@@ -245,7 +245,7 @@ public class EntrustedInventoryController : ControllerBase
             return BadRequest(ApiResponse<string>.Fail("请求参数无效"));
 
         var pdfBytes = await _service.PrintInboundSelectedAsync(request);
-        return File(pdfBytes, "application/pdf", "受托加工库-入库.pdf");
+        return File(pdfBytes, "application/pdf", "对外加工库-入库.pdf");
     }
 
     [HttpPost("print-outbound-selected-file")]
@@ -256,6 +256,6 @@ public class EntrustedInventoryController : ControllerBase
             return BadRequest(ApiResponse<string>.Fail("请求参数无效"));
 
         var pdfBytes = await _service.PrintOutboundSelectedAsync(request);
-        return File(pdfBytes, "application/pdf", "受托加工库-出库.pdf");
+        return File(pdfBytes, "application/pdf", "对外加工库-出库.pdf");
     }
 }

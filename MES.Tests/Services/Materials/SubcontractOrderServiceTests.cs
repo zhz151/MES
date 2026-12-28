@@ -1803,7 +1803,7 @@ public class SubcontractOrderServiceTests : TestBase
         var woG = await SeedWorkOrderAsync(ctx, "WO-TAIL-G");
 
         ctx.RoundBarPiercingPlans.AddRange(
-            new RoundBarPiercingPlan { WorkOrderId = woD.Id, PlanDate = DateTime.Today, PlantGrade = "32100", RawMaterialType = MaterialForm.RoundBar, RoundBarSpec = "80*6", PiercingSpec = "67*5", RequiredWeight = 3440.344m },
+            new RoundBarPiercingPlan { WorkOrderId = woD.Id, PlanDate = DateTime.Today, PlantGrade = "321", RawMaterialType = MaterialForm.RoundBar, RoundBarSpec = "80*6", PiercingSpec = "67*5", RequiredWeight = 3440.344m },
             new RoundBarPiercingPlan { WorkOrderId = woE.Id, PlanDate = DateTime.Today, PlantGrade = "20#", RawMaterialType = MaterialForm.RoundBar, RoundBarSpec = "250*8", PiercingSpec = "230*7", RequiredWeight = 1000.5m },
             new RoundBarPiercingPlan { WorkOrderId = woF.Id, PlanDate = DateTime.Today, PlantGrade = "20#", RawMaterialType = MaterialForm.RoundBar, RoundBarSpec = "250*8", PiercingSpec = "230*7", RequiredWeight = 100.5m },
             new RoundBarPiercingPlan { WorkOrderId = woG.Id, PlanDate = DateTime.Today, PlantGrade = "20#", RawMaterialType = MaterialForm.RoundBar, RoundBarSpec = "250*8", PiercingSpec = "230*7", RequiredWeight = 800m });

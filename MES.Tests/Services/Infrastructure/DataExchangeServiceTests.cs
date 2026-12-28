@@ -78,7 +78,7 @@ public class DataExchangeServiceTests : TestBase
         // 2026-12-02：冷轧排程重构 —— 删「结构-冷轧机台组」「排程-重点工段日产」→ 79 → 77
         // 2026-12-09：新增「周期-工作日历」（WorkCalendarDay）→ 77 → 78
         // 2026-12-11：巡检平铺化 —— 删「质量-巡检明细」（InspectionPatrolItem）→ 78 → 77
-        // 2026-12-18：漏登记复查补齐 11 个实体（受托加工登记 / 受托加工库台账+出库记录 / 工单计划 / 批次计划 / 冷轧规格排程 / 无损检验参数 / 工艺卡与质保书打印配置 4 件；定尺工单 FixedLengthWorkOrder 属读模型，不注册）→ 77 → 88
+        // 2026-12-18：漏登记复查补齐 11 个实体（对外加工列表 / 对外加工库台账+出库记录 / 工单计划 / 批次计划 / 冷轧规格排程 / 无损检验参数 / 工艺卡与质保书打印配置 4 件；定尺工单 FixedLengthWorkOrder 属读模型，不注册）→ 77 → 88
         // 2026-12-20：新增「系统参数-打印配置」（PrintTitleGlobalConfig）+「系统参数-打印标题」（PrintTitleConfig）→ 88 → 90
         // 2026-12-20：PrintTitleGlobalConfig 补 14 列（统一页脚 3 开关 + 列表打印约定 3 项 + 列表打印字体与样式 8 项），实体数不变（仍 90）
         // 2026-12-21：新增「计划排程-关联冷轧排程」（BatchColdRollPlan，G11 薄表）→ 90 → 91
@@ -275,7 +275,7 @@ public class DataExchangeServiceTests : TestBase
         };
         DataExchangeRegistry.Registry.Keys.Should().Contain(newKeys);
 
-        // 受托加工登记：复合键 OrderNo+Sequence，委托客户走双列 FK（CustomerShortName → CustomerId）
+        // 对外加工列表：复合键 OrderNo+Sequence，委托客户走双列 FK（CustomerShortName → CustomerId）
         var entrustedOrder = DataExchangeRegistry.Registry["EntrustedProcessingOrder"];
         entrustedOrder.CompositeKeyColumns.Should().Equal("OrderNo", "Sequence");
         var entrustedCustomer = entrustedOrder.Columns.First(c => c.Property == "CustomerName");
@@ -284,7 +284,7 @@ public class DataExchangeServiceTests : TestBase
         entrustedCustomer.FkLookupProperty.Should().Be("CustomerShortName");
         entrustedCustomer.FkTargetProperty.Should().Be("CustomerId");
 
-        // 受托加工库台账：唯一业务键 EntrustedBatchNo
+        // 对外加工库台账：唯一业务键 EntrustedBatchNo
         DataExchangeRegistry.Registry["EntrustedInventoryBatch"].KeyColumn.Should().Be("EntrustedBatchNo");
 
         // 对外加工出库记录：单列 FK 指向台账（EntrustedBatchNo → EntrustedInventoryBatchId）
@@ -331,28 +331,28 @@ public class DataExchangeServiceTests : TestBase
     }
 
     [Fact]
-    public void Registry_受托加工库_独立上下文_显示名与分组同步()
+    public void Registry_对外加工库_独立上下文_显示名与分组同步()
     {
-        // 2026-12-19：受托加工库自仓库管理独立为一级菜单 → 两实体前缀由「仓库-」改「受托加工库-」，
-        // ContextOrder 新增「受托加工库」并排在「仓库」之后；实体 Key / 列 / FK / EntityOrder 内容不变。
+        // 2026-12-19：对外加工库自仓库管理独立为一级菜单 → 两实体前缀由「仓库-」改「对外加工库-」，
+        // ContextOrder 新增「对外加工库」并排在「仓库」之后；实体 Key / 列 / FK / EntityOrder 内容不变。
         var ledger = DataExchangeRegistry.Registry["EntrustedInventoryBatch"];
         var outbound = DataExchangeRegistry.Registry["EntrustedOutboundRecord"];
-        ledger.DisplayName.Should().Be("受托加工库-台账");
-        outbound.DisplayName.Should().Be("受托加工库-出库记录");
-        DataExchangeRegistry.GetContext(ledger.DisplayName).Should().Be("受托加工库");
-        DataExchangeRegistry.GetContext(outbound.DisplayName).Should().Be("受托加工库");
+        ledger.DisplayName.Should().Be("对外加工库-台账");
+        outbound.DisplayName.Should().Be("对外加工库-出库记录");
+        DataExchangeRegistry.GetContext(ledger.DisplayName).Should().Be("对外加工库");
+        DataExchangeRegistry.GetContext(outbound.DisplayName).Should().Be("对外加工库");
 
         var warehouseIdx = DataExchangeRegistry.ContextOrder.IndexOf("仓库");
-        var entrustedIdx = DataExchangeRegistry.ContextOrder.IndexOf("受托加工库");
+        var entrustedIdx = DataExchangeRegistry.ContextOrder.IndexOf("对外加工库");
         entrustedIdx.Should().Be(warehouseIdx + 1);
 
         var entities = DataExchangeRegistry.GetEntities();
         entities.Where(e => e.Key == "EntrustedInventoryBatch" || e.Key == "EntrustedOutboundRecord")
-            .Select(e => e.Context).Should().OnlyContain(c => c == "受托加工库");
+            .Select(e => e.Context).Should().OnlyContain(c => c == "对外加工库");
 
-        // 下拉分组顺序：受托加工库组紧跟在仓库组之后出现
+        // 下拉分组顺序：对外加工库组紧跟在仓库组之后出现
         var contexts = entities.Select(e => e.Context).Distinct().ToList();
-        contexts.IndexOf("受托加工库").Should().Be(contexts.IndexOf("仓库") + 1);
+        contexts.IndexOf("对外加工库").Should().Be(contexts.IndexOf("仓库") + 1);
     }
 
     [Fact]
@@ -1355,6 +1355,150 @@ public class DataExchangeServiceTests : TestBase
         result.Errors.Should().BeEmpty();
         var saved = await ctx.ProcessDefinitions.FirstAsync(w => w.ProcessKey == ProcessKeys.ColdRoll60);
         saved.ProcessName.Should().Be("60冷轧", "生产模式定义的生产模式名称是显示名，导入不得归一为英文 Key");
+    }
+
+    // ========== 生产侧导入归一为配置显示名（2026-12-28，防 Key/显示名混存复发） ==========
+
+    [Fact]
+    public async Task ImportAsync_生产记录_生产模式Key与显示名均归一为配置表显示名()
+    {
+        var ctx = CreateDbContext();
+        ctx.ProcessDefinitions.Add(new ProcessDefinition
+        {
+            ProcessKey = ProcessKeys.ColdRoll60, ProcessName = "LG60",
+            DisplayOrder = 1, IsEnabled = true, MainSection = SectionKeys.ColdRolling
+        });
+        var batch = await SeedProductionBatchAsync(ctx, "B-DN");
+        var pg = new ProcessGroup
+        {
+            ProductionBatchId = batch.Id, ProductionBatchNo = "B-DN",
+            SequenceNumber = 1, ProcessName = "LG60", ManufacturingSpec = "48*4", ColdRolling = 1
+        };
+        ctx.ProcessGroups.Add(pg);
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateTestableService(ctx);
+        var headers = new List<string> { "生产批号", "组内序号", "生产模式名称", "制造规格", "工段名称", "执行日期" };
+        var bytes = CreateTestExcel("生产执行-生产记录", headers, new()
+        {
+            new() { "B-DN", "1", ProcessKeys.ColdRoll60, "48*4", SectionDefs.ColdRolling, "2026-12-28" }, // 英文 Key 输入
+            new() { "B-DN", "1", "LG60", "48*4", SectionDefs.ColdRolling, "2026-12-27" },                 // 配置显示名输入
+            new() { "B-DN", "1", ProcessNames.ColdRoll60, "48*4", SectionDefs.ColdRolling, "2026-12-26" } // 旧静态中文输入
+        });
+
+        var result = await svc.ImportAsync("ProductionRecord", bytes, "test");
+        var detail = string.Join(" | ", result.Errors.Select(e => e.Message));
+
+        result.SuccessCount.Should().Be(3, detail);
+        result.FailedCount.Should().Be(0, detail);
+        var records = await ctx.Set<ProductionRecord>().AsNoTracking().ToListAsync();
+        records.Should().HaveCount(3);
+        records.Should().OnlyContain(r => r.ProcessName == "LG60",
+            "生产侧导入应统一归一为配置表显示名，不得再写入英文 Key 造成混存");
+        records.Should().OnlyContain(r => r.ProcessGroupId == pg.Id,
+            "复合键应能与库内显示名生产模式按工段匹配命中");
+    }
+
+    [Fact]
+    public async Task ImportAsync_生产模式_Excel给Key或显示名均归一为配置显示名()
+    {
+        var ctx = CreateDbContext();
+        ctx.ProcessDefinitions.Add(new ProcessDefinition
+        {
+            ProcessKey = ProcessKeys.ColdRoll60, ProcessName = "LG60",
+            DisplayOrder = 1, IsEnabled = true, MainSection = SectionKeys.ColdRolling
+        });
+        await SeedProductionBatchAsync(ctx, "B-PG2");
+
+        var svc = CreateTestableService(ctx);
+        var bytes = CreateTestExcel("生产执行-生产模式",
+            new() { "所属生产批号", "组内序号", "生产模式名称", "制造规格" },
+            new()
+            {
+                new() { "B-PG2", "2", ProcessKeys.ColdRoll60, "48*4" },
+                new() { "B-PG2", "3", "LG60", "48*4" }
+            });
+
+        var result = await svc.ImportAsync("ProcessGroup", bytes, "test");
+        var detail = string.Join(" | ", result.Errors.Select(e => e.Message));
+
+        result.SuccessCount.Should().Be(2, detail);
+        result.FailedCount.Should().Be(0, detail);
+        var saved = await ctx.ProcessGroups.AsNoTracking().Where(p => p.ProductionBatchNo == "B-PG2").ToListAsync();
+        saved.Should().HaveCount(2);
+        saved.Should().OnlyContain(p => p.ProcessName == "LG60");
+    }
+
+    [Fact]
+    public async Task ImportAsync_称重_称重生产模式归一为配置显示名()
+    {
+        var ctx = CreateDbContext();
+        ctx.ProcessDefinitions.Add(new ProcessDefinition
+        {
+            ProcessKey = ProcessKeys.ColdRoll60, ProcessName = "LG60",
+            DisplayOrder = 1, IsEnabled = true, MainSection = SectionKeys.ColdRolling
+        });
+        var batch = await SeedProductionBatchAsync(ctx, "B-WG");
+        var pg = new ProcessGroup
+        {
+            ProductionBatchId = batch.Id, ProductionBatchNo = "B-WG",
+            SequenceNumber = 1, ProcessName = "LG60", ManufacturingSpec = "48*4"
+        };
+        ctx.ProcessGroups.Add(pg);
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateTestableService(ctx);
+        var bytes = CreateTestExcel("生产执行-轧拉坯称重",
+            new() { "生产批号", "组内序号", "生产模式名称", "制造规格", "称重生产模式", "坯料支数", "坯料重量(kg)", "称重日期" },
+            new()
+            {
+                new() { "B-WG", "1", "LG60", "48*4", ProcessKeys.ColdRoll60, "10", "100", "2026-12-28" }
+            });
+
+        var result = await svc.ImportAsync("BatchWeighing", bytes, "test");
+        var detail = string.Join(" | ", result.Errors.Select(e => e.Message));
+
+        result.SuccessCount.Should().Be(1, detail);
+        result.FailedCount.Should().Be(0, detail);
+        var saved = await ctx.Set<BatchWeighing>().AsNoTracking().FirstAsync();
+        saved.ProcessName.Should().Be("LG60");
+        saved.WeighProcessName.Should().Be("LG60", "称重生产模式同样属显示名口径，导入应归一为配置显示名");
+    }
+
+    [Fact]
+    public async Task ImportAsync_检验记录_生产模式归一为配置显示名()
+    {
+        var ctx = CreateDbContext();
+        ctx.ProcessDefinitions.Add(new ProcessDefinition
+        {
+            ProcessKey = ProcessKeys.ColdRoll60, ProcessName = "LG60",
+            DisplayOrder = 1, IsEnabled = true, MainSection = SectionKeys.ColdRolling
+        });
+        var batch = await SeedProductionBatchAsync(ctx, "B-KEY");
+        var pg = new ProcessGroup
+        {
+            ProductionBatchId = batch.Id, ProductionBatchNo = "B-KEY",
+            SequenceNumber = 1, ProcessName = "LG60", ManufacturingSpec = "48*4", ColdRolling = 1
+        };
+        ctx.ProcessGroups.Add(pg);
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateTestableService(ctx);
+        var bytes = CreateTestExcel("质量-检验记录",
+            new() { "生产批号", "组内序号", "生产模式名称", "制造规格", "工段名称", "检验日期", "检验员" },
+            new()
+            {
+                new() { "B-KEY", "1", "LG60", "48*4", SectionDefs.ColdRolling, "2026-12-28", "张三" }
+            });
+
+        var result = await svc.ImportAsync("QualityInspectionRecord", bytes, "test");
+        var detail = string.Join(" | ", result.Errors.Select(e => e.Message));
+
+        result.SuccessCount.Should().Be(1, detail);
+        result.FailedCount.Should().Be(0, detail);
+        var saved = await ctx.Set<QualityInspectionRecord>().AsNoTracking().FirstAsync();
+        saved.ProcessName.Should().Be("LG60", "检验记录 ProcessName 与库内同口径归一为配置显示名（2026-12-29 起，原英文 Key 口径已废弃）");
+        saved.ProcessGroupId.Should().Be(pg.Id, "复合键按显示名匹配应能命中库内显示名生产模式");
     }
 
     // ========== 枚举/字典列英文修复（V2.17） ==========

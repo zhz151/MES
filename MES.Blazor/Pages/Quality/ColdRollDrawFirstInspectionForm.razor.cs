@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using MudBlazor;
+using MES.Blazor.Helpers;
 using MES.Blazor.Services;
 using MES.Blazor.Shared;
 using MES.Core.Constants;
@@ -265,7 +266,7 @@ public partial class ColdRollDrawFirstInspectionForm : IAsyncDisposable
             if (IsFirstInspectionSection(response.Data.SuggestedSectionKey))
                 _sectionName = response.Data.SuggestedSectionKey!;
         }
-        else if (_processGroupOptions.All(pg => pg.ProcessName != _processName))
+        else if (_processGroupOptions.All(pg => !ProcessDisplayHelper.IsSameProcessMode(pg.ProcessName, _processName)))
         {
             _processName = _processGroupOptions.FirstOrDefault()?.ProcessName ?? string.Empty;
             _manufacturingSpec = null;
@@ -290,8 +291,14 @@ public partial class ColdRollDrawFirstInspectionForm : IAsyncDisposable
     /// <summary>按所选生产模式列出可用制造规格</summary>
     private void UpdateSpecOptions(bool keepCurrent = false)
     {
+        // 存量/历史写法（英文 Key 或旧显示名）归一为当前选项显示名，保证下拉能选中
+        var matchedName = _processGroupOptions
+            .FirstOrDefault(pg => ProcessDisplayHelper.IsSameProcessMode(pg.ProcessName, _processName))?.ProcessName;
+        if (!string.IsNullOrEmpty(matchedName) && !string.Equals(matchedName, _processName, StringComparison.Ordinal))
+            _processName = matchedName;
+
         _specOptions = _processGroupOptions
-            .Where(pg => pg.ProcessName == _processName && !string.IsNullOrWhiteSpace(pg.ManufacturingSpec))
+            .Where(pg => ProcessDisplayHelper.IsSameProcessMode(pg.ProcessName, _processName) && !string.IsNullOrWhiteSpace(pg.ManufacturingSpec))
             .Select(pg => pg.ManufacturingSpec!)
             .Distinct()
             .OrderBy(s => s)
@@ -375,8 +382,8 @@ public partial class ColdRollDrawFirstInspectionForm : IAsyncDisposable
 
         var inspectionTimeFinal = inspectionDate.Date + inspectionTime;
         var matchedPg = _processGroupOptions.FirstOrDefault(p =>
-            p.ProcessName == _processName && p.ManufacturingSpec == _manufacturingSpec)
-            ?? _processGroupOptions.FirstOrDefault(p => p.ProcessName == _processName);
+            ProcessDisplayHelper.IsSameProcessMode(p.ProcessName, _processName) && p.ManufacturingSpec == _manufacturingSpec)
+            ?? _processGroupOptions.FirstOrDefault(p => ProcessDisplayHelper.IsSameProcessMode(p.ProcessName, _processName));
 
         _isSaving = true;
         StateHasChanged();

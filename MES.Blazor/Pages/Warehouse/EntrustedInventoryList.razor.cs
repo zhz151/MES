@@ -341,7 +341,7 @@ public partial class EntrustedInventoryList
     /// <summary>批量出库按钮文案（成品区=交付，来料区=原料出库）。</summary>
     private string OutboundActionText => IsFinished ? "交付出库" : "原料出库";
 
-    private string StageName => IsFinished ? "受托加工库-成品区" : "受托加工库-来料区";
+    private string StageName => IsFinished ? "对外加工库-成品区" : "对外加工库-来料区";
     private string Title => HistoryMode ? $"{StageName} - 入库历史记录查询及更正" : StageName;
 
     // ===================== 勾选 =====================
@@ -723,7 +723,7 @@ public partial class EntrustedInventoryList
                 Columns = columns
             };
             Snackbar.Add("正在生成PDF...", Severity.Info);
-            // 入库历史与库存列表分别走独立打印端点（标题不同：受托加工库-入库 / 受托加工库-库存）
+            // 入库历史与库存列表分别走独立打印端点（标题不同：对外加工库-入库 / 对外加工库-库存）
             var printEndpoint = HistoryMode ? "print-inbound-selected-file" : "print-stock-selected-file";
             var apiUrl = $"{Http.BaseAddress}{ApiEndpoints.EntrustedInventory}/{printEndpoint}";
             var json = JsonSerializer.Serialize(request);

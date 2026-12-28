@@ -467,9 +467,9 @@ public class WorkOrderScheduleService : IWorkOrderScheduleService
         return result;
     }
 
-    /// <summary>是否为「成检」生产模式（Key 判定）</summary>
+    /// <summary>是否为「成检」生产模式（Key 判定，兼容配置显示名）</summary>
     private static bool IsFinalInspectionKey(string? key)
-        => string.Equals(key, ProcessKeys.AdditionalFinalInspection, StringComparison.OrdinalIgnoreCase);
+        => ProcessKeys.IsMode(key, ProcessKeys.AdditionalFinalInspection);
 
     /// <summary>工段值归一为稳定 Key（兼容中文名/别名与成品检验老枚举名），未知值原样返回。</summary>
     private static string? NormalizeSectionKey(string? value)

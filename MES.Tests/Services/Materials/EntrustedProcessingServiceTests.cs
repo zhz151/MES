@@ -15,7 +15,7 @@ using MES.Tests.Tests;
 namespace MES.Tests;
 
 /// <summary>
-/// 受托加工登记服务测试：标准牌号必填、按标准牌号映射推导工厂牌号、DTO 回带。
+/// 对外加工列表服务测试：标准牌号必填、按标准牌号映射推导工厂牌号、DTO 回带。
 /// </summary>
 public class EntrustedProcessingServiceTests : TestBase
 {

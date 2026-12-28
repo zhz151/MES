@@ -1,7 +1,7 @@
 namespace MES.Core.Enums;
 
 /// <summary>
-/// 受托加工库出库类型（仅作用于受托加工库台账 <c>EntrustedOutboundRecord</c>，与内部 <see cref="OutboundType"/> 隔离）。
+/// 对外加工库出库类型（仅作用于对外加工库台账 <c>EntrustedOutboundRecord</c>，与内部 <see cref="OutboundType"/> 隔离）。
 /// </summary>
 public enum EntrustedOutboundType
 {

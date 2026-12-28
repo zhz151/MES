@@ -609,7 +609,7 @@ public class BatchService : IBatchService
         // 生成生产批号（规则为「编辑」时可手工录入）
         var batchNo = await ResolveCreateBatchNoAsync(request.ProductionBatchNo);
 
-        // 对外加工批次不走工单链路（来料来自受托加工库台账，工单号按「非工单」口径维护）
+        // 对外加工批次不走工单链路（来料来自对外加工库台账，工单号按「非工单」口径维护）
         var isExternalProcessing = request.ProductionType == MES.Core.Enums.ProductionType.ExternalProcessing;
 
         // 工单号验证：非空；NotWorkOrder跳过；其他值必须在工单表中存在（对外加工批次跳过）
@@ -837,10 +837,12 @@ public class BatchService : IBatchService
         ApplyTechRequirementSnapshot(entity, productRequirement, request);
 
         // 生产模式数值验证
+        IReadOnlyDictionary<string, string>? processNameMapForCreate = null;
         if (request.ProcessGroups != null && request.ProcessGroups.Count > 0)
         {
-            ValidateProcessGroupValues(request.ProcessGroups, await _processDefService.GetProcessNameMapAsync(), await GetProcessMainSectionMapAsync());
-            EnsureSingleFinalInspectionGroup(request.ProcessGroups);
+            processNameMapForCreate = await _processDefService.GetProcessNameMapAsync();
+            ValidateProcessGroupValues(request.ProcessGroups, processNameMapForCreate, await GetProcessMainSectionMapAsync());
+            EnsureSingleFinalInspectionGroup(request.ProcessGroups, processNameMapForCreate);
 
             // 断切倍率累乘（空 = 1）必须等于制成倍数
             var cuttingProduct = CalculateCuttingRateProduct(request.ProcessGroups.Select(pg => pg.CuttingTreatment));
@@ -915,7 +917,7 @@ public class BatchService : IBatchService
                         Ultrasonic = pg.Ultrasonic,
                         PortColoring = pg.PortColoring
                     };
-                    ApplyFinalInspectionRowDefaults(pgEntity, entity.LengthStatus);
+                    ApplyFinalInspectionRowDefaults(pgEntity, entity.LengthStatus, processNameMapForCreate);
                     _context.ProcessGroups.Add(pgEntity);
                 }
                 await _context.SaveChangesAsync();
@@ -1500,8 +1502,9 @@ public class BatchService : IBatchService
         // 生产模式数值验证（全量替换前校验，失败则阻止后续修改）
         if (request.ProcessGroups != null && request.ProcessGroups.Count > 0)
         {
-            ValidateProcessGroupValues(request.ProcessGroups, await _processDefService.GetProcessNameMapAsync(), await GetProcessMainSectionMapAsync());
-            EnsureSingleFinalInspectionGroup(request.ProcessGroups);
+            var processNameMapForValidate = await _processDefService.GetProcessNameMapAsync();
+            ValidateProcessGroupValues(request.ProcessGroups, processNameMapForValidate, await GetProcessMainSectionMapAsync());
+            EnsureSingleFinalInspectionGroup(request.ProcessGroups, processNameMapForValidate);
         }
 
         // ========== 统一必填（两路径共用） ==========
@@ -2050,8 +2053,8 @@ public class BatchService : IBatchService
 
         // 成检行唯一性：最终行集 = 未被请求行复用的保留行 + 请求行
         var finalInspectionCount = retainedGroups
-                .Count(pg => !pairedGroupIds.Contains(pg.Id) && IsFinalInspectionGroupName(pg.ProcessName))
-            + requestGroups.Count(g => IsFinalInspectionGroupName(g.ProcessName));
+                .Count(pg => !pairedGroupIds.Contains(pg.Id) && IsFinalInspectionGroupName(pg.ProcessName, processNameMap))
+            + requestGroups.Count(g => IsFinalInspectionGroupName(g.ProcessName, processNameMap));
         if (finalInspectionCount > 1)
             throw new BusinessException("同一批次仅允许一条「成检」生产模式");
 
@@ -2220,7 +2223,7 @@ public class BatchService : IBatchService
                 Ultrasonic = pgReq.Ultrasonic,
                 PortColoring = pgReq.PortColoring
             };
-            ApplyFinalInspectionRowDefaults(pg, entity.LengthStatus);
+            ApplyFinalInspectionRowDefaults(pg, entity.LengthStatus, processNameMap);
             newGroups.Add(pg);
         }
 
@@ -2516,10 +2519,12 @@ public class BatchService : IBatchService
         // 生产模式校验（与 CreateAsync / SaveAllAsync 同口径）与断切倍率累乘校验
         // （拆分入口此前完全未校验，2602-068B 建成「制成倍数 4 / 断切倍率累乘 2」即由此漏网）
         var hasRequestGroups = request.ProcessGroups != null && request.ProcessGroups.Count > 0;
+        IReadOnlyDictionary<string, string>? reqProcessNameMap = null;
         if (hasRequestGroups)
         {
-            ValidateProcessGroupValues(request.ProcessGroups!, await _processDefService.GetProcessNameMapAsync(), await GetProcessMainSectionMapAsync());
-            EnsureSingleFinalInspectionGroup(request.ProcessGroups!);
+            reqProcessNameMap = await _processDefService.GetProcessNameMapAsync();
+            ValidateProcessGroupValues(request.ProcessGroups!, reqProcessNameMap, await GetProcessMainSectionMapAsync());
+            EnsureSingleFinalInspectionGroup(request.ProcessGroups!, reqProcessNameMap);
         }
         var finalCuttingRates = hasRequestGroups
             ? request.ProcessGroups!.Select(pg => pg.CuttingTreatment)
@@ -2594,7 +2599,7 @@ public class BatchService : IBatchService
                         Ultrasonic = pgReq.Ultrasonic,
                         PortColoring = pgReq.PortColoring
                     };
-                    ApplyFinalInspectionRowDefaults(pg, child.LengthStatus);
+                    ApplyFinalInspectionRowDefaults(pg, child.LengthStatus, reqProcessNameMap);
                     groupsToAdd.Add(pg);
                 }
             }
@@ -2809,9 +2814,15 @@ public class BatchService : IBatchService
             throw new BusinessException($"生产批次不存在 (Id={batchId})");
 
         // 「成检」生产模式行同批次唯一（2026-10-18）
-        if (IsFinalInspectionGroupName(request.ProcessName)
+        var processNameMap = await _processDefService.GetProcessNameMapAsync();
+        var finalInspectionDisplay = processNameMap.TryGetValue(ProcessKeys.AdditionalFinalInspection, out var fiName) && !string.IsNullOrWhiteSpace(fiName)
+            ? fiName.Trim()
+            : ProcessNames.AdditionalFinalInspection;
+        if (IsFinalInspectionGroupName(request.ProcessName, processNameMap)
             && await _context.ProcessGroups.AnyAsync(pg => pg.ProductionBatchId == batchId
-                && pg.ProcessName == ProcessKeys.AdditionalFinalInspection))
+                && (pg.ProcessName == ProcessKeys.AdditionalFinalInspection
+                    || pg.ProcessName == finalInspectionDisplay
+                    || pg.ProcessName == ProcessNames.AdditionalFinalInspection)))
             throw new BusinessException("该批次已存在「成检」生产模式，不能重复添加");
 
         // 获取下一个序号
@@ -2875,7 +2886,7 @@ public class BatchService : IBatchService
             PortColoring = request.PortColoring
         };
 
-        ApplyFinalInspectionRowDefaults(entity, batch.LengthStatus);
+        ApplyFinalInspectionRowDefaults(entity, batch.LengthStatus, processNameMap);
 
         // 「包装入库」与「普通入库」互斥（2026-11-15，与 ValidateProcessGroupValues 同口径）
         if (entity.Packing.HasValue && entity.Warehouse.HasValue)
@@ -2908,13 +2919,32 @@ public class BatchService : IBatchService
     }
 
     /// <summary>是否为「成检」生产模式行（2026-10-18：成检判定的唯一依据，不再依赖 InspectionType 枚举）</summary>
-    private static bool IsFinalInspectionGroupName(string? processName)
-        => string.Equals(processName, ProcessKeys.AdditionalFinalInspection, StringComparison.OrdinalIgnoreCase);
+    private static bool IsFinalInspectionGroupName(string? processName, IReadOnlyDictionary<string, string>? processNameMap = null)
+        => IsSameProcessMode(processName, ProcessKeys.AdditionalFinalInspection, processNameMap);
+
+    /// <summary>
+    /// 生产模式名称是否等同于指定 Key（兼容英文 Key、配置显示名与静态中文三种写法）。
+    /// 2026-12-29：批次生产模式统一存配置显示名（如「成检」「拉机」），前端下拉同步改显示名，
+    /// 判定点不能再只比英文 Key，否则显示名数据全部失配。
+    /// </summary>
+    private static bool IsSameProcessMode(string? processName, string key, IReadOnlyDictionary<string, string>? processNameMap)
+    {
+        if (string.IsNullOrWhiteSpace(processName)) return false;
+        var trimmed = processName.Trim();
+        if (string.Equals(trimmed, key, StringComparison.OrdinalIgnoreCase)) return true;
+        if (processNameMap != null && processNameMap.TryGetValue(key, out var display)
+            && !string.IsNullOrWhiteSpace(display)
+            && string.Equals(trimmed, display.Trim(), StringComparison.OrdinalIgnoreCase))
+            return true;
+        var staticChinese = ProcessKeys.KeyToChinese.TryGetValue(key, out var cn) ? cn : null;
+        return !string.IsNullOrWhiteSpace(staticChinese)
+            && string.Equals(trimmed, staticChinese, StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>「成检」生产模式行同批次唯一性校验（2026-10-18）</summary>
-    private static void EnsureSingleFinalInspectionGroup(IReadOnlyCollection<CreateProcessGroupRequest> groups)
+    private static void EnsureSingleFinalInspectionGroup(IReadOnlyCollection<CreateProcessGroupRequest> groups, IReadOnlyDictionary<string, string>? processNameMap = null)
     {
-        if (groups.Count(g => IsFinalInspectionGroupName(g.ProcessName)) > 1)
+        if (groups.Count(g => IsFinalInspectionGroupName(g.ProcessName, processNameMap)) > 1)
             throw new BusinessException("同一批次仅允许一条「成检」生产模式");
     }
 
@@ -2924,9 +2954,9 @@ public class BatchService : IBatchService
     /// 仅在检验相关工段全空时填充，用户手工配置过则不覆盖。
     /// ⚠️ 2026-11-15：「包装入库」与「普通入库」互斥，默认不再填「普通入库」。
     /// </summary>
-    private static void ApplyFinalInspectionRowDefaults(ProcessGroup pg, string? lengthStatus)
+    private static void ApplyFinalInspectionRowDefaults(ProcessGroup pg, string? lengthStatus, IReadOnlyDictionary<string, string>? processNameMap = null)
     {
-        if (!IsFinalInspectionGroupName(pg.ProcessName))
+        if (!IsFinalInspectionGroupName(pg.ProcessName, processNameMap))
             return;
         if (pg.Inspection.HasValue || pg.Endoscopy.HasValue || pg.HydrostaticPressure.HasValue
             || pg.Packing.HasValue || pg.Warehouse.HasValue)
@@ -4657,7 +4687,7 @@ public class BatchService : IBatchService
     /// <summary>
     /// 校验：含「对外加工来料」时，生产类型必须为「对外加工」。
     /// <para>
-    /// 对外加工批次的来料来自受托加工台账（<see cref="BatchInputType.EntrustedProcessing"/>），
+    /// 对外加工批次的来料来自对外加工台账（<see cref="BatchInputType.EntrustedProcessing"/>），
     /// 其工单号口径为「非工单」、并需承载加工单号，故生产类型只能是对外加工。
     /// </para>
     /// </summary>
@@ -4828,7 +4858,7 @@ public class BatchService : IBatchService
                     throw new BusinessException($"第 {no} 行：仅「对外料投产」出库记录可作为来料");
                 var stage = recStages.FirstOrDefault(x => x.Id == rec.EntrustedInventoryBatchId)?.Stage;
                 if (stage != EntrustedInventoryStage.Raw)
-                    throw new BusinessException($"第 {no} 行：仅受托加工库-来料区出库记录可作为来料");
+                    throw new BusinessException($"第 {no} 行：仅对外加工库-来料区出库记录可作为来料");
                 if (linkedElsewhere.Contains(rec.Id))
                     throw new BusinessException($"第 {no} 行：该出库记录已被其它生产批次领用");
                 if (src.InputQuantity != rec.OutboundQuantity || src.InputWeight != rec.OutboundWeight)
@@ -5076,8 +5106,8 @@ public class BatchService : IBatchService
                     SnapshotMaterialForm = eb.MaterialForm.ToString(),
                     SnapshotQualityStatus = null,
                     SnapshotSourceName = eb.CustomerName,
-                    // 对外加工来料不属内部仓库，固定标注「受托加工库-来料区」，避免明细「仓库」列空白
-                    SnapshotWarehouseName = "受托加工库-来料区"
+                    // 对外加工来料不属内部仓库，固定标注「对外加工库-来料区」，避免明细「仓库」列空白
+                    SnapshotWarehouseName = "对外加工库-来料区"
                 });
             }
             else
@@ -5339,8 +5369,12 @@ public class BatchService : IBatchService
         if (processes == null) return map;
         foreach (var p in processes)
         {
-            if (!string.IsNullOrEmpty(p.ProcessKey) && !string.IsNullOrEmpty(p.MainSection))
+            if (string.IsNullOrEmpty(p.MainSection)) continue;
+            if (!string.IsNullOrEmpty(p.ProcessKey))
                 map[p.ProcessKey] = p.MainSection;
+            // 兼容配置显示名（2026-12-29 起批次生产模式存显示名，如「成检」「拉机」）
+            if (!string.IsNullOrWhiteSpace(p.ProcessName))
+                map[p.ProcessName.Trim()] = p.MainSection;
         }
         return map;
     }
@@ -5427,7 +5461,7 @@ public class BatchService : IBatchService
             }
 
             // 拉机（IsColdDraw=1）首工段必须是「冷拔」，不允许错填「冷轧」
-            if (pg.ProcessName == ProcessKeys.ColdDraw && pg.ColdRolling.HasValue)
+            if (IsSameProcessMode(pg.ProcessName, ProcessKeys.ColdDraw, processNameMap) && pg.ColdRolling.HasValue)
                 throw new BusinessException($"生产模式第{i + 1}行：生产模式「{ProcessDisplayText(ProcessKeys.ColdDraw, processNameMap)}」不允许填写「{SectionDefs.ColdRolling}」工段，应改为「{SectionDefs.ColdDraw}」");
 
             ValidateCuttingTreatment(pg.CuttingTreatment, pg.OilPipeCut, pg.CutToLength, $"生产模式第{i + 1}行：", pg.Remark);

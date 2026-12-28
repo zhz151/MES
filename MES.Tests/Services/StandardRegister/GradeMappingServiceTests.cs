@@ -520,7 +520,7 @@ public class GradeMappingServiceTests : TestBase
         var result = await svc.CreateAsync(new CreateGradeMappingRequest
         {
             StandardGrade = "S30408",
-            PlantGrade = "30400",
+            PlantGrade = "304",
             Density = 7.93m,
             HeatTreatment = "1010~1150"
         });
@@ -555,7 +555,7 @@ public class GradeMappingServiceTests : TestBase
         var result = await svc.CreateAsync(new CreateGradeMappingRequest
         {
             StandardGrade = "S30408",
-            PlantGrade = "30400",
+            PlantGrade = "304",
             Density = 7.93m,
             HeatTreatment = "1010~1150",
             SteelProperty = "铁素体",
@@ -578,7 +578,7 @@ public class GradeMappingServiceTests : TestBase
         var result = await svc.CreateAsync(new CreateGradeMappingRequest
         {
             StandardGrade = "S30408",
-            PlantGrade = "30400",
+            PlantGrade = "304",
             Density = 7.93m,
             SteelProperty = "  "
         });

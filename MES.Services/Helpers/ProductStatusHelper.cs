@@ -38,19 +38,19 @@ public static class ProductStatusHelper
             return ProductStatuses.Finished;
 
         // 荒管：生产模式名称为"荒管处理"
-        if (processName == ProcessKeys.RoughTubeProcessing)
+        if (ProcessKeys.IsMode(processName, ProcessKeys.RoughTubeProcessing))
             return ProductStatuses.RoughTube;
 
         // 荒管：生产模式名称为"在制检"，非末道生产模式，且批次有荒管处理生产模式，规格匹配
         // 注意：末道生产模式绝不可能是"荒管"（规则3），所以必须排除 lastProcessName
-        if (processName == ProcessKeys.InProcessRepair
-            && processName != lastProcessName)
+        if (ProcessKeys.IsMode(processName, ProcessKeys.InProcessRepair)
+            && !ProcessKeys.IsSameMode(processName, lastProcessName))
         {
-            var hasRoughTube = processGroups.Any(pg => pg.ProcessName == ProcessKeys.RoughTubeProcessing);
+            var hasRoughTube = processGroups.Any(pg => ProcessKeys.IsMode(pg.ProcessName, ProcessKeys.RoughTubeProcessing));
             if (hasRoughTube)
             {
                 var roughTubeSpec = processGroups
-                    .Where(pg => pg.ProcessName == ProcessKeys.RoughTubeProcessing)
+                    .Where(pg => ProcessKeys.IsMode(pg.ProcessName, ProcessKeys.RoughTubeProcessing))
                     .Select(pg => pg.ManufacturingSpec)
                     .FirstOrDefault();
                 if (roughTubeSpec != null && manufacturingSpec == roughTubeSpec)

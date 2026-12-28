@@ -1263,10 +1263,10 @@ public class DataFixServiceTests : TestBase
         second.MaterialPlanDerivedFixed.Should().Be(0);
     }
 
-    // ========== 受托加工库派生字段 ==========
+    // ========== 对外加工库派生字段 ==========
 
     [Fact]
-    public async Task FixAllAsync_受托加工库_按出库重算结余并同步出库单号且幂等()
+    public async Task FixAllAsync_对外加工库_按出库重算结余并同步出库单号且幂等()
     {
         var ctx = CreateDbContext();
 

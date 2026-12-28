@@ -5,7 +5,7 @@ using MES.Core.Models;
 namespace MES.Core.Interfaces.Materials;
 
 /// <summary>
-/// 受托加工登记服务（扁平单表，单号 + 项次；不走工单）。
+/// 对外加工列表服务（扁平单表，单号 + 项次；不走工单）。
 /// 本期仅登记与加工费计价，仓库联动/完成判定暂缓。
 /// </summary>
 public interface IEntrustedProcessingService

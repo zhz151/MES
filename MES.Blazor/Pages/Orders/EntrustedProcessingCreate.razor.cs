@@ -185,7 +185,7 @@ public partial class EntrustedProcessingCreate
             }
             else
             {
-                Snackbar.Add(result.Message ?? "加载受托加工单失败", Severity.Error);
+                Snackbar.Add(result.Message ?? "加载对外加工单失败", Severity.Error);
                 Navigation.NavigateTo("/orders/entrusted-processing");
                 return;
             }

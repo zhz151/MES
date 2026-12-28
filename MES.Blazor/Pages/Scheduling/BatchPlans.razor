@@ -9,7 +9,6 @@
 @inject BatchPlanScheduleService BatchPlanScheduleSvc
 @inject SectionParagraphFlowAnalysisService SectionParagraphFlowAnalysisSvc
 @inject ProductionOverviewService ProductionOverviewSvc
-@inject DictValueDefinitionService DictValueDefinitionService
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
 @inject PageStateService PageState
@@ -47,12 +46,15 @@
                            OnClick="ToggleOutsourcePendingCard">
                     实时委外在产
                 </MudButton>
-                <MudButton Variant="Variant.Outlined"
-                           Color="@(_showParagraphCard ? Color.Primary : Color.Default)"
-                           StartIcon="@(_showParagraphCard ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
-                           OnClick="ToggleParagraphCard">
-                    段落流转分析
-                </MudButton>
+                @if (ShowParagraphCardEntry)
+                {
+                    <MudButton Variant="Variant.Outlined"
+                               Color="@(_showParagraphCard ? Color.Primary : Color.Default)"
+                               StartIcon="@(_showParagraphCard ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
+                               OnClick="ToggleParagraphCard">
+                        段落流转分析
+                    </MudButton>
+                }
                 <MudButton Variant="Variant.Outlined"
                            Color="@(_showInspectionLoadCard ? Color.Primary : Color.Default)"
                            StartIcon="@(_showInspectionLoadCard ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"

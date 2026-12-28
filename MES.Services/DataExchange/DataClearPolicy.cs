@@ -5,7 +5,7 @@ namespace MES.Services.DataExchange;
 /// <summary>
 /// 数据工具「清空数据」分档策略（唯一出口）：92 个注册实体 → 4 档 / 不可清空档。
 /// 档位：档1 员工、区域车间；档2 设备台账及维修/保养/点检；档3 客户/供应商/委外单位档案；
-/// 档4 业务档（订单/工单/物料/仓库/生产执行/质量/受托加工库/计划排程）；
+/// 档4 业务档（订单/工单/物料/仓库/生产执行/质量/对外加工库/计划排程）；
 /// 其它（工位、系统参数、生产参数、产品标准、用户管理日志、无损检验参数配置）统一不可清空。
 /// </summary>
 public static class DataClearPolicy
@@ -49,7 +49,7 @@ public static class DataClearPolicy
         "IntergranularCorrosionTest", "TensileTest", "MetallographicTest", "FlatteningTest",
         "FlaringTest", "ChemicalAnalysis", "FurnaceRegistration", "Ncr", "NonconformingFeedback",
         "InspectionPatrol", "ColdRollDrawFirstInspection", "Certificate", "CertificateItem",
-        // 受托加工库（2）
+        // 对外加工库（2）
         "EntrustedInventoryBatch", "EntrustedOutboundRecord",
         // 计划排程（4）
         "WorkOrderPlan", "BatchPlanSchedule", "BatchColdRollPlan", "ColdRollSpecSchedule",

@@ -16,7 +16,7 @@ using MES.Tests.Tests;
 namespace MES.Tests;
 
 /// <summary>
-/// 受托加工库台账服务测试：来料推导、成品交付推进状态、结余校验、原料生产出库不自动保存、回退恢复。
+/// 对外加工库台账服务测试：来料推导、成品交付推进状态、结余校验、原料生产出库不自动保存、回退恢复。
 /// </summary>
 public class EntrustedInventoryServiceTests : TestBase
 {
@@ -830,7 +830,7 @@ public class EntrustedInventoryServiceTests : TestBase
         var batch = await SeedProductionBatchAsync(ctx, "PB-FORM", hasWarehouse: true); // 批次成品规格 219×8
         var service = CreateService(ctx);
 
-        // 2026-11-29：形态不作门槛，规格匹配即置完成（受托加工库成品区常录为半成品/余料形态）
+        // 2026-11-29：形态不作门槛，规格匹配即置完成（对外加工库成品区常录为半成品/余料形态）
         await service.CreateFinishedInboundBatchAsync(new List<CreateEntrustedFinishedInboundRequest>
         {
             new()
@@ -852,7 +852,7 @@ public class EntrustedInventoryServiceTests : TestBase
     }
 
     [Fact]
-    public async Task CreateFinishedInboundBatch_普通批次误录受托加工库台账_被拦截()
+    public async Task CreateFinishedInboundBatch_普通批次误录对外加工库台账_被拦截()
     {
         using var ctx = CreateDbContext();
         var customer = await SeedProcessingCustomerAsync(ctx);

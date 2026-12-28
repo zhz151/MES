@@ -3,7 +3,7 @@ using MES.Core.Enums;
 namespace MES.Data.Entities.Materials;
 
 /// <summary>
-/// 受托加工登记单（扁平单表，单号 + 项次）。
+/// 对外加工列表单（扁平单表，单号 + 项次）。
 /// <para>
 /// 单号 <c>OrderNo = JG{yyMMdd}{2位流水}</c>，同一登记下多行共享同一单号，
 /// 以 <see cref="Sequence"/>（项次）区分；对外「加工单号」= <c>{OrderNo}-{Sequence:D2}</c>。

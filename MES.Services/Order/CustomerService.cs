@@ -198,7 +198,7 @@ public class CustomerService : ICustomerService
 
         foreach (var dto in items)
         {
-            // 加工档案按 CustomerId 归桶（受托加工登记/台账口径），销售档案按「业务员+客户简称」归桶
+            // 加工档案按 CustomerId 归桶（对外加工列表/台账口径），销售档案按「业务员+客户简称」归桶
             if (dto.BusinessType == CustomerBusinessType.Processing)
             {
                 if (processingBuckets != null && processingBuckets.TryGetValue(dto.Id, out var pb))
@@ -452,11 +452,11 @@ public class CustomerService : ICustomerService
     }
 
     /// <summary>
-    /// 受托加工（业务类型=加工）客户 8 列统计桶，按 <c>CustomerId</c> 归桶。
+    /// 对外加工（业务类型=加工）客户 8 列统计桶，按 <c>CustomerId</c> 归桶。
     /// 口径（与销售档案 8 列一一映射）：
     /// <list type="bullet">
-    /// <item>接单：受托加工登记项次（每行=1 单），重量=来料重量，金额=加工费估算（单价×计价取量，非元/米）。</item>
-    /// <item>整单完成判定：与受托加工登记列表同源的派生状态（仅「已完成」计「整单」，其余计「非整单」）。</item>
+    /// <item>接单：对外加工列表项次（每行=1 单），重量=来料重量，金额=加工费估算（单价×计价取量，非元/米）。</item>
+    /// <item>整单完成判定：与对外加工列表同源的派生状态（仅「已完成」计「整单」，其余计「非整单」）。</item>
     /// <item>已发货：成品区「交付加工品」出库，窗口口径与销售发货一致（区间模式按 OutboundDate 落区间，否则自然年）。</item>
     /// <item>待发货：成品区加工品入库量 − 已交付量（>0 的结存），金额按成品池阶梯认领。</item>
     /// <item>待在产：仅未完成项次——加工品入库为 0 → 整单未入库；入库 &lt; 来料重量 → 扣除部分入库。</item>
@@ -605,7 +605,7 @@ public class CustomerService : ICustomerService
         return buckets;
     }
 
-    /// <summary>加工费估算金额（与受托加工登记 DTO.TotalAmount 同口径）：元/Kg 按来料重量、元/支按来料支数；元/米无取量口径计 0。</summary>
+    /// <summary>加工费估算金额（与对外加工列表 DTO.TotalAmount 同口径）：元/Kg 按来料重量、元/支按来料支数；元/米无取量口径计 0。</summary>
     private static decimal EstimateProcessingAmount(EntrustedProcessingOrder o)
     {
         if (!o.PricingUnit.HasValue || !o.UnitPrice.HasValue) return 0m;

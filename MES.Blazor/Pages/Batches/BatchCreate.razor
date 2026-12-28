@@ -922,7 +922,7 @@
                                                ToStringFunc="@((string v) => ProcessDisplayHelper.GetProcessNameText(v))">
                                         @foreach (var opt in _processOptions)
                                         {
-                                            <MudSelectItem Value="@opt.ProcessKey">@(string.IsNullOrWhiteSpace(opt.ProcessName) ? opt.ProcessKey : opt.ProcessName)</MudSelectItem>
+                                            <MudSelectItem Value="@(string.IsNullOrWhiteSpace(opt.ProcessName) ? opt.ProcessKey : opt.ProcessName)">@(string.IsNullOrWhiteSpace(opt.ProcessName) ? opt.ProcessKey : opt.ProcessName)</MudSelectItem>
                                         }
                                     </MudSelect>
                                 </MudTd>
@@ -1072,7 +1072,7 @@
         public string? WorkOrderNo { get; set; }
         /// <summary>加工单号（对外加工来料行有值，= 台账 {OrderNo}-{Sequence:D2}，仅供工单信息区只读展示）</summary>
         public string? ProcessingOrderNo { get; set; }
-        /// <summary>来源受托加工库台账批次 Id（「对外加工来料」行有值）</summary>
+        /// <summary>来源对外加工库台账批次 Id（「对外加工来料」行有值）</summary>
         public int? EntrustedInventoryBatchId { get; set; }
         /// <summary>关联对外加工出库记录 Id（「对外加工来料」行有值：领用的「对外料投产」出库记录，整笔一对一）</summary>
         public int? EntrustedOutboundRecordId { get; set; }
@@ -1086,7 +1086,7 @@
     private List<AvailableEntrustedRawIssueDto> entrustedBatches = new();
     private bool entrustedLoading;
     private bool showEntrustedPanel;
-    /// <summary>受托加工登记「交付组」只读参考（按已选来料的加工单号关联；无则 null）</summary>
+    /// <summary>对外加工列表「交付组」只读参考（按已选来料的加工单号关联；无则 null）</summary>
     private EntrustedOrderLineDto? _entrustedLine;
     private string entrustedSearchText = "";
 
@@ -1278,7 +1278,7 @@
             Specification = eb.Specification,
             LengthStatus = null,
             UnitWeight = null,
-            WarehouseName = "受托加工库-来料区",
+            WarehouseName = "对外加工库-来料区",
             WorkOrderNo = null,
             ProcessingOrderNo = eb.FullOrderNo,
             InputQuantity = eb.OutboundQuantity,
@@ -1295,7 +1295,7 @@
 
         // 对外加工来料 ⇒ 生产类型固定「对外加工」、工单号固定「非工单」、制造物品同步为订单成品
         ApplyExternalProcessingDefaults();
-        // 按加工单号拉取受托加工登记「交付组」信息（只读参考）
+        // 按加工单号拉取对外加工列表「交付组」信息（只读参考）
         await LoadEntrustedDeliveryInfoAsync();
 
         Snackbar.Add($"已添加出库记录 {eb.EntrustedBatchNo}（{eb.OutboundDate:yyyy-MM-dd}）", Severity.Success);
@@ -1320,7 +1320,7 @@
         SyncManufacturingItem();
     }
 
-    /// <summary>按已选对外加工来料的加工单号，拉取受托加工登记「交付组」信息（只读参考；无匹配则清空）。</summary>
+    /// <summary>按已选对外加工来料的加工单号，拉取对外加工列表「交付组」信息（只读参考；无匹配则清空）。</summary>
     private async Task LoadEntrustedDeliveryInfoAsync()
     {
         var fullOrderNo = GetSelectedProcessingOrderNo();
@@ -2544,7 +2544,7 @@
     {
         if (request.ProcessGroups == null)
             request.ProcessGroups = new List<CreateProcessGroupRequest>();
-        request.ProcessGroups.Add(new CreateProcessGroupRequest { ProcessName = ProcessKeys.RoughTubeProcessing });
+        request.ProcessGroups.Add(new CreateProcessGroupRequest { ProcessName = ProcessDisplayHelper.GetProcessDisplayValue(ProcessKeys.RoughTubeProcessing, _processOptions) });
     }
 
     /// <summary>生产模式下拉变化：选「成检」时按批次长度状态自动填工段。</summary>
@@ -2561,7 +2561,7 @@
     /// </summary>
     private void ApplyFinalInspectionDefaults(CreateProcessGroupRequest pg)
     {
-        if (!string.Equals(pg.ProcessName, ProcessKeys.AdditionalFinalInspection, StringComparison.OrdinalIgnoreCase))
+        if (!ProcessDisplayHelper.IsProcessMode(pg.ProcessName, ProcessKeys.AdditionalFinalInspection, _processOptions))
             return;
         if (pg.Inspection.HasValue || pg.Endoscopy.HasValue || pg.HydrostaticPressure.HasValue
             || pg.Packing.HasValue || pg.Warehouse.HasValue)
@@ -2973,7 +2973,7 @@
                 errors.Add($"生产模式第{i + 1}行：生产模式「{ProcessDisplayHelper.GetProcessNameText(pg.ProcessName)}」必须包含主工段「{SectionKeys.ToChinese(mainSectionKey) ?? mainSectionKey}」");
 
             // 拉机（IsColdDraw=1）首工段必须是「冷拔」，不允许错填「冷轧」
-            if (pg.ProcessName == ProcessKeys.ColdDraw && pg.ColdRolling.HasValue)
+            if (ProcessDisplayHelper.IsProcessMode(pg.ProcessName, ProcessKeys.ColdDraw, processOptions) && pg.ColdRolling.HasValue)
                 errors.Add($"生产模式第{i + 1}行：生产模式「{ProcessDisplayHelper.GetProcessNameText(ProcessKeys.ColdDraw)}」不允许填写「{SectionDefs.ColdRolling}」工段，应改为「{SectionDefs.ColdDraw}」");
 
             // 断切倍率只允许 ≥1、最多 1 位小数（空 = 1）；为小数时备注必填
@@ -2991,7 +2991,7 @@
         }
 
         // 同一批次仅允许一条「成检」生产模式（与后端 EnsureSingleFinalInspectionGroup 一致）
-        if (processGroups.Count(g => string.Equals(g.ProcessName, ProcessKeys.AdditionalFinalInspection, StringComparison.OrdinalIgnoreCase)) > 1)
+        if (processGroups.Count(g => ProcessDisplayHelper.IsProcessMode(g.ProcessName, ProcessKeys.AdditionalFinalInspection, processOptions)) > 1)
             errors.Add("同一批次仅允许一条「成检」生产模式");
     }
 
@@ -3004,8 +3004,12 @@
         if (processOptions == null) return map;
         foreach (var opt in processOptions)
         {
-            if (!string.IsNullOrEmpty(opt.ProcessKey) && !string.IsNullOrEmpty(opt.MainSection))
+            if (string.IsNullOrEmpty(opt.MainSection)) continue;
+            if (!string.IsNullOrEmpty(opt.ProcessKey))
                 map[opt.ProcessKey] = opt.MainSection;
+            // 兼容存量/新写入的配置显示名（2026-12-29 起下拉 Value 为显示名，与后端 GetProcessMainSectionMapAsync 同口径）
+            if (!string.IsNullOrWhiteSpace(opt.ProcessName))
+                map[opt.ProcessName.Trim()] = opt.MainSection;
         }
         return map;
     }
@@ -3076,8 +3080,8 @@
         if (!weight.HasValue || weight.Value <= 0) return null;
 
         var effectiveGroupCount = (request.ProcessGroups ?? new())
-            .Count(pg => pg.ProcessName != ProcessKeys.InProcessRepair
-                && pg.ProcessName != ProcessKeys.AdditionalFinalInspection
+            .Count(pg => !ProcessDisplayHelper.IsProcessMode(pg.ProcessName, ProcessKeys.InProcessRepair, _processOptions)
+                && !ProcessDisplayHelper.IsProcessMode(pg.ProcessName, ProcessKeys.AdditionalFinalInspection, _processOptions)
                 && HasNonEmptyCreateSection(pg));
 
         var discount = Math.Max(0, 1.0m - effectiveGroupCount * _groupDiscountRate);

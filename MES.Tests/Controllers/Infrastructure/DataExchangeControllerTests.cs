@@ -213,7 +213,7 @@ public class DataExchangeControllerTests : ControllerTestBase
         Assert.Contains("委外制成品状态", response.Message);
         Assert.Contains("库存定尺匹配", response.Message);
         Assert.Contains("用料计划派生", response.Message);
-        Assert.Contains("受托加工库结余", response.Message);
+        Assert.Contains("对外加工库结余", response.Message);
     }
 
     [Fact]

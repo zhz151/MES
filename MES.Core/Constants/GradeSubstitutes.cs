@@ -12,11 +12,11 @@ public static class GradeSubstitutes
     /// </summary>
     public static readonly Dictionary<string, string> Mapping = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["30400"] = "304L0",
-        ["31600"] = "316L0",
-        ["316H0"] = "31600",
-        ["34700"] = "347H0",
-        ["22051"] = "22052"
+        ["304"] = "304L",
+        ["316"] = "316L",
+        ["316H"] = "316",
+        ["347"] = "347H",
+        ["31803"] = "2205"
     };
 
     /// <summary>

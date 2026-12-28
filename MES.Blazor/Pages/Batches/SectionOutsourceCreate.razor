@@ -967,7 +967,7 @@
         // 查找匹配的生产模式（优先按已选生产模式 Id，其次按生产模式名称，再次按制造规格反查）
         ProcessGroupDto? currentPg = FindRowProcessGroup(row, row.ProcessGroupId);
         if (currentPg == null && !string.IsNullOrWhiteSpace(row.ProcessName))
-            currentPg = batch.ProcessGroups?.FirstOrDefault(p => p.ProcessName == row.ProcessName);
+            currentPg = batch.ProcessGroups?.FirstOrDefault(p => ProcessDisplayHelper.IsSameProcessMode(p.ProcessName, row.ProcessName));
         currentPg ??= batch.ProcessGroups?.FirstOrDefault(p => p.ManufacturingSpec == row.ManufacturingSpec);
 
         if (currentPg == null)

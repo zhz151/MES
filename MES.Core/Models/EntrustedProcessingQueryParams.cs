@@ -1,7 +1,7 @@
 namespace MES.Core.Models;
 
 /// <summary>
-/// 受托加工登记分页查询参数
+/// 对外加工列表分页查询参数
 /// </summary>
 public class EntrustedProcessingQueryParams : QueryParams
 {

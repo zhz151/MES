@@ -14,7 +14,7 @@ namespace MES.Data.Entities.Materials;
 public class EntrustedOutboundRecord : BaseEntity
 {
     /// <summary>
-    /// 关联受托加工库台账批次ID（来料区记录为来料出库、成品区记录为成品交付）
+    /// 关联对外加工库台账批次ID（来料区记录为来料出库、成品区记录为成品交付）
     /// </summary>
     public int EntrustedInventoryBatchId { get; set; }
 

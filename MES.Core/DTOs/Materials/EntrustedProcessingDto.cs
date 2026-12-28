@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace MES.Core.DTOs.Materials;
 
 /// <summary>
-/// 受托加工登记 DTO（扁平单表，单号 + 项次）。
+/// 对外加工列表 DTO（扁平单表，单号 + 项次）。
 /// 本期仅登记与加工费计价；仓库联动/完成判定暂缓。
 /// </summary>
 public class EntrustedProcessingDto
@@ -167,7 +167,7 @@ public class EntrustedProcessingDto
 }
 
 /// <summary>
-/// 受托加工登记 批量新建请求：同一次登记 = 一个单号 + 多项次。
+/// 对外加工列表 批量新建请求：同一次登记 = 一个单号 + 多项次。
 /// 表头字段（委托客户/登记日期）写入每一行；要求交付日期/备注为项次级。
 /// </summary>
 public class CreateEntrustedProcessingBatchRequest
@@ -179,7 +179,7 @@ public class CreateEntrustedProcessingBatchRequest
     public List<CreateEntrustedProcessingItemRequest> Items { get; set; } = new();
 }
 
-/// <summary>受托加工登记 批量新建的明细行。</summary>
+/// <summary>对外加工列表 批量新建的明细行。</summary>
 public class CreateEntrustedProcessingItemRequest
 {
     /// <summary>项次 Id（新建时忽略；整单更新时 &gt;0 更新既有项次，=0 新增项次）</summary>
@@ -235,7 +235,7 @@ public class CreateEntrustedProcessingItemRequest
 }
 
 /// <summary>
-/// 受托加工登记 整单更新请求：按单号定位整单，全量对齐项次。
+/// 对外加工列表 整单更新请求：按单号定位整单，全量对齐项次。
 /// Items 中 Id&gt;0 为更新既有项次、Id=0 为新增项次；未出现在 Items 的既有项次将被删除；
 /// 项次按列表顺序重排 1..N。
 /// </summary>

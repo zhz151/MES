@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using MudBlazor;
+using MES.Blazor.Helpers;
 using MES.Blazor.Services;
 using MES.Blazor.Shared;
 using MES.Core.Constants;
@@ -289,7 +290,7 @@ public partial class InspectionPatrolForm : IAsyncDisposable
             _sectionName = response.Data.SuggestedSectionKey ?? string.Empty;
         }
         // 无位置建议时：保持已选生产模式（若仍存在），否则默认第一道生产模式
-        else if (_processGroupOptions.All(pg => pg.ProcessName != _processName))
+        else if (_processGroupOptions.All(pg => !ProcessDisplayHelper.IsSameProcessMode(pg.ProcessName, _processName)))
         {
             _processName = _processGroupOptions.FirstOrDefault()?.ProcessName ?? string.Empty;
             _manufacturingSpec = null;
@@ -319,8 +320,14 @@ public partial class InspectionPatrolForm : IAsyncDisposable
     /// <summary>按所选生产模式列出可用制造规格</summary>
     private void UpdateSpecOptions()
     {
+        // 存量/历史写法（英文 Key 或旧显示名）归一为当前选项显示名，保证下拉能选中
+        var matchedName = _processGroupOptions
+            .FirstOrDefault(pg => ProcessDisplayHelper.IsSameProcessMode(pg.ProcessName, _processName))?.ProcessName;
+        if (!string.IsNullOrEmpty(matchedName) && !string.Equals(matchedName, _processName, StringComparison.Ordinal))
+            _processName = matchedName;
+
         _specOptions = _processGroupOptions
-            .Where(pg => pg.ProcessName == _processName && !string.IsNullOrWhiteSpace(pg.ManufacturingSpec))
+            .Where(pg => ProcessDisplayHelper.IsSameProcessMode(pg.ProcessName, _processName) && !string.IsNullOrWhiteSpace(pg.ManufacturingSpec))
             .Select(pg => pg.ManufacturingSpec!)
             .Distinct()
             .OrderBy(s => s)
@@ -336,8 +343,8 @@ public partial class InspectionPatrolForm : IAsyncDisposable
     private void UpdateSectionOptions()
     {
         var pg = _processGroupOptions.FirstOrDefault(p =>
-                     p.ProcessName == _processName && p.ManufacturingSpec == _manufacturingSpec)
-                 ?? _processGroupOptions.FirstOrDefault(p => p.ProcessName == _processName);
+                     ProcessDisplayHelper.IsSameProcessMode(p.ProcessName, _processName) && p.ManufacturingSpec == _manufacturingSpec)
+                 ?? _processGroupOptions.FirstOrDefault(p => ProcessDisplayHelper.IsSameProcessMode(p.ProcessName, _processName));
 
         _sectionOptions = pg?.Sections ?? new List<string>();
         if (!string.IsNullOrEmpty(_sectionName) && !_sectionOptions.Contains(_sectionName))

@@ -145,7 +145,7 @@ public class PicklingService : IPicklingService
             }
         }
 
-        queryable = queryable.ApplyFilters(query.Filters);
+        queryable = queryable.ApplyFiltersWithProcessMode(query.Filters, "ProcessName");
 
         var totalCount = await queryable.CountAsync();
 
@@ -293,9 +293,11 @@ public class PicklingService : IPicklingService
         var sequenceNumber = request.SequenceNumber;
         if (processGroupId == null || processGroupId == 0)
         {
+            // 生产模式兼容 Key/配置显示名/规范中文混存：展开等价写法集合做 IN 匹配
+            var processNameCandidates = ProcessKeys.GetEquivalentNames(request.ProcessName);
             var candidates = await _context.ProcessGroups
                 .Where(pg => pg.ProductionBatchId == batch.Id
-                    && pg.ProcessName == request.ProcessName
+                    && processNameCandidates.Contains(pg.ProcessName)
                     && pg.ManufacturingSpec == request.ManufacturingSpec)
                 .Select(pg => pg.Id)
                 .ToListAsync();
@@ -536,7 +538,7 @@ public class PicklingService : IPicklingService
             if (pgId == null || pgId == 0)
             {
                 var matchedPg = pgByBatch.GetValueOrDefault(batch.Id)?
-                    .FirstOrDefault(pg => pg.ProcessName == request.ProcessName && pg.ManufacturingSpec == request.ManufacturingSpec);
+                    .FirstOrDefault(pg => ProcessKeys.IsSameMode(pg.ProcessName, request.ProcessName) && pg.ManufacturingSpec == request.ManufacturingSpec);
                 pgId = matchedPg?.Id;
             }
             if (pgId > 0)
@@ -571,7 +573,7 @@ public class PicklingService : IPicklingService
             if (processGroupId == null || processGroupId == 0)
             {
                 var matchedPg = pgByBatch.GetValueOrDefault(batchId)?
-                    .FirstOrDefault(pg => pg.ProcessName == request.ProcessName && pg.ManufacturingSpec == request.ManufacturingSpec);
+                    .FirstOrDefault(pg => ProcessKeys.IsSameMode(pg.ProcessName, request.ProcessName) && pg.ManufacturingSpec == request.ManufacturingSpec);
                 processGroupId = matchedPg?.Id;
                 if (matchedPg != null)
                     sequenceNumber = matchedPg.GetSectionSequence(request.SectionName) ?? 0;
@@ -905,7 +907,7 @@ public class PicklingService : IPicklingService
         }
 
         // 其余列头筛选（ProcessName/SectionName/EquipmentName/Quantity/Weight/ProductStatus/TagNo/PlantGrade/ManufacturingSpec）反射可命中
-        queryable = queryable.ApplyFilters(query.Filters);
+        queryable = queryable.ApplyFiltersWithProcessMode(query.Filters, "ProcessName");
 
         var totalCount = await queryable.CountAsync();
 
@@ -1231,12 +1233,18 @@ public class PicklingService : IPicklingService
             var baseQuery = PicklingQuery();
 
             // 从酸洗记录获取各列去重值
-            var processNames = await baseQuery
+            var rawProcessNames = await baseQuery
                 .Where(s => s.ProcessName != null)
                 .Select(s => s.ProcessName)
                 .Distinct()
-                .OrderBy(x => x)
                 .ToListAsync();
+            var processNames = rawProcessNames
+                .Select(ProcessKeys.GetDisplayName)
+                .Where(v => !string.IsNullOrWhiteSpace(v))
+                .Select(v => v!)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(x => x)
+                .ToList();
             if (processNames.Count > 0) dict["ProcessName"] = processNames;
 
             var sectionNames = await baseQuery
@@ -1436,12 +1444,18 @@ public class PicklingService : IPicklingService
             var dict = new Dictionary<string, List<string>>();
             var baseQuery = PicklingQuery().Where(r => r.CompletedDate != null);
 
-            var processNames = await baseQuery
+            var rawProcessNames = await baseQuery
                 .Where(r => r.ProcessName != null)
                 .Select(r => r.ProcessName!)
                 .Distinct()
-                .OrderBy(x => x)
                 .ToListAsync();
+            var processNames = rawProcessNames
+                .Select(ProcessKeys.GetDisplayName)
+                .Where(v => !string.IsNullOrWhiteSpace(v))
+                .Select(v => v!)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(x => x)
+                .ToList();
             if (processNames.Count > 0) dict["ProcessName"] = processNames;
 
             var sectionNames = await baseQuery

@@ -209,6 +209,8 @@ public class ProcessDefinitionService : IProcessDefinitionService
 
         await _context.SaveChangesAsync();
         InvalidateCaches();
+        // 立刻重建并重新登记静态显示名注册表，避免下一请求把存储层配置显示名当未知值
+        await GetProcessKeyAliasMapAsync();
         return true;
     }
 
@@ -222,6 +224,7 @@ public class ProcessDefinitionService : IProcessDefinitionService
         _context.ProcessDefinitions.Remove(entity);
         await _context.SaveChangesAsync();
         InvalidateCaches();
+        await GetProcessKeyAliasMapAsync();
         return true;
     }
 
@@ -285,6 +288,9 @@ public class ProcessDefinitionService : IProcessDefinitionService
             {
                 map.TryAdd(kvp.Key, kvp.Value);
             }
+
+            // 同步登记静态显示名注册表：存储层直接存配置显示名（如「荒抛检」「LG60」）时可反查归一为 Key
+            ProcessKeys.RegisterDisplayNames(map);
 
             return (IReadOnlyDictionary<string, string>)map;
         }))!;
@@ -388,6 +394,11 @@ public class ProcessDefinitionService : IProcessDefinitionService
                     map[row.ProcessName] = row.ProcessKey;
             }
 
+            // 同步登记静态显示名注册表（Key→配置显示名）
+            ProcessKeys.RegisterDisplayNames(rows
+                .Where(r => !string.IsNullOrWhiteSpace(r.ProcessKey) && !string.IsNullOrWhiteSpace(r.ProcessName))
+                .Select(r => new KeyValuePair<string, string>(r.ProcessKey, r.ProcessName)));
+
             // 兜底：ProcessKeys 固定 Key 自映射 + 旧规范中文/别名 → Key
             foreach (var key in ProcessKeys.All)
                 map.TryAdd(key, key);
@@ -447,6 +458,9 @@ public class ProcessDefinitionService : IProcessDefinitionService
         _cache.Remove(SectionPrerequisiteCacheKey);
         _cache.Remove(MainSectionCacheKey);
         _cache.Remove(ProcessKeyAliasCacheKey);
+        // 不清空 ProcessKeys 静态注册表：Save/Delete 随后会 await GetProcessKeyAliasMapAsync() 重建，
+        // 清空只会造成「重建前」的空窗（并发请求把显示名当未知模式）。
+        // 历史显示名由 ProcessKeys 别名表永久保留。
     }
 
     /// <summary>稳定 Key 格式校验：字母开头，仅含字母/数字/下划线（程序识别契约，禁中文/空格/特殊字符）</summary>

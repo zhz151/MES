@@ -342,7 +342,7 @@ public class TablePrintHelperTests : IDisposable
                 ["WorkOrderNo"] = "D26Z2309001:11,14~15",
                 ["PlanDate"] = "2026-11-23",
                 ["RawMaterialType"] = "荒管",
-                ["PlantGrade"] = "316L0",
+                ["PlantGrade"] = "316L",
                 ["RawMaterialSpec"] = "67*5.5",
                 ["RequiredUnitWeight"] = "35.6 kg/支",
                 ["RequiredPieces"] = "1186 支",

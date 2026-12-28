@@ -1,4 +1,5 @@
 using MES.Core.Constants;
+using MES.Core.DTOs.Configuration;
 
 namespace MES.Blazor.Helpers;
 
@@ -10,8 +11,22 @@ namespace MES.Blazor.Helpers;
 /// </summary>
 public static class ProcessDisplayHelper
 {
-    /// <summary>Key → 显示中文（由配置表加载，全局共享）</summary>
-    public static Dictionary<string, string>? OverrideMap { get; set; }
+    private static Dictionary<string, string>? _overrideMap;
+
+    /// <summary>OverrideMap 变更事件（配置改名后重新拉取映射并赋值时触发，供保存后重渲染等场景订阅）</summary>
+    public static event Action? OverrideMapChanged;
+
+    /// <summary>Key → 显示中文（由配置表加载，全局共享）。赋值时同步登记 ProcessKeys 静态注册表（显示名→Key 反查）。</summary>
+    public static Dictionary<string, string>? OverrideMap
+    {
+        get => _overrideMap;
+        set
+        {
+            _overrideMap = value;
+            ProcessKeys.RegisterDisplayNames(value);
+            OverrideMapChanged?.Invoke();
+        }
+    }
 
     /// <summary>生产模式 Key/中文 → 显示中文</summary>
     public static string GetProcessNameText(string? value)
@@ -43,4 +58,77 @@ public static class ProcessDisplayHelper
 
     /// <summary>生产模式中文/别名 → 稳定 Key（提交层用）；未知返回 null</summary>
     public static string? GetProcessKey(string? nameOrKey) => ProcessKeys.ToKey(nameOrKey);
+
+    /// <summary>
+    /// 生产模式下拉的「存储值」：优先取配置显示名（ProcessDefinitions.ProcessName），
+    /// 选项缺失或显示名为空时回退 <see cref="GetProcessNameText"/>（静态中文/Key 原样）。
+    /// 2026-12-29：下拉 Value 统一写显示名（与库内存量及导入归一一致），不再写英文 Key。
+    /// </summary>
+    public static string GetProcessDisplayValue(string processKey, IEnumerable<ProcessInfoDto>? options = null)
+    {
+        if (options != null)
+        {
+            foreach (var opt in options)
+            {
+                if (string.Equals(opt.ProcessKey, processKey, StringComparison.OrdinalIgnoreCase)
+                    && !string.IsNullOrWhiteSpace(opt.ProcessName))
+                    return opt.ProcessName.Trim();
+            }
+        }
+        return GetProcessNameText(processKey);
+    }
+
+    /// <summary>
+    /// 判断存量/待存值是否等同于指定生产模式（兼容英文 Key、配置显示名、静态中文三种写法）。
+    /// 用于「成检」「拉机」「在制检」「荒管处理」等业务判定的双口径比较。
+    /// </summary>
+    public static bool IsProcessMode(string? nameOrKey, string processKey, IEnumerable<ProcessInfoDto>? options = null)
+    {
+        if (string.IsNullOrWhiteSpace(nameOrKey)) return false;
+        var trimmed = nameOrKey.Trim();
+        if (string.Equals(trimmed, processKey, StringComparison.OrdinalIgnoreCase)) return true;
+        if (string.IsNullOrWhiteSpace(processKey)) return false;
+
+        if (options != null)
+        {
+            foreach (var opt in options)
+            {
+                if (string.Equals(opt.ProcessKey, processKey, StringComparison.OrdinalIgnoreCase)
+                    && !string.IsNullOrWhiteSpace(opt.ProcessName)
+                    && string.Equals(trimmed, opt.ProcessName.Trim(), StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+        }
+        if (ProcessKeys.KeyToChinese.TryGetValue(processKey, out var cn)
+            && !string.IsNullOrWhiteSpace(cn)
+            && string.Equals(trimmed, cn, StringComparison.OrdinalIgnoreCase))
+            return true;
+        // 兜底：经 ProcessKeys 静态注册表（OverrideMap 赋值时已登记）反查显示名→Key
+        return ProcessKeys.IsMode(trimmed, processKey);
+    }
+
+    /// <summary>
+    /// 是否为冷轧类生产模式（兼容英文 Key、配置显示名如「LG60」、静态中文）。优先按配置选项 IsColdRoll 标记判定。
+    /// </summary>
+    public static bool IsColdRollProcessMode(string? nameOrKey, IEnumerable<ProcessInfoDto>? options = null)
+    {
+        if (string.IsNullOrWhiteSpace(nameOrKey)) return false;
+        var trimmed = nameOrKey.Trim();
+        if (options != null)
+        {
+            foreach (var opt in options)
+            {
+                if (!opt.IsColdRoll) continue;
+                if (string.Equals(trimmed, opt.ProcessKey, StringComparison.OrdinalIgnoreCase)) return true;
+                if (!string.IsNullOrWhiteSpace(opt.ProcessName)
+                    && string.Equals(trimmed, opt.ProcessName.Trim(), StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+        }
+        // 兜底：兼容规范中文（如「60冷轧」）与历史显示名别名
+        return ProcessKeys.IsColdRollMode(trimmed);
+    }
+
+    /// <summary>两个生产模式值是否指向同一模式（兼容英文 Key、配置显示名、静态中文）</summary>
+    public static bool IsSameProcessMode(string? a, string? b) => ProcessKeys.IsSameMode(a, b);
 }

@@ -4,7 +4,7 @@ using MES.Core.Enums;
 namespace MES.Data.Entities.Materials;
 
 /// <summary>
-/// 受托加工库台账（独立实体，与公司自有库存 <c>InventoryBatch</c> 完全隔离）。
+/// 对外加工库台账（独立实体，与公司自有库存 <c>InventoryBatch</c> 完全隔离）。
 /// <para>
 /// 同一张表按 <see cref="Stage"/> 区分：<c>Raw</c>=来料区（客户交来的来料）、
 /// <c>Finished</c>=成品区（本厂加工完成后待交付客户的产品）。

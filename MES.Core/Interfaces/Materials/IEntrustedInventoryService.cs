@@ -5,25 +5,25 @@ using MES.Core.Models;
 namespace MES.Core.Interfaces.Materials;
 
 /// <summary>
-/// 受托加工库台账服务（一张台账表，Stage 区分来料区/成品区）。
+/// 对外加工库台账服务（一张台账表，Stage 区分来料区/成品区）。
 /// 三类用户作业：来料进库 / 成品入库 / 成品交付出库（各自管理事务）；
 /// 原料生产出库与回退由生产批次链路调用（不自行保存，事务由调用方组合）。
 /// </summary>
 public interface IEntrustedInventoryService
 {
-    /// <summary>分页查询（按库区/客户/受托加工单/入库日期筛选）。</summary>
+    /// <summary>分页查询（按库区/客户/对外加工单/入库日期筛选）。</summary>
     Task<PagedResult<EntrustedInventoryDto>> GetPagedAsync(EntrustedInventoryQueryParams query);
 
     /// <summary>
     /// 取可领用的「对外料投产」出库记录（尚未被任何生产批次投料明细引用的来料区 RawIssue 记录），
-    /// 供生产批次开卡投料候选（两段式：先原料出库、再建批整笔引用）。可按受托加工单号/项次收窄。
+    /// 供生产批次开卡投料候选（两段式：先原料出库、再建批整笔引用）。可按对外加工单号/项次收窄。
     /// </summary>
     Task<List<AvailableEntrustedRawIssueDto>> GetAvailableRawIssuesAsync(string? orderNo = null, int? sequence = null);
 
-    /// <summary>对外原料进库（Stage=Raw）；委托客户/缺省来料字段由受托加工单推导。</summary>
+    /// <summary>对外原料进库（Stage=Raw）；委托客户/缺省来料字段由对外加工单推导。</summary>
     Task<EntrustedInventoryDto> CreateRawInboundAsync(CreateEntrustedRawInboundRequest request);
 
-    /// <summary>受托加工库成品入库（Stage=Finished，按生产批号）。</summary>
+    /// <summary>对外加工库成品入库（Stage=Finished，按生产批号）。</summary>
     Task<EntrustedInventoryDto> CreateFinishedInboundAsync(CreateEntrustedFinishedInboundRequest request);
 
     /// <summary>对外原料进库-批量（列表输入一次性提交，单事务原子落库）。</summary>
@@ -32,7 +32,7 @@ public interface IEntrustedInventoryService
     /// <summary>对外加工成品入库-批量（列表输入一次性提交，单事务原子落库）。</summary>
     Task<List<EntrustedInventoryDto>> CreateFinishedInboundBatchAsync(List<CreateEntrustedFinishedInboundRequest> requests);
 
-    /// <summary>按「加工单号」({OrderNo}-{Sequence:D2}) 查找受托加工单行，回带来料/交付缺省值；未命中返回 null。</summary>
+    /// <summary>按「加工单号」({OrderNo}-{Sequence:D2}) 查找对外加工单行，回带来料/交付缺省值；未命中返回 null。</summary>
     Task<EntrustedOrderLineDto?> LookupOrderLineAsync(string fullOrderNo);
 
     /// <summary>
@@ -44,7 +44,7 @@ public interface IEntrustedInventoryService
     /// <summary>出库历史分页（原料生产出库 / 成品交付出库）。</summary>
     Task<PagedResult<EntrustedOutboundRecordDto>> GetOutboundPagedAsync(EntrustedOutboundQueryParams query);
 
-    /// <summary>对外成品交付出库：扣减成品批次结余、生成 FinishedDeliver 记录并回写受托加工单状态。</summary>
+    /// <summary>对外成品交付出库：扣减成品批次结余、生成 FinishedDeliver 记录并回写对外加工单状态。</summary>
     Task<EntrustedInventoryDto> CreateFinishedDeliveryAsync(CreateEntrustedDeliveryRequest request);
 
     /// <summary>
@@ -64,12 +64,12 @@ public interface IEntrustedInventoryService
 
     /// <summary>
     /// 更正出库记录（出库历史内联更正）：按「新量 − 原量」反向回补台账结余，结余不得为负；
-    /// 成品交付出库更正后重算受托加工单状态。已被生产批次投料引用的记录不得改动支数/重量。
+    /// 成品交付出库更正后重算对外加工单状态。已被生产批次投料引用的记录不得改动支数/重量。
     /// </summary>
     Task UpdateOutboundAsync(int id, UpdateEntrustedOutboundRequest request);
 
     /// <summary>
-    /// 删除出库记录：将支数/重量归还台账结余并移除记录；成品交付出库删除后重算受托加工单状态。
+    /// 删除出库记录：将支数/重量归还台账结余并移除记录；成品交付出库删除后重算对外加工单状态。
     /// 已被生产批次投料引用的记录不得删除。
     /// </summary>
     Task DeleteOutboundAsync(int id);

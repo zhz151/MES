@@ -51,7 +51,7 @@ public class InspectionPatrol : BaseEntity
     public int ProcessGroupId { get; set; }
 
     /// <summary>
-    /// 生产模式名称（从生产模式冗余，存英文 Key）
+    /// 生产模式名称（从生产模式冗余，配置显示名；兼容历史英文 Key 归一）
     /// </summary>
     public string ProcessName { get; set; } = null!;
 

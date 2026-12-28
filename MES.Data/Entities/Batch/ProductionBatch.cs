@@ -84,7 +84,7 @@ public class ProductionBatch : BaseEntity
 
     /// <summary>
     /// 加工单号（对外加工批次专用，与工单号并列：内部生产→工单号，对外加工→加工单号）。
-    /// 由投料（受托加工库来料区出库记录）自动带出，取值 = {EntrustedProcessingOrder.OrderNo}-{Sequence:D2}；
+    /// 由投料（对外加工库来料区出库记录）自动带出，取值 = {EntrustedProcessingOrder.OrderNo}-{Sequence:D2}；
     /// 同批次多笔投料须来自同一加工单号。非对外加工批次为空。
     /// </summary>
     public string? ProcessingOrderNo { get; set; }

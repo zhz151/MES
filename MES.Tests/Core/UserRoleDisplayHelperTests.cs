@@ -16,7 +16,7 @@ public class UserRoleDisplayHelperTests
         var tiers = UserRoleDisplayHelper.GetDefaultTiers();
 
         tiers.Should().HaveCount(UserRoleDisplayHelper.MenuTiers.Count);
-        // 10 业务域菜单（含仓库、受托加工库）= Viewer（查）
+        // 10 业务域菜单（含仓库、对外加工库）= Viewer（查）
         foreach (var prefix in UserRoleDisplayHelper.DefaultViewerMenus)
             tiers[prefix].Should().Be(UserRoleDisplayHelper.TierViewer, $"{prefix} 默认应为「查」");
         // 系统菜单（Report/DataTool/Scan/BasicData/Configuration/User）= None（无，基础资料默认不授权）
@@ -50,8 +50,8 @@ public class UserRoleDisplayHelperTests
         UserRoleDisplayHelper.MenuTiers.Single(m => m.Prefix == "BasicData").DisplayName.Should().Be("基础资料");
         // 基础资料是系统菜单（非业务域）→ 新建用户默认不授权
         UserRoleDisplayHelper.DefaultViewerMenus.Should().NotContain("BasicData");
-        // 2026-12-19 新增受托加工库（独立一级菜单，位于仓库管理之后）
-        UserRoleDisplayHelper.MenuTiers.Single(m => m.Prefix == "EntrustedWarehouse").DisplayName.Should().Be("受托加工库");
+        // 2026-12-19 新增对外加工库（独立一级菜单，位于仓库管理之后）
+        UserRoleDisplayHelper.MenuTiers.Single(m => m.Prefix == "EntrustedWarehouse").DisplayName.Should().Be("对外加工库");
     }
 
     [Fact]
@@ -82,7 +82,7 @@ public class UserRoleDisplayHelperTests
         prefixes.IndexOf("BasicData").Should().BeLessThan(prefixes.IndexOf("Configuration"));
         // 2026-11-04：生产参数紧接系统参数之后（与 Roles.Menus / GetAllRoles 顺序一致）
         prefixes.IndexOf("ProductionParam").Should().Be(prefixes.IndexOf("Configuration") + 1);
-        // 2026-12-19：受托加工库紧接仓库管理之后
+        // 2026-12-19：对外加工库紧接仓库管理之后
         prefixes.IndexOf("EntrustedWarehouse").Should().Be(prefixes.IndexOf("Warehouse") + 1);
     }
 

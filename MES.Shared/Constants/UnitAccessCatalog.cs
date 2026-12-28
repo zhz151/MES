@@ -90,7 +90,7 @@ public static class UnitAccessCatalog
                 new UnitAccessExtraRoute("/warehouse/inbound-history", WarehouseLeaves),
                 new UnitAccessExtraRoute("/warehouse/outbound-history", WarehouseLeaves),
             }),
-        new UnitAccessMenuDefinition("EntrustedWarehouse", "受托加工库",
+        new UnitAccessMenuDefinition("EntrustedWarehouse", "对外加工库",
             new[] { "/entrusted-warehouse/raw", "/entrusted-warehouse/finished" },
             Array.Empty<UnitAccessExtraRoute>()),
         new UnitAccessMenuDefinition("Equipment", "设备管理",

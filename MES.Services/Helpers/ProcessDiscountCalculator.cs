@@ -24,7 +24,7 @@ public static class ProcessDiscountCalculator
 {
     /// <summary>单个生产模式在递减序列中的理论重量</summary>
     /// <param name="ProcessGroupId">生产模式 Id</param>
-    /// <param name="ProcessName">生产模式英文 Key</param>
+    /// <param name="ProcessName">生产模式名称（配置显示名；历史可能存英文 Key，匹配用 ProcessKeys.IsMode）</param>
     /// <param name="SequenceNumber">生产模式序号</param>
     /// <param name="TheoreticalWeight">理论重量（kg，整数值）</param>
     /// <param name="IsFrozen">是否因处于成检或其后道而冻结为成检值</param>
@@ -48,7 +48,7 @@ public static class ProcessDiscountCalculator
     {
         // 有效道次：排除在制检、排除工段全空；按生产模式序号升序（同序号按 Id 稳定排序）
         var effective = processGroups
-            .Where(pg => !string.Equals(pg.ProcessName, ProcessKeys.InProcessRepair, StringComparison.OrdinalIgnoreCase))
+            .Where(pg => !ProcessKeys.IsMode(pg.ProcessName, ProcessKeys.InProcessRepair))
             .Where(pg => pg.GetNonEmptySections().Count > 0)
             .OrderBy(pg => pg.SequenceNumber)
             .ThenBy(pg => pg.Id)
@@ -75,7 +75,7 @@ public static class ProcessDiscountCalculator
 
             steps.Add(new Step(pg.Id, pg.ProcessName, pg.SequenceNumber, weight, false));
 
-            if (string.Equals(pg.ProcessName, ProcessKeys.AdditionalFinalInspection, StringComparison.OrdinalIgnoreCase))
+            if (ProcessKeys.IsMode(pg.ProcessName, ProcessKeys.AdditionalFinalInspection))
             {
                 finalInspectionSequence = pg.SequenceNumber;
                 frozenWeight = weight;
@@ -154,7 +154,7 @@ public static class ProcessDiscountCalculator
             }
 
             // 在制检不扣自身损耗，仅非在制检累加损耗道次
-            if (!string.Equals(pg.ProcessName, ProcessKeys.InProcessRepair, StringComparison.OrdinalIgnoreCase))
+            if (!ProcessKeys.IsMode(pg.ProcessName, ProcessKeys.InProcessRepair))
                 lossCount++;
 
             var factor = 1.0m - lossCount * discountRate;
@@ -163,7 +163,7 @@ public static class ProcessDiscountCalculator
             result[pg.Id] = weight;
 
             // 附加成检计入递减道次，其做完后的值即后续冻结值
-            if (string.Equals(pg.ProcessName, ProcessKeys.AdditionalFinalInspection, StringComparison.OrdinalIgnoreCase))
+            if (ProcessKeys.IsMode(pg.ProcessName, ProcessKeys.AdditionalFinalInspection))
                 frozenWeight = weight;
         }
 

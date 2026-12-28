@@ -531,7 +531,7 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
 
     /// <summary>
     /// 普通入库拦截：生产批号若命中「对外加工批次」（<c>ProcessingOrderNo</c> 非空），
-    /// 其成品入库应走 <c>EntrustedInventoryService</c> 的受托加工库台账，禁止落入公司库存台账（2026-11-29）。
+    /// 其成品入库应走 <c>EntrustedInventoryService</c> 的对外加工库台账，禁止落入公司库存台账（2026-11-29）。
     /// 生产批号为空或不存在对应批次时不作判定。
     /// </summary>
     private async Task EnsureNotEntrustedProcessingBatchAsync(string? productionBatchNo)
@@ -542,7 +542,7 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
             .FirstOrDefaultAsync(b => b.ProductionBatchNo == no);
         if (batch != null && WarehouseCompletionHelper.IsEntrustedProcessing(batch))
             throw new BusinessException(
-                $"生产批号 {no} 为对外加工批次，成品入库请在「受托加工库-成品区入库」录入，不能走普通入库");
+                $"生产批号 {no} 为对外加工批次，成品入库请在「对外加工库-成品区入库」录入，不能走普通入库");
     }
 
     /// <summary>
@@ -888,7 +888,7 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
         EnsureSourceOrderNoForSource(entity);
         EnsureSourceFieldExclusivityAndRemark(entity);
 
-        // 对外加工批次的成品入库走受托加工库台账（EntrustedInventoryBatch），禁止落入公司库存台账
+        // 对外加工批次的成品入库走对外加工库台账（EntrustedInventoryBatch），禁止落入公司库存台账
         await EnsureNotEntrustedProcessingBatchAsync(entity.ProductionBatchNo);
 
         // 来源单硬校验：工单号必须一致 + 物料类型必须与来源单物料类别一致
@@ -1387,11 +1387,11 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
                         .ToDictionaryAsync(b => b.ProductionBatchNo, b => b, StringComparer.OrdinalIgnoreCase)
                     : new Dictionary<string, ProductionBatch>();
 
-                // 对外加工批次的成品入库走受托加工库台账，禁止落入公司库存台账（2026-11-29 用户拍板：明确拦截）
+                // 对外加工批次的成品入库走对外加工库台账，禁止落入公司库存台账（2026-11-29 用户拍板：明确拦截）
                 var entrustedHit = productionBatches.Values.FirstOrDefault(WarehouseCompletionHelper.IsEntrustedProcessing);
                 if (entrustedHit != null)
                     throw new BusinessException(
-                        $"生产批号 {entrustedHit.ProductionBatchNo} 为对外加工批次，成品入库请在「受托加工库-成品区入库」录入，不能走普通入库");
+                        $"生产批号 {entrustedHit.ProductionBatchNo} 为对外加工批次，成品入库请在「对外加工库-成品区入库」录入，不能走普通入库");
 
                 // 订单成品区归属工单权威源：包装编号 → 包装记录快照（借料归属）一次预载（2026-11-24）
                 var distinctPackagingNos = request.Rows

@@ -39,8 +39,11 @@ public class DataImportService : IDataImportService
     /// <summary>字典配置表反向映射（DictKey → DisplayName → Value），供导入 Excel 中文 → 英文 Key；可加值字典的加值项也能转回 Key</summary>
     private Dictionary<string, Dictionary<string, string>>? _dictReverseMaps;
 
-    /// <summary>生产模式配置表反向映射（ProcessName 中文 → ProcessKey），供导入不在静态 ProcessKeys 的配置生产模式名（如 ColdRoll90/110）转回 Key</summary>
+    /// <summary>生产模式配置表反向映射（ProcessName 显示名 → ProcessKey），供导入不在静态 ProcessKeys 的配置生产模式名（如 ColdRoll90/110）转回 Key</summary>
     private Dictionary<string, string>? _processNameToKey;
+
+    /// <summary>生产模式配置表正向映射（ProcessKey → ProcessName 显示名），供导入归一目标为配置表显示名</summary>
+    private Dictionary<string, string>? _processKeyToName;
 
     /// <summary>牌号对照表缓存（标准牌号 → 工厂牌号/密度），供订单项次系统自动计算字段一次性加载；每次导入前重置</summary>
     private Dictionary<string, StandardGradeMapping>? _gradeMap;
@@ -100,24 +103,54 @@ public class DataImportService : IDataImportService
     /// <summary>工段：已是 Key 原样，中文经 SectionDefs/别名反查；未知返回 null</summary>
     private static string? ResolveSectionKey(string token) => SectionKeys.ToKey(token);
 
-    /// <summary>生产模式/生产模式：静态 ProcessKeys 反查优先；静态未命中再查配置表 ProcessName 反向；未知返回 null</summary>
+    /// <summary>懒加载生产模式配置表双向映射（ProcessName ↔ ProcessKey），一次查询同时填充正反向；表内无配置行时为空字典（调用方走静态 ProcessKeys 兜底）</summary>
+    private void EnsureProcessMaps()
+    {
+        if (_processNameToKey != null && _processKeyToName != null) return;
+
+        // ToList 后内存分组：GroupBy 不可翻译到所有提供程序（InMemory 测试）；同名多行取首行
+        var defs = _context.ProcessDefinitions
+            .AsNoTracking()
+            .Where(p => p.ProcessKey != null && p.ProcessName != null)
+            .ToList();
+        _processNameToKey = defs
+            .GroupBy(p => p.ProcessName!, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().ProcessKey!, StringComparer.OrdinalIgnoreCase);
+        _processKeyToName = defs
+            .GroupBy(p => p.ProcessKey!, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().ProcessName!, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>生产模式：静态 ProcessKeys 反查优先；静态未命中再查配置表 ProcessName 反向；未知返回 null</summary>
     private string? ResolveProcessKey(string token)
     {
         if (ProcessKeys.ToKey(token) is { } staticKey)
             return staticKey;
 
-        if (_processNameToKey == null)
-        {
-            // 配置表反向：ProcessName → ProcessKey（同名多行取首行）；表内为英文种子时名即 Key，无中文可反查。
-            // ToList 后内存分组：GroupBy 不可翻译到所有提供程序（InMemory 测试）
-            _processNameToKey = _context.ProcessDefinitions
-                .AsNoTracking()
-                .Where(p => p.ProcessKey != null && p.ProcessName != null)
-                .ToList()
-                .GroupBy(p => p.ProcessName!, StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(g => g.Key, g => g.First().ProcessKey!, StringComparer.OrdinalIgnoreCase);
-        }
-        return _processNameToKey.TryGetValue(token, out var key) ? key : null;
+        EnsureProcessMaps();
+        return _processNameToKey!.TryGetValue(token, out var key) ? key : null;
+    }
+
+    /// <summary>
+    /// 生产模式归一为「配置表显示名」（ProcessDefinitions.ProcessName，如 LG60/荒抛检）：
+    /// 配置 Key → 对应显示名；静态 Key/规范中文/别名 → 查配置显示名（无配置行回落 ProcessKeys 规范中文）；
+    /// 已是配置显示名 → 规范写法；未知值原样保留（不置 NULL）。
+    /// </summary>
+    private string ResolveProcessDisplayName(string token)
+    {
+        if (string.IsNullOrWhiteSpace(token)) return token;
+
+        EnsureProcessMaps();
+        // 已是配置 Key（含 ColdRoll90/110 等不在静态 ProcessKeys.All 的配置 Key）→ 配置显示名
+        if (_processKeyToName!.TryGetValue(token, out var keyName))
+            return keyName;
+        // 静态 Key / 规范中文 / 别名 → 配置显示名优先，无配置行回落静态规范中文
+        if (ProcessKeys.ToKey(token) is { } staticKey)
+            return _processKeyToName.TryGetValue(staticKey, out var cn) ? cn : ProcessKeys.ToChinese(token) ?? token;
+        // 已是配置显示名 → 规范为配置表写法（大小写等）
+        if (_processNameToKey!.TryGetValue(token, out var key) && _processKeyToName.TryGetValue(key, out var name))
+            return name;
+        return token;
     }
 
     public DataImportService(AppDbContext context, ILogger<DataImportService> logger, IServiceScopeFactory? scopeFactory = null, INumberingRuleConfigService? numberingRuleService = null)
@@ -859,6 +892,10 @@ public class DataImportService : IDataImportService
             memoryCache.Remove(CacheKeys.SectionNameDisplayMap);
             memoryCache.Remove(CacheKeys.ProcessNameDisplayMap);
 
+            // 生产模式显示名映射经 Excel 导入变更后，立即重建缓存与 ProcessKeys 静态注册表
+            var processDefService = services.GetRequiredService<IProcessDefinitionService>();
+            await processDefService.GetProcessNameMapAsync();
+
             var configService = services.GetRequiredService<IConfigParameterService>();
             var toleranceMap = await configService.GetConfigMapAsync("MaterialPlanTolerance");
             MaterialPlanToleranceProvider.Apply(toleranceMap.GetValueOrDefault("InputConsistencyTolerance"),
@@ -1037,7 +1074,8 @@ public class DataImportService : IDataImportService
             foreach (var pg in processGroups)
             {
                 var bn = pg.ProductionBatch.ProductionBatchNo;
-                var pn = pg.ProcessName;
+                // 与导入行拼键同口径归一为配置显示名（库内混存英文 Key 的旧数据也能与显示名入参对齐）
+                var pn = ResolveProcessDisplayName(pg.ProcessName ?? "");
                 var ms = pg.ManufacturingSpec ?? "";
                 AddSectionLk(pgIdBySectionLk, pgSeqBySectionLk, bn, pn, ms, SectionDefs.ColdRolling, pg.ColdRolling, pg.Id);
                 AddSectionLk(pgIdBySectionLk, pgSeqBySectionLk, bn, pn, ms, SectionDefs.OilPipeCut, pg.OilPipeCut, pg.Id);
@@ -1371,7 +1409,7 @@ public class DataImportService : IDataImportService
     /// <summary>
     /// 从Excel行数据中提取业务键值（将属性名映射到Excel表头名）
     /// </summary>
-    private static string? GetRowKey(EntityDef def, ImportRowData row)
+    private string? GetRowKey(EntityDef def, ImportRowData row)
     {
         // 优先按主键 ID 匹配（导出时携带的系统列），精确覆盖单行
         var idCol = def.Columns.FirstOrDefault(c => c.Property == "Id");
@@ -1392,8 +1430,8 @@ public class DataImportService : IDataImportService
                 {
                     var header = def.Columns.FirstOrDefault(c => c.Property == propName)?.Header;
                     var val = header != null ? row.Values.GetValueOrDefault(header, "")?.Trim() ?? "" : "";
-                    // 复合键中 ProcessName/SectionName 存英文 Key，Excel 中文需归一为 Key 再拼键
-                    if (propName == "ProcessName") val = ProcessKeys.ToKey(val);
+                    // 复合键中 ProcessName 已归一为配置表显示名（检验记录），Excel 中文/Key 输入需同口径归一后再拼键
+                    if (propName == "ProcessName") val = ResolveProcessDisplayName(val);
                     else if (propName == "SectionName") val = SectionKeys.ToKey(val);
                     else
                     {
@@ -1835,20 +1873,33 @@ public class DataImportService : IDataImportService
                         value = NormalizeKeyList(sectionNames, ResolveSectionKey);
                     }
 
-                    // 特殊处理：生产模式/生产模式类 Key 列表 → 英文 Key 串（员工 GroupName 为逗号分隔多选，其余单值；
-                    // 配置表 ProcessDefinitions 反查 + ProcessKeys 静态兜底，如 ColdRoll90/110 等配置生产模式名也能转回 Key）
-                    // ⚠️ 例外：ProcessDefinition.ProcessName 存的是「中文显示名」而不是稳定 Key
-                    // （Key 在 ProcessKey 列），与 StandardWorkDay.SectionName 同类；若一并归一，
-                    // 上传会把生产模式定义里维护的显示名改写成英文 Key（如「60冷轧」→「ColdRoll60」）→ 该实体跳过本转换
+                    // 特殊处理：生产模式类 Key 列表 → 存储口径串（员工 GroupName 为逗号分隔多选，其余单值）
+                    // ⚠️ 存储口径按实体区分（2026-12-28 事故：生产侧表混存英文 Key 与配置显示名，
+                    // 导致批次列表「当前生产模式」筛选出现两个同名选项；迁移 20261228174625 / 20261229093000 已归一行数据）：
+                    //   显示名口径（库内为配置表显示名，如 LG60/荒抛检）：ProcessGroup / ProductionRecord /
+                    //     ProductionRecordCutLine / ProductionBatch / BatchWeighing / 计划侧生产模式组 / 质量类 /
+                    //     SectionOutsource（ProcessName/EndProcessName）→
+                    //     Excel 输入 Key 或中文均归一为配置显示名（无配置行回落 ProcessKeys 规范中文），防混存复发
+                    //   Key 口径（设计上存英文 ProcessKey）：Employee（GroupName 多选）→ 仍归一为英文 Key
+                    // ⚠️ 例外：ProcessDefinition.ProcessName 存的是「生产模式显示名」（Key 在 ProcessKey 列），
+                    // 与 StandardWorkDay.SectionName 同类；若一并归一，上传会把生产模式定义里维护的显示名改写成别的值 → 该实体跳过本转换
                     if (def.Type != typeof(MES.Data.Entities.Configuration.ProcessDefinition)
                         && (colDef.Property == "ProcessName"
                         || colDef.Property == "EndProcessName"
                         || colDef.Property == "ProcessGroupName"
                         || colDef.Property == "CurrentGroupName"
                         || colDef.Property == "NextProcess"
+                        || colDef.Property == "WeighProcessName"
                         || colDef.Property == "GroupName") && value is string processKeysList)
                     {
-                        value = NormalizeKeyList(processKeysList, ResolveProcessKey);
+                        if (def.Type == typeof(MES.Data.Entities.Configuration.Employee))
+                        {
+                            value = NormalizeKeyList(processKeysList, ResolveProcessKey);
+                        }
+                        else
+                        {
+                            value = NormalizeKeyList(processKeysList, ResolveProcessDisplayName);
+                        }
                     }
 
                     // 特殊处理：ProductStatus 存储改英文 Key（Excel 中文 → Key；配置表加值项优先，静态兜底）
@@ -2036,18 +2087,17 @@ public class DataImportService : IDataImportService
             return;
         }
 
-        // so.EndProcessName 经导入归一后为 ProcessKey（如 ColdRoll50），
-        // 而 ProcessGroup.ProcessName 在库内存配置表显示名（如 LG50/荒抛检）→ 两侧统一按 ProcessKey 归一再比较
-        // （静态 ProcessKeys + 配置表 ProcessDefinitions 反查）
-        var endProcessKey = ResolveProcessKey(so.EndProcessName ?? "") ?? so.EndProcessName;
+        // so.EndProcessName 与 ProcessGroup.ProcessName 均按配置表显示名存储（兼容历史英文 Key 输入）
+        // → 两侧按配置显示名归一再比较
+        var endProcessDisplay = ResolveProcessDisplayName(so.EndProcessName ?? "");
         var processGroups = await _context.Set<ProcessGroup>()
             .Where(pg => pg.ProductionBatchId == so.ProductionBatchId)
             .ToListAsync();
 
         var candidates = processGroups
-            .Where(pg => string.IsNullOrWhiteSpace(endProcessKey)
+            .Where(pg => string.IsNullOrWhiteSpace(endProcessDisplay)
                 || string.Equals(pg.ProcessName, so.EndProcessName, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(ResolveProcessKey(pg.ProcessName ?? ""), endProcessKey, StringComparison.OrdinalIgnoreCase))
+                || string.Equals(ResolveProcessDisplayName(pg.ProcessName ?? ""), endProcessDisplay, StringComparison.OrdinalIgnoreCase))
             .ToList();
 
         var matched = candidates
@@ -2064,8 +2114,9 @@ public class DataImportService : IDataImportService
 
         var (endPg, endSeq) = matched[0];
         so.EndProcessGroupId = endPg.Id;
-        // 与库内既有口径一致：SectionOutsource.ProcessName/EndProcessName 存 ProcessKey
-        so.EndProcessName = ResolveProcessKey(endPg.ProcessName ?? "") ?? endProcessKey ?? string.Empty;
+        // 与库内既有口径一致：SectionOutsource.ProcessName/EndProcessName 存配置表显示名
+        var endPgDisplay = ResolveProcessDisplayName(endPg.ProcessName ?? "");
+        so.EndProcessName = string.IsNullOrEmpty(endPgDisplay) ? endProcessDisplay : endPgDisplay;
         so.EndSectionName = endSectionKey;
         so.EndSequenceNumber = endSeq!.Value;
     }
@@ -2128,11 +2179,11 @@ public class DataImportService : IDataImportService
                 if (propertyCache.ContainsKey("SectionName"))
                 {
                     var batchNo = row.Values.GetValueOrDefault("生产批号", "");
-                    // ProcessGroup.ProcessName 存英文 Key，Excel 中文需归一为 Key 再拼键
+                    // ProcessGroup.ProcessName 库内为配置表显示名（兼容英文 Key 输入），与缓存键同口径归一
                     // 工段委外（2026-11-20 多工段）表头为「起始生产模式名称/起始工段」，其余实体仍为「生产模式名称/工段名称」
                     var processNameRaw = row.Values.GetValueOrDefault("生产模式名称")
                         ?? row.Values.GetValueOrDefault("起始生产模式名称") ?? "";
-                    var processName = ProcessKeys.ToKey(processNameRaw);
+                    var processName = ResolveProcessDisplayName(processNameRaw);
                     var manufacturingSpec = row.Values.GetValueOrDefault("制造规格", "");
                     var sectionName = row.Values.GetValueOrDefault("工段名称")
                         ?? row.Values.GetValueOrDefault("起始工段") ?? "";

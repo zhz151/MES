@@ -11,7 +11,7 @@ using EntrustedAggregate = MES.Services.Helpers.EntrustedProcessingAggregateHelp
 namespace MES.Services.Materials;
 
 /// <summary>
-/// 受托加工登记服务（扁平单表，单号 + 项次；不走工单）。
+/// 对外加工列表服务（扁平单表，单号 + 项次；不走工单）。
 /// 本期仅登记与加工费计价；仓库联动/完成判定暂缓。
 /// </summary>
 public class EntrustedProcessingService : IEntrustedProcessingService
@@ -195,7 +195,7 @@ public class EntrustedProcessingService : IEntrustedProcessingService
             .Where(s => s.OrderNo == orderNo)
             .OrderBy(s => s.Sequence)
             .ToListAsync();
-        if (entities.Count == 0) throw new BusinessException("受托加工单不存在");
+        if (entities.Count == 0) throw new BusinessException("对外加工单不存在");
         return entities.Select(e => ToDto(e)).ToList();
     }
 
@@ -218,7 +218,7 @@ public class EntrustedProcessingService : IEntrustedProcessingService
             var existing = await _context.EntrustedProcessingOrders
                 .Where(s => s.OrderNo == request.OrderNo)
                 .ToListAsync();
-            if (existing.Count == 0) throw new BusinessException("受托加工单不存在");
+            if (existing.Count == 0) throw new BusinessException("对外加工单不存在");
 
             var existingById = existing.ToDictionary(e => e.Id);
             var keepIds = new HashSet<int>();
@@ -340,7 +340,7 @@ public class EntrustedProcessingService : IEntrustedProcessingService
     public async Task DeleteAsync(int id)
     {
         var entity = await _context.EntrustedProcessingOrders.FirstOrDefaultAsync(s => s.Id == id);
-        if (entity == null) throw new BusinessException("受托加工登记不存在");
+        if (entity == null) throw new BusinessException("对外加工列表不存在");
 
         _context.EntrustedProcessingOrders.Remove(entity);
         await _context.SaveChangesAsync();
@@ -454,7 +454,7 @@ public class EntrustedProcessingService : IEntrustedProcessingService
 
     public async Task<byte[]> PrintBatchAsync(int[] ids, List<PrintColumnDef>? columns = null)
     {
-        if (ids.Length == 0) throw new BusinessException("请先选择要打印的受托加工项次");
+        if (ids.Length == 0) throw new BusinessException("请先选择要打印的对外加工项次");
 
         var entities = await _context.EntrustedProcessingOrders.AsNoTracking()
             .Where(s => ids.Contains(s.Id))
@@ -473,7 +473,7 @@ public class EntrustedProcessingService : IEntrustedProcessingService
                 throw new BusinessException($"打印列 {string.Join("/", missing)} 未在服务端打印投影(ToPrintDict)中注册，请同步补 key，否则打印该列将空白");
         }
 
-        return TablePrintHelper.GeneratePdf("受托加工登记", rows, columns ?? []);
+        return TablePrintHelper.GeneratePdf("对外加工列表", rows, columns ?? []);
     }
 
     /// <summary>打印投影（与前端 RenderCell 显示口径保持一致）</summary>

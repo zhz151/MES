@@ -6,7 +6,7 @@ using MES.Core.DTOs.Materials;
 namespace MES.Blazor.Services;
 
 /// <summary>
-/// 受托加工登记（扁平单表，单号 + 项次；不走工单）。
+/// 对外加工列表（扁平单表，单号 + 项次；不走工单）。
 /// </summary>
 public class EntrustedProcessingService
 {

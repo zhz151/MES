@@ -96,7 +96,7 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
         if (query.ReportDateTo.HasValue)
             queryable = queryable.Where(r => r.ReportDate < query.ReportDateTo.Value.AddDays(1));
 
-        queryable = queryable.ApplyFilters(query.Filters);
+        queryable = queryable.ApplyFiltersWithProcessMode(query.Filters, "ProcessName");
         var totalCount = await queryable.CountAsync();
         queryable = ApplySorting(queryable, query.SortBy ?? "reportdate", query.IsDescending);
 
@@ -280,7 +280,7 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
                 ["Reporter"] = Distinct(all.Select(x => x.Reporter)),
                 ["ProductionBatchNo"] = Distinct(all.Select(x => x.ProductionBatchNo)),
                 ["WorkOrderNo"] = Distinct(all.Select(x => x.WorkOrderNo)),
-                ["ProcessName"] = Distinct(all.Select(x => x.ProcessName)),
+                ["ProcessName"] = Distinct(all.Select(x => x.ProcessName).Select(ProcessKeys.GetDisplayName)),
                 ["SectionName"] = Distinct(all.Select(x => x.SectionName)),
                 ["ManufacturingSpec"] = Distinct(all.Select(x => x.ManufacturingSpec)),
                 ["PlantGrade"] = Distinct(all.Select(x => x.PlantGrade)),
@@ -337,7 +337,7 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
             SuggestedIsPending = position.IsPending,
             // 该批次是否存在「附加成检」生产模式 —— 成品检验档据此推导成检类型显示
             // （有附加成检：附加成检生产模式=成检，其余生产模式无成检类型；无附加成检：全部=成检）
-            HasAdditionalFinalInspection = processGroups.Any(pg => pg.ProcessName == ProcessKeys.AdditionalFinalInspection),
+            HasAdditionalFinalInspection = processGroups.Any(pg => ProcessKeys.IsMode(pg.ProcessName, ProcessKeys.AdditionalFinalInspection)),
             ProcessGroups = processGroups.Select(pg => new NonconformingFeedbackProcessGroupOption
             {
                 ProcessGroupId = pg.Id,
@@ -468,7 +468,7 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
                 });
         }
 
-        // 生产模式/工段存英文 Key，打印层须转中文（配置表优先，兜底常量规范中文）
+        // 生产模式可能存英文 Key 或配置显示名（历史与配置混存）、工段存英文 Key，打印层统一转中文（配置表优先，兜底常量规范中文）
         var processNameMap = await _processDefinitionService.GetProcessNameMapAsync();
         var sectionNameMap = await _sectionNameDisplayService.GetSectionNameMapAsync();
 
@@ -523,7 +523,7 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
     {
         if (requested.HasValue && requested.Value > 0) return requested.Value;
         var matched = processGroups.FirstOrDefault(pg =>
-            pg.ProcessName == processName && pg.ManufacturingSpec == manufacturingSpec);
+            ProcessKeys.IsSameMode(pg.ProcessName, processName) && pg.ManufacturingSpec == manufacturingSpec);
         return matched?.Id ?? 0;
     }
 

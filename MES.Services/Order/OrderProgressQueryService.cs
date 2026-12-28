@@ -1243,9 +1243,9 @@ public class OrderProgressQueryService : IOrderProgressQueryService
             .Select(r => new LeafBatchItemDto { BatchId = r.BatchId, ProductionBatchNo = r.ProductionBatchNo, WeightKg = r.Weight })
             .ToList();
 
-    /// <summary>是否为「成检」生产模式（Key 判定）</summary>
+    /// <summary>是否为「成检」生产模式（Key 判定，兼容配置显示名）</summary>
     private static bool IsFinalInspectionKey(string? key)
-        => string.Equals(key, ProcessKeys.AdditionalFinalInspection, StringComparison.OrdinalIgnoreCase);
+        => ProcessKeys.IsMode(key, ProcessKeys.AdditionalFinalInspection);
 
     /// <summary>生产模式 Key → 配置显示名（兜底 ProcessKeys 中文，再兜底原值）</summary>
     private static string FormatProcessName(string? key, IReadOnlyDictionary<string, ProcessInfoDto> nameMap)

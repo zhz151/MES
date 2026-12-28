@@ -30,7 +30,7 @@ public class ProductionBatchInventory : BaseEntity
     public int? SourceProductionBatchId { get; set; }
 
     /// <summary>
-    /// 关联受托加工库台账批次ID（对外加工投料行必填：来料取自受托加工库台账来料区；其它类型 = null）
+    /// 关联对外加工库台账批次ID（对外加工投料行必填：来料取自对外加工库台账来料区；其它类型 = null）
     /// </summary>
     public int? EntrustedInventoryBatchId { get; set; }
 
@@ -112,7 +112,7 @@ public class ProductionBatchInventory : BaseEntity
     public OutboundRecord? OutboundRecord { get; set; }
 
     /// <summary>
-    /// 受托加工库台账批次导航（对外加工投料行有值）
+    /// 对外加工库台账批次导航（对外加工投料行有值）
     /// </summary>
     public EntrustedInventoryBatch? EntrustedInventoryBatch { get; set; }
 

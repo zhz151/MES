@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using System.Reflection;
 using Microsoft.EntityFrameworkCore;
+using MES.Core.Constants;
 using MES.Core.Models;
 
 namespace MES.Services.Helpers;
@@ -97,6 +98,67 @@ public static class QueryableExtensions
 
         var lambda = Expression.Lambda<Func<T, bool>>(combined, param);
         return query.Where(lambda);
+    }
+
+    /// <summary>
+    /// 生产模式类字段筛选：把指定字段（如 ProcessName / EndProcessName）的选中值展开为等价写法集合
+    /// （英文 Key / 配置显示名 / 规范中文 / 历史显示名别名）后走通用 ApplyFilters，
+    /// 兼容存量记录里 Key 与配置显示名混存导致的「选了却筛不出」。
+    /// </summary>
+    public static IQueryable<T> ApplyFiltersWithProcessMode<T>(
+        this IQueryable<T> query,
+        List<FilterDescriptor>? filters,
+        params string[] processFields)
+    {
+        if (filters == null || filters.Count == 0)
+            return query;
+        if (processFields == null || processFields.Length == 0)
+            return query.ApplyFilters(filters);
+
+        var expanded = new List<FilterDescriptor>(filters.Count);
+        foreach (var filter in filters)
+        {
+            if (filter == null) continue;
+
+            var isProcessField = processFields.Any(f =>
+                string.Equals(f, filter.Field, StringComparison.OrdinalIgnoreCase));
+            if (!isProcessField)
+            {
+                expanded.Add(filter);
+                continue;
+            }
+
+            var op = (filter.Operator ?? string.Empty).ToLowerInvariant();
+            if (op == "in" || op == "equals")
+            {
+                IEnumerable<string> source = op == "in"
+                    ? (filter.Values ?? new List<string>())
+                    : (filter.Value != null ? new[] { filter.Value } : Array.Empty<string>());
+                var union = new List<string>();
+                foreach (var v in source)
+                {
+                    foreach (var eq in ProcessKeys.GetEquivalentNames(v))
+                    {
+                        if (!union.Contains(eq, StringComparer.OrdinalIgnoreCase))
+                            union.Add(eq);
+                    }
+                }
+                if (union.Count > 0)
+                {
+                    expanded.Add(new FilterDescriptor
+                    {
+                        Field = filter.Field,
+                        Operator = "in",
+                        Values = union,
+                        IncludeNull = filter.IncludeNull
+                    });
+                }
+                continue;
+            }
+            expanded.Add(filter);
+        }
+
+        return query.ApplyFilters(expanded);
     }
 
     /// <summary>

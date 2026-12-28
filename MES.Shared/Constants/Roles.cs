@@ -7,7 +7,7 @@ public static class Roles
     // ======================================================================
     // 角色模型：17 主菜单 × 3 档（Viewer=查 / Editor=查增改 / Full=查增改删）+ Admin（隐式全权）
     // 纯一级模型：每个主菜单一个档位，角色 = {菜单前缀}{档位}，共 52 个。
-    // 2026-12-19 新增「受托加工库」主菜单（EntrustedWarehouse 三档）：原「仓库管理」下的
+    // 2026-12-19 新增「对外加工库」主菜单（EntrustedWarehouse 三档）：原「仓库管理」下的
     //   三级分组升为一级独立菜单，角色独立不共用仓库档。
     // 2026-11-04 新增「生产参数」主菜单（ProductionParam 三档）：把「周期类」配置
     //   （工段天数 / 规格日产预估 / 默认天数）从「系统参数」拆出，交现场可配；
@@ -54,7 +54,7 @@ public static class Roles
         public const string WarehouseViewer = "WarehouseViewer";
         public const string WarehouseEditor = "WarehouseEditor";
         public const string WarehouseFull = "WarehouseFull";
-        // 受托加工库（2026-12-19 新增独立一级菜单：来料区/成品区）
+        // 对外加工库（2026-12-19 新增独立一级菜单：来料区/成品区）
         public const string EntrustedWarehouseViewer = "EntrustedWarehouseViewer";
         public const string EntrustedWarehouseEditor = "EntrustedWarehouseEditor";
         public const string EntrustedWarehouseFull = "EntrustedWarehouseFull";
@@ -137,7 +137,7 @@ public static class Roles
         public const string WarehouseDelete = "WarehouseFull,Admin";
         public const string WarehouseMenu = "WarehouseViewer,WarehouseEditor,WarehouseFull,Admin";
 
-        /// <summary>受托加工库（2026-12-19 新增独立一级菜单，非报表域）</summary>
+        /// <summary>对外加工库（2026-12-19 新增独立一级菜单，非报表域）</summary>
         public const string EntrustedWarehouseView = "EntrustedWarehouseViewer,EntrustedWarehouseEditor,EntrustedWarehouseFull,Admin";
         public const string EntrustedWarehouseEdit = "EntrustedWarehouseEditor,EntrustedWarehouseFull,Admin";
         public const string EntrustedWarehouseDelete = "EntrustedWarehouseFull,Admin";
@@ -197,15 +197,15 @@ public static class Roles
         public const string BatchPlanSummaryView = "BatchViewer,BatchEditor,BatchFull,SchedulingViewer,SchedulingEditor,SchedulingFull,ReportViewer,ReportEditor,ReportFull,Admin";
         /// <summary>检验项目汇总（质量域 + 计划排程域 + 报表域并集：批次计划页「近日检验数据」卡与报表总览同源调用）</summary>
         public const string InspectionSummaryView = "QualityViewer,QualityEditor,QualityFull,SchedulingViewer,SchedulingEditor,SchedulingFull,ReportViewer,ReportEditor,ReportFull,Admin";
-        /// <summary>受托加工库可领用「对外料投产」出库记录（受托加工库域 + 生产执行域并集：建批页选择对外加工来料时调用）</summary>
+        /// <summary>对外加工库可领用「对外料投产」出库记录（对外加工库域 + 生产执行域并集：建批页选择对外加工来料时调用）</summary>
         public const string EntrustedRawIssueAvailableView = "EntrustedWarehouseViewer,EntrustedWarehouseEditor,EntrustedWarehouseFull,BatchViewer,BatchEditor,BatchFull,Admin";
         /// <summary>工单只读查询（工单域 + 物料域 + 生产执行域 + 报表域并集：采购/委外新建页「工单信息」卡与建批/编辑批次页工单字段回填）</summary>
         public const string WorkOrderLookupView = "WorkOrderViewer,WorkOrderEditor,WorkOrderFull,MaterialViewer,MaterialEditor,MaterialFull,BatchViewer,BatchEditor,BatchFull,ReportViewer,ReportEditor,ReportFull,Admin";
-        /// <summary>包装入库选项（仓库域 + 受托加工库域 + 报表域并集：仓库入库页与受托加工库入/出库页共用包装记录下拉）</summary>
+        /// <summary>包装入库选项（仓库域 + 对外加工库域 + 报表域并集：仓库入库页与对外加工库入/出库页共用包装记录下拉）</summary>
         public const string PackagingOptionsView = "WarehouseViewer,WarehouseEditor,WarehouseFull,EntrustedWarehouseViewer,EntrustedWarehouseEditor,EntrustedWarehouseFull,ReportViewer,ReportEditor,ReportFull,Admin";
         /// <summary>订单技术要求只读（订单域 + 生产执行域 + 报表域并集：建批/编辑批次页开卡预填「工单技术要求」卡与备注3）</summary>
         public const string OrderRequirementReadView = "OrderViewer,OrderEditor,OrderFull,BatchViewer,BatchEditor,BatchFull,ReportViewer,ReportEditor,ReportFull,Admin";
-        /// <summary>受托加工库订单行查询（受托加工库域 + 生产执行域 + 报表域并集：建批页按订单号带出来料区订单行信息）</summary>
+        /// <summary>对外加工库订单行查询（对外加工库域 + 生产执行域 + 报表域并集：建批页按订单号带出来料区订单行信息）</summary>
         public const string EntrustedOrderLineView = "EntrustedWarehouseViewer,EntrustedWarehouseEditor,EntrustedWarehouseFull,BatchViewer,BatchEditor,BatchFull,ReportViewer,ReportEditor,ReportFull,Admin";
         /// <summary>站内通知（工单域 + 生产执行域 + 仓库域 + 报表域并集：仓库库存页/生产批次页/工单页读「工单变更」等通知并标已读）</summary>
         public const string NotificationView = "WorkOrderViewer,WorkOrderEditor,WorkOrderFull,BatchViewer,BatchEditor,BatchFull,WarehouseViewer,WarehouseEditor,WarehouseFull,ReportViewer,ReportEditor,ReportFull,Admin";
@@ -257,7 +257,7 @@ public static class Roles
             Menus.MaterialViewer, Menus.MaterialEditor, Menus.MaterialFull,
             // 仓库管理
             Menus.WarehouseViewer, Menus.WarehouseEditor, Menus.WarehouseFull,
-            // 受托加工库
+            // 对外加工库
             Menus.EntrustedWarehouseViewer, Menus.EntrustedWarehouseEditor, Menus.EntrustedWarehouseFull,
             // 设备管理
             Menus.EquipmentViewer, Menus.EquipmentEditor, Menus.EquipmentFull,

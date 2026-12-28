@@ -774,11 +774,11 @@ public class MaterialPlanServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         var (woId, _) = await SeedWorkOrderAsync(ctx, LengthStatus.Fixed, od: 219m, wt: 8m);
-        // 工单改为低级牌号 30400，库存为高级牌号 304L0 → 高代低应可见
+        // 工单改为低级牌号 304，库存为高级牌号 304L → 高代低应可见
         var wo = await ctx.WorkOrders.FirstAsync(w => w.Id == woId);
-        wo.PlantGrade = "30400";
+        wo.PlantGrade = "304";
         await ctx.SaveChangesAsync();
-        var batch = await SeedInventoryBatchAsync(ctx, plantGrade: "304L0", specification: "219*8", unitWeight: 300m);
+        var batch = await SeedInventoryBatchAsync(ctx, plantGrade: "304L", specification: "219*8", unitWeight: 300m);
         var svc = CreateService(ctx);
 
         var available = await svc.GetAvailableInventoryAsync(woId);
@@ -791,11 +791,11 @@ public class MaterialPlanServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         var (woId, _) = await SeedWorkOrderAsync(ctx, LengthStatus.Fixed, od: 219m, wt: 8m);
-        // 工单改为高级牌号 304L0，库存为低级牌号 30400 → 不允许低代高
+        // 工单改为高级牌号 304L，库存为低级牌号 304 → 不允许低代高
         var wo = await ctx.WorkOrders.FirstAsync(w => w.Id == woId);
-        wo.PlantGrade = "304L0";
+        wo.PlantGrade = "304L";
         await ctx.SaveChangesAsync();
-        await SeedInventoryBatchAsync(ctx, plantGrade: "30400", specification: "219*8", unitWeight: 300m);
+        await SeedInventoryBatchAsync(ctx, plantGrade: "304", specification: "219*8", unitWeight: 300m);
         var svc = CreateService(ctx);
 
         var available = await svc.GetAvailableInventoryAsync(woId);

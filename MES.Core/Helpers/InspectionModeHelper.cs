@@ -13,5 +13,5 @@ public static class InspectionModeHelper
     /// </summary>
     public static bool IsFinalInspectionMode(string? processName)
         => string.IsNullOrWhiteSpace(processName)
-        || string.Equals(processName, ProcessKeys.AdditionalFinalInspection, StringComparison.OrdinalIgnoreCase);
+        || ProcessKeys.IsMode(processName, ProcessKeys.AdditionalFinalInspection);
 }

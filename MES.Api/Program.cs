@@ -458,6 +458,12 @@ using (var scope = app.Services.CreateScope())
     var printTitleConfigService = scope.ServiceProvider.GetRequiredService<IPrintTitleConfigService>();
     await printTitleConfigService.RefreshSnapshotAsync();
 
+    // 生产模式显示名注册表注入 ProcessKeys（配置表优先、规范中文兜底），
+    // 让存储层直接存配置显示名（如「荒抛检」「LG60」「拉机」）的比较/归一失效问题不再出现；
+    // 配置保存/删除/数据工具导入后由 ProcessDefinitionService / DataImportService 即时重建
+    var processDefService = scope.ServiceProvider.GetRequiredService<IProcessDefinitionService>();
+    await processDefService.GetProcessNameMapAsync();
+
     var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
     logger.LogInformation("读模型刷新已移除，使用实时查询模式");
 }

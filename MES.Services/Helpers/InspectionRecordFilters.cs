@@ -22,22 +22,41 @@ namespace MES.Services.Helpers;
 /// </summary>
 public static class InspectionRecordFilters
 {
+    // 成检可能存英文 Key（历史）或配置显示名（如「成检」）：EF 表达式捕获 key+display 双比较
+    private const string FinalInspectionKey = ProcessKeys.AdditionalFinalInspection;
+
     /// <summary>过程检验记录（EF 可翻译）</summary>
-    public static Expression<Func<QualityInspectionRecord, bool>> Process =>
-        r => r.ProcessName != null
-             && r.ProcessName != ""
-             && r.ProcessName != ProcessKeys.AdditionalFinalInspection;
+    public static Expression<Func<QualityInspectionRecord, bool>> Process
+    {
+        get
+        {
+            var finalKey = FinalInspectionKey;
+            var finalDisplay = ProcessKeys.GetDisplayName(finalKey) ?? finalKey;
+            return r => r.ProcessName != null
+                        && r.ProcessName != ""
+                        && r.ProcessName != finalKey
+                        && r.ProcessName != finalDisplay;
+        }
+    }
 
     /// <summary>成品检验记录（EF 可翻译）</summary>
-    public static Expression<Func<QualityInspectionRecord, bool>> Final =>
-        r => r.ProcessName == null
-             || r.ProcessName == ""
-             || r.ProcessName == ProcessKeys.AdditionalFinalInspection;
+    public static Expression<Func<QualityInspectionRecord, bool>> Final
+    {
+        get
+        {
+            var finalKey = FinalInspectionKey;
+            var finalDisplay = ProcessKeys.GetDisplayName(finalKey) ?? finalKey;
+            return r => r.ProcessName == null
+                        || r.ProcessName == ""
+                        || r.ProcessName == finalKey
+                        || r.ProcessName == finalDisplay;
+        }
+    }
 
     /// <summary>是否过程检验记录（内存判定）</summary>
     public static bool IsProcess(string? processName) =>
         !string.IsNullOrEmpty(processName)
-        && !string.Equals(processName, ProcessKeys.AdditionalFinalInspection, StringComparison.OrdinalIgnoreCase);
+        && !ProcessKeys.IsMode(processName, ProcessKeys.AdditionalFinalInspection);
 
     /// <summary>是否成品检验记录（内存判定）</summary>
     public static bool IsFinal(string? processName) => !IsProcess(processName);

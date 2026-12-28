@@ -79,7 +79,7 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<SubcontractFinishedOrder> SubcontractFinishedOrders { get; set; } = null!;
     public DbSet<EntrustedProcessingOrder> EntrustedProcessingOrders { get; set; } = null!;
 
-    // 受托加工库台账（独立于内部仓库，按 Stage 分来料区/成品区）
+    // 对外加工库台账（独立于内部仓库，按 Stage 分来料区/成品区）
     public DbSet<EntrustedInventoryBatch> EntrustedInventoryBatches { get; set; } = null!;
     public DbSet<EntrustedOutboundRecord> EntrustedOutboundRecords { get; set; } = null!;
 

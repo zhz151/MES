@@ -550,10 +550,11 @@
             row.ManufacturingSpec = list[0].ManufacturingSpec;
             return;
         }
-        var sameName = list.Where(p => p.ProcessName == row.ProcessName).ToList();
+        var sameName = list.Where(p => ProcessDisplayHelper.IsSameProcessMode(p.ProcessName, row.ProcessName)).ToList();
         if (sameName.Count == 1)
         {
             row.ProcessGroupId = sameName[0].Id;
+            row.ProcessName = sameName[0].ProcessName;
             row.ManufacturingSpec = sameName[0].ManufacturingSpec;
         }
         else
@@ -1273,23 +1274,23 @@
             return ProductStatuses.Finished;
 
         // 荒管：生产模式名称为"荒管处理"
-        if (row.ProcessName == ProcessKeys.RoughTubeProcessing)
+        if (ProcessDisplayHelper.IsProcessMode(row.ProcessName, ProcessKeys.RoughTubeProcessing))
             return ProductStatuses.RoughTube;
 
         // 荒管：在制检非末道 + 批次有荒管组 + 规格匹配
-        if (row.ProcessName == ProcessKeys.InProcessRepair)
+        if (ProcessDisplayHelper.IsProcessMode(row.ProcessName, ProcessKeys.InProcessRepair))
         {
             var lastProcessName = batch.ProcessGroups?
                 .OrderByDescending(p => p.SequenceNumber)
                 .Select(p => p.ProcessName)
                 .FirstOrDefault();
-            if (row.ProcessName != lastProcessName)
+            if (!ProcessDisplayHelper.IsSameProcessMode(row.ProcessName, lastProcessName))
             {
-                var hasRoughTube = batch.ProcessGroups?.Any(p => p.ProcessName == ProcessKeys.RoughTubeProcessing) == true;
+                var hasRoughTube = batch.ProcessGroups?.Any(p => ProcessDisplayHelper.IsProcessMode(p.ProcessName, ProcessKeys.RoughTubeProcessing)) == true;
                 if (hasRoughTube)
                 {
                     var roughTubeSpec = batch.ProcessGroups?
-                        .Where(p => p.ProcessName == ProcessKeys.RoughTubeProcessing)
+                        .Where(p => ProcessDisplayHelper.IsProcessMode(p.ProcessName, ProcessKeys.RoughTubeProcessing))
                         .Select(p => p.ManufacturingSpec)
                         .FirstOrDefault();
                     if (roughTubeSpec != null && row.ManufacturingSpec == roughTubeSpec)

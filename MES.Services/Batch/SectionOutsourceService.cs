@@ -401,7 +401,7 @@ public class SectionOutsourceService : ISectionOutsourceService
             }
         }
 
-        queryable = queryable.ApplyFilters(query.Filters);
+        queryable = queryable.ApplyFiltersWithProcessMode(query.Filters, "ProcessName", "EndProcessName");
 
         var totalCount = await queryable.CountAsync();
 
@@ -622,9 +622,11 @@ public class SectionOutsourceService : ISectionOutsourceService
         ProcessGroup? startPg = null;
         if (processGroupId == null || processGroupId == 0)
         {
+            // 生产模式兼容 Key/配置显示名/规范中文混存：展开等价写法集合做 IN 匹配
+            var processNameCandidates = ProcessKeys.GetEquivalentNames(request.ProcessName);
             startPg = await _context.ProcessGroups
                 .Where(pg => pg.ProductionBatchId == batch.Id
-                    && pg.ProcessName == request.ProcessName
+                    && processNameCandidates.Contains(pg.ProcessName)
                     && pg.ManufacturingSpec == request.ManufacturingSpec)
                 .FirstOrDefaultAsync();
             processGroupId = startPg?.Id ?? 0;
@@ -661,7 +663,7 @@ public class SectionOutsourceService : ISectionOutsourceService
             }
             else
             {
-                var byName = batchProcessGroups.Where(pg => pg.ProcessName == request.EndProcessName).ToList();
+                var byName = batchProcessGroups.Where(pg => ProcessKeys.IsSameMode(pg.ProcessName, request.EndProcessName)).ToList();
                 if (byName.Count != 1)
                     throw new BusinessException($"截止加工生产模式「{ProcessDisplayText(request.EndProcessName, processNameMap)}」在批次中{(byName.Count == 0 ? "不存在" : "有多条，请指定生产模式")}");
                 endPgId = byName[0].Id;
@@ -893,7 +895,7 @@ public class SectionOutsourceService : ISectionOutsourceService
             if (request.ProcessGroupId is > 0)
                 startPg = rowPgs.FirstOrDefault(pg => pg.Id == request.ProcessGroupId.Value);
             if (startPg == null && !string.IsNullOrWhiteSpace(request.ProcessName))
-                startPg = rowPgs.FirstOrDefault(pg => pg.ProcessName == request.ProcessName
+                startPg = rowPgs.FirstOrDefault(pg => ProcessKeys.IsSameMode(pg.ProcessName, request.ProcessName)
                     && pg.ManufacturingSpec == request.ManufacturingSpec);
             if (startPg == null)
             {
@@ -922,7 +924,7 @@ public class SectionOutsourceService : ISectionOutsourceService
                 }
                 else
                 {
-                    var byName = rowPgs.Where(pg => pg.ProcessName == request.EndProcessName).ToList();
+                    var byName = rowPgs.Where(pg => ProcessKeys.IsSameMode(pg.ProcessName, request.EndProcessName)).ToList();
                     if (byName.Count != 1)
                     {
                         requestErrors.Add($"{prefix}截止加工生产模式「{ProcessDisplayText(request.EndProcessName, processNameMap)}」在批次中{(byName.Count == 0 ? "不存在" : "有多条，请指定生产模式")}");
@@ -1229,7 +1231,7 @@ public class SectionOutsourceService : ISectionOutsourceService
             }
             else if (!string.IsNullOrWhiteSpace(request.EndProcessName))
             {
-                var byName = batchProcessGroups.Where(pg => pg.ProcessName == request.EndProcessName).ToList();
+                var byName = batchProcessGroups.Where(pg => ProcessKeys.IsSameMode(pg.ProcessName, request.EndProcessName)).ToList();
                 if (byName.Count != 1)
                     throw new BusinessException($"截止加工生产模式「{ProcessDisplayText(request.EndProcessName, processNameMap)}」在批次中{(byName.Count == 0 ? "不存在" : "有多条，请指定生产模式")}");
                 newEndPgId = byName[0].Id;
@@ -1608,7 +1610,12 @@ public class SectionOutsourceService : ISectionOutsourceService
             var processFilter = query.Filters.FirstOrDefault(f => f.Field.Equals("ProcessName", StringComparison.OrdinalIgnoreCase));
             if (processFilter != null && processFilter.Values?.Count > 0)
             {
-                queryable = queryable.Where(r => processFilter.Values.Contains(r.SectionOutsource.EndProcessName));
+                // 选中值（显示名）展开为等价写法（Key/显示名/历史别名），兼容存量 EndProcessName 存英文 Key
+                var processCandidates = processFilter.Values
+                    .SelectMany(ProcessKeys.GetEquivalentNames)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                queryable = queryable.Where(r => processCandidates.Contains(r.SectionOutsource.EndProcessName));
                 query.Filters.Remove(processFilter);
             }
 
@@ -2211,7 +2218,7 @@ public class SectionOutsourceService : ISectionOutsourceService
                 ["ProductionBatchNo"] = results.Select(x => x.ProductionBatchNo).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["OutsourceVendor"] = results.Select(x => x.OutsourceVendor).Distinct().OrderBy(x => x).ToList(),
                 // 回收列表「生产模式/工段」列一律取截止加工位置 → 筛选上下文同口径
-                ["ProcessName"] = results.Select(x => x.EndProcessName).Distinct().OrderBy(x => x).ToList(),
+                ["ProcessName"] = results.Select(x => x.EndProcessName).Select(ProcessKeys.GetDisplayName).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["SectionName"] = results.Select(x => x.EndSectionName).Distinct().OrderBy(x => x).ToList(),
                 ["ManufacturingSpec"] = results.Where(x => x.ManufacturingSpec != null).Select(x => x.ManufacturingSpec!).Distinct().OrderBy(x => x).ToList()!,
                 ["OutsourceSpec"] = results.Where(x => x.OutsourceSpec != null).Select(x => x.OutsourceSpec!).Distinct().OrderBy(x => x).ToList()!,
@@ -2283,10 +2290,10 @@ public class SectionOutsourceService : ISectionOutsourceService
                 ["ProductionBatchNo"] = results.Select(x => x.ProductionBatchNo).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["WorkOrderNo"] = results.Select(x => x.WorkOrderNo).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["SalesOrderNo"] = results.Select(x => x.SalesOrderNo).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
-                ["ProcessName"] = results.Select(x => x.ProcessName).Distinct().OrderBy(x => x).ToList(),
+                ["ProcessName"] = results.Select(x => x.ProcessName).Select(ProcessKeys.GetDisplayName).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["ManufacturingSpec"] = results.Select(x => x.ManufacturingSpec).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["SectionName"] = results.Select(x => x.SectionName).Distinct().OrderBy(x => x).ToList(),
-                ["EndProcessName"] = results.Select(x => x.EndProcessName).Distinct().OrderBy(x => x).ToList(),
+                ["EndProcessName"] = results.Select(x => x.EndProcessName).Select(ProcessKeys.GetDisplayName).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["EndSectionName"] = results.Select(x => x.EndSectionName).Distinct().OrderBy(x => x).ToList(),
                 ["OutsourceVendor"] = results.Select(x => x.OutsourceVendor).Distinct().OrderBy(x => x).ToList(),
                 ["TagNo"] = results.Select(x => x.TagNo).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,

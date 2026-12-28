@@ -1810,8 +1810,8 @@ public static class DataExchangeRegistry
         }),
 
         // === 2026-12-18 补注册：漏登记实体复查后补齐（77 → 89） ===
-        // 订单上下文：受托加工登记（复合键 加工单号+项次）
-        ["EntrustedProcessingOrder"] = new EntityDef("订单-受托加工登记", "订单-受托加工登记", typeof(MES.Data.Entities.Materials.EntrustedProcessingOrder), 2, null, new List<ColumnDef>
+        // 订单上下文：对外加工列表（复合键 加工单号+项次）
+        ["EntrustedProcessingOrder"] = new EntityDef("订单-对外加工列表", "订单-对外加工列表", typeof(MES.Data.Entities.Materials.EntrustedProcessingOrder), 2, null, new List<ColumnDef>
         {
             new("加工单号", "OrderNo"),
             new("项次", "Sequence", typeof(int)),
@@ -1838,8 +1838,8 @@ public static class DataExchangeRegistry
             new("备注", "Remark", typeof(string), isRequired: false),
         }, compositeKeyColumns: new[] { "OrderNo", "Sequence" }),
 
-        // 受托加工库上下文：受托加工库台账与出库记录（2026-12-19 受托加工库已自仓库管理独立为一级菜单，前缀由「仓库-」改「受托加工库-」）
-        ["EntrustedInventoryBatch"] = new EntityDef("受托加工库-台账", "受托加工库-台账", typeof(MES.Data.Entities.Materials.EntrustedInventoryBatch), 2, "EntrustedBatchNo", new List<ColumnDef>
+        // 对外加工库上下文：对外加工库台账与出库记录（2026-12-19 对外加工库已自仓库管理独立为一级菜单，前缀由「仓库-」改「对外加工库-」）
+        ["EntrustedInventoryBatch"] = new EntityDef("对外加工库-台账", "对外加工库-台账", typeof(MES.Data.Entities.Materials.EntrustedInventoryBatch), 2, "EntrustedBatchNo", new List<ColumnDef>
         {
             new("台账编号", "EntrustedBatchNo"),
             new("分区", "Stage", typeof(MES.Core.Enums.EntrustedInventoryStage), isEnum: true),
@@ -1863,7 +1863,7 @@ public static class DataExchangeRegistry
             new("备注", "Remark", typeof(string), isRequired: false),
         }),
 
-        ["EntrustedOutboundRecord"] = new EntityDef("受托加工库-出库记录", "受托加工库-出库记录", typeof(MES.Data.Entities.Materials.EntrustedOutboundRecord), 3, null, new List<ColumnDef>
+        ["EntrustedOutboundRecord"] = new EntityDef("对外加工库-出库记录", "对外加工库-出库记录", typeof(MES.Data.Entities.Materials.EntrustedOutboundRecord), 3, null, new List<ColumnDef>
         {
             new("台账编号", null!) { IsFkColumn = true, FkEntityKey = "EntrustedInventoryBatch", FkLookupProperty = "EntrustedBatchNo", FkTargetProperty = "EntrustedInventoryBatchId" },
             new("出库类型", "OutboundType", typeof(MES.Core.Enums.EntrustedOutboundType), isEnum: true),
@@ -2024,7 +2024,7 @@ public static class DataExchangeRegistry
         "WorkOrder", "OrderDemandAdjustment", "WorkOrderPlan",
         "PurchaseOrder", "SubcontractOrder", "SubcontractFinishedOrder", "SubcontractReturnItem", "ProductionBatch",
         "ProcessGroup", "ProductionRecord", "ProductionRecordCutLine", "BatchWeighing", "SectionOutsource", "OutsourceRecovery", "OutsourceVendorProfile", "QualityInspectionRecord", "FinishedPackagingRecord", "FinishedPackagingCutLine", "NdtInspectionReport", "ChemicalAnalysis", "HardnessTest", "GrainSizeTest", "PittingCorrosionTest", "IntergranularCorrosionTest", "TensileTest", "MetallographicTest", "FlatteningTest", "FlaringTest", "InventoryBatch", "OutboundRecord", "ProductionBatchInventory",
-        // 受托加工库（2026-12-19 自仓库管理独立为一级菜单）
+        // 对外加工库（2026-12-19 自仓库管理独立为一级菜单）
         "EntrustedInventoryBatch", "EntrustedOutboundRecord",
         "Equipment", "RepairOrder", "MaintenanceOrder", "InspectionRecord",
         "PurchaseSemiPlan", "PurchaseFinishedPlan", "RoundBarPiercingPlan",
@@ -2048,16 +2048,16 @@ public static class DataExchangeRegistry
 
     /// <summary>
     /// 上下文归类顺序（数据工具「选择数据类型」下拉按此排序显示）：
-    /// 订单 → 工单 → 计划排程 → 生产执行 → 质量 → 物料 → 仓库 → 受托加工库 → 设备 → 产品标准 → 基础资料 → 生产参数 → 系统参数 → 用户管理
+    /// 订单 → 工单 → 计划排程 → 生产执行 → 质量 → 物料 → 仓库 → 对外加工库 → 设备 → 产品标准 → 基础资料 → 生产参数 → 系统参数 → 用户管理
     /// ⚠️ 2026-12-18：前缀统一按菜单上下文全名（批次→生产执行、标准→产品标准、结构/系统→系统参数、
     /// 周期/排程→生产参数）；分组顺序同步重排。
-    /// ⚠️ 2026-12-19：受托加工库自仓库管理独立为一级菜单，新增「受托加工库」上下文（排在「仓库」之后）。
+    /// ⚠️ 2026-12-19：对外加工库自仓库管理独立为一级菜单，新增「对外加工库」上下文（排在「仓库」之后）。
     /// ⚠️ 2026-12-25：操作日志/登录日志归「用户管理」上下文（原「其它-操作日志」更名「用户管理-操作日志」）；
     /// 已无实体使用的死前缀「其它」移除（GetContext 未命中前缀时仍以「其它」兜底，护栏测试会拦未声明前缀）。
     /// </summary>
     public static readonly List<string> ContextOrder = new()
     {
-        "订单", "工单", "计划排程", "生产执行", "质量", "物料", "仓库", "受托加工库", "设备", "产品标准",
+        "订单", "工单", "计划排程", "生产执行", "质量", "物料", "仓库", "对外加工库", "设备", "产品标准",
         "基础资料", "生产参数", "系统参数", "用户管理"
     };
 

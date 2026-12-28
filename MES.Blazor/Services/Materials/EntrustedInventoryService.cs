@@ -6,7 +6,7 @@ using MES.Core.DTOs.Materials;
 namespace MES.Blazor.Services;
 
 /// <summary>
-/// 受托加工库台账（一张表，Stage 区分来料区/成品区）。
+/// 对外加工库台账（一张表，Stage 区分来料区/成品区）。
 /// </summary>
 public class EntrustedInventoryService
 {
@@ -15,7 +15,7 @@ public class EntrustedInventoryService
 
     public EntrustedInventoryService(AuthHttpClient http) => _http = http;
 
-    /// <summary>分页查询（按库区/客户/受托加工单/生产批号/入库日期筛选）。</summary>
+    /// <summary>分页查询（按库区/客户/对外加工单/生产批号/入库日期筛选）。</summary>
     public async Task<ApiResponse<PagedResult<EntrustedInventoryDto>>> GetPagedAsync(
         EntrustedInventoryQueryParams query,
         string? stage = null,
@@ -69,7 +69,7 @@ public class EntrustedInventoryService
         catch (Exception ex) { return ApiResponse<PagedResult<EntrustedOutboundRecordDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
-    /// <summary>按「加工单号」查找受托加工单行，回带来料/交付缺省值（未命中 Data=null）。</summary>
+    /// <summary>按「加工单号」查找对外加工单行，回带来料/交付缺省值（未命中 Data=null）。</summary>
     public async Task<ApiResponse<EntrustedOrderLineDto?>> LookupOrderLineAsync(string fullOrderNo)
     {
         try
@@ -81,7 +81,7 @@ public class EntrustedInventoryService
         catch (Exception ex) { return ApiResponse<EntrustedOrderLineDto?>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
-    /// <summary>按「生产批号」查询受托加工库成品区入库所需信息（加工单号 / 普通入库日期 / 是否含普通入库工段；未命中 Data=null）。</summary>
+    /// <summary>按「生产批号」查询对外加工库成品区入库所需信息（加工单号 / 普通入库日期 / 是否含普通入库工段；未命中 Data=null）。</summary>
     public async Task<ApiResponse<EntrustedProductionBatchDto?>> LookupProductionBatchAsync(string productionBatchNo)
     {
         try
@@ -108,7 +108,7 @@ public class EntrustedInventoryService
         catch (Exception ex) { return ApiResponse<List<AvailableEntrustedRawIssueDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
-    /// <summary>受托加工库-来料区进库（Stage=Raw）。</summary>
+    /// <summary>对外加工库-来料区进库（Stage=Raw）。</summary>
     public async Task<ApiResponse<EntrustedInventoryDto>> CreateRawInboundAsync(CreateEntrustedRawInboundRequest request)
     {
         try
@@ -119,7 +119,7 @@ public class EntrustedInventoryService
         catch (Exception ex) { return ApiResponse<EntrustedInventoryDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
-    /// <summary>受托加工库-来料区进库-批量（列表输入一次性提交）。</summary>
+    /// <summary>对外加工库-来料区进库-批量（列表输入一次性提交）。</summary>
     public async Task<ApiResponse<List<EntrustedInventoryDto>>> CreateRawInboundBatchAsync(List<CreateEntrustedRawInboundRequest> requests)
     {
         try
@@ -130,7 +130,7 @@ public class EntrustedInventoryService
         catch (Exception ex) { return ApiResponse<List<EntrustedInventoryDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
-    /// <summary>受托加工库-成品区入库-批量（列表输入一次性提交）。</summary>
+    /// <summary>对外加工库-成品区入库-批量（列表输入一次性提交）。</summary>
     public async Task<ApiResponse<List<EntrustedInventoryDto>>> CreateFinishedInboundBatchAsync(List<CreateEntrustedFinishedInboundRequest> requests)
     {
         try
@@ -141,7 +141,7 @@ public class EntrustedInventoryService
         catch (Exception ex) { return ApiResponse<List<EntrustedInventoryDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
-    /// <summary>受托加工库-成品区入库（Stage=Finished）。</summary>
+    /// <summary>对外加工库-成品区入库（Stage=Finished）。</summary>
     public async Task<ApiResponse<EntrustedInventoryDto>> CreateFinishedInboundAsync(CreateEntrustedFinishedInboundRequest request)
     {
         try

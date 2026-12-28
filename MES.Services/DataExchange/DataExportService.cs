@@ -151,6 +151,7 @@ public class DataExportService : IDataExportService
                         || colDef.Property == "ProcessGroupName"
                         || colDef.Property == "CurrentGroupName"
                         || colDef.Property == "NextProcess"
+                        || colDef.Property == "WeighProcessName"
                         || colDef.Property == "GroupName") && value is string processKeys)
                 {
                     // 生产模式/生产模式类 Key：GroupName=员工生产模式逗号列表，同样逐项转中文（配置表 ProcessDefinitions 优先）

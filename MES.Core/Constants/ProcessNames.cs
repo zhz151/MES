@@ -37,8 +37,4 @@ public static class ProcessNames
         ["ColdDraw"] = ColdDraw,
         ["AdditionalFinalInspection"] = AdditionalFinalInspection,
     };
-
-    // ========== 别名映射（数据导入/修复时匹配变体名称） ==========
-    /// <summary>key=别名, value=标准生产模式名。当前存量均为规范中文无变体，预留结构供导入兼容。</summary>
-    public static readonly Dictionary<string, string> Aliases = new();
 }

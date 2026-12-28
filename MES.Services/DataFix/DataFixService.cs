@@ -1037,10 +1037,10 @@ public class DataFixService : IDataFixService
         return (density, WeightRoundingHelper.Round(unitWeight3), rawUnitWeight);
     }
 
-    // ==================== 14. 修复受托加工库派生字段 ====================
+    // ==================== 14. 修复对外加工库派生字段 ====================
 
     /// <summary>
-    /// 重新计算受托加工库台账剩余支数/剩余重量（= 入库量 − Σ出库记录），并对齐出库记录的加工单号快照。
+    /// 重新计算对外加工库台账剩余支数/剩余重量（= 入库量 − Σ出库记录），并对齐出库记录的加工单号快照。
     /// 服务端所有出入库入口会同步维护，但 Excel 导入可直接改这两列/插出库记录导致漂移；
     /// 重量值按落库 1 位小数口径比较，保证重复执行幂等。
     /// </summary>
@@ -1094,7 +1094,7 @@ public class DataFixService : IDataFixService
         if (fixedCount > 0)
             await _context.SaveChangesAsync();
 
-        _logger.LogInformation("受托加工库台账结余修复完成: {Count} 条", fixedCount);
+        _logger.LogInformation("对外加工库台账结余修复完成: {Count} 条", fixedCount);
         return fixedCount;
     }
 }

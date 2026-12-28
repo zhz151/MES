@@ -305,7 +305,7 @@ public static class DisplayHelper
     /// <summary>获取委外加工单状态中文文本</summary>
     public static string GetSubcontractOrderStatusText(SubcontractOrderStatus status) => EnumHelper.GetDisplayName(status);
 
-    /// <summary>获取受托加工登记状态中文文本</summary>
+    /// <summary>获取对外加工列表状态中文文本</summary>
     public static string GetEntrustedProcessingStatusText(EntrustedProcessingStatus status) => EnumHelper.GetDisplayName(status);
 
     /// <summary>获取出库类型中文文本（枚举版本）</summary>
@@ -839,7 +839,7 @@ public static class DisplayHelper
         };
     }
 
-    /// <summary>获取受托加工登记状态颜色</summary>
+    /// <summary>获取对外加工列表状态颜色</summary>
     public static Color GetEntrustedProcessingStatusColor(EntrustedProcessingStatus status)
     {
         return status switch

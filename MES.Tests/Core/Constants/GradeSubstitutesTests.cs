@@ -18,17 +18,17 @@ public class GradeSubstitutesTests
     [Fact]
     public void GetEligibleGrades_有高级替代_含工单牌号与高级牌号()
     {
-        GradeSubstitutes.GetEligibleGrades("30400").Should().Equal("30400", "304L0");
+        GradeSubstitutes.GetEligibleGrades("304").Should().Equal("304", "304L");
     }
 
     [Fact]
     public void GetEligibleGrades_高级牌号作基准_不纳入低级牌号()
     {
-        // 304L0 是高级，Mapping 无该键 → 候选集只有它自己，低级 30400 不会被纳入
-        var grades = GradeSubstitutes.GetEligibleGrades("304L0");
+        // 304L 是高级，Mapping 无该键 → 候选集只有它自己，低级 304 不会被纳入
+        var grades = GradeSubstitutes.GetEligibleGrades("304L");
 
-        grades.Should().Equal("304L0");
-        grades.Should().NotContain("30400");
+        grades.Should().Equal("304L");
+        grades.Should().NotContain("304");
     }
 
     [Fact]
@@ -41,9 +41,9 @@ public class GradeSubstitutesTests
     [Fact]
     public void IsSubstitutable_与候选集口径一致()
     {
-        GradeSubstitutes.IsSubstitutable("30400", "304L0").Should().BeTrue();   // 高代低放行
-        GradeSubstitutes.IsSubstitutable("304L0", "30400").Should().BeFalse();  // 低代高拒绝
-        GradeSubstitutes.IsSubstitutable("30400", "30400").Should().BeTrue();   // 一致放行
-        GradeSubstitutes.IsSubstitutable("30400", null).Should().BeTrue();      // 任一为空放行
+        GradeSubstitutes.IsSubstitutable("304", "304L").Should().BeTrue();   // 高代低放行
+        GradeSubstitutes.IsSubstitutable("304L", "304").Should().BeFalse();  // 低代高拒绝
+        GradeSubstitutes.IsSubstitutable("304", "304").Should().BeTrue();    // 一致放行
+        GradeSubstitutes.IsSubstitutable("304", null).Should().BeTrue();     // 任一为空放行
     }
 }

@@ -4,7 +4,7 @@ using MES.Core.Enums;
 namespace MES.Blazor.Services;
 
 /// <summary>
-/// 受托加工库：库存列表（勾选）→ 出库录入页 之间共享选中台账（仿标准仓库 <see cref="OutboundStateService"/>）。
+/// 对外加工库：库存列表（勾选）→ 出库录入页 之间共享选中台账（仿标准仓库 <see cref="OutboundStateService"/>）。
 /// </summary>
 public class EntrustedOutboundStateService
 {

@@ -4,8 +4,8 @@ using System.Text.Json.Serialization;
 namespace MES.Core.DTOs.Materials;
 
 /// <summary>
-/// 受托加工库台账 DTO（一张台账表，<see cref="Stage"/> 区分来料区/成品区）。
-/// 来料绑受托加工单（<see cref="OrderNo"/> + <see cref="Sequence"/>）做对账。
+/// 对外加工库台账 DTO（一张台账表，<see cref="Stage"/> 区分来料区/成品区）。
+/// 来料绑对外加工单（<see cref="OrderNo"/> + <see cref="Sequence"/>）做对账。
 /// </summary>
 public class EntrustedInventoryDto
 {
@@ -27,7 +27,7 @@ public class EntrustedInventoryDto
     /// <summary>委托客户名称（客户简称快照）</summary>
     public string CustomerName { get; set; } = "";
 
-    /// <summary>受托加工单号（JG+yyMMdd+2位流水）</summary>
+    /// <summary>对外加工单号（JG+yyMMdd+2位流水）</summary>
     public string OrderNo { get; set; } = "";
 
     /// <summary>项次</summary>
@@ -77,7 +77,7 @@ public class EntrustedInventoryDto
 }
 
 /// <summary>
-/// 受托加工库台账 出库记录 DTO（原料生产出库 / 成品交付出库）。
+/// 对外加工库台账 出库记录 DTO（原料生产出库 / 成品交付出库）。
 /// </summary>
 public class EntrustedOutboundRecordDto
 {
@@ -122,7 +122,7 @@ public class EntrustedOutboundRecordDto
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public EntrustedOutboundType OutboundType { get; set; }
 
-    /// <summary>受托加工单号（对账冗余快照）</summary>
+    /// <summary>对外加工单号（对账冗余快照）</summary>
     public string OrderNo { get; set; } = "";
 
     public int OutboundQuantity { get; set; }
@@ -140,27 +140,27 @@ public class EntrustedOutboundRecordDto
 }
 
 /// <summary>
-/// 对外原料进库请求（Stage=Raw）。委托客户/来料缺省值由受托加工单（OrderNo+Sequence）推导。
+/// 对外原料进库请求（Stage=Raw）。委托客户/来料缺省值由对外加工单（OrderNo+Sequence）推导。
 /// </summary>
 public class CreateEntrustedRawInboundRequest
 {
-    /// <summary>受托加工单号</summary>
+    /// <summary>对外加工单号</summary>
     public string OrderNo { get; set; } = null!;
 
     /// <summary>项次</summary>
     public int Sequence { get; set; }
 
-    /// <summary>来料形态（缺省取受托加工单来料形态）</summary>
+    /// <summary>来料形态（缺省取对外加工单来料形态）</summary>
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public MaterialForm? MaterialForm { get; set; }
 
-    /// <summary>来料标准牌号（缺省取受托加工单来料标准牌号）</summary>
+    /// <summary>来料标准牌号（缺省取对外加工单来料标准牌号）</summary>
     public string? StandardGrade { get; set; }
 
-    /// <summary>来料钢种（工厂牌号，缺省按标准牌号或受托加工单带出）</summary>
+    /// <summary>来料钢种（工厂牌号，缺省按标准牌号或对外加工单带出）</summary>
     public string? PlantGrade { get; set; }
 
-    /// <summary>来料规格（缺省取受托加工单来料规格）</summary>
+    /// <summary>来料规格（缺省取对外加工单来料规格）</summary>
     public string? Specification { get; set; }
 
     [JsonConverter(typeof(JsonStringEnumConverter))]
@@ -180,11 +180,11 @@ public class CreateEntrustedRawInboundRequest
 }
 
 /// <summary>
-/// 受托加工库成品入库请求（Stage=Finished，按生产批号入库）。
+/// 对外加工库成品入库请求（Stage=Finished，按生产批号入库）。
 /// </summary>
 public class CreateEntrustedFinishedInboundRequest
 {
-    /// <summary>受托加工单号</summary>
+    /// <summary>对外加工单号</summary>
     public string OrderNo { get; set; } = null!;
 
     /// <summary>项次</summary>
@@ -200,17 +200,17 @@ public class CreateEntrustedFinishedInboundRequest
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public EntrustedInboundType? InboundType { get; set; }
 
-    /// <summary>物料形态（缺省继承受托加工单交付形态，可改）</summary>
+    /// <summary>物料形态（缺省继承对外加工单交付形态，可改）</summary>
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public MaterialForm? MaterialForm { get; set; }
 
-    /// <summary>标准牌号（缺省继承受托加工单来料标准牌号，可改）</summary>
+    /// <summary>标准牌号（缺省继承对外加工单来料标准牌号，可改）</summary>
     public string? StandardGrade { get; set; }
 
-    /// <summary>工厂牌号（缺省继承受托加工单来料工厂牌号，可改）</summary>
+    /// <summary>工厂牌号（缺省继承对外加工单来料工厂牌号，可改）</summary>
     public string? PlantGrade { get; set; }
 
-    /// <summary>规格（缺省继承受托加工单交付规格，可改）</summary>
+    /// <summary>规格（缺省继承对外加工单交付规格，可改）</summary>
     public string? Specification { get; set; }
 
     [JsonConverter(typeof(JsonStringEnumConverter))]
@@ -228,7 +228,7 @@ public class CreateEntrustedFinishedInboundRequest
 }
 
 /// <summary>
-/// 成品区出库请求（对成品区台账批次扣减并回写受托加工单状态）。
+/// 成品区出库请求（对成品区台账批次扣减并回写对外加工单状态）。
 /// 支持出库类型：交付加工品（默认）/ 余次料出库 / 未加工退货。
 /// </summary>
 public class CreateEntrustedDeliveryRequest
@@ -294,8 +294,8 @@ public class UpdateEntrustedOutboundRequest
 }
 
 /// <summary>
-/// 受托加工库台账批次更正请求（入库历史内联更正）。
-/// 仅更正物料/数量/日期等可维护字段；台账编号与受托加工单关联不可改。
+/// 对外加工库台账批次更正请求（入库历史内联更正）。
+/// 仅更正物料/数量/日期等可维护字段；台账编号与对外加工单关联不可改。
 /// 剩余量由服务端按「原入库量 − 已出库量」重算，故入库量不得小于已出库量。
 /// </summary>
 public class UpdateEntrustedBatchRequest
@@ -330,11 +330,11 @@ public class UpdateEntrustedBatchRequest
 }
 
 /// <summary>
-/// 受托加工单行（按「加工单号」如 JG26112701-01 查出的来料/交付缺省值），供台账录入自动填充。
+/// 对外加工单行（按「加工单号」如 JG26112701-01 查出的来料/交付缺省值），供台账录入自动填充。
 /// </summary>
 public class EntrustedOrderLineDto
 {
-    /// <summary>受托加工单号（JG+yyMMdd+2位流水）</summary>
+    /// <summary>对外加工单号（JG+yyMMdd+2位流水）</summary>
     public string OrderNo { get; set; } = "";
 
     /// <summary>项次</summary>
@@ -376,8 +376,8 @@ public class EntrustedOrderLineDto
 }
 
 /// <summary>
-/// 生产批次查询结果（受托加工库成品入库「本厂产检」按生产批号自动带出）。
-/// 用于：① 由生产批号取加工单号（再据此取受托加工单交付字段）；
+/// 生产批次查询结果（对外加工库成品入库「本厂产检」按生产批号自动带出）。
+/// 用于：① 由生产批号取加工单号（再据此取对外加工单交付字段）；
 /// ② 返回该批次「普通入库」日期（用于回填入库日期）；③ 标记批次是否含普通入库工段。
 /// </summary>
 public class EntrustedProductionBatchDto

@@ -442,8 +442,10 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
                         }
                         else
                         {
+                            var finalKey = ProcessKeys.AdditionalFinalInspection;
+                            var finalDisplay = ProcessKeys.GetDisplayName(finalKey) ?? finalKey;
                             queryable = queryable.Where(r =>
-                                (r.ProcessName == null || r.ProcessName == "" || r.ProcessName == ProcessKeys.AdditionalFinalInspection)
+                                (r.ProcessName == null || r.ProcessName == "" || r.ProcessName == finalKey || r.ProcessName == finalDisplay)
                                 && matchItems.Contains(r.ProductionBatch.ManufacturingItem));
                         }
                         break;
@@ -456,7 +458,7 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             query.Filters = remainingFilters;
         }
 
-        return queryable.ApplyFilters(query.Filters);
+        return queryable.ApplyFiltersWithProcessMode(query.Filters, "ProcessName");
     }
 
     public async Task<PagedResult<QualityInspectionRecordDto>> GetAllAsync(QueryParams query)
@@ -2003,7 +2005,7 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
                         && InspectionModeHelper.IsFinalInspectionMode(x.ProcessName))
                     .Select(_ => nameof(InspectionStage.FormalInspection))
                     .Distinct().OrderBy(v => v).ToList(),
-                ["ProcessName"] = all.Select(x => x.ProcessName ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
+                ["ProcessName"] = all.Select(x => x.ProcessName ?? "").Where(v => v != "").Select(v => ProcessKeys.GetDisplayName(v) ?? v).Distinct().OrderBy(v => v).ToList(),
                 ["SectionName"] = all.Select(x => x.SectionName ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
                 ["ManufacturingSpec"] = all.Select(x => x.ManufacturingSpec ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
                 ["ProductStatus"] = all.Select(x => x.ProductStatus ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
@@ -2345,6 +2347,9 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
 
     private static IQueryable<QualityInspectionRecord> ApplySorting(IQueryable<QualityInspectionRecord> queryable, string sortBy, bool isDescending)
     {
+        // 成检可能存英文 Key（历史）或配置显示名（如「成检」）：表达式捕获 key+display 双比较
+        var finalKey = ProcessKeys.AdditionalFinalInspection;
+        var finalDisplay = ProcessKeys.GetDisplayName(finalKey) ?? finalKey;
         return (sortBy?.ToLower(), isDescending) switch
         {
             // 附件计数为派生列（实体无此属性），通用 ApplySort 反射不到 → 特判
@@ -2364,10 +2369,10 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             ("productstatus", true) => queryable.OrderByDescending(r => r.ProductStatus ?? ""),
             // 制造物品（2026-12-06）：仅成检行有意义 → 成检行整体排在非成检行之前（组内按枚举序）
             ("manufacturingitem", false) => queryable
-                .OrderBy(r => r.ProcessName == null || r.ProcessName == "" || r.ProcessName == ProcessKeys.AdditionalFinalInspection ? 0 : 1)
+                .OrderBy(r => r.ProcessName == null || r.ProcessName == "" || r.ProcessName == finalKey || r.ProcessName == finalDisplay ? 0 : 1)
                 .ThenBy(r => r.ProductionBatch.ManufacturingItem),
             ("manufacturingitem", true) => queryable
-                .OrderByDescending(r => r.ProcessName == null || r.ProcessName == "" || r.ProcessName == ProcessKeys.AdditionalFinalInspection ? 0 : 1)
+                .OrderByDescending(r => r.ProcessName == null || r.ProcessName == "" || r.ProcessName == finalKey || r.ProcessName == finalDisplay ? 0 : 1)
                 .ThenByDescending(r => r.ProductionBatch.ManufacturingItem),
             ("shift", false) => queryable.OrderBy(r => r.Shift),
             ("shift", true) => queryable.OrderByDescending(r => r.Shift),
@@ -2397,9 +2402,9 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             ("fixedlength", true) => queryable.OrderByDescending(r => r.FixedLength ?? ""),
             // 成检附加：按生产模式名称推导排序，0=成检 1=非成检
             ("inspectiontype", false) => queryable.OrderBy(r =>
-                r.ProcessName == null || r.ProcessName == "" || r.ProcessName == ProcessKeys.AdditionalFinalInspection ? 0 : 1),
+                r.ProcessName == null || r.ProcessName == "" || r.ProcessName == finalKey || r.ProcessName == finalDisplay ? 0 : 1),
             ("inspectiontype", true) => queryable.OrderByDescending(r =>
-                r.ProcessName == null || r.ProcessName == "" || r.ProcessName == ProcessKeys.AdditionalFinalInspection ? 0 : 1),
+                r.ProcessName == null || r.ProcessName == "" || r.ProcessName == finalKey || r.ProcessName == finalDisplay ? 0 : 1),
             ("processname", false) => queryable.OrderBy(r => r.ProcessName ?? ""),
             ("processname", true) => queryable.OrderByDescending(r => r.ProcessName ?? ""),
             // 检验结果排序

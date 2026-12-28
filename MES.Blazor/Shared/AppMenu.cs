@@ -27,8 +27,8 @@ public static class AppMenu
         new() { Label = "订单管理", Policy = Roles.Policies.OrderMenu, Children =
         [
             new() { Label = "订单列表", Href = "/orders" },
-            // 2026-11-27：受托加工登记（客户委托我方加工，扁平单号+项次，JG 单号；不走工单，直接生产）
-            new() { Label = "受托加工登记", Href = "/orders/entrusted-processing" },
+            // 2026-11-27：对外加工列表（客户委托我方加工，扁平单号+项次，JG 单号；不走工单，直接生产）
+            new() { Label = "对外加工列表", Href = "/orders/entrusted-processing" },
             new() { Label = "客户管理", Href = "/customers" },
         ] },
 
@@ -76,9 +76,9 @@ public static class AppMenu
             ] },
         ] },
 
-        // ─── 受托加工库（2026-12-19 用户决策：原「仓库管理」下的「对外加工库」三级分组升为一级独立菜单，
+        // ─── 对外加工库（2026-12-19 用户决策：原「仓库管理」下的三级分组升为一级独立菜单，
         //     独立角色档 EntrustedWarehouse；客户来料 + 本厂加工成品，与自有库存隔离；两区共用一张台账表按 Stage 过滤）───
-        new() { Label = "受托加工库", Policy = Roles.Policies.EntrustedWarehouseView, Children =
+        new() { Label = "对外加工库", Policy = Roles.Policies.EntrustedWarehouseView, Children =
         [
             new() { Label = "来料区", Href = "/entrusted-warehouse/raw" },
             new() { Label = "成品区", Href = "/entrusted-warehouse/finished" },

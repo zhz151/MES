@@ -640,7 +640,7 @@ public class WorkOrderListSummaryRefreshService : IWorkOrderListSummaryRefreshSe
     /// </summary>
     private static bool HasAnySection(ProcessGroup pg)
     {
-        if (pg.ProcessName == ProcessKeys.InProcessRepair || pg.ProcessName == ProcessKeys.AdditionalFinalInspection)
+        if (ProcessKeys.IsMode(pg.ProcessName, ProcessKeys.InProcessRepair) || ProcessKeys.IsMode(pg.ProcessName, ProcessKeys.AdditionalFinalInspection))
             return false;
 
         return pg.ColdRolling.HasValue

@@ -307,7 +307,7 @@ public class BatchServiceTests : TestBase
             WarehouseId = wh.Id,
             MaterialForm = MaterialForm.RoughTube,
             QualityStatus = QualityStatus.Qualified,
-            PlantGrade = "304L0",
+            PlantGrade = "304L",
             Specification = "219×8",
             InboundSource = "采购",
             SourceName = "德龙",
@@ -338,7 +338,7 @@ public class BatchServiceTests : TestBase
             WorkOrderNo = "非工单",
             ProductionType = ProductionType.RoughTube,
             ManufacturingItem = OrderMatch.Order,
-            PlantGrade = "304L0",
+            PlantGrade = "304L",
             Specification = "219×8",
             DeliveryState = DeliveryState.SolutionAnnealedAndPickled,
             ManufacturingStatus = DeliveryState.SolutionAnnealedAndPickled,
@@ -370,7 +370,7 @@ public class BatchServiceTests : TestBase
         var saved = await ctx.ProductionBatches.AsNoTracking().FirstAsync(b => b.Id == result.Id);
         saved.SourceMaterialType.Should().Be(MaterialForm.RoughTube);
         saved.SourceHeatNo.Should().Be("NY260110AT07");
-        saved.SourcePlantGrade.Should().Be("304L0");
+        saved.SourcePlantGrade.Should().Be("304L");
     }
 
     [Fact]
@@ -2799,7 +2799,7 @@ public class BatchServiceTests : TestBase
             LengthStatus = LengthStatus.NonFixed,
             TotalWeight = 1000m,
             ProductionRatio = 1,
-            SourcePlantGrade = "304L0",
+            SourcePlantGrade = "304L",
             SourceSpecification = "219×8",
             SourceLengthStatus = LengthStatus.NonFixed,
             InputWeight = 1200m,
@@ -4883,7 +4883,7 @@ public class BatchServiceTests : TestBase
     // ========== P4 对外加工投料（两段式：来料区先「对外料投产」出库，建批反向引用出库记录，整笔一对一） ==========
 
     /// <summary>
-    /// 种一条受托加工库台账「来料区」来料 + 一条已手工开出的「对外料投产」出库记录（结余按出库量扣减）。
+    /// 种一条对外加工库台账「来料区」来料 + 一条已手工开出的「对外料投产」出库记录（结余按出库量扣减）。
     /// 建批时反向引用该出库记录，不再二次扣减/新建。
     /// </summary>
     private static async Task<(int BatchId, int RecordId)> SeedEntrustedRawIssueAsync(
@@ -4978,8 +4978,8 @@ public class BatchServiceTests : TestBase
         item.Specification.Should().Be("219*8");
         item.InputQuantity.Should().Be(10);
         item.InputWeight.Should().Be(1000m);
-        // 对外加工来料不属内部仓库，明细「仓库」列固定标注「受托加工库-来料区」（不落空）
-        item.WarehouseName.Should().Be("受托加工库-来料区");
+        // 对外加工来料不属内部仓库，明细「仓库」列固定标注「对外加工库-来料区」（不落空）
+        item.WarehouseName.Should().Be("对外加工库-来料区");
 
         // 两段式：建批只引用出库记录，不再二次扣减结余（结余停在手工出库后的 40/4000）
         var freshEb = await ctx.EntrustedInventoryBatches.AsNoTracking().FirstAsync(x => x.Id == batchId);
@@ -6395,6 +6395,96 @@ public class BatchServiceTests : TestBase
         saved.ManufacturingStatusAppendix.Should().BeNull();      // 清空必须落库，不能被复活
         saved.DeliveryStateAppendix.Should().Be("U型管");
     }
+
+    #region 生产模式配置显示名双口径（2026-12-29）
+
+    /// <summary>
+    /// 2026-12-29：批次生产模式统一存配置显示名（如「成检」「拉机」），
+    /// 成检唯一性 / 拉机禁冷轧 / 成检工段默认填充等判定必须兼容显示名，不能再只比英文 Key。
+    /// </summary>
+    private static Mock<IProcessDefinitionService> CreateDisplayNameProcessDefMock()
+    {
+        var map = new Dictionary<string, string>(ProcessKeys.KeyToChinese, StringComparer.OrdinalIgnoreCase)
+        {
+            [ProcessKeys.ColdDraw] = "拉机",
+            [ProcessKeys.AdditionalFinalInspection] = "成检"
+        };
+        var mock = new Mock<IProcessDefinitionService>();
+        mock.Setup(x => x.GetProcessNameMapAsync()).ReturnsAsync(map);
+        mock.Setup(x => x.GetEnabledProcessesAsync()).ReturnsAsync(new List<ProcessInfoDto>());
+        return mock;
+    }
+
+    [Fact]
+    public async Task CreateAsync_配置显示名成检重复_仍拦截()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx, processDefService: CreateDisplayNameProcessDefMock().Object);
+
+        var act = () => svc.CreateAsync(new CreateProductionBatchRequest
+        {
+            WorkOrderNo = "非工单",
+            TagNo = "TAG-DISPLAY-FINAL",
+            ProductionType = ProductionType.RoughTube,
+            ManufacturingItem = OrderMatch.Order,
+            PlantGrade = "20#",
+            Specification = "219×8",
+            DeliveryState = DeliveryState.SolutionAnnealedAndPickled,
+            ManufacturingStatus = DeliveryState.SolutionAnnealedAndPickled,
+            MaterialName = PipeManufacturingType.SeamlessPipe,
+            LengthStatus = LengthStatus.NonFixed,
+            TotalWeight = 1000m,
+            ProductionRatio = 1,
+            SourcePlantGrade = "20#",
+            SourceSpecification = "219×8",
+            SourceLengthStatus = LengthStatus.NonFixed,
+            InputWeight = 1200m,
+            InputQuantity = 100,
+            ProcessGroups = new List<CreateProcessGroupRequest>
+            {
+                new() { ProcessName = "成检", ManufacturingSpec = "219×8", Inspection = 1 },
+                new() { ProcessName = "成检", ManufacturingSpec = "273×10", Inspection = 1 }
+            }
+        });
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*仅允许一条*");
+    }
+
+    [Fact]
+    public async Task CreateAsync_配置显示名拉机错填冷轧_仍拦截()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx, processDefService: CreateDisplayNameProcessDefMock().Object);
+
+        var act = () => svc.CreateAsync(new CreateProductionBatchRequest
+        {
+            WorkOrderNo = "非工单",
+            TagNo = "TAG-DISPLAY-DRAW",
+            ProductionType = ProductionType.RoughTube,
+            ManufacturingItem = OrderMatch.Order,
+            PlantGrade = "20#",
+            Specification = "219×8",
+            DeliveryState = DeliveryState.SolutionAnnealedAndPickled,
+            ManufacturingStatus = DeliveryState.SolutionAnnealedAndPickled,
+            MaterialName = PipeManufacturingType.SeamlessPipe,
+            LengthStatus = LengthStatus.NonFixed,
+            TotalWeight = 1000m,
+            ProductionRatio = 1,
+            SourcePlantGrade = "20#",
+            SourceSpecification = "219×8",
+            SourceLengthStatus = LengthStatus.NonFixed,
+            InputWeight = 1200m,
+            InputQuantity = 100,
+            ProcessGroups = new List<CreateProcessGroupRequest>
+            {
+                new() { ProcessName = "拉机", ManufacturingSpec = "219×8", ColdRolling = 1 }
+            }
+        });
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*不允许填写*");
+    }
+
+    #endregion
 
     #endregion
 

@@ -33,7 +33,7 @@
     @* 菜单抽屉仅在登录后渲染：未登录（登录页/跳转中）完全无菜单，登录后正常展示 *@
     <AuthorizeView>
         <Authorized Context="mainMenu">
-    @* 抽屉宽度 260px：菜单项（如「受托加工库-来料区」9 字）需容纳「缩进 + 标题 + 展开图标」，200px 会被挤成两行 *@
+    @* 抽屉宽度 260px：菜单项（如「对外加工库-来料区」9 字）需容纳「缩进 + 标题 + 展开图标」，200px 会被挤成两行 *@
     <MudDrawer @bind-Open="_drawerOpen" Variant="DrawerVariant.Responsive" Elevation="1" Width="260px">
         <MudNavMenu>
             @* 菜单树单一数据源：与手机版共用 AppMenu.Root，见 Shared/AppMenu.cs；

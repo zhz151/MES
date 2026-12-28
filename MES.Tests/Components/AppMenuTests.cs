@@ -16,9 +16,9 @@ public class AppMenuTests
         AppMenu.Root.Single(n => n.Label == label);
 
     [Fact]
-    public void 订单组_三个子项_含受托加工登记_不含订单在库成品与工厂牌号()
+    public void 订单组_三个子项_含对外加工列表_不含订单在库成品与工厂牌号()
     {
-        // 2026-11-27：新增「受托加工登记」，置于「订单列表」与「客户管理」之间。
+        // 2026-11-27：新增「对外加工列表」，置于「订单列表」与「客户管理」之间。
         // 2026-12-17：「订单在库成品」页面连同「待定」临时区整链路删除。
         var order = Node("订单管理");
         order.IsLeaf.Should().BeFalse();
@@ -347,7 +347,7 @@ public class AppMenuTests
     public void 仓库组_半成品库与成品库分组_报表置顶()
     {
         // 2026-11-23：半成品库由荒管库按物料层拆出；四个成品区收纳进三级「成品库」分组。
-        // 2026-12-19：原三级「对外加工库」升为一级菜单「受托加工库」（见 受托加工库_一级菜单_位于仓库管理下方）。
+        // 2026-12-19：原三级分组升为一级菜单「对外加工库」（见 对外加工库_一级菜单_位于仓库管理下方）。
         // 2026-12-08：删除「不合格品查询」占位页；「物料进出存报表」上移至「圆棒库」上方。
         var wh = Node("仓库管理");
         wh.IsLeaf.Should().BeFalse();
@@ -371,10 +371,10 @@ public class AppMenuTests
     }
 
     [Fact]
-    public void 受托加工库_一级菜单_位于仓库管理下方()
+    public void 对外加工库_一级菜单_位于仓库管理下方()
     {
-        // 2026-12-19：原「对外加工库」三级分组升为一级独立菜单「受托加工库」，独立角色档 EntrustedWarehouse
-        var entrusted = Node("受托加工库");
+        // 2026-12-19：原「对外加工库」三级分组升为一级独立菜单，独立角色档 EntrustedWarehouse
+        var entrusted = Node("对外加工库");
         entrusted.IsLeaf.Should().BeFalse();
         entrusted.Policy.Should().Be(Roles.Policies.EntrustedWarehouseView);
         entrusted.Children.Select(n => (n.Label, n.Href)).Should().Equal(
@@ -383,7 +383,7 @@ public class AppMenuTests
         entrusted.Children.Should().OnlyContain(n => n.Policy == null);     // 组级授权，叶子不再重复挂档
 
         var labels = AppMenu.Root.Select(n => n.Label).ToList();
-        labels.IndexOf("受托加工库").Should().Be(labels.IndexOf("仓库管理") + 1);
+        labels.IndexOf("对外加工库").Should().Be(labels.IndexOf("仓库管理") + 1);
     }
 
     [Fact]
@@ -391,10 +391,10 @@ public class AppMenuTests
     {
         // 2026-12：物料管理 + 仓库管理整体上移至「计划排程」之前
         // 2026-12-18：生产参数上移至系统参数上方
-        // 2026-12-19：受托加工库（原三级分组）升为一级菜单，位于仓库管理下方
+        // 2026-12-19：对外加工库（原三级分组）升为一级菜单，位于仓库管理下方
         // 2026-12-21：扫码操作更名「扫码及看板」，上移至「计划排程」之后
         AppMenu.Root.Select(n => n.Label).Should().Equal(
-            "首页", "报表中心", "订单管理", "工单管理", "物料管理", "仓库管理", "受托加工库", "计划排程", "扫码及看板", "生产执行", "质量管理",
+            "首页", "报表中心", "订单管理", "工单管理", "物料管理", "仓库管理", "对外加工库", "计划排程", "扫码及看板", "生产执行", "质量管理",
             "设备管理", "产品标准",
             "基础资料", "生产参数", "系统参数", "数据工具", "用户管理");
     }

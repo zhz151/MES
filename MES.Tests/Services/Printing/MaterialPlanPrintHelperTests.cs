@@ -43,7 +43,7 @@ public class MaterialPlanPrintHelperTests
         {
             PlanDate = new DateTime(2026, 11, 23),
             RawMaterialType = MaterialForm.RoughTube,
-            PlantGrade = "316L0",
+            PlantGrade = "316L",
             RawMaterialSpec = "67*5.5",
             RequiredUnitWeight = 35.6m,
             RequiredPieces = 1186,
@@ -65,7 +65,7 @@ public class MaterialPlanPrintHelperTests
         var plan = new PurchaseFinishedPlan
         {
             PlanDate = new DateTime(2026, 11, 23),
-            PlantGrade = "30400",
+            PlantGrade = "304",
             Specification = "38*3.5",
             LengthStatus = LengthStatus.Fixed,
             MinLength = 7500m,
@@ -91,7 +91,7 @@ public class MaterialPlanPrintHelperTests
         {
             PlanDate = new DateTime(2026, 11, 23),
             RawMaterialType = MaterialForm.RoundBar,
-            PlantGrade = "30400",
+            PlantGrade = "304",
             RoundBarSpec = "65",
             PiercingSpec = "67*7",
             RequiredUnitWeight = 30m,

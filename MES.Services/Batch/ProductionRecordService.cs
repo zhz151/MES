@@ -662,7 +662,7 @@ public class ProductionRecordService : IProductionRecordService
             if (pgId == null || pgId == 0)
             {
                 var matchedPg = pgByBatch.GetValueOrDefault(batchId)?
-                    .FirstOrDefault(pg => pg.ProcessName == request.ProcessName && pg.ManufacturingSpec == request.ManufacturingSpec);
+                    .FirstOrDefault(pg => ProcessKeys.IsSameMode(pg.ProcessName, request.ProcessName) && pg.ManufacturingSpec == request.ManufacturingSpec);
                 pgId = matchedPg?.Id;
             }
             if (pgId > 0)
@@ -683,7 +683,7 @@ public class ProductionRecordService : IProductionRecordService
             if (pgId == null || pgId == 0)
             {
                 var matchedPg = pgByBatch.GetValueOrDefault(batchId)?
-                    .FirstOrDefault(pg => pg.ProcessName == request.ProcessName && pg.ManufacturingSpec == request.ManufacturingSpec);
+                    .FirstOrDefault(pg => ProcessKeys.IsSameMode(pg.ProcessName, request.ProcessName) && pg.ManufacturingSpec == request.ManufacturingSpec);
                 pgId = matchedPg?.Id;
             }
             if (pgId == null || pgId == 0)
@@ -733,7 +733,7 @@ public class ProductionRecordService : IProductionRecordService
             if (pgId == null || pgId == 0)
             {
                 var matchedPg = pgByBatch.GetValueOrDefault(batchId)?
-                    .FirstOrDefault(pg => pg.ProcessName == request.ProcessName && pg.ManufacturingSpec == request.ManufacturingSpec);
+                    .FirstOrDefault(pg => ProcessKeys.IsSameMode(pg.ProcessName, request.ProcessName) && pg.ManufacturingSpec == request.ManufacturingSpec);
                 pgId = matchedPg?.Id;
             }
             if (pgId == null || pgId == 0)
@@ -765,7 +765,7 @@ public class ProductionRecordService : IProductionRecordService
             if (resolvedPgId == null || resolvedPgId == 0)
             {
                 resolvedPgId = pgByBatch.GetValueOrDefault(batchId)?
-                    .FirstOrDefault(pg => pg.ProcessName == request.ProcessName && pg.ManufacturingSpec == request.ManufacturingSpec)?.Id;
+                    .FirstOrDefault(pg => ProcessKeys.IsSameMode(pg.ProcessName, request.ProcessName) && pg.ManufacturingSpec == request.ManufacturingSpec)?.Id;
             }
             if (resolvedPgId > 0)
                 pendingPgIds.Add((batchId, resolvedPgId!.Value));
@@ -800,7 +800,7 @@ public class ProductionRecordService : IProductionRecordService
             if (pgId == null || pgId == 0)
             {
                 pgId = pgByBatch.GetValueOrDefault(batchId)?
-                    .FirstOrDefault(pg => pg.ProcessName == request.ProcessName && pg.ManufacturingSpec == request.ManufacturingSpec)?.Id;
+                    .FirstOrDefault(pg => ProcessKeys.IsSameMode(pg.ProcessName, request.ProcessName) && pg.ManufacturingSpec == request.ManufacturingSpec)?.Id;
             }
             if (pgId == null || pgId == 0)
                 continue;
@@ -915,7 +915,7 @@ public class ProductionRecordService : IProductionRecordService
             else
             {
                 var candidates = pgByBatch.GetValueOrDefault(batchId)?
-                    .Where(pg => pg.ProcessName == request.ProcessName && pg.ManufacturingSpec == request.ManufacturingSpec)
+                    .Where(pg => ProcessKeys.IsSameMode(pg.ProcessName, request.ProcessName) && pg.ManufacturingSpec == request.ManufacturingSpec)
                     .ToList() ?? new List<ProcessGroup>();
 
                 if (candidates.Count == 0)
@@ -1075,7 +1075,7 @@ public class ProductionRecordService : IProductionRecordService
             if (processGroupId == null || processGroupId == 0)
             {
                 var matchedPg = pgByBatch.GetValueOrDefault(batchId)?
-                    .FirstOrDefault(pg => pg.ProcessName == request.ProcessName && pg.ManufacturingSpec == request.ManufacturingSpec);
+                    .FirstOrDefault(pg => ProcessKeys.IsSameMode(pg.ProcessName, request.ProcessName) && pg.ManufacturingSpec == request.ManufacturingSpec);
                 processGroupId = matchedPg?.Id;
             }
 
@@ -2119,7 +2119,7 @@ public class ProductionRecordService : IProductionRecordService
             Math.Max(Math.Max(maxRecordSeq, maxOutsourceSeq), maxInspectionSeq), maxPackingSeq);
 
         // 普通入库完成判定（规格 ≡ 批次成品规格 + 进度收尾，2026-11-29 口径；无质量档门禁，报废也认）
-        // 对外加工批次只认受托加工库台账（EntrustedInventoryBatch），普通入库台账不参与判定
+        // 对外加工批次只认对外加工库台账（EntrustedInventoryBatch），普通入库台账不参与判定
         var warehouseInboundCompletes = !WarehouseCompletionHelper.IsEntrustedProcessing(batch)
             && WarehouseCompletionHelper.IsWarehouseInboundCompletesBatch(
                 batch, currentMaxSeq, inventoryBatches.Select(ib => ib.Specification));
@@ -2699,7 +2699,7 @@ public class ProductionRecordService : IProductionRecordService
                 productionRecords.Select(r => (r.ProcessGroupId, (string?)r.SectionName)),
                 sectionOutsources.Select(s => (s.EndProcessGroupId, (string?)s.EndSectionName)),
                 inspections.Select(p => (p.ProcessGroupId, (string?)p.SectionName)));
-            // 对外加工批次只认受托加工库台账，普通入库台账不参与判定
+            // 对外加工批次只认对外加工库台账，普通入库台账不参与判定
             bool hasWarehouse = !WarehouseCompletionHelper.IsEntrustedProcessing(batch)
                 && WarehouseCompletionHelper.IsWarehouseInboundCompletesBatch(
                     batch, progressSeq, inventoryBatches.Select(ib => ib.Specification));
@@ -2908,7 +2908,7 @@ public class ProductionRecordService : IProductionRecordService
         // 「成检」生产模式的进入工位：其组内最小工段的全局工位号（多行时取最靠前）
         var globalSeqMap = processGroups.BuildGlobalSectionSequenceMap();
         int firstFinalSeq = processGroups
-            .Where(pg => string.Equals(pg.ProcessName, ProcessKeys.AdditionalFinalInspection, StringComparison.OrdinalIgnoreCase))
+            .Where(pg => ProcessKeys.IsMode(pg.ProcessName, ProcessKeys.AdditionalFinalInspection))
             .SelectMany(pg => pg.GetNonEmptySectionKeys()
                 .Select(s => globalSeqMap.GetGlobalSectionSequence(pg.Id, s.SectionKey) ?? -1))
             .Where(seq => seq > 0)
@@ -3740,7 +3740,7 @@ public class ProductionRecordService : IProductionRecordService
                         && string.Equals(x.ProductionBatchNo, batch.ProductionBatchNo, StringComparison.OrdinalIgnoreCase))
                     .Select(x => (string?)x.Specification)
                     .ToList();
-            // 对外加工批次只认受托加工库台账，普通入库台账不参与判定
+            // 对外加工批次只认对外加工库台账，普通入库台账不参与判定
             var hasWarehouse = !WarehouseCompletionHelper.IsEntrustedProcessing(batch)
                 && WarehouseCompletionHelper.IsWarehouseInboundCompletesBatch(
                     batch, progressSeq, batchInbounds);
@@ -4254,7 +4254,7 @@ public class ProductionRecordService : IProductionRecordService
             }
         }
 
-        queryable = queryable.ApplyFilters(query.Filters);
+        queryable = queryable.ApplyFiltersWithProcessMode(query.Filters, "ProcessName");
         var totalCount = await queryable.CountAsync();
 
         queryable = ApplySorting(queryable, query.SortBy ?? "createdtime", query.IsDescending);
@@ -4537,7 +4537,7 @@ public class ProductionRecordService : IProductionRecordService
             UpdatedTime = x.c.UpdatedTime
         });
 
-        queryable = queryable.ApplyFilters(query.Filters);
+        queryable = queryable.ApplyFiltersWithProcessMode(query.Filters, "ProcessName");
 
         var totalCount = await queryable.CountAsync();
         queryable = ApplyCutLineSorting(queryable, query.SortBy, query.IsDescending);
@@ -5256,7 +5256,7 @@ public class ProductionRecordService : IProductionRecordService
                 ["ProductionBatchNo"] = results.Select(x => x.ProductionBatchNo).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["WorkOrderNo"] = results.Select(x => x.WorkOrderNo).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["SalesOrderNo"] = results.Select(x => x.SalesOrderNo).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
-                ["ProcessName"] = results.Select(x => x.ProcessName).Distinct().OrderBy(x => x).ToList(),
+                ["ProcessName"] = results.Select(x => x.ProcessName).Select(ProcessKeys.GetDisplayName).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["ManufacturingSpec"] = results.Select(x => x.ManufacturingSpec).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["SectionName"] = results.Select(x => x.SectionName).Distinct().OrderBy(x => x).ToList(),
                 ["EquipmentName"] = results.Select(x => x.EquipmentName).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
@@ -5316,7 +5316,7 @@ public class ProductionRecordService : IProductionRecordService
                 ["ProductionBatchNo"] = results.Select(x => x.ProductionBatchNo).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["WorkOrderNo"] = results.Select(x => x.WorkOrderNo).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["SalesOrderNo"] = results.Select(x => x.SalesOrderNo).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
-                ["ProcessName"] = results.Select(x => x.ProcessName).Distinct().OrderBy(x => x).ToList(),
+                ["ProcessName"] = results.Select(x => x.ProcessName).Select(ProcessKeys.GetDisplayName).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["ManufacturingSpec"] = results.Select(x => x.ManufacturingSpec).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["SectionName"] = results.Select(x => x.SectionName).Distinct().OrderBy(x => x).ToList(),
                 ["EquipmentName"] = results.Select(x => x.EquipmentName).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,

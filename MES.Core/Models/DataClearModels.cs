@@ -14,7 +14,7 @@ public static class DataClearGroups
     /// <summary>档3：客户档案、供应商档案、委外单位档案</summary>
     public const string Partner = "Partner";
 
-    /// <summary>档4：业务档（订单/工单/物料/仓库/生产执行/质量/受托加工/计划排程）</summary>
+    /// <summary>档4：业务档（订单/工单/物料/仓库/生产执行/质量/对外加工/计划排程）</summary>
     public const string Business = "Business";
 
     /// <summary>一键删除（全部四档）</summary>
@@ -29,7 +29,7 @@ public static class DataClearGroups
         (Staff, "档1 · 员工、区域车间"),
         (Equipment, "档2 · 设备台账及维修/保养/点检"),
         (Partner, "档3 · 客户/供应商/委外单位档案"),
-        (Business, "档4 · 业务数据（订单/工单/物料/仓库/生产执行/质量/受托加工/计划排程）"),
+        (Business, "档4 · 业务数据（订单/工单/物料/仓库/生产执行/质量/对外加工/计划排程）"),
     };
 
     /// <summary>清空执行顺序：下游先删（档4→档3→档2→档1）</summary>
