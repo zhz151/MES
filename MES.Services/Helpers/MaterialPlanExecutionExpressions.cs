@@ -26,18 +26,17 @@ public static class MaterialPlanExecutionExpressions
     public static readonly Expression<Func<WorkOrderExecutionSummary, decimal>> PlanOrderedWeight =
         x => x.PiercingSubOutWeight + x.SemiOrderWeight + x.FinishOrderWeight;
 
+    /// <summary>实购量 = 三档实购重量之和（2026-12-30 起，与用料计划无关；同 DTO.ActualOrderWeight）</summary>
+    public static readonly Expression<Func<WorkOrderExecutionSummary, decimal>> ActualOrderWeight =
+        x => x.PiercingActualOrderWeight + x.SemiActualOrderWeight + x.FinishActualOrderWeight;
+
     /// <summary>已购-到料 = 三档到货量之和</summary>
     public static readonly Expression<Func<WorkOrderExecutionSummary, decimal>> ArrivedTotalWeight =
         x => x.PiercingSubInWeight + x.SemiInWeight + x.FinishInWeight;
 
-    /// <summary>计划-未购量（kg）= 三档 Max(0, 计划 − 已委外/已采购)（**不门控**，与 WorkOrderExecutionSummaryDto.UnpurchasedWeight 同口径）</summary>
+    /// <summary>未购量（kg）= 服务端落库的 <c>UnpurchasedWeight</c>（2026-12-30 起由三档实购基数合并反算，不依赖计划表；同 DTO.UnpurchasedWeight）</summary>
     public static readonly Expression<Func<WorkOrderExecutionSummary, decimal>> PlanUnpurchasedWeight =
-        x => (x.PiercingPlanWeight - x.PiercingSubOutWeight > 0m
-                ? x.PiercingPlanWeight - x.PiercingSubOutWeight : 0m)
-            + (x.SemiPlanWeight - x.SemiOrderWeight > 0m
-                ? x.SemiPlanWeight - x.SemiOrderWeight : 0m)
-            + (x.FinishPlanWeight - x.FinishOrderWeight > 0m
-                ? x.FinishPlanWeight - x.FinishOrderWeight : 0m);
+        x => x.UnpurchasedWeight;
 
     /// <summary>已购-未到 = 三档待回收/未到货量之和</summary>
     public static readonly Expression<Func<WorkOrderExecutionSummary, decimal>> OrderedPendingWeight =
@@ -125,6 +124,13 @@ public static class MaterialPlanExecutionExpressions
     public static readonly Expression<Func<WorkOrderExecutionSummary, decimal>> RawOutSelfUnopenedWeight =
         x => x.PiercingOutSelfUnopenedWeight + x.SemiOutSelfUnopenedWeight;
 
+    /// <summary>
+    /// 阶段⑤非计划料 = 库料未开卡 + 库料本工单使用（2026-12 起）。
+    /// 无计划工单从采购直接投料，库料出库（含已开卡）即其来源；有计划工单自有批已在 G7 排除，口径不变。
+    /// </summary>
+    public static readonly Expression<Func<WorkOrderExecutionSummary, decimal>> ExecutePlanUnplannedWeight =
+        Add(InventoryUnopenedWeight, InventoryUsedWeight);
+
     // ===== 「成购（外购成品）」4 阶段（2026-12 用户决策：对齐原料侧四档流转；仅执行用料档工单） =====
 
     /// <summary>
@@ -147,10 +153,8 @@ public static class MaterialPlanExecutionExpressions
         x => x.FinishOutSelfUnopenedWeight;
 
     /// <summary>
-    /// 计划外投料率(%)：定尺族按支数×投料倍率、成品侧按整支 ROUND，非定尺按重量；库料未开卡统一×0.9。
-    /// ⚠️ 2026-11-13 起满足率改「成品侧 ÷ 工单需求」→ 本率同乘计划成品率（定尺 98 / 非定尺 94，与
-    /// <see cref="MaterialPlanEstimateHelper.ComputeUnplannedInputRate"/> 代码默认值一致）。
-    /// ⚠️ 表达式树读不到配置表，只能取默认常量；配置值与默认值不同时排序/筛选与内存值会有微小差异（已知）。
+    /// 计划外投料率(%)：定尺族按支数×投料倍率、整支 ROUND，非定尺按重量；库料未开卡统一×0.9。
+    /// ⚠️ 2026-12-30：全局计划成品率两键已删，不再折算（与 <see cref="MaterialPlanEstimateHelper.ComputeUnplannedInputRate"/> 同口径）。
     /// ⚠️ 整支取整用 <c>Math.Floor(v + 0.5m)</c>（EF→SQL FLOOR，恒远离零），禁 <c>Math.Round(v, 0)</c>（.5 中点 C#/SQL 舍入方向不一致）。
     /// </summary>
     public static readonly Expression<Func<WorkOrderExecutionSummary, decimal>> UnplannedInputRate =
@@ -159,52 +163,35 @@ public static class MaterialPlanExecutionExpressions
                 ? (Math.Floor(
                         ((decimal)x.InventoryOutSelfUsedQuantity + x.SplitInputQuantity + 0.9m * x.InventoryOutUnopenedQuantity)
                         * (x.InputMultiple > 0 ? x.InputMultiple : 1)
-                        * (MaterialPlanEstimateHelper.DefaultFixedYieldRate / 100m)
                         + 0.5m)
                    / x.TotalQuantity * 100m)
                 : 0m)
             : (x.TotalWeight > 0m
                 ? ((x.InventoryOutSelfUsedWeight + x.SplitInputWeight + 0.9m * x.InventoryOutUnopenedWeight)
-                   * (MaterialPlanEstimateHelper.DefaultNonFixedYieldRate / 100m)
                    / x.TotalWeight * 100m)
                 : 0m);
 
-    /// <summary>被挪用投料率(%) = 生产侧 + 外购侧（各自计划重量为分母、各自满足率为乘数；计划重量≤0 该侧记 0）</summary>
+    /// <summary>
+    /// 被挪用投料率(%) = 被挪用的重量 ÷ 实购量(kg) × 实购成品比（2026-12-30 起）；
+    /// 实购量 ≤ 0 → 0。与 <see cref="MaterialPlanEstimateHelper.ComputeDivertedInputRate"/> 同口径。
+    /// </summary>
     public static readonly Expression<Func<WorkOrderExecutionSummary, decimal>> DivertedInputRate =
-        x => ((x.PiercingPlanWeight + x.SemiPlanWeight) > 0m
-                ? ((x.PiercingOutOtherUnopenedWeight + x.PiercingOutOtherUsedWeight
-                    + x.SemiOutOtherUnopenedWeight + x.SemiOutOtherUsedWeight)
-                   / (x.PiercingPlanWeight + x.SemiPlanWeight) * x.ProductionPlanRate)
-                : 0m)
-            + (x.FinishPlanWeight > 0m
-                ? ((x.FinishOutOtherUnopenedWeight + x.FinishOutOtherUsedWeight)
-                   / x.FinishPlanWeight * x.PurchasePlanRate)
-                : 0m);
+        x => (x.PiercingActualOrderWeight + x.SemiActualOrderWeight + x.FinishActualOrderWeight) > 0m
+            ? ((x.PiercingOutOtherUnopenedWeight + x.PiercingOutOtherUsedWeight
+                + x.SemiOutOtherUnopenedWeight + x.SemiOutOtherUsedWeight
+                + x.FinishOutOtherUnopenedWeight + x.FinishOutOtherUsedWeight)
+               / (x.PiercingActualOrderWeight + x.SemiActualOrderWeight + x.FinishActualOrderWeight)
+               * (x.ActualMaterialPlanRate ?? 0m))
+            : 0m;
 
     /// <summary>
-    /// 计划-剩余未投重量（kg）= Σ 三档 Max(0, 计划 − 本工单已开卡 − 挪用未开卡 − 挪用已开卡 − 非生产领用出库)。
-    /// 三档 = 穿孔委外 / 荒管采购 / 成品采购。
-    /// ⚠️ 2026-12-05：只扣「非生产领用出库」（<c>XxxNonPickOutWeight</c> 全部量）。
-    /// 「委外已发原料」(<c>SubcontractManufacturingOut</c>) 本身就是非生产领用出库的一个分支，
-    /// 再单独扣 <c>XxxSubMfgRawWeight</c> 会重复扣减，故不扣；它仍用于「已投料」侧
-    /// (<see cref="NonBatchInputWeight"/>)（按链去重后计入）。
+    /// 未投料·计划外折算率(%)（工单总重量 ≤ 0 → 0）：库料未开卡重量 × 0.9 ÷ 工单总重量 × 100
+    /// （2026-12-30 起统一重量口径；与 <see cref="MaterialPlanEstimateHelper.ComputeUnopenedPendingRate"/> 同口径）。
     /// </summary>
-    public static readonly Expression<Func<WorkOrderExecutionSummary, decimal>> RemainingPlanWeight =
-        x =>
-            ((x.PiercingPlanWeight - x.PiercingOutSelfUsedWeight - x.PiercingOutOtherUnopenedWeight - x.PiercingOutOtherUsedWeight - x.PiercingNonPickOutWeight) > 0m
-                ? (x.PiercingPlanWeight - x.PiercingOutSelfUsedWeight - x.PiercingOutOtherUnopenedWeight - x.PiercingOutOtherUsedWeight - x.PiercingNonPickOutWeight)
-                : 0m)
-            + ((x.SemiPlanWeight - x.SemiOutSelfUsedWeight - x.SemiOutOtherUnopenedWeight - x.SemiOutOtherUsedWeight - x.SemiNonPickOutWeight) > 0m
-                ? (x.SemiPlanWeight - x.SemiOutSelfUsedWeight - x.SemiOutOtherUnopenedWeight - x.SemiOutOtherUsedWeight - x.SemiNonPickOutWeight)
-                : 0m)
-            + ((x.FinishPlanWeight - x.FinishOutSelfUsedWeight - x.FinishOutOtherUnopenedWeight - x.FinishOutOtherUsedWeight - x.FinishNonPickOutWeight) > 0m
-                ? (x.FinishPlanWeight - x.FinishOutSelfUsedWeight - x.FinishOutOtherUnopenedWeight - x.FinishOutOtherUsedWeight - x.FinishNonPickOutWeight)
-                : 0m);
-
-    /// <summary>未投料·计划外折算率(%) = 库料未开卡重量 × 0.9 ÷ 工单总重量 × 100（工单总重量 ≤ 0 → 0）</summary>
     public static readonly Expression<Func<WorkOrderExecutionSummary, decimal>> UnopenedPendingRate =
         x => x.TotalWeight > 0m
-            ? x.InventoryOutUnopenedWeight * MaterialPlanEstimateHelper.UnopenedConfidenceFactor / x.TotalWeight * 100m
+            ? x.InventoryOutUnopenedWeight * MaterialPlanEstimateHelper.UnopenedConfidenceFactor
+              / x.TotalWeight * 100m
             : 0m;
 
     /// <summary>
@@ -232,7 +219,7 @@ public static class MaterialPlanExecutionExpressions
     public static readonly Expression<Func<WorkOrderExecutionSummary, decimal>> InputFlowRatio =
         ComposeInputFlowRatio();
 
-    /// <summary>待投料流转比(%) = 剩余计划折算率(R) + 库料未开卡折算率(U)（= 估算投料总比 − 已投料流转比，恒 ≥ 0）</summary>
+    /// <summary>待投料流转比(%) = 未投料·计划内折算率(R) + 库料未开卡折算率(U)</summary>
     public static readonly Expression<Func<WorkOrderExecutionSummary, decimal>> PendingFlowRatio =
         ComposePendingFlowRatio();
 
@@ -257,6 +244,7 @@ public static class MaterialPlanExecutionExpressions
     // ===== 内存回填用编译委托（与上方表达式树同源，杜绝两套公式漂移） =====
 
     public static readonly Func<WorkOrderExecutionSummary, decimal> PlanUnpurchasedWeightFunc = PlanUnpurchasedWeight.Compile();
+    public static readonly Func<WorkOrderExecutionSummary, decimal> ActualOrderWeightFunc = ActualOrderWeight.Compile();
     public static readonly Func<WorkOrderExecutionSummary, decimal> OrderedPendingWeightFunc = OrderedPendingWeight.Compile();
     public static readonly Func<WorkOrderExecutionSummary, decimal> ArrivedPendingBatchWeightFunc = ArrivedPendingBatchWeight.Compile();
     public static readonly Func<WorkOrderExecutionSummary, decimal> ArrivedPendingOutWeightFunc = ArrivedPendingOutWeight.Compile();
@@ -273,6 +261,7 @@ public static class MaterialPlanExecutionExpressions
     public static readonly Func<WorkOrderExecutionSummary, decimal> RawOrderedPendingWeightFunc = RawOrderedPendingWeight.Compile();
     public static readonly Func<WorkOrderExecutionSummary, decimal> RawArrivedPendingOutWeightFunc = RawArrivedPendingOutWeight.Compile();
     public static readonly Func<WorkOrderExecutionSummary, decimal> RawOutSelfUnopenedWeightFunc = RawOutSelfUnopenedWeight.Compile();
+    public static readonly Func<WorkOrderExecutionSummary, decimal> ExecutePlanUnplannedWeightFunc = ExecutePlanUnplannedWeight.Compile();
     public static readonly Func<WorkOrderExecutionSummary, decimal> FinishOrderedPendingWeightFunc = FinishOrderedPendingWeight.Compile();
     public static readonly Func<WorkOrderExecutionSummary, decimal> FinishArrivedPendingOutWeightFunc = FinishArrivedPendingOutWeight.Compile();
     public static readonly Func<WorkOrderExecutionSummary, decimal> FinishOutSelfUnopenedWeightFunc = FinishOutSelfUnopenedWeight.Compile();
@@ -349,7 +338,7 @@ public static class MaterialPlanExecutionExpressions
     /// 故以参数替换方式复用剩余计划 / 计划外 / 委外制成三个子表达式，保持与 DTO 计算属性逐位同口径）。
     /// 公式 = 工单流转比 + 订单成品免检转入工单比(可空→0)
     ///        + 未投料·计划内折算率(R) + 计划外未开卡率 + 委外制成比(E)。
-    /// R 见 <see cref="BuildRemainingPlanRate"/>：定尺族支数口径，非定尺重量口径。
+    /// R 见 <see cref="BuildRemainingPlanRate"/>：未购料成品比 + 已购未投料成品比（两落库列之和）。
     /// ⚠️ 2026-12-05：B 的剩余计划只扣「非生产领用出库」（委外已发原料是其中分支，不再重复扣 SubMfgRaw）。
     /// ⚠️ 2026-12-08：委外制成比单值计入；工单流转比已剔除委外前链批次产出，委外增值只计一次。
     /// </summary>
@@ -441,42 +430,14 @@ public static class MaterialPlanExecutionExpressions
     }
 
     /// <summary>
-    /// 未投料·计划内折算率(R) 表达式（与 <see cref="MaterialPlanEstimateHelper.ComputeRemainingPlanRate"/> 逐位同口径）：
-    /// 定尺族（<c>LengthStatus ∈ {Fixed, MultiFixed}</c>）= 剩余计划重量 &gt; 0 且 F &lt; 100 时，
-    /// <c>(1 − FlowOutputRatio/100) × MaterialPlanRate</c>，否则 0；
-    /// 非定尺 = <c>剩余计划重量 ÷ 计划总重量 × MaterialPlanRate</c>（计划总量 ≤ 0 → 0）。
-    /// ⚠️ 禁 Math.Max / Expression.Invoke / 模式匹配，一律内联三元与常量字符串比较（EF 可翻译）。
+    /// 未投料·计划内折算率(R) 表达式（2026-12-30 起，与 <see cref="MaterialPlanEstimateHelper.ComputeEstimatedPendingRate"/> 同口径）：
+    /// 两落库列之和 = 未购料成品比(<c>UnpurchasedMaterialPlanRate</c>) + 已购未投料成品比(<c>PurchasedPendingMaterialPlanRate</c>)。
+    /// 由服务端按三档实购基数合并反算落库（不依赖计划表），本表达式只做求和。
     /// </summary>
     private static Expression BuildRemainingPlanRate(ParameterExpression param)
-    {
-        var planTotal = ReplaceParameter(PlanTotalWeight, param);
-        var remaining = ReplaceParameter(RemainingPlanWeight, param);
-        var materialPlanRate = Expression.Property(param, nameof(WorkOrderExecutionSummary.MaterialPlanRate));
-        var flowRatio = Expression.Property(param, nameof(WorkOrderExecutionSummary.FlowOutputRatio));
-        var lengthStatus = Expression.Property(param, nameof(WorkOrderExecutionSummary.LengthStatus));
-
-        var nonFixed = Expression.Condition(
-            Expression.GreaterThan(planTotal, Expression.Constant(0m)),
-            Expression.Multiply(Expression.Divide(remaining, planTotal), materialPlanRate),
-            Expression.Constant(0m));
-
-        var fixedRate = Expression.Condition(
-            Expression.AndAlso(
-                Expression.GreaterThan(remaining, Expression.Constant(0m)),
-                Expression.LessThan(flowRatio, Expression.Constant(100m))),
-            Expression.Multiply(
-                Expression.Subtract(
-                    Expression.Constant(1m),
-                    Expression.Divide(flowRatio, Expression.Constant(100m))),
-                materialPlanRate),
-            Expression.Constant(0m));
-
-        var isFixedFamily = Expression.OrElse(
-            Expression.Equal(lengthStatus, Expression.Constant("Fixed")),
-            Expression.Equal(lengthStatus, Expression.Constant("MultiFixed")));
-
-        return Expression.Condition(isFixedFamily, fixedRate, nonFixed);
-    }
+        => Expression.Add(
+            Expression.Property(param, nameof(WorkOrderExecutionSummary.UnpurchasedMaterialPlanRate)),
+            Expression.Property(param, nameof(WorkOrderExecutionSummary.PurchasedPendingMaterialPlanRate)));
 
     /// <summary>构造「decimal? 属性 → 有值取 Value、否则取 0m」表达式（EF 可翻译，等价 <c>x.Prop ?? 0m</c>）。</summary>
     private static Expression NullableDecimalAsZero(ParameterExpression param, string propertyName)

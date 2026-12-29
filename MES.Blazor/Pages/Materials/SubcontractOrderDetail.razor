@@ -208,7 +208,8 @@
         public string RequiredQuantityStr { get; set; } = string.Empty;
         public string RequiredWeightStr { get; set; } = string.Empty;
         public string InputMultipleStr { get; set; } = string.Empty;
-        public string? ProcessStatusRemark { get; set; }
+        /// <summary>成材率(%)（非定尺族必填；定尺族不参与用料成品比）</summary>
+        public string YieldRateStr { get; set; } = string.Empty;
         public string? Remark { get; set; }
         public string? SourceWorkOrderNo { get; set; }
         public PricingUnit PriceUnit { get; set; } = PricingUnit.PerKg;
@@ -236,9 +237,13 @@
         public string? WoPlantGrade { get; set; }
         public string? WoSpecification { get; set; }
         public string? WoLengthStatus { get; set; }
+        /// <summary>原始枚举值（WoLengthStatus 为中文展示文本，用料成品比计算需要原始枚举）</summary>
+        public LengthStatus? WoLengthStatusValue { get; set; }
         public string? WoMaxLength { get; set; }
         public string? WoTotalQuantity { get; set; }
         public string? WoTotalWeight { get; set; }
+        public int? WoTotalQuantityValue { get; set; }
+        public decimal? WoTotalWeightValue { get; set; }
         public string? WoDeliveryState { get; set; }
         public string? WoDeliveryStateAppendix { get; set; }
         public string? WoTotalItemCount { get; set; }
@@ -247,6 +252,10 @@
         public int? RequiredQuantity => int.TryParse(RequiredQuantityStr, out var v) ? v : null;
         public decimal? RequiredWeight => decimal.TryParse(RequiredWeightStr, out var v) ? v : null;
         public int? InputMultiple => int.TryParse(InputMultipleStr, out var v) ? v : null;
+        public decimal? YieldRate => decimal.TryParse(YieldRateStr, out var v) ? v : null;
+        /// <summary>用料成品比(%)（不落库实时计算；无来源工单 → null 显示「-」）</summary>
+        public decimal? MaterialPlanRate => PurchasePlanRatioHelper.ComputeMaterialPlanRate(
+            RequiredQuantity, RequiredWeight, InputMultiple, YieldRate, WoLengthStatusValue, WoTotalQuantityValue, WoTotalWeightValue);
         public decimal? ProcessUnitPrice => decimal.TryParse(UnitPriceStr, out var v) ? v : null;
         public decimal? ProcessTotalAmount => decimal.TryParse(TotalAmountStr, out var v) ? v : null;
 
@@ -321,7 +330,8 @@
             new() { Key = "requiredquantity", Width = "60", Label = "需求支数", Visible = true, GroupKey = 1, GroupName = "加工要求" },
             new() { Key = "requiredweight", Width = "60", Label = "需求重量", Visible = true, GroupKey = 1, GroupName = "加工要求" },
             new() { Key = "inputmultiple", Width = "60", Label = "投料制成倍", Visible = true, GroupKey = 1, GroupName = "加工要求" },
-            new() { Key = "processstatusremark", Width = "60", Label = "状态说明", Visible = true, GroupKey = 1, GroupName = "加工要求" },
+            new() { Key = "yieldrate", Width = "60", Label = "成材率(%)", Visible = true, GroupKey = 1, GroupName = "加工要求" },
+            new() { Key = "materialplanrate", Width = "60", Label = "用料成品比", Visible = true, GroupKey = 1, GroupName = "加工要求" },
             // 回收执行数据（只读）
             new() { Key = "returnedquantity", Width = "60", Label = "回收支数", Visible = true, GroupKey = 1, GroupName = "加工要求" },
             new() { Key = "returnedweight", Width = "60", Label = "回收重量", Visible = true, GroupKey = 1, GroupName = "加工要求" },
@@ -369,8 +379,8 @@
     {
         var savedHeader = await ColumnPrefs.LoadAsync(HeaderPrefsKey, null);
         if (savedHeader.Count > 0) ApplyColumnPrefs(_headerColumns, savedHeader);
-        // 子表明细列默认变更（客户简称默认隐藏），bump 至 v3 使旧偏好失效
-        var savedDetail = await ColumnPrefs.LoadAsync(DetailPrefsKey, "v3");
+        // 子表明细列变更（删状态说明、新增成材率/用料成品比），bump 至 v4 使旧偏好失效
+        var savedDetail = await ColumnPrefs.LoadAsync(DetailPrefsKey, "v4");
         if (savedDetail.Count > 0) ApplyColumnPrefs(_detailColumns, savedDetail);
     }
 
@@ -400,7 +410,7 @@
     private async Task SaveColumnPrefs()
     {
         await ColumnPrefs.SaveAsync(HeaderPrefsKey, null, _headerColumns);
-        await ColumnPrefs.SaveAsync(DetailPrefsKey, "v3", _detailColumns);
+        await ColumnPrefs.SaveAsync(DetailPrefsKey, "v4", _detailColumns);
     }
 
     private async Task OnHeaderColumnToggle(ColumnDef col) => await SaveColumnPrefs();
@@ -462,7 +472,7 @@
             RequiredQuantityStr = i.RequiredQuantity?.ToString() ?? "",
             RequiredWeightStr = i.RequiredWeight?.ToString("G29") ?? "",
             InputMultipleStr = i.InputMultiple?.ToString() ?? "",
-            ProcessStatusRemark = i.ProcessStatusRemark,
+            YieldRateStr = i.YieldRate?.ToString("G29") ?? "",
             Remark = i.Remark,
             SourceWorkOrderNo = i.SourceWorkOrderNo,
             PriceUnit = i.PricingUnit ?? PricingUnit.PerKg,
@@ -487,9 +497,12 @@
             WoPlantGrade = i.WoPlantGrade,
             WoSpecification = i.WoSpecification,
             WoLengthStatus = i.WoLengthStatus != null ? DisplayHelper.GetLengthStatusText(i.WoLengthStatus.Value) : null,
+            WoLengthStatusValue = i.WoLengthStatus,
             WoMaxLength = i.WoMaxLength?.ToString("G29"),
             WoTotalQuantity = i.WoTotalQuantity?.ToString("G29"),
             WoTotalWeight = i.WoTotalWeight?.ToString("G29"),
+            WoTotalQuantityValue = i.WoTotalQuantity,
+            WoTotalWeightValue = i.WoTotalWeight,
             WoDeliveryState = i.WoDeliveryState != null ? DisplayHelper.GetDeliveryStateText(i.WoDeliveryState.Value) : null,
             WoDeliveryStateAppendix = i.WoDeliveryStateAppendix,
             WoTotalItemCount = i.WoTotalItemCount?.ToString("G29")
@@ -527,6 +540,21 @@
         if (_editReturnItems.Count == 0) errors.Add("请至少添加一条加工要求");
         var invalidItems = _editReturnItems.Where(i => string.IsNullOrWhiteSpace(i.ProcessSpecification)).ToList();
         if (invalidItems.Any()) errors.Add("加工规格为必填");
+        // 定尺族「投料制成倍」必填 / 非定尺族「成材率(%)」必填（无来源工单的行不校验）
+        for (int i = 0; i < _editReturnItems.Count; i++)
+        {
+            var it = _editReturnItems[i];
+            if (!it.WoLengthStatusValue.HasValue) continue;
+            if (it.WoLengthStatusValue.Value.IsFixedFamily())
+            {
+                if (!it.InputMultiple.HasValue || it.InputMultiple.Value <= 0)
+                    errors.Add($"第{i + 1}条明细: 定尺族工单「投料制成倍」必填且须大于0");
+            }
+            else if (!it.YieldRate.HasValue || it.YieldRate.Value <= 0)
+            {
+                errors.Add($"第{i + 1}条明细: 非定尺族工单「成材率(%)」必填且须大于0");
+            }
+        }
         if (errors.Any()) { Snackbar.Add(string.Join("；", errors), Severity.Warning); return; }
 
         _isSubmitting = true; StateHasChanged();
@@ -558,7 +586,7 @@
                     RequiredQuantity = i.RequiredQuantity,
                     RequiredWeight = i.RequiredWeight,
                     InputMultiple = i.InputMultiple,
-                    ProcessStatusRemark = i.ProcessStatusRemark,
+                    YieldRate = i.YieldRate,
                     Remark = i.Remark,
                     SourceWorkOrderNo = i.SourceWorkOrderNo,
                     PricingUnit = i.PriceUnit,
@@ -971,18 +999,21 @@
                 }
                 else { builder.AddContent(0, item.InputMultiple?.ToString() ?? "-"); }
                 break;
-            case "processstatusremark":
+            case "yieldrate":
                 if (_isEditMode)
                 {
                     builder.OpenComponent<MudTextField<string>>(0);
-                    builder.AddAttribute(1, "Value", item.ProcessStatusRemark);
-                    builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<string>(this, v => item.ProcessStatusRemark = v));
+                    builder.AddAttribute(1, "Value", item.YieldRateStr);
+                    builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<string>(this, v => item.YieldRateStr = v));
                     builder.AddAttribute(3, "Dense", true);
                     builder.AddAttribute(4, "Variant", Variant.Outlined);
                     builder.AddAttribute(5, "Size", Size.Small);
                     builder.CloseComponent();
                 }
-                else { CellClampHelper.AddClampedText(builder, item.ProcessStatusRemark); }
+                else { builder.AddContent(0, item.YieldRate?.ToString("G29") ?? "-"); }
+                break;
+            case "materialplanrate":
+                builder.AddContent(0, item.MaterialPlanRate.HasValue ? $"{item.MaterialPlanRate.Value:0}%" : "-");
                 break;
             case "returnedquantity":
                 builder.AddContent(0, item.ReturnedQuantity > 0 ? item.ReturnedQuantity.ToString() : "-");

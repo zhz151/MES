@@ -546,6 +546,7 @@ public partial class Employees
             });
             if (saveResult.Success)
             {
+                InspectorAutocomplete.ClearCache();
                 Snackbar.Add($"已添加委外单位「{picked.VendorName}」（工号 {picked.VendorCode}）；登录账号已自动创建（用户名=工号，初始密码 123456），权限请到用户管理配置", Severity.Success);
                 if (table != null) await table.ReloadServerData();
             }
@@ -641,6 +642,7 @@ public partial class Employees
             var result = await EmployeeService.SaveAsync(dto);
             if (result.Success)
             {
+                InspectorAutocomplete.ClearCache();
                 _editingIds.Remove(item.Id);
                 _editCache.Remove(item.Id);
                 Snackbar.Add("保存成功", Severity.Success);
@@ -687,6 +689,7 @@ public partial class Employees
                 var result = await EmployeeService.DeleteAsync(item.Id);
                 if (result.Success)
                 {
+                    InspectorAutocomplete.ClearCache();
                     Snackbar.Add("删除成功", Severity.Success);
                     if (table != null) await table.ReloadServerData();
                 }

@@ -59,6 +59,7 @@ public partial class AppDbContext
             entity.Property(e => e.ReceivedWeight).IsRequired().HasColumnType("decimal(18,3)").HasDefaultValue(0m);
             entity.Property(e => e.SourceWorkOrderNo).HasMaxLength(50);
             entity.Property(e => e.InputMultiple);
+            entity.Property(e => e.YieldRate).HasColumnType("decimal(5,2)");
             entity.Property(e => e.Remark).HasMaxLength(500);
             entity.HasIndex(e => e.OrderNo).IsUnique().HasDatabaseName("UK_PurchaseOrder_OrderNo");
             entity.HasIndex(e => e.SupplierId).HasDatabaseName("IX_PurchaseOrder_SupplierId");
@@ -172,7 +173,7 @@ public partial class AppDbContext
             entity.Property(e => e.UnitWeight).HasColumnType("decimal(18,4)");
             entity.Property(e => e.RequiredWeight).HasColumnType("decimal(18,4)");
             entity.Property(e => e.InputMultiple);
-            entity.Property(e => e.ProcessStatusRemark).HasMaxLength(500);
+            entity.Property(e => e.YieldRate).HasColumnType("decimal(5,2)");
             entity.Property(e => e.Remark).HasMaxLength(500);
             entity.Property(e => e.PricingUnit).HasConversion<string>().HasMaxLength(20);
             entity.Property(e => e.ProcessUnitPrice).HasColumnType("decimal(18,4)");

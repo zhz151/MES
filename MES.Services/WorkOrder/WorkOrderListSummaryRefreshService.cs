@@ -1,13 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using MES.Core.Constants;
-using MES.Core.Helpers;
 using MES.Data;
 using MES.Data.Entities.Materials;
 using MES.Data.Entities.Batch;
 using MES.Data.Entities.WorkOrder;
 using MES.Services.Helpers;
-using WoEntity = MES.Data.Entities.WorkOrder.WorkOrder;
 
 namespace MES.Services.WorkOrder;
 
@@ -169,9 +167,8 @@ public class WorkOrderListSummaryRefreshService : IWorkOrderListSummaryRefreshSe
             MergeMaxRequiredDate(allFinishPlans.GroupBy(p => p.WorkOrderId, p => (DateTime?)p.RequiredDate));
             MergeMaxRequiredDate(allPiercingPlans.GroupBy(p => p.WorkOrderId, p => (DateTime?)p.RequiredDate));
 
-            // 配置阈值（用料计划状态：满足率按成品侧折算 + 超量上限 + 满足线）
-            var (fixedYieldRate, nonFixedYieldRate, fixedSatisfied, nonFixedSatisfied,
-                supplySatisfiedRate) = await LoadConfigThresholdsAsync();
+            // 配置阈值（计划用料成品比：按计划行自身成材率折算 + 超量上限（定尺/非定尺统一 112%）+ 满足线）
+            var (fixedSatisfied, nonFixedSatisfied, supplySatisfiedRate) = await LoadConfigThresholdsAsync();
 
             var semiByWo = allSemiPlans.GroupBy(p => p.WorkOrderId).ToDictionary(g => g.Key, g => g.ToList());
             var finishByWo = allFinishPlans.GroupBy(p => p.WorkOrderId).ToDictionary(g => g.Key, g => g.ToList());
@@ -189,9 +186,9 @@ public class WorkOrderListSummaryRefreshService : IWorkOrderListSummaryRefreshSe
                 var finish = finishByWo.TryGetValue(wo.Id, out var f) ? f : new List<PurchaseFinishedPlan>();
                 var pierce = piercingByWo.TryGetValue(wo.Id, out var p) ? p : new List<RoundBarPiercingPlan>();
 
-                // 计算工单级满足率/状态
+                // 计算工单级成品比/状态（2026-12-30 起：成品比不乘正品率，正品率只在反算原料需求时除一次；无全局成品率）
                 var (rate, status) = PlanRateCalculator.ComputeWorkOrderRate(wo, semi, finish, pierce,
-                    fixedYieldRate, nonFixedYieldRate, fixedSatisfied, nonFixedSatisfied, supplySatisfiedRate);
+                    fixedSatisfied, nonFixedSatisfied, supplySatisfiedRate);
 
                 // 计算 MaxStandardCycle
                 var allCycles = semi.Select(ps => ps.StandardCycle)
@@ -201,8 +198,8 @@ public class WorkOrderListSummaryRefreshService : IWorkOrderListSummaryRefreshSe
 
                 var maxCycle = allCycles.Any() ? allCycles.Max() : 0;
 
-                // 用料占比文本（库存使用/库料改制已改为纯查询，不计入用料占比）
-                var proportionText = BuildProportionText(wo, semi, finish, pierce);
+                // 用料占比文本（成品侧口径，与计划用料成品比同基数；库存使用/库料改制已改为纯查询，不计入用料占比）
+                var proportionText = PlanRateCalculator.ComputeProportionText(wo, semi, finish, pierce);
 
                 var row = new WorkOrderListSummary
                 {
@@ -369,20 +366,18 @@ public class WorkOrderListSummaryRefreshService : IWorkOrderListSummaryRefreshSe
     }
 
     /// <summary>
-    /// 加载用料计划状态配置（2026-11-13 口径重构：满足率按成品侧折算，删损耗折算线与小批量特例）。
+    /// 加载用料计划状态配置（2026-12-30 起按计划行自身成材率折算（正品率不乘）；全局计划成品率两键已删；
+    /// 超量上限定尺/非定尺统一 112%）。
     /// </summary>
-    private async Task<(decimal fixedYieldRate, decimal nonFixedYieldRate, decimal fixedSatisfied,
-        decimal nonFixedSatisfied, decimal supplySatisfiedRate)> LoadConfigThresholdsAsync()
+    private async Task<(decimal fixedSatisfied, decimal nonFixedSatisfied,
+        decimal supplySatisfiedRate)> LoadConfigThresholdsAsync()
     {
-        // 计划成品率：把原料侧计划量折算到成品侧（相当于全局正品率 / 成材率）
-        var fy = await GetConfigAsync("MaterialPlanStatus", "FixedYieldRate", 98m);
-        var ny = await GetConfigAsync("MaterialPlanStatus", "NonFixedYieldRate", 94m);
-        // 超量上限：定尺按支数、非定尺按成品重量对比工单需求
-        var fs = await GetConfigAsync("MaterialPlanStatus", "FixedSatisfied", 110m);
+        // 超量上限：定尺/非定尺统一 112%（2026-12-30 用户拍板，原定尺 110%）
+        var fs = await GetConfigAsync("MaterialPlanStatus", "FixedSatisfied", 112m);
         var ns = await GetConfigAsync("MaterialPlanStatus", "NonFixedSatisfied", 112m);
         // 满足线：与「工单投料状态 / 流转成品比」共用同一条线
         var ss = await GetConfigAsync("MaterialPlanStatus", "SupplySatisfiedRate", 100m);
-        return (fy, ny, fs, ns, ss);
+        return (fs, ns, ss);
     }
 
     private async Task<decimal> GetConfigAsync(string category, string key, decimal defaultValue)
@@ -393,53 +388,6 @@ public class WorkOrderListSummaryRefreshService : IWorkOrderListSummaryRefreshSe
             _configMaps[category] = map;
         }
         return map.TryGetValue(key, out var val) ? val : defaultValue;
-    }
-
-    private static string? BuildProportionText(
-        WoEntity wo,
-        List<PurchaseSemiPlan> semiPlans,
-        List<PurchaseFinishedPlan> finishPlans,
-        List<RoundBarPiercingPlan> piercingPlans)
-    {
-        var isFixed = wo.LengthStatus.IsFixedFamily();
-        var parts = new List<string>();
-
-        if (isFixed)
-        {
-            var totalQty = wo.TotalQuantity;
-            if (totalQty <= 0) return null;
-
-            var piercingPieces = (int)piercingPlans.Sum(p => (p.RequiredPieces ?? 0) * p.InputMultiple);
-            if (piercingPieces > 0)
-                parts.Add($"穿{piercingPieces / (decimal)totalQty * 100:F0}%");
-
-            var semiPieces = (int)semiPlans.Sum(p => (p.RequiredPieces ?? 0) * p.InputMultiple);
-            if (semiPieces > 0)
-                parts.Add($"荒{semiPieces / (decimal)totalQty * 100:F0}%");
-
-            var finishPieces = finishPlans.Sum(p => p.RequiredPiece ?? 0);
-            if (finishPieces > 0)
-                parts.Add($"成{finishPieces / (decimal)totalQty * 100:F0}%");
-        }
-        else
-        {
-            var totalWt = wo.TotalWeight;
-            if (totalWt <= 0) return null;
-
-            var piercingWt = piercingPlans.Sum(p => p.RequiredWeight);
-            if (piercingWt > 0)
-                parts.Add($"穿{piercingWt / totalWt * 100:F0}%");
-
-            var semiWt = semiPlans.Sum(p => p.RequiredWeight);
-            if (semiWt > 0)
-                parts.Add($"荒{semiWt / totalWt * 100:F0}%");
-
-            var finishWt = finishPlans.Sum(p => p.RequiredWeight);
-            if (finishWt > 0)
-                parts.Add($"成{finishWt / totalWt * 100:F0}%");
-        }
-
-        return parts.Any() ? string.Join(" ", parts) : null;
     }
 
     /// <summary>

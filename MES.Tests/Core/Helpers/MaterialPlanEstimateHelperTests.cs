@@ -13,14 +13,14 @@ public class MaterialPlanEstimateHelperTests
     [Fact]
     public void ComputeUnplannedInputRate_定尺_开卡与拆分按投料倍率折算()
     {
-        // (10 + 5) × 2 = 30 → ×98% = 29.4 → 整支 ROUND = 29 → 29 ÷ 100 × 100 = 29
+        // (10 + 5) × 2 = 30 → 整支 ROUND = 30 → 30 ÷ 100 × 100 = 30（2026-12-30：不再乘计划成品率）
         var rate = MaterialPlanEstimateHelper.ComputeUnplannedInputRate(
             isFixedFamily: true,
             totalQuantity: 100m, inputMultiple: 2,
             selfUsedQuantity: 10, splitQuantity: 5, unopenedQuantity: 0,
             totalWeight: 10000m, selfUsedWeight: 0m, splitInputWeight: 0m, unopenedWeight: 0m);
 
-        rate.Should().Be(29m);
+        rate.Should().Be(30m);
     }
 
     [Fact]
@@ -50,14 +50,14 @@ public class MaterialPlanEstimateHelperTests
     [Fact]
     public void ComputeUnplannedInputRate_非定尺_按重量折算且未开卡0点9()
     {
-        // (1000 + 500 + 0.9×1000) × 94% ÷ 10000 × 100 = 22.56
+        // (1000 + 500 + 0.9×1000) ÷ 10000 × 100 = 24（2026-12-30：不再乘计划成品率）
         var rate = MaterialPlanEstimateHelper.ComputeUnplannedInputRate(
             isFixedFamily: false,
             totalQuantity: 100m, inputMultiple: 1,
             selfUsedQuantity: 0, splitQuantity: 0, unopenedQuantity: 0,
             totalWeight: 10000m, selfUsedWeight: 1000m, splitInputWeight: 500m, unopenedWeight: 1000m);
 
-        rate.Should().Be(22.56m);
+        rate.Should().Be(24m);
     }
 
     [Fact]
@@ -84,165 +84,143 @@ public class MaterialPlanEstimateHelperTests
         rate.Should().Be(0m);
     }
 
-    // ========== 被挪用投料率 ==========
+    // ========== 被挪用投料率（2026-12-30 起：被挪用量 ÷ 实购量 × 实购成品比） ==========
 
     [Fact]
-    public void ComputeDivertedInputRate_生产侧与外购侧各自按计划重量折算()
+    public void ComputeDivertedInputRate_按实购量与实购成品比折算()
     {
-        // 生产：100 ÷ 1000 × 100 = 10；外购：50 ÷ 500 × 50 = 5
+        // 100 ÷ 1000 × 80 = 8
         var rate = MaterialPlanEstimateHelper.ComputeDivertedInputRate(
-            productionPlanRate: 100m, purchasePlanRate: 50m,
-            productionPlanWeight: 1000m, purchasePlanWeight: 500m,
-            productionDivertedWeight: 100m, purchaseDivertedWeight: 50m);
+            actualOrderWeight: 1000m, actualMaterialPlanRate: 80m, divertedWeight: 100m);
 
-        rate.Should().Be(15m);
+        rate.Should().Be(8m);
     }
 
     [Fact]
-    public void ComputeDivertedInputRate_某侧计划重量为0_该侧不计挪用()
+    public void ComputeDivertedInputRate_实购量为0_返回0()
     {
         var rate = MaterialPlanEstimateHelper.ComputeDivertedInputRate(
-            productionPlanRate: 100m, purchasePlanRate: 50m,
-            productionPlanWeight: 0m, purchasePlanWeight: 500m,
-            productionDivertedWeight: 100m, purchaseDivertedWeight: 50m);
+            actualOrderWeight: 0m, actualMaterialPlanRate: 80m, divertedWeight: 100m);
 
-        rate.Should().Be(5m);
+        rate.Should().Be(0m);
     }
 
-    // ========== 估算总比拆分 ==========
+    // ========== 未购量 / 未购料成品比 / 已购未投料成品比（2026-12-30 起按三档实购基数反算） ==========
 
     [Fact]
-    public void ComputeEstimatedSplit_计划外只加在生产侧()
+    public void ComputeUnpurchasedWeight_非定尺_按实购单重反算()
     {
-        var (production, purchase) = MaterialPlanEstimateHelper.ComputeEstimatedSplit(
-            productionPlanRate: 100m, purchasePlanRate: 50m,
-            productionPlanWeight: 1000m, purchasePlanWeight: 500m,
-            productionDivertedWeight: 100m, purchaseDivertedWeight: 50m,
-            unplannedInputRate: 20m);
+        // 缺口 1000 − 700 = 300 → 455 × 300 ÷ 700 = 195
+        var weight = MaterialPlanEstimateHelper.ComputeUnpurchasedWeight(
+            isFixedFamily: false, totalQuantity: 100m, totalWeight: 1000m,
+            actualOrderWeight: 455m, actualOrderQuantity: 10m, effectiveDelivered: 700m);
 
-        // 生产 = 100 − 10 + 20 = 110；外购 = 50 − 5 = 45
-        production.Should().Be(110m);
-        purchase.Should().Be(45m);
+        weight.Should().Be(195m);
     }
 
     [Fact]
-    public void ComputeEstimatedSplit_无挪用时等于计划率加计划外()
+    public void ComputeUnpurchasedWeight_定尺族_按支数向上取整()
     {
-        var (production, purchase) = MaterialPlanEstimateHelper.ComputeEstimatedSplit(
-            productionPlanRate: 100m, purchasePlanRate: 50m,
-            productionPlanWeight: 1000m, purchasePlanWeight: 500m,
-            productionDivertedWeight: 0m, purchaseDivertedWeight: 0m,
-            unplannedInputRate: 20m);
+        // 缺口支数 100 − 80 = 20 → ceil(20 × 50 ÷ 80) = 13 支 × (5000 ÷ 50 = 100) = 1300
+        var weight = MaterialPlanEstimateHelper.ComputeUnpurchasedWeight(
+            isFixedFamily: true, totalQuantity: 100m, totalWeight: 1000m,
+            actualOrderWeight: 5000m, actualOrderQuantity: 50m, effectiveDelivered: 80m);
 
-        production.Should().Be(120m);
-        purchase.Should().Be(50m);
-    }
-
-    // ========== 未投料·计划内（剩余计划比例法） ==========
-
-    [Fact]
-    public void ComputeRemainingPlanWeight_逐档扣已开卡与挪用且负值归零()
-    {
-        // 穿孔 2000−500−100−50=1350；荒管 1000−1200 归零；成品 800−700−300 归零
-        var weight = MaterialPlanEstimateHelper.ComputeRemainingPlanWeight(
-            piercingPlan: 2000m, piercingSelfUsed: 500m, piercingDiverted: 150m,
-            semiPlan: 1000m, semiSelfUsed: 1200m, semiDiverted: 0m,
-            finishPlan: 800m, finishSelfUsed: 700m, finishDiverted: 300m,
-            piercingNonPickOut: 0m, semiNonPickOut: 0m, finishNonPickOut: 0m);
-
-        weight.Should().Be(1350m);
+        weight.Should().Be(1300m);
     }
 
     [Fact]
-    public void ComputeRemainingPlanWeight_三档独立归零不互相外溢()
+    public void ComputeUnpurchasedWeight_已超购_返回0()
     {
-        // 荒管档：计划 1000 − 已开卡 0 = 1000；成品档：计划 500 − 已开卡 0 = 500（两档合计，不互相影响）
-        var weight = MaterialPlanEstimateHelper.ComputeRemainingPlanWeight(
-            piercingPlan: 0m, piercingSelfUsed: 0m, piercingDiverted: 0m,
-            semiPlan: 1000m, semiSelfUsed: 0m, semiDiverted: 0m,
-            finishPlan: 500m, finishSelfUsed: 0m, finishDiverted: 0m,
-            piercingNonPickOut: 0m, semiNonPickOut: 0m, finishNonPickOut: 0m);
+        var weight = MaterialPlanEstimateHelper.ComputeUnpurchasedWeight(
+            isFixedFamily: false, totalQuantity: 100m, totalWeight: 1000m,
+            actualOrderWeight: 455m, actualOrderQuantity: 10m, effectiveDelivered: 1200m);
 
-        weight.Should().Be(1500m);
+        weight.Should().Be(0m);
     }
 
     [Fact]
-    public void ComputeRemainingPlanWeight_扣非生产领用出库_已离开到料批的量从剩余计划排除()
+    public void ComputeUnpurchasedWeight_无实购基数_返回0()
     {
-        // 2026-12-05：非生产领用出库全部量从各档剩余计划扣减。
-        // 穿孔 2000 − 已开卡 500 − 非生产出库 300 = 1200；荒管 1000 − 非生产出库 800 = 200；成品 500 − 非生产出库 600 → 归零
-        var weight = MaterialPlanEstimateHelper.ComputeRemainingPlanWeight(
-            piercingPlan: 2000m, piercingSelfUsed: 500m, piercingDiverted: 0m,
-            semiPlan: 1000m, semiSelfUsed: 0m, semiDiverted: 0m,
-            finishPlan: 500m, finishSelfUsed: 0m, finishDiverted: 0m,
-            piercingNonPickOut: 300m, semiNonPickOut: 800m, finishNonPickOut: 600m);
+        var weight = MaterialPlanEstimateHelper.ComputeUnpurchasedWeight(
+            isFixedFamily: false, totalQuantity: 100m, totalWeight: 1000m,
+            actualOrderWeight: 455m, actualOrderQuantity: 10m, effectiveDelivered: 0m);
 
-        weight.Should().Be(1400m);
+        weight.Should().Be(0m);
     }
 
     [Fact]
-    public void ComputeRemainingPlanRate_非定尺_按剩余占计划比例乘满足率()
+    public void ComputeUnpurchasedMaterialPlanRate_非定尺_缺口占需求比()
     {
-        // 剩余 1000 ÷ 计划 4000 × 满足率 80 = 20
-        MaterialPlanEstimateHelper.ComputeRemainingPlanRate(
-            isFixedFamily: false, flowOutputRatio: 0m,
-            planTotalWeight: 4000m, remainingPlanWeight: 1000m, materialPlanRate: 80m)
+        // (1000 − 700) ÷ 1000 × 100 = 30
+        MaterialPlanEstimateHelper.ComputeUnpurchasedMaterialPlanRate(
+            isFixedFamily: false, totalQuantity: 100m, totalWeight: 1000m, effectiveDelivered: 700m)
+            .Should().Be(30m);
+    }
+
+    [Fact]
+    public void ComputeUnpurchasedMaterialPlanRate_定尺族_按支数口径()
+    {
+        // (100 − 80) ÷ 100 × 100 = 20
+        MaterialPlanEstimateHelper.ComputeUnpurchasedMaterialPlanRate(
+            isFixedFamily: true, totalQuantity: 100m, totalWeight: 1000m, effectiveDelivered: 80m)
             .Should().Be(20m);
     }
 
     [Fact]
-    public void ComputeRemainingPlanRate_计划总重量为0_返回0()
+    public void ComputeUnpurchasedMaterialPlanRate_已超购_返回0()
     {
-        MaterialPlanEstimateHelper.ComputeRemainingPlanRate(
-            isFixedFamily: false, flowOutputRatio: 0m,
-            planTotalWeight: 0m, remainingPlanWeight: 0m, materialPlanRate: 80m)
-            .Should().Be(0m);
-    }
-
-    // ========== 未投料·计划内（定尺族，2026-12-07 起支数口径） ==========
-    // R = (1 − F/100) × 满足率；保留「剩余计划重量 ≤ 0 或 F ≥ 100 → 0」门槛。
-
-    [Fact]
-    public void ComputeRemainingPlanRate_定尺族_按剩余成品支数份额乘满足率()
-    {
-        // D26Z3206017:4 场景：F=75、满足率 100、剩余计划 > 0 → (1−75/100)×100 = 25
-        MaterialPlanEstimateHelper.ComputeRemainingPlanRate(
-            isFixedFamily: true, flowOutputRatio: 75m,
-            planTotalWeight: 678m, remainingPlanWeight: 162m, materialPlanRate: 100m)
-            .Should().Be(25m);
-    }
-
-    [Fact]
-    public void ComputeRemainingPlanRate_定尺族_满足率非满额时按比例折算()
-    {
-        // F=50、满足率 103 → 0.5 × 103 = 51.5
-        MaterialPlanEstimateHelper.ComputeRemainingPlanRate(
-            isFixedFamily: true, flowOutputRatio: 50m,
-            planTotalWeight: 1000m, remainingPlanWeight: 500m, materialPlanRate: 103m)
-            .Should().Be(51.5m);
-    }
-
-    [Fact]
-    public void ComputeRemainingPlanRate_定尺族_剩余计划为0_返回0()
-    {
-        // 已投完 / 被挪用 / 非生产领用出库导致剩余计划归零 → 即使 F 很低也不外推
-        MaterialPlanEstimateHelper.ComputeRemainingPlanRate(
-            isFixedFamily: true, flowOutputRatio: 34m,
-            planTotalWeight: 375m, remainingPlanWeight: 0m, materialPlanRate: 31m)
+        MaterialPlanEstimateHelper.ComputeUnpurchasedMaterialPlanRate(
+            isFixedFamily: false, totalQuantity: 100m, totalWeight: 1000m, effectiveDelivered: 1200m)
             .Should().Be(0m);
     }
 
     [Fact]
-    public void ComputeRemainingPlanRate_定尺族_流转比达100及以上_返回0()
+    public void ComputePurchasedPendingMaterialPlanRate_未消耗_等于实购成品比()
     {
-        MaterialPlanEstimateHelper.ComputeRemainingPlanRate(
-            isFixedFamily: true, flowOutputRatio: 100m,
-            planTotalWeight: 1000m, remainingPlanWeight: 100m, materialPlanRate: 100m)
+        // 700 ÷ 1000 × 100 = 70
+        MaterialPlanEstimateHelper.ComputePurchasedPendingMaterialPlanRate(
+            isFixedFamily: false, totalQuantity: 100m, totalWeight: 1000m,
+            effectiveDelivered: 700m, actualOrderWeight: 455m, consumedWeight: 0m)
+            .Should().Be(70m);
+    }
+
+    [Fact]
+    public void ComputePurchasedPendingMaterialPlanRate_部分消耗_按折成品量扣除()
+    {
+        // consumedEq = 227.5 × 700 ÷ 455 = 350 → (700 − 350) ÷ 1000 × 100 = 35
+        MaterialPlanEstimateHelper.ComputePurchasedPendingMaterialPlanRate(
+            isFixedFamily: false, totalQuantity: 100m, totalWeight: 1000m,
+            effectiveDelivered: 700m, actualOrderWeight: 455m, consumedWeight: 227.5m)
+            .Should().Be(35m);
+    }
+
+    [Fact]
+    public void ComputePurchasedPendingMaterialPlanRate_消耗超实购_返回0()
+    {
+        MaterialPlanEstimateHelper.ComputePurchasedPendingMaterialPlanRate(
+            isFixedFamily: false, totalQuantity: 100m, totalWeight: 1000m,
+            effectiveDelivered: 700m, actualOrderWeight: 455m, consumedWeight: 455m)
             .Should().Be(0m);
     }
 
+    [Fact]
+    public void ComputePurchasedPendingMaterialPlanRate_实购量为0_返回0()
+    {
+        MaterialPlanEstimateHelper.ComputePurchasedPendingMaterialPlanRate(
+            isFixedFamily: false, totalQuantity: 100m, totalWeight: 1000m,
+            effectiveDelivered: 700m, actualOrderWeight: 0m, consumedWeight: 0m)
+            .Should().Be(0m);
+    }
 
-    // ========== 未投料·计划外（库料未开卡 × 0.9） ==========
+    [Fact]
+    public void ComputeEstimatedPendingRate_两率相加且负值归零()
+    {
+        MaterialPlanEstimateHelper.ComputeEstimatedPendingRate(30m, 35m).Should().Be(65m);
+        MaterialPlanEstimateHelper.ComputeEstimatedPendingRate(-5m, 35m).Should().Be(35m);
+    }
+
+    // ========== 未投料·计划外（库料未开卡 × 0.9 ÷ 工单总重，2026-12-30 起统一口径） ==========
 
     [Fact]
     public void ComputeUnopenedPendingRate_未开卡乘0点9除以工单重量()

@@ -58,9 +58,9 @@ public class SubcontractReturnItem : BaseEntity
     public int? InputMultiple { get; set; }
 
     /// <summary>
-    /// 状态备注
+    /// 成材率(%)（非定尺族必填；定尺族不参与用料成品比）
     /// </summary>
-    public string? ProcessStatusRemark { get; set; }
+    public decimal? YieldRate { get; set; }
 
     /// <summary>
     /// 备注

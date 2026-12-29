@@ -52,16 +52,19 @@ public class WorkOrderExecutionSummaryDto
     /// <summary>工单计划状态(0=未计划 1=部分 2=满足 3=超量)</summary>
     public MaterialPlanStatus MaterialPlanStatus { get; set; }
 
-    /// <summary>本工单满足率(%)</summary>
+    /// <summary>计划用料成品比(%)：总可产成品量 ÷ 工单合同成品需求（2026-12-30 起；定尺按支数×投料倍率、非定尺按重量×成材率，正品率只在反算原料需求时除一次）</summary>
     public decimal MaterialPlanRate { get; set; }
 
-    /// <summary>生产侧满足率(%)：荒管采购 + 圆棒穿孔（经生产、含损耗）</summary>
+    /// <summary>实购成品比(%)：三档（穿孔/荒管/成品）实购单据按工单口径合并连加，与用料计划无关（2026-12-30 起）</summary>
+    public decimal? ActualMaterialPlanRate { get; set; }
+
+    /// <summary>生产侧成品比(%)：荒管采购 + 圆棒穿孔（经生产折算：定尺按支数×投料倍率、非定尺按重量×成材率）</summary>
     public decimal ProductionPlanRate { get; set; }
 
-    /// <summary>外购侧满足率(%)：成品采购（直采成品、不经生产）</summary>
+    /// <summary>外购侧成品比(%)：成品采购（直采成品、不经生产、不乘率）</summary>
     public decimal PurchasePlanRate { get; set; }
 
-    /// <summary>用料占比文本：如"穿105% 荒160% 成20% 库40%"</summary>
+    /// <summary>用料占比文本：如"穿105% 荒160% 成20%"（顺序 穿→荒→成，只列 &gt; 0 的分类）</summary>
     public string? MaterialPlanProportion { get; set; }
 
     /// <summary>理论截止投料日：交货日-(本工单最大工艺周期+产能工量)</summary>
@@ -90,6 +93,12 @@ public class WorkOrderExecutionSummaryDto
     public decimal PiercingPlanWeight { get; set; }
     public decimal PiercingSubOutWeight { get; set; }
     public int PiercingSubStatus { get; set; }
+    /// <summary>实购量(kg)：圆棒穿孔实购单据重量（强制完成取实收），2026-12-30 起</summary>
+    public decimal PiercingActualOrderWeight { get; set; }
+    /// <summary>实购成品比(%)：圆棒穿孔实购单据按工单口径折算，2026-12-30 起</summary>
+    public decimal? PiercingActualMaterialPlanRate { get; set; }
+    /// <summary>实购支数(支)：圆棒穿孔委外子项（强制完成取实收回支数）合计，2026-12-30 起</summary>
+    public int? PiercingActualOrderQuantity { get; set; }
     public decimal PiercingSubInWeight { get; set; }
     /// <summary>穿孔待回收(kg)：仅对「未回收/部分回收」且未强制完成的委外子项逐项计 <c>Max(0, 需求重量 − 已回收重量)</c>；
     /// 已完成/超量回收/强制完成的子项不挂账（2026-11-09，与物料管理「圆钢在穿孔」IsUnfinished 同口径）。
@@ -118,6 +127,12 @@ public class WorkOrderExecutionSummaryDto
     public decimal SemiPlanWeight { get; set; }
     public decimal SemiOrderWeight { get; set; }
     public int SemiOrderStatus { get; set; }
+    /// <summary>实购量(kg)：荒管采购实购单据重量（强制完成取实收），2026-12-30 起</summary>
+    public decimal SemiActualOrderWeight { get; set; }
+    /// <summary>实购成品比(%)：荒管采购实购单据按工单口径折算，2026-12-30 起</summary>
+    public decimal? SemiActualMaterialPlanRate { get; set; }
+    /// <summary>实购支数(支)：荒管采购订单（强制完成取实收）合计，2026-12-30 起</summary>
+    public int? SemiActualOrderQuantity { get; set; }
     public decimal SemiInWeight { get; set; }
     /// <summary>荒管待货(kg)：仅对「未到料/部分到货」且未强制完成的采购单逐单计 <c>Max(0, 采购重量 − 已到货重量)</c>；
     /// 已完成/超量到货/强制完成的单不挂账（2026-11-09，与物料管理上下文在购口径同口径）。
@@ -146,6 +161,12 @@ public class WorkOrderExecutionSummaryDto
     public decimal FinishPlanWeight { get; set; }
     public decimal FinishOrderWeight { get; set; }
     public int FinishOrderStatus { get; set; }
+    /// <summary>实购量(kg)：成品采购实购单据重量（强制完成取实收），2026-12-30 起</summary>
+    public decimal FinishActualOrderWeight { get; set; }
+    /// <summary>实购成品比(%)：成品采购实购单据按工单口径折算，2026-12-30 起</summary>
+    public decimal? FinishActualMaterialPlanRate { get; set; }
+    /// <summary>实购支数(支)：成品采购订单（强制完成取实收）合计，2026-12-30 起</summary>
+    public int? FinishActualOrderQuantity { get; set; }
     public decimal FinishInWeight { get; set; }
     /// <summary>成品待货(kg)：仅对「未到料/部分到货」且未强制完成的采购单逐单计 <c>Max(0, 采购重量 − 已到货重量)</c>；
     /// 已完成/超量到货/强制完成的单不挂账（2026-11-09，与物料管理上下文在购口径同口径）。
@@ -170,7 +191,7 @@ public class WorkOrderExecutionSummaryDto
     /// <summary>委外制成品已发原料(kg)：本档到料批经「委外制成品发出」出库的重量（用于已投料侧非批次投入，按链去重后计入；不参与剩余计划扣减）</summary>
     public decimal FinishSubMfgRawWeight { get; set; }
 
-    // G7: 库料使用（入方视角：本工单从仓库领用的料，仅统计来源入库批不属于本工单的部分）
+    // G7: 库料使用（入方视角：本工单从仓库领用的料，按采购关联排除来源入库批属于本工单的部分）
     /// <summary>库料使用·未开卡(kg)：出库单记本工单、但尚未被任何工艺卡领用</summary>
     public decimal InventoryOutUnopenedWeight { get; set; }
     /// <summary>库料使用·本工单使用(kg)：已开工艺卡且工艺卡工单号 = 本工单号</summary>
@@ -190,6 +211,14 @@ public class WorkOrderExecutionSummaryDto
 
     /// <summary>投料倍率：取自本工单用料计划，无计划记 1</summary>
     public int InputMultiple { get; set; } = 1;
+
+    // G4 估算用料基数（2026-12-30 起，按三档实购基数反算，不依赖计划表；服务端落库）
+    /// <summary>未购量(kg)：三档实购基数合并反算（定尺族按支数取整、非定尺按重量）；无实购基数兜底走计划明细口径（有计划）或 0（无计划）</summary>
+    public decimal UnpurchasedWeight { get; set; }
+    /// <summary>未购料成品比(%) = Max(0, (工单需求 − 实购折成品量) ÷ 工单需求 × 100)</summary>
+    public decimal UnpurchasedMaterialPlanRate { get; set; }
+    /// <summary>已购未投料成品比(%) = Max(0, 实购折成品量 − 采购链已消耗折算) ÷ 工单需求 × 100</summary>
+    public decimal PurchasedPendingMaterialPlanRate { get; set; }
 
     // ========== Group 13: 原始投料有效流转 ==========
     public int ValidBatchCount { get; set; }
@@ -300,17 +329,9 @@ public class WorkOrderExecutionSummaryDto
         }
     }
 
-    /// <summary>未购量(kg)：三档「计划−已委外/已采购」缺口之和——圆棒穿孔(穿孔计划量−穿孔委外量) + 荒管采购(荒管计划量−荒管采购量) + 成品采购(成品计划量−成品采购量)；
-    /// 逐档取 <c>Max(0, 缺口)</c>，**不门控、不降噪**（2026-11-09 与「待委外/待购量」三明细列统一口径）：超量下单的档计 0、小缺口如实计入；
-    /// 未购口径用「委外量/采购量」（下单口径，非到货），故与现可投料总重的到货口径不同</summary>
-    public decimal UnpurchasedWeight =>
-        Math.Max(0m, PiercingPlanWeight - PiercingSubOutWeight)
-        + Math.Max(0m, SemiPlanWeight - SemiOrderWeight)
-        + Math.Max(0m, FinishPlanWeight - FinishOrderWeight);
-
     /// <summary>待委外(kg) = Max(0, 穿孔计划量 − 穿孔委外量)。
     /// 与物料上下文「圆钢待穿孔」缺少量同口径：不门控、不下负（超量委外时计 0）。
-    /// ⚠️ 与汇总列 <see cref="UnpurchasedWeight"/> 同口径（2026-11-09 起统一不门控）。</summary>
+    /// ⚠️ 与汇总列 <see cref="UnpurchasedWeight"/> 口径不同：后者自 2026-12-30 起为落库列，按三档实购基数合并反算（无实购基数时兜底走计划明细），不复用三档待购列。</summary>
     public decimal PiercingPendingOutsourceWeight => Math.Max(0m, PiercingPlanWeight - PiercingSubOutWeight);
 
     /// <summary>待购量(kg) = Max(0, 荒管计划量 − 荒管采购量)。
@@ -333,6 +354,9 @@ public class WorkOrderExecutionSummaryDto
 
     /// <summary>计划-已购量(kg) = 三档已下单量之和（穿孔委外量 + 荒管采购量 + 成品采购量），不门控、不推导</summary>
     public decimal PlanOrderedWeight => PiercingSubOutWeight + SemiOrderWeight + FinishOrderWeight;
+
+    /// <summary>实购量(kg) = 三档实购重量之和（2026-12-30 起，与用料计划无关）</summary>
+    public decimal ActualOrderWeight => PiercingActualOrderWeight + SemiActualOrderWeight + FinishActualOrderWeight;
 
     /// <summary>已购-到料(kg) = 三档到货量之和（穿孔委外已回收 + 荒管已到货 + 成品已到货，到货量口径）</summary>
     public decimal ArrivedTotalWeight => PiercingSubInWeight + SemiInWeight + FinishInWeight;
@@ -380,7 +404,8 @@ public class WorkOrderExecutionSummaryDto
     public decimal OtherSplitInputWeight => SplitInputWeight;
 
     /// <summary>
-    /// 总量-待投料(kg) = 未购量(不门控) + 已购未到 + 生产领用-到料未出库 + 到料出库未开卡 + 其它投料库料未开卡。
+    /// 总量-待投料(kg) = 未购量 + 已购未到 + 生产领用-到料未出库 + 到料出库未开卡 + 其它投料库料未开卡。
+    /// ⚠️ 其中 <see cref="UnpurchasedWeight"/> 为落库列（2026-12-30 起按三档实购基数合并反算，无实购基数时兜底走计划明细 / 0）。
     /// ⚠️ 不含「非生产领用出库」：那部分料已离库、不可能再投料。
     /// </summary>
     public decimal PendingInputTotalWeight =>
@@ -391,13 +416,13 @@ public class WorkOrderExecutionSummaryDto
     public decimal TotalBatchInputWeight =>
         OutSelfUsedTotalWeight + OtherInventoryUsedWeight + OtherSplitInputWeight;
 
-    // ===== G4 估算列（2026-11-10 新增；计划外/被挪用两率与「工单满足率」同基数，估算总比 2026-11-13 改为「已投料+未投料」） =====
+    // ===== G4 估算列（2026-11-10 新增；计划外/被挪用两率与「计划用料成品比」同基数，估算总比 2026-11-13 改为「已投料+未投料」） =====
 
     /// <summary>
-    /// 计划外投料率(%) = 三类计划外投料折算到成品侧后与工单需求的比值。
-    /// 非定尺（重量口径）= (库料开卡 + 批次拆分 + 0.9 × 库料未开卡) × 计划成品率 ÷ 总重量 × 100；
-    /// 定尺族（支数口径）= ROUND((库料开卡支数 + 批次拆分支数 + 0.9 × 库料未开卡支数) × 投料倍率 × 计划成品率) ÷ 总支数 × 100。
-    /// （2026-11-13：满足率改成品侧口径，本率同乘计划成品率以便与满足率加减）
+    /// 计划外投料率(%) = 三类计划外投料与工单需求的比值（与计划用料成品比同基数：定尺族按支数、非定尺按重量）。
+    /// 非定尺（重量口径）= (库料开卡 + 批次拆分 + 0.9 × 库料未开卡) ÷ 总重量 × 100；
+    /// 定尺族（支数口径）= ROUND((库料开卡支数 + 批次拆分支数 + 0.9 × 库料未开卡支数) × 投料倍率) ÷ 总支数 × 100。
+    /// （2026-12-30：全局计划成品率两键已删，不再折算）
     /// 公式唯一出口见 <see cref="MaterialPlanEstimateHelper.ComputeUnplannedInputRate"/>。
     /// </summary>
     public decimal UnplannedInputRate =>
@@ -408,45 +433,32 @@ public class WorkOrderExecutionSummaryDto
             TotalWeight, InventoryOutSelfUsedWeight, SplitInputWeight, InventoryOutUnopenedWeight);
 
     /// <summary>
-    /// 被挪用投料率(%) = 生产侧 + 外购侧（各自计划重量为分母、各自满足率为乘数）。
-    /// 被挪用 = 到料出库·未开卡被挪用 + 到料出库·开卡被挪用；计划重量 ≤ 0 时该侧记 0（防除零）。
+    /// 被挪用投料率(%) = 被挪用的重量 ÷ 实购量(kg) × 实购成品比（2026-12-30 起）。
+    /// 被挪用量 = 到料出库·未开卡被挪用 + 到料出库·开卡被挪用（三档合计）；实购量 ≤ 0 → 0。
     /// 公式唯一出口见 <see cref="MaterialPlanEstimateHelper.ComputeDivertedInputRate"/>。
     /// </summary>
     public decimal DivertedInputRate =>
         MaterialPlanEstimateHelper.ComputeDivertedInputRate(
-            ProductionPlanRate, PurchasePlanRate,
-            PiercingPlanWeight + SemiPlanWeight, FinishPlanWeight,
+            ActualOrderWeight, ActualMaterialPlanRate ?? 0m,
             PiercingOutOtherUnopenedWeight + PiercingOutOtherUsedWeight
-                + SemiOutOtherUnopenedWeight + SemiOutOtherUsedWeight,
-            FinishOutOtherUnopenedWeight + FinishOutOtherUsedWeight);
+                + SemiOutOtherUnopenedWeight + SemiOutOtherUsedWeight
+                + FinishOutOtherUnopenedWeight + FinishOutOtherUsedWeight);
 
     /// <summary>
-    /// 未投料·计划内剩余重量(kg) = Σ 三档 Max(0, 计划 − 本工单已开卡 − 挪用未开卡 − 挪用已开卡 − 非生产领用出库)。
-    /// ⚠️ 2026-12-05：只扣非生产领用出库（三档 NonPickOut 全部量）；委外已发原料是其中分支，不再重复扣。
-    /// </summary>
-    public decimal RemainingPlanWeight =>
-        MaterialPlanEstimateHelper.ComputeRemainingPlanWeight(
-            PiercingPlanWeight, PiercingOutSelfUsedWeight,
-            PiercingOutOtherUnopenedWeight + PiercingOutOtherUsedWeight,
-            SemiPlanWeight, SemiOutSelfUsedWeight,
-            SemiOutOtherUnopenedWeight + SemiOutOtherUsedWeight,
-            FinishPlanWeight, FinishOutSelfUsedWeight,
-            FinishOutOtherUnopenedWeight + FinishOutOtherUsedWeight,
-            PiercingNonPickOutWeight, SemiNonPickOutWeight, FinishNonPickOutWeight);
-
-    /// <summary>
-    /// 未投料·计划内折算率(%)。
-    /// 定尺族（2026-12-07 起，支数口径）= (1 − 工单流转比/100) × 用料计划满足率；
-    /// 非定尺 = 剩余计划重量 ÷ 计划总重量 × 用料计划满足率。
+    /// 未投料·计划内折算率(%) = 未购料成品比 + 已购未投料成品比
+    /// （2026-12-30 起，按三档实购基数反算，不依赖计划表；两列由服务端落库）。
     /// </summary>
     public decimal RemainingPlanRate =>
-        MaterialPlanEstimateHelper.ComputeRemainingPlanRate(
-            LengthStatus.IsFixedFamily(), FlowOutputRatio,
-            PiercingPlanWeight + SemiPlanWeight + FinishPlanWeight, RemainingPlanWeight, MaterialPlanRate);
+        MaterialPlanEstimateHelper.ComputeEstimatedPendingRate(
+            UnpurchasedMaterialPlanRate, PurchasedPendingMaterialPlanRate);
 
-    /// <summary>未投料·计划外折算率(%) = 库料未开卡重量 × 0.9 ÷ 工单总重量 × 100</summary>
+    /// <summary>
+    /// 未投料·计划外折算率(%)：库料未开卡重量 × 0.9 ÷ 工单总重量 × 100
+    /// （2026-12-30 起统一重量口径，不再区分有无计划）。
+    /// </summary>
     public decimal UnopenedPendingRate =>
-        MaterialPlanEstimateHelper.ComputeUnopenedPendingRate(TotalWeight, InventoryOutUnopenedWeight);
+        MaterialPlanEstimateHelper.ComputeUnopenedPendingRate(
+            TotalWeight, InventoryOutUnopenedWeight);
 
     /// <summary>
     /// 估算投料总比(%) = 工单流转比(F) + 订单成品免检转入(S) + 未投料计划内折算率(R) + 未投料计划外折算率(U)
@@ -462,7 +474,7 @@ public class WorkOrderExecutionSummaryDto
 
     /// <summary>
     /// 估算用料状态：按「估算投料总比」判定，与「用料计划状态」共用统一口径
-    /// （0=未计划 1=部分 2=满足 3=超量；满足率已是成品侧口径，达 100% 即满足，阈值来自配置表）。
+    /// （0=未计划 1=部分 2=满足 3=超量；成品比已是成品侧口径，达 100% 即满足，超量上限统一 112%，阈值来自配置表）。
     /// 阈值可配置，故由服务端刷新时落库，此处仅做展示映射。
     /// </summary>
     public MaterialPlanStatus EstimatedInputStatus { get; set; }

@@ -11,6 +11,7 @@
 @inject ColumnPrefsService ColumnPrefs
 @inject PageStateService PageState
 @inject AuthenticationStateProvider AuthProvider
+@inject Blazored.LocalStorage.ILocalStorageService LocalStorage
 @attribute [Authorize(Roles = Roles.Policies.MaterialView)]
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4 pl-0">
@@ -50,10 +51,11 @@
             </CardHeaderActions>
         </MudCardHeader>
         <MudCardContent>
-            @* 衔接异常通知（工单用料计划 ↔ 采购单，含物料类型维度） *@
-            @if (mismatchItems.Count > 0)
+            @* 衔接异常通知（工单用料计划 ↔ 采购单，含物料类型维度）；可关闭（localStorage + 内容指纹，异常变化后重新提示） *@
+            @if (mismatchItems.Count > 0 && !_mismatchDismissed)
             {
-                <MudAlert Severity="Severity.Warning" Variant="Variant.Filled" Class="mb-4">
+                <MudAlert Severity="Severity.Warning" Variant="Variant.Filled" Class="mb-4"
+                          ShowCloseIcon="true" CloseIconClicked="DismissMismatch">
                     <MudText Typo="Typo.subtitle2" Class="font-weight-bold mb-1">
                         衔接异常通知（共 @mismatchItems.Count 张采购单，请按提示更正）
                     </MudText>

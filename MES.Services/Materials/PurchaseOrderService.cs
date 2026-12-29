@@ -227,7 +227,7 @@ public class PurchaseOrderService : IPurchaseOrderService
             x.p.PlantGrade, x.p.Specification, x.p.UnitWeight, x.p.Quantity,
             x.p.Weight, x.p.RequiredDate, x.p.PricingUnit, x.p.UnitPrice, x.p.TotalAmount,
             x.p.LastArrivalDate, x.p.ReceivedQuantity, x.p.ReceivedWeight,
-            x.p.SourceWorkOrderNo, x.p.InputMultiple, x.p.Remark, x.p.CreatedTime,
+            x.p.SourceWorkOrderNo, x.p.InputMultiple, x.p.YieldRate, x.p.Remark, x.p.CreatedTime,
             x.p.CreatedBy, x.p.UpdatedBy, x.p.UpdatedTime,
             WoSalesOrderNo = x.w != null ? x.w.SalesOrderNo : null,
             WoSignDate = x.w != null ? (DateTime?)x.w.SignDate : null,
@@ -289,6 +289,7 @@ public class PurchaseOrderService : IPurchaseOrderService
             ReceivedWeight = x.ReceivedWeight,
             SourceWorkOrderNo = x.SourceWorkOrderNo,
             InputMultiple = x.InputMultiple,
+            YieldRate = x.YieldRate,
             Remark = x.Remark,
             CreatedBy = x.CreatedBy,
             CreatedTime = x.CreatedTime,
@@ -370,6 +371,7 @@ public class PurchaseOrderService : IPurchaseOrderService
             ReceivedWeight = item.p.ReceivedWeight,
             SourceWorkOrderNo = item.p.SourceWorkOrderNo,
             InputMultiple = item.p.InputMultiple,
+            YieldRate = item.p.YieldRate,
             Remark = item.p.Remark,
             CreatedBy = item.p.CreatedBy,
             CreatedTime = item.p.CreatedTime,
@@ -411,8 +413,52 @@ public class PurchaseOrderService : IPurchaseOrderService
         return dto;
     }
 
+    /// <summary>
+    /// 用料成品比相关字段必填校验：按来源工单长度状态判定 ——
+    /// 定尺族「投料制成倍」必填（&gt; 0）；非定尺族「成材率(%)」必填（&gt; 0）。
+    /// 无来源工单 / 工单不存在 → 不校验（成品比显示「-」）。
+    /// </summary>
+    private async Task ValidateMaterialPlanFieldsAsync(
+        IReadOnlyList<(string? SourceWorkOrderNo, int? InputMultiple, decimal? YieldRate)> rows,
+        bool withRowNo = false)
+    {
+        var woNos = rows
+            .Where(r => !string.IsNullOrWhiteSpace(r.SourceWorkOrderNo))
+            .Select(r => r.SourceWorkOrderNo!.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (woNos.Count == 0) return;
+
+        var wos = await _context.WorkOrders.AsNoTracking()
+            .Where(w => woNos.Contains(w.WorkOrderNo))
+            .Select(w => new { w.WorkOrderNo, w.LengthStatus })
+            .ToListAsync();
+        var map = new Dictionary<string, LengthStatus>(StringComparer.OrdinalIgnoreCase);
+        foreach (var w in wos) map[w.WorkOrderNo.Trim()] = w.LengthStatus;
+
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var row = rows[i];
+            if (string.IsNullOrWhiteSpace(row.SourceWorkOrderNo)) continue;
+            if (!map.TryGetValue(row.SourceWorkOrderNo.Trim(), out var lengthStatus)) continue;
+
+            var prefix = withRowNo ? $"第{i + 1}行：" : "";
+            if (lengthStatus.IsFixedFamily())
+            {
+                if (!row.InputMultiple.HasValue || row.InputMultiple.Value <= 0)
+                    throw new BusinessException($"{prefix}来源工单为定尺族，「投料制成倍」必填且须大于 0");
+            }
+            else if (!row.YieldRate.HasValue || row.YieldRate.Value <= 0)
+            {
+                throw new BusinessException($"{prefix}来源工单为非定尺族，「成材率(%)」必填且须大于 0");
+            }
+        }
+    }
+
     public async Task<PurchaseOrderDto> CreateAsync(CreatePurchaseOrderRequest request)
     {
+        await ValidateMaterialPlanFieldsAsync(new[] { (request.SourceWorkOrderNo, request.InputMultiple, request.YieldRate) });
+
         // Serializable事务：防止并发读取到相同maxSeq导致唯一键冲突
         PurchaseOrder entity = null!;
         var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
@@ -446,6 +492,7 @@ public class PurchaseOrderService : IPurchaseOrderService
                     UnitPrice = unitPrice,
                     SourceWorkOrderNo = request.SourceWorkOrderNo,
                     InputMultiple = request.InputMultiple,
+                    YieldRate = request.YieldRate,
                     Remark = request.Remark
                 };
 
@@ -472,6 +519,10 @@ public class PurchaseOrderService : IPurchaseOrderService
     {
         if (requests == null || requests.Count == 0)
             throw new BusinessException("请求列表不能为空");
+
+        await ValidateMaterialPlanFieldsAsync(
+            requests.Select(r => (r.SourceWorkOrderNo, r.InputMultiple, r.YieldRate)).ToList(),
+            withRowNo: true);
 
         // Serializable事务：防止并发读取到相同maxSeq导致唯一键冲突
         var entities = new List<PurchaseOrder>();
@@ -523,6 +574,7 @@ public class PurchaseOrderService : IPurchaseOrderService
                         UnitPrice = unitPrice,
                         SourceWorkOrderNo = request.SourceWorkOrderNo,
                         InputMultiple = request.InputMultiple,
+                        YieldRate = request.YieldRate,
                         Remark = request.Remark
                     };
 
@@ -571,6 +623,8 @@ public class PurchaseOrderService : IPurchaseOrderService
         var oldPricingUnit = entity.PricingUnit;
         var oldUnitPrice = entity.UnitPrice;
         var oldTotalAmount = entity.TotalAmount;
+        var oldInputMultiple = entity.InputMultiple;
+        var oldYieldRate = entity.YieldRate;
         var oldRemark = entity.Remark;
         var oldStatus = entity.Status;
 
@@ -605,6 +659,8 @@ public class PurchaseOrderService : IPurchaseOrderService
             }
         }
 
+        await ValidateMaterialPlanFieldsAsync(new[] { (entity.SourceWorkOrderNo, entity.InputMultiple, entity.YieldRate) });
+
         await _context.SaveChangesAsync();
 
         var changes = new List<string>();
@@ -618,6 +674,8 @@ public class PurchaseOrderService : IPurchaseOrderService
         if (entity.PricingUnit != oldPricingUnit) changes.Add($"计价单位：{(oldPricingUnit.HasValue ? EnumHelper.GetDisplayName(oldPricingUnit.Value) : "-")} → {(entity.PricingUnit.HasValue ? EnumHelper.GetDisplayName(entity.PricingUnit.Value) : "-")}");
         if (entity.UnitPrice != oldUnitPrice) changes.Add($"单价：{oldUnitPrice?.ToString("G29") ?? "-"} → {entity.UnitPrice?.ToString("G29") ?? "-"}");
         if (entity.TotalAmount != oldTotalAmount) changes.Add($"总金额：{oldTotalAmount:0.##} → {entity.TotalAmount:0.##}");
+        if (entity.InputMultiple != oldInputMultiple) changes.Add($"投料制成倍：{oldInputMultiple?.ToString() ?? "-"} → {entity.InputMultiple?.ToString() ?? "-"}");
+        if (entity.YieldRate != oldYieldRate) changes.Add($"成材率(%)：{oldYieldRate?.ToString("G29") ?? "-"} → {entity.YieldRate?.ToString("G29") ?? "-"}");
         if (!string.Equals(entity.SourceWorkOrderNo, oldSourceWorkOrderNo, StringComparison.OrdinalIgnoreCase))
             changes.Add($"来源工单号：{oldSourceWorkOrderNo ?? "-"} → {entity.SourceWorkOrderNo ?? "-"}");
         if (entity.Remark != oldRemark) changes.Add($"备注：{oldRemark ?? "-"} → {entity.Remark ?? "-"}");
@@ -646,6 +704,7 @@ public class PurchaseOrderService : IPurchaseOrderService
         entity.PricingUnit = request.PricingUnit ?? entity.PricingUnit;
         entity.UnitPrice = request.UnitPrice ?? entity.UnitPrice;
         entity.InputMultiple = request.InputMultiple;
+        entity.YieldRate = request.YieldRate;
         entity.SourceWorkOrderNo = request.SourceWorkOrderNo ?? entity.SourceWorkOrderNo;
         entity.Remark = request.Remark ?? entity.Remark;
 
@@ -800,6 +859,7 @@ public class PurchaseOrderService : IPurchaseOrderService
         ReceivedWeight = entity.ReceivedWeight,
         SourceWorkOrderNo = entity.SourceWorkOrderNo,
         InputMultiple = entity.InputMultiple,
+        YieldRate = entity.YieldRate,
         Remark = entity.Remark,
         CreatedBy = entity.CreatedBy,
         CreatedTime = entity.CreatedTime,
@@ -1623,7 +1683,8 @@ public class PurchaseOrderService : IPurchaseOrderService
                 Weight = semiPlan.RequiredWeight,
                 Remark = semiPlan.Remark,
                 RequiredDate = semiPlan.RequiredDate,
-                InputMultiple = semiPlan.InputMultiple
+                InputMultiple = semiPlan.InputMultiple,
+                YieldRate = semiPlan.YieldRate
             };
         }
 
@@ -1668,7 +1729,8 @@ public class PurchaseOrderService : IPurchaseOrderService
             Weight = piercingPlan.RequiredWeight,
             Remark = piercingPlan.Remark,
             RequiredDate = piercingPlan.RequiredDate,
-            InputMultiple = piercingPlan.InputMultiple
+            InputMultiple = piercingPlan.InputMultiple,
+            YieldRate = piercingPlan.YieldRate
         };
     }
 
@@ -1842,6 +1904,7 @@ public class PurchaseOrderService : IPurchaseOrderService
             ReceivedWeight = x.p.ReceivedWeight,
             SourceWorkOrderNo = x.p.SourceWorkOrderNo,
             InputMultiple = x.p.InputMultiple,
+            YieldRate = x.p.YieldRate,
             Remark = x.p.Remark,
             CreatedBy = x.p.CreatedBy,
             CreatedTime = x.p.CreatedTime,
@@ -1905,6 +1968,8 @@ public class PurchaseOrderService : IPurchaseOrderService
         ["UnitWeight"] = (object?)dto.UnitWeight ?? "",
         ["Quantity"] = (object?)dto.Quantity ?? "",
         ["InputMultiple"] = (object?)dto.InputMultiple ?? "",
+        ["YieldRate"] = (object?)dto.YieldRate ?? "",
+        ["MaterialPlanRate"] = (object?)dto.MaterialPlanRate ?? "",
         ["Weight"] = dto.Weight,
         // 计价（与前端 RenderCell 口径一致：计价单位中文、单价/总价 G29 去零）
         ["PricingUnit"] = dto.PricingUnit.HasValue ? EnumHelper.GetDisplayName(dto.PricingUnit.Value) : "-",

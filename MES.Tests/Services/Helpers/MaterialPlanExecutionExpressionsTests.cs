@@ -74,14 +74,12 @@ public class MaterialPlanExecutionExpressionsTests
         MaterialPlanExecutionExpressions.TotalInputWeightFunc(entity).Should().Be(240m);
     }
 
-    // ===== 估算投料总比 R（未投料·计划内）：2026-12-07 起定尺族改支数口径 =====
+    // ===== 估算投料总比 R（未投料·计划内）：2026-12-30 起读服务端落库两率之和 =====
 
     [Fact]
-    public void 估算投料总比_定尺族_未投料按剩余成品支数份额折算()
+    public void 估算投料总比_定尺族_未投料读落库两率之和()
     {
-        // D26Z3206017:4：计划 678kg / 已投 516kg（6 支），F = 6/8 = 75%、满足率 100%。
-        // 旧口径 R = (678−516)/678×100 = 23.89 → 总比 98.89（来料单支偏重导致偏低）；
-        // 新口径 R = (1 − 75/100) × 100 = 25 → 总比 100。
+        // R = 未购料成品比(落库) 25 + 已购未投料成品比(落库) 0 = 25，F 75 → 总比 100。
         var entity = new WorkOrderExecutionSummary
         {
             LengthStatus = "Fixed",
@@ -89,8 +87,7 @@ public class MaterialPlanExecutionExpressionsTests
             TotalWeight = 678m,
             FlowOutputRatio = 75m,
             MaterialPlanRate = 100m,
-            SemiPlanWeight = 678m,
-            SemiOutSelfUsedWeight = 516m,
+            UnpurchasedMaterialPlanRate = 25m,
         };
 
         MaterialPlanExecutionExpressions.EstimatedInputRatioFunc(entity).Should().Be(100m);
@@ -99,17 +96,16 @@ public class MaterialPlanExecutionExpressionsTests
     }
 
     [Fact]
-    public void 估算投料总比_非定尺_仍按剩余计划重量份额折算()
+    public void 估算投料总比_非定尺_未投料读落库两率之和()
     {
-        // 非定尺不受影响：剩余 400 ÷ 计划 1000 × 100 = 40，F 40 → 总比 80
+        // R = 未购料成品比 40 + 已购未投料成品比 0 = 40，F 40 → 总比 80
         var entity = new WorkOrderExecutionSummary
         {
             LengthStatus = "NonFixed",
             TotalWeight = 2000m,
             FlowOutputRatio = 40m,
             MaterialPlanRate = 100m,
-            SemiPlanWeight = 1000m,
-            SemiOutSelfUsedWeight = 600m,
+            UnpurchasedMaterialPlanRate = 40m,
         };
 
         MaterialPlanExecutionExpressions.EstimatedInputRatioFunc(entity).Should().Be(80m);
@@ -135,7 +131,7 @@ public class MaterialPlanExecutionExpressionsTests
     [Fact]
     public void 估算投料总比_定尺族_表达式SQL可翻译()
     {
-        // 回归：定尺族分支含 长度状态字符串比较 / (1 − F/100) × 满足率，必须能被 SQL Server provider 翻译
+        // 回归：估算投料总比表达式含 长度状态字符串比较 / 各子表达式拼接，必须能被 SQL Server provider 翻译
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseSqlServer("Server=.;Database=__TranslationCheck;Trusted_Connection=True;TrustServerCertificate=True;")
             .Options;
@@ -147,5 +143,49 @@ public class MaterialPlanExecutionExpressionsTests
 
         sql.Should().NotBeNullOrWhiteSpace();
         sql.Should().Contain("CASE");
+    }
+
+    // ===== 未投料·计划外 U（2026-12：无计划工单含库料本工单使用） =====
+
+    [Fact]
+    public void 未投料计划外_有计划工单_不计已开卡()
+    {
+        // 仅 U = 库料未开卡 × 0.9 ÷ 总重 × 100 = 100 × 0.9 ÷ 1000 × 100 = 9
+        var entity = new WorkOrderExecutionSummary
+        {
+            TotalWeight = 1000m,
+            InventoryOutUnopenedWeight = 100m,
+            InventoryOutSelfUsedWeight = 500m,
+            SemiPlanWeight = 1000m,
+        };
+
+        MaterialPlanExecutionExpressions.PendingFlowRatioFunc(entity).Should().Be(9m);
+    }
+
+    [Fact]
+    public void 未投料计划外_无计划工单_只计库料未开卡()
+    {
+        // U = 100 × 0.9 ÷ 1000 × 100 = 9（已开卡 500 属已投料，不重复计入未投料）
+        var entity = new WorkOrderExecutionSummary
+        {
+            TotalWeight = 1000m,
+            InventoryOutUnopenedWeight = 100m,
+            InventoryOutSelfUsedWeight = 500m,
+        };
+
+        MaterialPlanExecutionExpressions.PendingFlowRatioFunc(entity).Should().Be(9m);
+        MaterialPlanExecutionExpressions.EstimatedInputRatioFunc(entity).Should().Be(9m);
+    }
+
+    [Fact]
+    public void 阶段五非计划料_等于库料未开卡加本工单使用()
+    {
+        var entity = new WorkOrderExecutionSummary
+        {
+            InventoryOutUnopenedWeight = 100m,
+            InventoryOutSelfUsedWeight = 500m,
+        };
+
+        MaterialPlanExecutionExpressions.ExecutePlanUnplannedWeightFunc(entity).Should().Be(600m);
     }
 }

@@ -580,14 +580,12 @@ public static class DbInitializer
                 new() { Category = "LengthDefault", CategoryDisplay = "工单-用料测算·长度默认值", Context = "工单", ParamKey = "UnitWeightLength", ParamValue = 5000m, Remark = "非定尺工单默认长度(mm)：按此长度折算工单需求单重" },
 
                 // ===== MaterialPlanStatus 物料计划状态阈值 =====
-                // 2026-11-13：满足率改「成品侧 ÷ 工单需求」口径 → 新增计划成品率（原料折算成品的比值），
-                // 删除 FixedPartial/NonFixedPartial（等价 100÷计划成品率，损耗折算已前移到满足率）、
-                // FinishedPurchasePartial（成品直采无损耗，100% 已固化）、SmallBatchMaxQty/SmallBatchSatisfiedRate（随整支取整失效）
-                new() { Category = "MaterialPlanStatus", CategoryDisplay = "工单-用料测算·状态阈值", Context = "工单", ParamKey = "FixedYieldRate", ParamValue = 98m, Remark = "定尺族计划成品率(%)：原料支数×投料倍率折算成品支数的比值" },
-                new() { Category = "MaterialPlanStatus", CategoryDisplay = "工单-用料测算·状态阈值", Context = "工单", ParamKey = "NonFixedYieldRate", ParamValue = 94m, Remark = "非定尺族计划成品率(%)：原料重量折算成品重量的比值" },
-                new() { Category = "MaterialPlanStatus", CategoryDisplay = "工单-用料测算·状态阈值", Context = "工单", ParamKey = "FixedSatisfied", ParamValue = 110m, Remark = "定尺族超量阈值(%)：成品侧满足率超过此值判「超量」（≥SupplySatisfiedRate 且 ≤此值判「满足」）" },
-                new() { Category = "MaterialPlanStatus", CategoryDisplay = "工单-用料测算·状态阈值", Context = "工单", ParamKey = "NonFixedSatisfied", ParamValue = 112m, Remark = "非定尺族超量阈值(%)：成品侧满足率超过此值判「超量」（≥SupplySatisfiedRate 且 ≤此值判「满足」）" },
-                new() { Category = "MaterialPlanStatus", CategoryDisplay = "工单-用料测算·状态阈值", Context = "工单", ParamKey = "SupplySatisfiedRate", ParamValue = 100m, Remark = "生产总投料满足率(%)：成品侧满足率≥此值判「满足」，低于判「部分」" },
+                // 2026-11-13：满足率改「成品侧 ÷ 工单需求」口径，删除 FixedPartial/NonFixedPartial/FinishedPurchasePartial/SmallBatch*；
+                // 2026-12-30：计划成品率 FixedYieldRate(98)/NonFixedYieldRate(94) 删除，成品比按计划行自身成材率折算（不乘正品率）；
+                // 2026-12-30：超量上限定尺/非定尺统一 112%
+                new() { Category = "MaterialPlanStatus", CategoryDisplay = "工单-用料测算·状态阈值", Context = "工单", ParamKey = "FixedSatisfied", ParamValue = 112m, Remark = "定尺族超量阈值(%)：成品比超过此值判「超量」（≥SupplySatisfiedRate 且 ≤此值判「满足」；2026-12-30 起与非定尺统一 112%）" },
+                new() { Category = "MaterialPlanStatus", CategoryDisplay = "工单-用料测算·状态阈值", Context = "工单", ParamKey = "NonFixedSatisfied", ParamValue = 112m, Remark = "非定尺族超量阈值(%)：成品比超过此值判「超量」（≥SupplySatisfiedRate 且 ≤此值判「满足」）" },
+                new() { Category = "MaterialPlanStatus", CategoryDisplay = "工单-用料测算·状态阈值", Context = "工单", ParamKey = "SupplySatisfiedRate", ParamValue = 100m, Remark = "生产总投料成品比(%)：计划用料成品比≥此值判「满足」，低于判「部分」" },
                 new() { Category = "MaterialPlanStatus", CategoryDisplay = "工单-用料测算·状态阈值", Context = "工单", ParamKey = "DefaultDensity", ParamValue = 7.93m, Remark = "用料测算默认密度(g/cm³)，牌号密度缺失时兜底" },
                 // 2026-11-13：QualifiedRate「理论成品合格率」删除（唯一消费点在已恒空的返整批次循环内，2026-11-10 生产类型「返整」删除后失效）
 

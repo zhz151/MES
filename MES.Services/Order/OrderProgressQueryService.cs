@@ -1362,7 +1362,7 @@ public class OrderProgressQueryService : IOrderProgressQueryService
         }
 
         // 头部 · 估算用料状态（恒出）+ 估算投料总比（>0 才出）
-        // ⚠️ 2026-12：名称统一为「估算投料总比 / 估算用料状态」，避免与「用料计划满足率」
+        // ⚠️ 2026-12：名称统一为「估算投料总比 / 估算用料状态」，避免与「计划用料成品比」
         //   （PlanRateCalculator，成品侧可交付÷需求）同词不同义。
         header.Add(new ProgressHeaderItemDto
         {

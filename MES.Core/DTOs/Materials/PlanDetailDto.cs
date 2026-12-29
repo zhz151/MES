@@ -60,4 +60,9 @@ public class PlanDetailDto
     /// 投料倍率(1制几)
     /// </summary>
     public int? InputMultiple { get; set; }
+
+    /// <summary>
+    /// 成材率(%)（原料类计划有值；成品采购无此列 → null，由前端按默认 100% 填充）
+    /// </summary>
+    public decimal? YieldRate { get; set; }
 }

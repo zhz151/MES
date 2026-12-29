@@ -3,15 +3,34 @@
 
 @if (Node.IsLeaf)
 {
-    if (Node.Policy is null)
+    @* 叶子节点配色（如只读页区分）：复用 .menu-accent 规则（文字色 + 左侧色条） *@
+    @if (Node.Accent is null)
     {
-        <MudNavLink Href="@Node.Href" Match="@Match">@Node.Label</MudNavLink>
+        if (Node.Policy is null)
+        {
+            <MudNavLink Href="@Node.Href" Match="@Match">@Node.Label</MudNavLink>
+        }
+        else
+        {
+            <AuthorizeView Roles="@Node.Policy">
+                <MudNavLink Href="@Node.Href" Match="@Match">@Node.Label</MudNavLink>
+            </AuthorizeView>
+        }
     }
     else
     {
-        <AuthorizeView Roles="@Node.Policy">
-            <MudNavLink Href="@Node.Href" Match="@Match">@Node.Label</MudNavLink>
-        </AuthorizeView>
+        <div class="menu-accent" style="@($"--menu-accent:{Node.Accent}")">
+            @if (Node.Policy is null)
+            {
+                <MudNavLink Href="@Node.Href" Match="@Match">@Node.Label</MudNavLink>
+            }
+            else
+            {
+                <AuthorizeView Roles="@Node.Policy">
+                    <MudNavLink Href="@Node.Href" Match="@Match">@Node.Label</MudNavLink>
+                </AuthorizeView>
+            }
+        </div>
     }
 }
 else if (Node.Policy is null)

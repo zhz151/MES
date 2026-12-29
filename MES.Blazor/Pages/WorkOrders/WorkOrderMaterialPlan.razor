@@ -694,26 +694,37 @@
         Navigation.NavigateTo($"/workorders/{WorkOrderId}/piercing-plan/edit/{id}");
     }
 
-    // ===== 占比率计算 =====
+    // ===== 计划用料成品比（与后端 PlanRateCalculator 同口径）=====
+    // 定尺族：Σ(原料需求支数 × 投料倍率) ÷ 工单支数（原料支数已四舍五入整支，成材率不参与支数比）
+    // 非定尺：Σ(原料需求重量 × 成材率%) ÷ 工单总重（正品率只在反算原料需求时除一次，此处不乘）
+    // 成品采购直采成品、不乘率
 
-    private string GetSemiPct() => CalcPct(workOrder?.LengthStatus, semiPlans.Sum(p => (p.RequiredPieces ?? 0) * p.InputMultiple), semiPlans.Sum(p => p.RequiredWeight));
+    private string GetSemiPct() => CalcPct(workOrder?.LengthStatus,
+        semiPlans.Sum(p => (p.RequiredPieces ?? 0) * p.InputMultiple),
+        semiPlans.Sum(p => p.RequiredWeight * GetRateRatio(p.YieldRate)));
     private string GetFinishPct() => CalcPct(workOrder?.LengthStatus, finishPlans.Sum(p => p.RequiredPiece ?? 0), finishPlans.Sum(p => p.RequiredWeight));
-    private string GetPiercingPct() => CalcPct(workOrder?.LengthStatus, piercingPlans.Sum(p => (p.RequiredPieces ?? 0) * p.InputMultiple), piercingPlans.Sum(p => p.RequiredWeight));
+    private string GetPiercingPct() => CalcPct(workOrder?.LengthStatus,
+        piercingPlans.Sum(p => (p.RequiredPieces ?? 0) * p.InputMultiple),
+        piercingPlans.Sum(p => p.RequiredWeight * GetRateRatio(p.YieldRate)));
+
+    private static decimal GetRateRatio(decimal rate) => rate > 0m ? rate / 100m : 1m;
 
     private string CalcPct(LengthStatus? lengthStatus, decimal qtySum, decimal wtSum)
     {
         if (workOrder == null) return "0%";
         var isFixed = lengthStatus?.IsFixedFamily() == true;
+        decimal pct;
         if (isFixed)
         {
             var total = workOrder.TotalQuantity > 0 ? workOrder.TotalQuantity : 1;
-            return ((int)(qtySum / (decimal)total * 100)).ToString() + "%";
+            pct = qtySum / (decimal)total * 100;
         }
         else
         {
             var total = workOrder.TotalWeight > 0 ? workOrder.TotalWeight : 1;
-            return ((int)(wtSum / total * 100)).ToString() + "%";
+            pct = wtSum / total * 100;
         }
+        return Math.Round(pct, 0, MidpointRounding.AwayFromZero).ToString() + "%";
     }
 
     // ===== 导航 =====

@@ -113,6 +113,11 @@ public class PurchaseOrder : BaseEntity
     public int? InputMultiple { get; set; }
 
     /// <summary>
+    /// 成材率(%)（非定尺族必填；定尺族不参与用料成品比）
+    /// </summary>
+    public decimal? YieldRate { get; set; }
+
+    /// <summary>
     /// 备注
     /// </summary>
     public string? Remark { get; set; }

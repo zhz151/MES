@@ -22,7 +22,7 @@ public class PendingMaterialOrderDto
     /// <summary>业务员</summary>
     public string Salesman { get; set; } = null!;
 
-    /// <summary>最终客户（工单冗余，可为空；2026-09-17 用户指定展示在「交货日期」列之前）</summary>
+    /// <summary>客户简称（工单冗余，可为空；2026-09-17 用户指定展示在「交货日期」列之前）</summary>
     public string? CustomerShortName { get; set; }
 
     /// <summary>交货日期</summary>
@@ -114,7 +114,7 @@ public class PendingMaterialOrderDto
     /// <summary>阶段④计划料已出库未开卡(kg) = 穿孔出库未开卡 + 荒管出库未开卡（本工单）</summary>
     public decimal PlanOutSelfUnopenedWeight { get; set; }
 
-    /// <summary>阶段⑤非计划料(kg) = 库料未开卡（`InventoryOutUnopenedWeight`）</summary>
+    /// <summary>阶段⑤非计划料(kg) = 库料未开卡 + 库料本工单使用（`InventoryOutUnopenedWeight + InventoryOutSelfUsedWeight`）</summary>
     public decimal UnplannedWeight { get; set; }
 
     /// <summary>执行关注（工单关注档位；此处恒为 2=原料锁定）</summary>
@@ -126,13 +126,13 @@ public class PendingMaterialOrderDto
     /// <summary>现用料计划（工单用料计划状态；矩阵行键不据此限定，仅作展示）</summary>
     public MaterialPlanStatus MaterialPlanStatus { get; set; }
 
-    /// <summary>分类用料占比文本：如 "穿105% 荒160% 成20% 库40%"</summary>
+    /// <summary>分类用料占比文本：如 "穿105% 荒160% 成20%"（顺序 穿→荒→成，只列 &gt; 0 的分类）</summary>
     public string? MaterialPlanProportion { get; set; }
 
     /// <summary>理论投料截止（理论截止投料日）</summary>
     public DateTime? TheoreticalCutoffDate { get; set; }
 
-    /// <summary>工单满足率(%)</summary>
+    /// <summary>计划用料成品比(%)：总可产成品量 ÷ 工单合同成品需求（2026-12-30 起）</summary>
     public decimal MaterialPlanRate { get; set; }
 
     /// <summary>

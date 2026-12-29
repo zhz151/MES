@@ -18,13 +18,13 @@ public static class AppMenu
     public static readonly IReadOnlyList<AppMenuNode> Root =
     [
         // ─── 首页（仅需登录即可见，精确匹配 /）───
-        new() { Label = "首页", Href = "/", MatchAll = true },
+        new() { Label = "首页", Href = "/", MatchAll = true, Accent = "#7b1fa2" },
 
         // ─── 报表中心（2026-12-20 由「报表总览」改名，管理层看板，紧跟首页置顶；2026-09-10 用户决策：单叶组「报表系统」拍平为一级单项，门控 ReportView 移至叶子）───
-        new() { Label = "报表中心", Href = "/reports/overview", Policy = Roles.Policies.ReportView },
+        new() { Label = "报表中心", Href = "/reports/overview", Policy = Roles.Policies.ReportView, Accent = "#7b1fa2" },
 
         // ─── 订单管理 ───
-        new() { Label = "订单管理", Policy = Roles.Policies.OrderMenu, Children =
+        new() { Label = "订单管理", Policy = Roles.Policies.OrderMenu, Accent = "#1565c0", Children =
         [
             new() { Label = "订单列表", Href = "/orders" },
             // 2026-11-27：对外加工列表（客户委托我方加工，扁平单号+项次，JG 单号；不走工单，直接生产）
@@ -36,17 +36,17 @@ public static class AppMenu
         // 2026-12：菜单改名（需求调整→工单需求调整，查询工单执行→工单执行现况、查询定尺工单→定尺单定尺现况），
         //          并「工单需求调整」下移至「工单用料」之后（授权/路由均不变）。
         // 2026-12-24：两项为纯只读页，名称末尾加「※」小标记与其它菜单区分（仅显示名，路由/权限不动）。
-        new() { Label = "工单管理", Policy = Roles.Policies.WorkOrderMenu, Children =
+        new() { Label = "工单管理", Policy = Roles.Policies.WorkOrderMenu, Accent = "#1565c0", Children =
         [
             new() { Label = "工单生成", Href = "/workorders" },
             new() { Label = "工单用料", Href = "/material-plan-overview" },
             new() { Label = "工单需求调整", Href = "/workorders-demand-adjustment" },
-            new() { Label = "工单执行现况※", Href = "/workorder-execution" },
-            new() { Label = "定尺单定尺现况※", Href = "/fixed-length-work-order-view" },
+            new() { Label = "工单执行现况※", Href = "/workorder-execution", Accent = "#2e7d32" },
+            new() { Label = "定尺单定尺现况※", Href = "/fixed-length-work-order-view", Accent = "#2e7d32" },
         ] },
 
         // ─── 物料管理（含嵌套子组：圆棒穿孔；2026-12 用户决策：物料管理 + 仓库管理整体上移至「计划排程」之前）───
-        new() { Label = "物料管理", Policy = Roles.Policies.MaterialMenu, Children =
+        new() { Label = "物料管理", Policy = Roles.Policies.MaterialMenu, Accent = "#1565c0", Children =
         [
             new() { Label = "采购订单", Href = "/purchase-orders" },
             new() { Label = "圆棒穿孔", Children =
@@ -60,7 +60,7 @@ public static class AppMenu
         ] },
 
         // ─── 仓库管理（成品库为三级分组：外来成品待检区 / 订单成品区 / 备料成品区 / 成品不合格区）───
-        new() { Label = "仓库管理", Policy = Roles.Policies.WarehouseMenu, Children =
+        new() { Label = "仓库管理", Policy = Roles.Policies.WarehouseMenu, Accent = "#1565c0", Children =
         [
             new() { Label = "物料进出存报表", Href = "/warehouse/monthly-stock" },
             new() { Label = "圆棒库", Href = "/warehouse/roundbar" },
@@ -78,14 +78,14 @@ public static class AppMenu
 
         // ─── 对外加工库（2026-12-19 用户决策：原「仓库管理」下的三级分组升为一级独立菜单，
         //     独立角色档 EntrustedWarehouse；客户来料 + 本厂加工成品，与自有库存隔离；两区共用一张台账表按 Stage 过滤）───
-        new() { Label = "对外加工库", Policy = Roles.Policies.EntrustedWarehouseView, Children =
+        new() { Label = "对外加工库", Policy = Roles.Policies.EntrustedWarehouseView, Accent = "#1565c0", Children =
         [
             new() { Label = "来料区", Href = "/entrusted-warehouse/raw" },
             new() { Label = "成品区", Href = "/entrusted-warehouse/finished" },
         ] },
 
         // ─── 计划排程 ───
-        new() { Label = "计划排程", Policy = Roles.Policies.SchedulingMenu, Children =
+        new() { Label = "计划排程", Policy = Roles.Policies.SchedulingMenu, Accent = "#ef6c00", Children =
         [
             new() { Label = "工单排程", Href = "/scheduling-plans" },
             new() { Label = "冷轧排程", Href = "/cold-roll-plans" },
@@ -95,7 +95,7 @@ public static class AppMenu
         // ─── 扫码及看板（2026-09-16 由「扫码管理」更名「扫码操作」；2026-12-21 因组内新增
         //     「急批跟踪看板」更名为「扫码及看板」，并上移至「计划排程」之后（一线现场高频入口，
         //     与计划排程/生产执行构成现场动线）；整组仅需登录，角色代码 Scan* 不变）───
-        new() { Label = "扫码及看板", Children =
+        new() { Label = "扫码及看板", Accent = "#ef6c00", Children =
         [
             // 2026-12-20 改名：报工扫码→扫码报工、设备扫码报维修→扫码报维修（仅显示名，路由/权限不动）
             new() { Label = "扫码报工", Href = "/mobile-report" },
@@ -110,7 +110,7 @@ public static class AppMenu
 
         // ─── 生产执行（2026-09-15 用户决策：原「批次管理」更名，组内各叶子全属生产执行动作，
         //     且与「计划排程」构成 计划→执行 关系；角色代码 BatchViewer/Editor/Full 保持不改）───
-        new() { Label = "生产执行", Policy = Roles.Policies.BatchMenu, Children =
+        new() { Label = "生产执行", Policy = Roles.Policies.BatchMenu, Accent = "#ef6c00", Children =
         [
             new() { Label = "生产批次", Href = "/batches" },
             new() { Label = "生产记录", Href = "/production-records" },
@@ -121,7 +121,7 @@ public static class AppMenu
         ] },
 
         // ─── 质量管理（含三级子组：巡检与自检、理化检测；2026-12-17 单叶组「炉号/化学」「无损检验」共 2 项拍平为二级叶子）───
-        new() { Label = "质量管理", Policy = Roles.Policies.QualityMenu, Children =
+        new() { Label = "质量管理", Policy = Roles.Policies.QualityMenu, Accent = "#ef6c00", Children =
         [
             new() { Label = "检验记录", Href = "/quality/inspection-records" },
             // 2026-11-15：成品包装记录（一条记录 = 一包）
@@ -157,7 +157,7 @@ public static class AppMenu
         ] },
 
         // ─── 设备管理 ───
-        new() { Label = "设备管理", Policy = Roles.Policies.EquipmentView, Children =
+        new() { Label = "设备管理", Policy = Roles.Policies.EquipmentView, Accent = "#455a64", Children =
         [
             new() { Label = "设备台账", Href = "/equipment" },
             new() { Label = "维修记录", Href = "/repair-orders" },
@@ -166,7 +166,7 @@ public static class AppMenu
         ] },
 
         // ─── 产品标准（2026-09-15 用户决策：原「生产标准」更名；角色代码 StandardViewer/Editor/Full 保持不改）───
-        new() { Label = "产品标准", Policy = Roles.Policies.StandardView, Children =
+        new() { Label = "产品标准", Policy = Roles.Policies.StandardView, Accent = "#455a64", Children =
         [
             new() { Label = "标准号列表", Href = "/standard-registers" },
             new() { Label = "标准号检验项要求", Href = "/standard-inspection-requirements" },
@@ -179,7 +179,7 @@ public static class AppMenu
 
         // ─── 基础资料（2026-09-16 新增：日常可维护的主数据档案；
         //     与「系统参数」的分工：系统参数倾向定型后不再改动，本组为可持续维护的数据）───
-        new() { Label = "基础资料", Policy = Roles.Policies.BasicDataView, Children =
+        new() { Label = "基础资料", Policy = Roles.Policies.BasicDataView, Accent = "#455a64", Children =
         [
             new() { Label = "工位管理", Href = "/workstations" },
             new() { Label = "员工管理", Href = "/employees" },
@@ -190,7 +190,7 @@ public static class AppMenu
         //     可由现场按实际产能调整；与「系统参数」的分工＝本组改动直接影响工量/工艺周期计算结果）
         //     2026-12-17：排程类 3 项（冷轧产能档案 / 冷轧机台数 / 产能均衡）自「系统参数」迁入
         //     2026-12-18：一级菜单上移至「系统参数」上方（本组现场高频调整，排在行政定型参数之前）───
-        new() { Label = "生产参数", Policy = Roles.Policies.ProductionParamView, Children =
+        new() { Label = "生产参数", Policy = Roles.Policies.ProductionParamView, Accent = "#455a64", Children =
         [
             new() { Label = "周期-工段天数", Href = "/section-standard-days" },
             new() { Label = "周期-默认天数", Href = "/process-cycle-default" },
@@ -206,7 +206,7 @@ public static class AppMenu
         //     2026-11-04：组内按「结构- / 系统- / 排程-」三类前缀重排，周期类配置拆往「生产参数」组
         //     2026-12-17：排程类 3 项（冷轧产能档案 / 冷轧机台数 / 产能均衡）并迁往「生产参数」组
         //     2026-12-18：位于「生产参数」之后 ───
-        new() { Label = "系统参数", Policy = Roles.Policies.ConfigurationView, Children =
+        new() { Label = "系统参数", Policy = Roles.Policies.ConfigurationView, Accent = "#455a64", Children =
         [
             new() { Label = "结构-生产模式", Href = "/process-definitions" },
             new() { Label = "结构-工段", Href = "/standard-work-days" },
@@ -221,10 +221,10 @@ public static class AppMenu
         ] },
 
         // ─── 数据工具（单项，非分组；2026-09-10 用户决策移至参数表之后）───
-        new() { Label = "数据工具", Href = "/data-exchange", Policy = Roles.Policies.DataToolView },
+        new() { Label = "数据工具", Href = "/data-exchange", Policy = Roles.Policies.DataToolView, Accent = "#455a64" },
 
         // ─── 用户管理（单项，非分组）───
-        new() { Label = "用户管理", Href = "/admin/users", Policy = Roles.Policies.UserView },
+        new() { Label = "用户管理", Href = "/admin/users", Policy = Roles.Policies.UserView, Accent = "#7b1fa2" },
     ];
 
     /// <summary>深度优先收集所有叶子节点（供测试与通用逻辑使用）。</summary>

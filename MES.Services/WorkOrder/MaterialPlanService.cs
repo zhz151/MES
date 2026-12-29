@@ -1440,9 +1440,16 @@ public class MaterialPlanService : IMaterialPlanService
                 MathConstants.Pi * result.Density * adjustedWT * (odOrNull.Value - adjustedWT) / 1000m, 6);
         }
 
-        // 4. 非定尺：不计算单重
+        // 4. 非定尺：不计算单重/支数；原料需求重量 = 成品重量 ÷ 成材率 ÷ 正品率（自动回填，页面仍可手改）
         if (workOrder.LengthStatus == LengthStatus.NonFixed)
         {
+            if (workOrder.TotalWeight > 0)
+            {
+                var yieldRatio = request.YieldRate > 0 ? request.YieldRate / 100m : 1m;
+                var qualifiedRatio = request.QualifiedRate > 0 ? request.QualifiedRate / 100m : 1m;
+                result.RequiredWeight = Math.Round(
+                    workOrder.TotalWeight / yieldRatio / qualifiedRatio, 0, MidpointRounding.AwayFromZero);
+            }
             return result;
         }
 

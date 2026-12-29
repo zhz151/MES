@@ -23,7 +23,7 @@ using MES.Data.Entities.Warehouse;
 namespace MES.Tests.Services;
 
 /// <summary>
-/// 用料计划服务测试：4种类型CRUD、测算、满足率计算、可用库存查询
+/// 用料计划服务测试：4种类型CRUD、测算、计划用料成品比计算、可用库存查询
 /// </summary>
 public class MaterialPlanServiceTests : TestBase
 {
@@ -585,7 +585,7 @@ public class MaterialPlanServiceTests : TestBase
     }
 
     [Fact]
-    public async Task CalculateAsync_非定尺_不计算单重()
+    public async Task CalculateAsync_非定尺_不计算单重_需求重量按成材率与正品率自动回填()
     {
         var ctx = CreateDbContext();
         var (woId, _) = await SeedWorkOrderAsync(ctx, LengthStatus.NonFixed);
@@ -605,7 +605,8 @@ public class MaterialPlanServiceTests : TestBase
         result.UnitWeight.Should().BeNull();
         result.RawUnitWeight.Should().BeNull();
         result.RequiredPieces.Should().BeNull();
-        result.RequiredWeight.Should().BeNull();
+        // 2026-12-30：非定尺原料需求重量 = 成品重量 ÷ 成材率 ÷ 正品率（2500 ÷ 0.85 ÷ 0.95 = 3095.98 → 3096，取整远离零）
+        result.RequiredWeight.Should().Be(3096m);
     }
 
     [Fact]

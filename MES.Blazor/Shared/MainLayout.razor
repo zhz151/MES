@@ -40,7 +40,17 @@
                2026-12-28 按单位授权白名单（JWT claim unit_routes）过滤叶子 *@
             @foreach (var menuNode in UnitAccessHelper.FilterMenu(AppMenu.Root, mainMenu.User))
             {
-                <DesktopMenuNode Node="menuNode" />
+                if (menuNode.Accent is null)
+                {
+                    <DesktopMenuNode Node="menuNode" />
+                }
+                else
+                {
+                    @* 一级菜单配色：文字色 + 左侧色条（色值走内联 CSS 变量 --menu-accent，规则见 app.css） *@
+                    <div class="menu-accent" style="@($"--menu-accent:{menuNode.Accent}")">
+                        <DesktopMenuNode Node="menuNode" />
+                    </div>
+                }
             }
         </MudNavMenu>
     </MudDrawer>

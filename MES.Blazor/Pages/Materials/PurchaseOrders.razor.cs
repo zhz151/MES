@@ -76,13 +76,17 @@ public partial class PurchaseOrders : IAsyncDisposable
     // 空值筛选哨兵（与 ExcelFilter 组件/后端 Service 的 "__EXCEL_FILTER_NULL__" 一致）
     private const string FilterNull = "__EXCEL_FILTER_NULL__";
 
-    // 列偏好版本（v2：计价单位/单价/总价 三列默认隐藏；v5：客户简称默认隐藏；v6：加标准牌号列；变更默认显隐后需 bump 使存量偏好失效）
-    private const string ColumnPrefsVersion = "v6";
+    // 列偏好版本（v2：计价单位/单价/总价 三列默认隐藏；v5：客户简称默认隐藏；v6：加标准牌号列；v7：投料制成倍默认显示 + 新增成材率/用料成品比；变更默认显隐后需 bump 使存量偏好失效）
+    private const string ColumnPrefsVersion = "v7";
 
     // ========== 采购状态 & 关联异常 ==========
     private List<ProcurementStatusDto> procurementItems = new();
     private bool showProcurementStatus = false;
     private List<OrderMismatchInfo> mismatchItems = new();
+
+    // ========== 衔接异常通知关闭状态（localStorage + 内容指纹：异常内容变化后自动重新提示） ==========
+    private const string MismatchDismissedStorageKey = "purchase_orders_mismatch_dismissed";
+    private bool _mismatchDismissed;
 
     // ========== 采购首页汇总折叠卡片（荒管/成品 各 3 张：待购/在购/月度，懒加载） ==========
     private bool _showSemiPending;
@@ -136,11 +140,13 @@ public partial class PurchaseOrders : IAsyncDisposable
             new() { Key = "UnitWeight",          Label = "单支重量",     SortKey = "unitweight", Width = "60", GroupKey = 1, GroupName = "采购信息" },
             new() { Key = "Quantity",            Label = "支数",         SortKey = "quantity", Width = "60", GroupKey = 1, GroupName = "采购信息" },
             new() { Key = "Weight",              Label = "采购重量",     SortKey = "weight", Width = "60", GroupKey = 1, GroupName = "采购信息" },
+            new() { Key = "InputMultiple",       Label = "投料制成倍",   SortKey = "inputmultiple", Width = "60", GroupKey = 1, GroupName = "采购信息" },
+            new() { Key = "YieldRate",           Label = "成材率(%)",    SortKey = "yieldrate", Width = "60", GroupKey = 1, GroupName = "采购信息" },
+            new() { Key = "MaterialPlanRate",    Label = "用料成品比",   Width = "60", GroupKey = 1, GroupName = "采购信息" },
             new() { Key = "PricingUnit",         Label = "计价单位",     SortKey = "pricingunit", Width = "60", GroupKey = 1, GroupName = "采购信息", Visible = false },
             new() { Key = "UnitPrice",           Label = "单价",         SortKey = "unitprice", Width = "60", GroupKey = 1, GroupName = "采购信息", Visible = false },
             new() { Key = "TotalAmount",         Label = "估算总价",     SortKey = "totalamount", Width = "60", GroupKey = 1, GroupName = "采购信息", Visible = false },
             new() { Key = "RequiredDate",        Label = "要求到货日",   SortKey = "requireddate", FilterType = "date", Width = "60", GroupKey = 1, GroupName = "采购信息" },
-            new() { Key = "InputMultiple",       Label = "投料制成倍",   SortKey = "inputmultiple", Width = "60", GroupKey = 1, GroupName = "采购信息", Visible = false },
             new() { Key = "Remark",              Label = "采购备注",     SortKey = "remark", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "采购信息", Visible = false },
         };
 
@@ -702,6 +708,12 @@ public partial class PurchaseOrders : IAsyncDisposable
             case "InputMultiple":
                 builder.AddContent(0, item.InputMultiple?.ToString() ?? "-");
                 break;
+            case "YieldRate":
+                builder.AddContent(0, item.YieldRate.HasValue ? item.YieldRate.Value.ToString("G29") : "-");
+                break;
+            case "MaterialPlanRate":
+                builder.AddContent(0, item.MaterialPlanRate.HasValue ? $"{item.MaterialPlanRate.Value:0}%" : "-");
+                break;
             case "Remark":
                 CellClampHelper.AddClampedText(builder, item.Remark ?? "-");
                 break;
@@ -1167,6 +1179,63 @@ public partial class PurchaseOrders : IAsyncDisposable
         {
             mismatchItems.Clear();
         }
+        await ApplyMismatchDismissStateAsync();
+    }
+
+    /// <summary>
+    /// 按 localStorage 记录的「已关闭指纹」决定当前通知是否隐藏：
+    /// 当前异常指纹与已关闭指纹相同 → 隐藏；不同（新增/变更/清空后又出现）→ 重新提示。
+    /// </summary>
+    private async Task ApplyMismatchDismissStateAsync()
+    {
+        try
+        {
+            var current = BuildMismatchFingerprint();
+            var dismissed = await LocalStorage.GetItemAsync<string>(MismatchDismissedStorageKey);
+            _mismatchDismissed = mismatchItems.Count > 0
+                && string.Equals(dismissed, current, StringComparison.Ordinal);
+        }
+        catch
+        {
+            _mismatchDismissed = false;
+        }
+    }
+
+    /// <summary>点 × 关闭当前衔接异常通知：记住本次异常内容指纹。</summary>
+    private async Task DismissMismatch()
+    {
+        _mismatchDismissed = true;
+        try
+        {
+            await LocalStorage.SetItemAsync(MismatchDismissedStorageKey, BuildMismatchFingerprint());
+        }
+        catch
+        {
+            // localStorage 不可用（隐私模式等）时仅本次隐藏，不做持久化
+        }
+    }
+
+    /// <summary>当前衔接异常的稳定指纹（单号 + 逐条问题文案，排序后拼接）。</summary>
+    private string BuildMismatchFingerprint()
+    {
+        if (mismatchItems.Count == 0)
+            return string.Empty;
+
+        var lines = new List<string>();
+        foreach (var item in mismatchItems)
+        {
+            if (item.Issues.Count > 0)
+            {
+                foreach (var issue in item.Issues)
+                    lines.Add($"{item.OrderNo}|{issue}");
+            }
+            else
+            {
+                lines.Add($"{item.OrderNo}|{string.Join("；", item.MismatchedWorkOrderNos)}");
+            }
+        }
+        lines.Sort(StringComparer.Ordinal);
+        return string.Join("\n", lines);
     }
 
     // ========== 打印 ==========

@@ -144,7 +144,7 @@
                         <RowTemplate Context="row">
                             @foreach (var col in _visibleColumns)
                             {
-                                <MudTd Class="@(col.Key == "Sequence" || col.Key == "UnitWeightStr" || col.Key == "QuantityStr" || col.Key == "InputMultipleStr" || col.Key == "WeightStr" || col.Key == "UnitPriceStr" || col.Key == "TotalAmountPreview" ? "text-center" : col.GetAlignClass())">
+                                <MudTd Class="@(col.Key == "Sequence" || col.Key == "UnitWeightStr" || col.Key == "QuantityStr" || col.Key == "InputMultipleStr" || col.Key == "WeightStr" || col.Key == "YieldRateStr" || col.Key == "MaterialPlanRate" || col.Key == "UnitPriceStr" || col.Key == "TotalAmountPreview" ? "text-center" : col.GetAlignClass())">
                                     @if (col.Key == "Sequence")
                                     {
                                         <MudText Typo="Typo.body2">@row.Sequence</MudText>
@@ -250,6 +250,17 @@
                                                       Style="width: 80px;"
                                                       />
                                     }
+                                    else if (col.Key == "YieldRateStr")
+                                    {
+                                        <MudTextField T="string"
+                                                      @bind-Value="row.YieldRateStr"
+                                                      Dense="true" Variant="Variant.Outlined" Size="Size.Small"
+                                                      Style="width: 70px;" />
+                                    }
+                                    else if (col.Key == "MaterialPlanRate")
+                                    {
+                                        <MudText Typo="Typo.body2">@(row.MaterialPlanRate.HasValue ? $"{row.MaterialPlanRate.Value:0}%" : "-")</MudText>
+                                    }
                                     else if (col.Key == "RequiredDateStr")
                                     {
                                         <MudTextField T="string"
@@ -325,6 +336,8 @@
     private int _purchaseDefaultLeadDays = 30;
 
     private const string ColumnPrefsKey = "purchase_order_create_main";
+    // 列偏好版本（v2：采购重量后插入 投料制成倍/成材率/用料成品比，列顺序变更）
+    private const string ColumnPrefsVersion = "v2";
     private List<ColumnDef> _allColumns = new();
     private List<ColumnDef> _visibleColumns => _allColumns.Where(c => c.Visible).ToList();
 
@@ -342,8 +355,10 @@
         new ColumnDef { Key = "Specification", Label = "规格", IsRequired = true, Width = "60" },
         new ColumnDef { Key = "UnitWeightStr", Label = "单支重量", Width = "60" },
         new ColumnDef { Key = "QuantityStr", Label = "支数", Width = "60" },
-        new ColumnDef { Key = "InputMultipleStr", Label = "投料制成倍", Width = "60" },
         new ColumnDef { Key = "WeightStr", Label = "采购重量", IsRequired = true, Width = "60" },
+        new ColumnDef { Key = "InputMultipleStr", Label = "投料制成倍", Width = "60" },
+        new ColumnDef { Key = "YieldRateStr", Label = "成材率(%)", Width = "60" },
+        new ColumnDef { Key = "MaterialPlanRate", Label = "用料成品比", Width = "60" },
         new ColumnDef { Key = "RequiredDateStr", Label = "要求到货日期", Width = "60" },
         new ColumnDef { Key = "Remark", Label = "备注", Width = "60" },
         new ColumnDef { Key = "SupplierName", Label = "供应商", IsRequired = true, Width = "60" },
@@ -369,7 +384,7 @@
     private async Task InitColumnsAsync()
     {
         _allColumns = GetAllColumnDefs();
-        var saved = await ColumnPrefs.LoadAsync(ColumnPrefsKey, null);
+        var saved = await ColumnPrefs.LoadAsync(ColumnPrefsKey, ColumnPrefsVersion);
         if (saved.Count > 0)
         {
             foreach (var s in saved)
@@ -411,7 +426,7 @@
     }
 
     private async Task OnColumnToggle(ColumnDef col) => await SaveColumnPrefs();
-    private async Task SaveColumnPrefs() { await ColumnPrefs.SaveAsync(ColumnPrefsKey, null, _allColumns); }
+    private async Task SaveColumnPrefs() { await ColumnPrefs.SaveAsync(ColumnPrefsKey, ColumnPrefsVersion, _allColumns); }
     private async Task ResetColumnDisplay() { var defaults = GetAllColumnDefs(); ColumnPrefsService.ResetPreservingUserWidths(defaults, _allColumns); _allColumns = defaults; await SaveColumnPrefs(); }
     private async Task MoveColumnUp(ColumnDef col) => await SaveColumnPrefs();
     private async Task MoveColumnDown(ColumnDef col) => await SaveColumnPrefs();
@@ -436,6 +451,7 @@
         public string UnitWeightStr { get; set; } = string.Empty;
         public string QuantityStr { get; set; } = string.Empty;
         public string InputMultipleStr { get; set; } = string.Empty;
+        public string YieldRateStr { get; set; } = string.Empty;
         public string WeightStr { get; set; } = string.Empty;
         public PricingUnit PriceUnit { get; set; } = PricingUnit.PerKg;
         public string UnitPriceStr { get; set; } = string.Empty;
@@ -443,12 +459,25 @@
         public bool ShowWorkOrderInfo { get; set; }
         public bool WorkOrderLoading { get; set; }
         public WorkOrderDetailDto? WorkOrderInfo { get; set; }
+        /// <summary>WorkOrderInfo 对应的工单号（来源工单号改动后视为失效，避免用错工单算成品比）</summary>
+        public string? WorkOrderInfoNo { get; set; }
 
         public decimal? UnitWeight => ParseDecimal(UnitWeightStr);
         public int? Quantity => ParseInt(QuantityStr);
         public int? InputMultiple => ParseInt(InputMultipleStr);
+        public decimal? YieldRate => ParseDecimal(YieldRateStr);
         public decimal Weight => decimal.TryParse(WeightStr, out var v) ? v : 0;
         public decimal? UnitPrice => ParseDecimal(UnitPriceStr);
+
+        /// <summary>当前来源工单对应的工单详情（工单号一致才生效）</summary>
+        public WorkOrderDetailDto? MatchedWorkOrderInfo =>
+            WorkOrderInfoNo != null && string.Equals(WorkOrderInfoNo, SourceWorkOrderNo?.Trim(), StringComparison.OrdinalIgnoreCase)
+                ? WorkOrderInfo : null;
+
+        /// <summary>用料成品比(%)（不入库；无工单 → null 显示「-」）</summary>
+        public decimal? MaterialPlanRate => PurchasePlanRatioHelper.ComputeMaterialPlanRate(
+            Quantity, Weight, InputMultiple, YieldRate,
+            MatchedWorkOrderInfo?.LengthStatus, MatchedWorkOrderInfo?.TotalQuantity, MatchedWorkOrderInfo?.TotalWeight);
 
         /// <summary>切换物料分类（不自动带出默认单价，单价须人工填写）</summary>
         public void ApplyCategory(MaterialForm category) => MaterialCategory = category;
@@ -526,7 +555,7 @@
             Snackbar.Add($"工单 {plan.WorkOrderNo}（{DisplayHelper.GetMaterialFormText(planCategory)}）已在列表中，可继续添加", Severity.Info);
         }
 
-        rows.Add(new PurchaseOrderRow
+        var row = new PurchaseOrderRow
         {
             Sequence = rows.Count + 1,
             OrderDateStr = DateTime.Today.ToString("yyyy-MM-dd"),
@@ -537,11 +566,44 @@
             UnitWeightStr = plan.UnitWeight?.ToString("G29") ?? string.Empty,
             QuantityStr = plan.Quantity?.ToString() ?? string.Empty,
             InputMultipleStr = plan.InputMultiple?.ToString() ?? string.Empty,
+            YieldRateStr = plan.YieldRate?.ToString("G29") ?? string.Empty,
             WeightStr = plan.Weight.ToString("G29"),
             Remark = plan.Remark,
             RequiredDateStr = plan.RequiredDate?.ToString("yyyy-MM-dd") ?? string.Empty
-        });
+        };
+
+        // 加载来源工单（定尺族/非定尺族判定 + 用料成品比计算 + 默认值填充）
+        try
+        {
+            var woResult = await WorkOrderService.GetByWorkOrderNoAsync(plan.WorkOrderNo);
+            if (woResult.Success && woResult.Data != null)
+            {
+                row.WorkOrderInfo = woResult.Data;
+                row.WorkOrderInfoNo = row.SourceWorkOrderNo?.Trim();
+                ApplyDefaultRateFields(row);
+            }
+        }
+        catch { }
+
+        rows.Add(row);
         Snackbar.Add($"已添加工单 {plan.WorkOrderNo}（{DisplayHelper.GetMaterialFormText(planCategory)}）", Severity.Success);
+    }
+
+    /// <summary>按来源工单长度状态填充默认值：定尺族「投料制成倍」默认 1；非定尺族「成材率(%)」默认 100（均已填则不动，可手改）</summary>
+    private static void ApplyDefaultRateFields(PurchaseOrderRow row)
+    {
+        var ls = row.MatchedWorkOrderInfo?.LengthStatus;
+        if (!ls.HasValue) return;
+        if (ls.Value.IsFixedFamily())
+        {
+            if (string.IsNullOrWhiteSpace(row.InputMultipleStr))
+                row.InputMultipleStr = PurchasePlanRatioHelper.DefaultInputMultiple.ToString();
+        }
+        else
+        {
+            if (!row.YieldRate.HasValue || row.YieldRate.Value <= 0m)
+                row.YieldRateStr = PurchasePlanRatioHelper.DefaultYieldRate.ToString("G29");
+        }
     }
 
     private string FormatSupplier(SupplierProfileDto? s) =>
@@ -604,7 +666,11 @@
         {
             var result = await WorkOrderService.GetByWorkOrderNoAsync(row.SourceWorkOrderNo);
             if (result.Success && result.Data != null)
+            {
                 row.WorkOrderInfo = result.Data;
+                row.WorkOrderInfoNo = row.SourceWorkOrderNo?.Trim();
+                ApplyDefaultRateFields(row);
+            }
         }
         catch { }
         finally
@@ -631,6 +697,35 @@
             if (string.IsNullOrWhiteSpace(r.PlantGrade)) errors.Add($"行{seq}: 工厂牌号不能为空");
             if (string.IsNullOrWhiteSpace(r.Specification)) errors.Add($"行{seq}: 规格不能为空");
             if (r.Weight <= 0) errors.Add($"行{seq}: 采购重量必须大于0");
+
+            // 用料计划必填校验（有来源工单才校验；工单不存在/无工单行跳过）
+            if (!string.IsNullOrWhiteSpace(r.SourceWorkOrderNo) && r.MatchedWorkOrderInfo == null)
+            {
+                try
+                {
+                    var woResult = await WorkOrderService.GetByWorkOrderNoAsync(r.SourceWorkOrderNo.Trim());
+                    if (woResult.Success && woResult.Data != null)
+                    {
+                        r.WorkOrderInfo = woResult.Data;
+                        r.WorkOrderInfoNo = r.SourceWorkOrderNo.Trim();
+                        ApplyDefaultRateFields(r);
+                    }
+                }
+                catch { }
+            }
+            var wo = r.MatchedWorkOrderInfo;
+            if (wo != null)
+            {
+                if (wo.LengthStatus.IsFixedFamily())
+                {
+                    if (!r.InputMultiple.HasValue || r.InputMultiple.Value <= 0)
+                        errors.Add($"行{seq}: 定尺族工单「投料制成倍」必填且须大于0");
+                }
+                else if (!r.YieldRate.HasValue || r.YieldRate.Value <= 0)
+                {
+                    errors.Add($"行{seq}: 非定尺族工单「成材率(%)」必填且须大于0");
+                }
+            }
         }
         if (errors.Any()) { Snackbar.Add(string.Join("；", errors), Severity.Warning); return; }
 
@@ -698,6 +793,7 @@
                 UnitWeight = r.UnitWeight,
                 Quantity = r.Quantity,
                 InputMultiple = r.InputMultiple,
+                YieldRate = r.YieldRate,
                 Weight = r.Weight,
                 PricingUnit = r.PriceUnit,
                 UnitPrice = r.UnitPrice,

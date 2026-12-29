@@ -72,6 +72,10 @@ public partial class SubcontractOrders : IAsyncDisposable
     private bool showProcurementStatus = false;
     private List<OrderMismatchInfo> mismatchItems = new();
 
+    // ========== 衔接异常通知关闭状态（localStorage + 内容指纹：异常内容变化后自动重新提示） ==========
+    private const string MismatchDismissedStorageKey = "subcontract_orders_mismatch_dismissed";
+    private bool _mismatchDismissed;
+
     // ========== 状态面板定时轮询 ==========
     private CancellationTokenSource? _pollingCts;
 
@@ -684,6 +688,63 @@ public partial class SubcontractOrders : IAsyncDisposable
         {
             mismatchItems.Clear();
         }
+        await ApplyMismatchDismissStateAsync();
+    }
+
+    /// <summary>
+    /// 按 localStorage 记录的「已关闭指纹」决定当前通知是否隐藏：
+    /// 当前异常指纹与已关闭指纹相同 → 隐藏；不同（新增/变更/清空后又出现）→ 重新提示。
+    /// </summary>
+    private async Task ApplyMismatchDismissStateAsync()
+    {
+        try
+        {
+            var current = BuildMismatchFingerprint();
+            var dismissed = await LocalStorage.GetItemAsync<string>(MismatchDismissedStorageKey);
+            _mismatchDismissed = mismatchItems.Count > 0
+                && string.Equals(dismissed, current, StringComparison.Ordinal);
+        }
+        catch
+        {
+            _mismatchDismissed = false;
+        }
+    }
+
+    /// <summary>点 × 关闭当前衔接异常通知：记住本次异常内容指纹。</summary>
+    private async Task DismissMismatch()
+    {
+        _mismatchDismissed = true;
+        try
+        {
+            await LocalStorage.SetItemAsync(MismatchDismissedStorageKey, BuildMismatchFingerprint());
+        }
+        catch
+        {
+            // localStorage 不可用（隐私模式等）时仅本次隐藏，不做持久化
+        }
+    }
+
+    /// <summary>当前衔接异常的稳定指纹（单号 + 逐条问题文案，排序后拼接）。</summary>
+    private string BuildMismatchFingerprint()
+    {
+        if (mismatchItems.Count == 0)
+            return string.Empty;
+
+        var lines = new List<string>();
+        foreach (var item in mismatchItems)
+        {
+            if (item.Issues.Count > 0)
+            {
+                foreach (var issue in item.Issues)
+                    lines.Add($"{item.OrderNo}|{issue}");
+            }
+            else
+            {
+                lines.Add($"{item.OrderNo}|{string.Join("；", item.MismatchedWorkOrderNos)}");
+            }
+        }
+        lines.Sort(StringComparer.Ordinal);
+        return string.Join("\n", lines);
     }
 
     // ========== 打印 ==========

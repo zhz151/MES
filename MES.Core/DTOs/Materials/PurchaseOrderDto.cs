@@ -1,4 +1,5 @@
 using MES.Core.Enums;
+using MES.Core.Helpers;
 
 namespace MES.Core.DTOs.Materials;
 
@@ -29,6 +30,11 @@ public class PurchaseOrderDto
     public int ReturnQuantity { get; set; }
     public decimal ReturnWeight { get; set; }
     public int? InputMultiple { get; set; }
+    /// <summary>成材率(%)（非定尺族必填；定尺族不参与用料成品比）</summary>
+    public decimal? YieldRate { get; set; }
+    /// <summary>用料成品比(%)（不落库实时计算；无来源工单 → null 显示「-」）</summary>
+    public decimal? MaterialPlanRate => PurchasePlanRatioHelper.ComputeMaterialPlanRate(
+        Quantity, Weight, InputMultiple, YieldRate, WoLengthStatus, WoTotalQuantity, WoTotalWeight);
     public string? SourceWorkOrderNo { get; set; }
     public string? Remark { get; set; }
     public string? CreatedBy { get; set; }
@@ -82,6 +88,7 @@ public class CreatePurchaseOrderRequest
     public PricingUnit? PricingUnit { get; set; }
     public decimal? UnitPrice { get; set; }
     public int? InputMultiple { get; set; }
+    public decimal? YieldRate { get; set; }
     public string? SourceWorkOrderNo { get; set; }
     public string? Remark { get; set; }
 }
@@ -99,6 +106,7 @@ public class UpdatePurchaseOrderRequest
     public PricingUnit? PricingUnit { get; set; }
     public decimal? UnitPrice { get; set; }
     public int? InputMultiple { get; set; }
+    public decimal? YieldRate { get; set; }
     public string? SourceWorkOrderNo { get; set; }
     public string? Remark { get; set; }
 }

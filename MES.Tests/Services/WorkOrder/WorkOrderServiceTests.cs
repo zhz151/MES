@@ -1343,7 +1343,7 @@ public class WorkOrderServiceTests : TestBase
         unplanned.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woB!.Id });
 
         // 完善用料（单行，2026-12 改版）→ 粗略补料量 > 0 ⟺ 估算投料总比 < 105%：
-        //   WO-C / WO-D / WO-E 均为完善档且估算投料总比 = 0（本夹具读模型未填流转比/满足率）→ 全部命中；
+        //   WO-C / WO-D / WO-E 均为完善档且估算投料总比 = 0（本夹具读模型未填流转比/计划用料成品比）→ 全部命中；
         //   ⚠️ WO-A / WO-B 是执行档，行键归一后要求 RawMaterialLockRemark = ImprovePlan，不得混入
         var improve = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
             new MaterialPlanLinkFilterDto { Remark = RawMaterialLockRemarkKeys.ImprovePlan });
@@ -1539,8 +1539,10 @@ public class WorkOrderServiceTests : TestBase
         await SeedWorkOrderListSummaryAsync(ctx, wo!);
 
         // 三档计划/已下单：穿孔 2000−1000、荒管 1000−1000、成品 1000−900 → 计划未购 = 1000 + 0 + 100 = 1100（不门控）
+        // 2026-12-30 起未购量 `UnpurchasedWeight` 为落库列（按三档实购基数反算），测试直接落值
         ctx.Set<WorkOrderExecutionSummary>().Add(SeedExecSummary(wo!, s =>
         {
+            s.UnpurchasedWeight = 1100m;
             s.PiercingPlanWeight = 2000m; s.PiercingSubOutWeight = 1000m;
             s.SemiPlanWeight = 1000m; s.SemiOrderWeight = 1000m;
             s.FinishPlanWeight = 1000m; s.FinishOrderWeight = 900m;
@@ -1586,7 +1588,7 @@ public class WorkOrderServiceTests : TestBase
         (item.PlanUnpurchasedWeight + item.OrderedPendingWeight + item.ArrivedPendingBatchWeight + item.UnplannedPendingWeight)
             .Should().Be(item.PendingInputTotalWeight);
         // 估算投料总比 = 已投料（工单流转比 120.5）+ 未投料计划内(R) + 未投料计划外(U)
-        // 定尺族 R = (1 − F/100) × 满足率，仅 F < 100 才有值；此处 F = 120.5 ≥ 100 → R = 0
+        // 定尺族 R = 未购料成品比 + 已购未投料成品比（本夹具未填 → R = 0）
         // U = 库料未开卡 11 × 0.9 ÷ 工单总重 × 100
         var expectedRatio = 120.5m + 11m * 0.9m / item.TotalWeight * 100m;
         item.EstimatedInputRatio.Should().BeApproximately(expectedRatio, 0.0001m);

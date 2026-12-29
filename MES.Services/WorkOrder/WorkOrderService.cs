@@ -1508,7 +1508,8 @@ public class WorkOrderService : IWorkOrderService
     /// **待投料矩阵 7 行**：
     /// · 完善用料（<see cref="RawMaterialLockRemarkKeys.ImprovePlan"/>）/ 质量补料（<see cref="RawMaterialLockRemarkKeys.QualityReplenish"/>）
     ///   → 粗略补料量 &gt; 0 ⟺ 估算投料总比 &lt; 105%（<see cref="MaterialPlanExecutionExpressions.EstimatedInputRatioBelow"/>）；
-    /// · 执行用料 5 阶段伪键 → 各自阶段量 &gt; 0（与矩阵格逐格同源，原料侧 = 穿孔 + 荒管，剔除成品档、不门控）。
+    /// · 执行用料 5 阶段伪键 → 各自阶段量 &gt; 0（与矩阵格逐格同源，原料侧 = 穿孔 + 荒管，剔除成品档、不门控；
+    ///   阶段⑤非计划料 = 库料未开卡 + 库料本工单使用，2026-12 起无计划工单库料出库计入）。
     /// **成购矩阵 4 行**（PurchaseOnly=true，2026-12 用户决策拆 4 阶段）：
     /// · 未购行 = 成品未购量（门控）/ 已购未至 = `FinishPendingWeight` /
     ///   已至在库 = `FinishPendingOutWeight` / 已出库未开卡 = `FinishOutSelfUnopenedWeight`（均 &gt; 0）。
@@ -1580,8 +1581,8 @@ public class WorkOrderService : IWorkOrderService
                     MaterialPlanExecutionExpressions.WeightGreaterThanZero(MaterialPlanExecutionExpressions.RawArrivedPendingOutWeight),
                 RawMaterialLockMatrixRows.ExecutePlanPlanOutSelfUnopened =>
                     MaterialPlanExecutionExpressions.WeightGreaterThanZero(MaterialPlanExecutionExpressions.RawOutSelfUnopenedWeight),
-                _ => // ExecutePlan_Unplanned（非计划料 = 库料未开卡）
-                    MaterialPlanExecutionExpressions.WeightGreaterThanZero(MaterialPlanExecutionExpressions.InventoryUnopenedWeight),
+                _ => // ExecutePlan_Unplanned（非计划料 = 库料未开卡 + 库料本工单使用）
+                    MaterialPlanExecutionExpressions.WeightGreaterThanZero(MaterialPlanExecutionExpressions.ExecutePlanUnplannedWeight),
             };
             execQuery = execQuery.Where(stagePred);
         }

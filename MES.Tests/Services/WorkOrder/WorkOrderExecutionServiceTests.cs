@@ -427,18 +427,9 @@ public class WorkOrderExecutionServiceTests : TestBase
     public async Task GetPagedAsync_筛选未购量()
     {
         using var ctx = CreateDbContext();
-        // WO001：穿孔 100-60=40 > 100×3% → 40；荒管 50-50=0 → 0；成品 0-0=0 → 0 ⇒ 未购量 40
-        SeedComputedSummary(ctx, "WO001", e =>
-        {
-            e.PiercingPlanWeight = 100m; e.PiercingSubOutWeight = 60m;
-            e.SemiPlanWeight = 50m; e.SemiOrderWeight = 50m;
-        });
-        // WO002：荒管 100-100=0、成品 200-100=100 > 200×3% → 100 ⇒ 未购量 100
-        SeedComputedSummary(ctx, "WO002", e =>
-        {
-            e.SemiPlanWeight = 100m; e.SemiOrderWeight = 100m;
-            e.FinishPlanWeight = 200m; e.FinishOrderWeight = 100m;
-        });
+        // 2026-12-30 起未购量为落库列（按三档实购基数反算），筛选直查落库列
+        SeedComputedSummary(ctx, "WO001", e => { e.UnpurchasedWeight = 40m; });
+        SeedComputedSummary(ctx, "WO002", e => { e.UnpurchasedWeight = 100m; });
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -461,21 +452,9 @@ public class WorkOrderExecutionServiceTests : TestBase
     public async Task GetPagedAsync_未购量小缺口也计入_不门控()
     {
         using var ctx = CreateDbContext();
-        // 2026-11-09 统一「不门控」：逐档 Max(0, 计划−已下单)，小缺口如实计入，超量档计 0
-        // WO001：穿孔 100-98=2 + 荒管 100-98=2 + 成品 100-98=2 ⇒ 6
-        SeedComputedSummary(ctx, "WO001", e =>
-        {
-            e.PiercingPlanWeight = 100m; e.PiercingSubOutWeight = 98m;
-            e.SemiPlanWeight = 100m; e.SemiOrderWeight = 98m;
-            e.FinishPlanWeight = 100m; e.FinishOrderWeight = 98m;
-        });
-        // WO002：穿孔 100-96=4 + 荒管 100-98=2 + 成品 100-120=-20→0 ⇒ 6（与 WO001 同值）
-        SeedComputedSummary(ctx, "WO002", e =>
-        {
-            e.PiercingPlanWeight = 100m; e.PiercingSubOutWeight = 96m;
-            e.SemiPlanWeight = 100m; e.SemiOrderWeight = 98m;
-            e.FinishPlanWeight = 100m; e.FinishOrderWeight = 120m;
-        });
+        // 2026-12-30 起未购量为落库列；此处仅验证同值筛选命中两行
+        SeedComputedSummary(ctx, "WO001", e => { e.UnpurchasedWeight = 6m; });
+        SeedComputedSummary(ctx, "WO002", e => { e.UnpurchasedWeight = 6m; });
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -500,14 +479,14 @@ public class WorkOrderExecutionServiceTests : TestBase
     {
         using var ctx = CreateDbContext();
         // 判据：总量-待投料 > 0 且（工单流转状态=满足(2)/超量(3) 或 工单关注=工单完成(1)）→ 疑问(1)，否则 0
-        // WO001：流转=满足 + 荒管未购 100-50=50 → 待投料>0 → 疑问
-        SeedComputedSummary(ctx, "WO001", e => { e.FlowStatus = 2; e.SemiPlanWeight = 100m; e.SemiOrderWeight = 50m; });
+        // WO001：流转=满足 + 未购量 50 → 待投料>0 → 疑问
+        SeedComputedSummary(ctx, "WO001", e => { e.FlowStatus = 2; e.UnpurchasedWeight = 50m; });
         // WO002：流转=未投料(0)、关注=原料锁定(2) + 同样待投料 50 → 正常(0)
-        SeedComputedSummary(ctx, "WO002", e => { e.FlowStatus = 0; e.ScheduleStage = 2; e.SemiPlanWeight = 100m; e.SemiOrderWeight = 50m; });
-        // WO003：流转=超量(3) 但无待投料（计划=下单）→ 正常(0)
-        SeedComputedSummary(ctx, "WO003", e => { e.FlowStatus = 3; e.SemiPlanWeight = 100m; e.SemiOrderWeight = 100m; });
-        // WO004：关注=工单完成(1) + 荒管未购 100 → 疑问
-        SeedComputedSummary(ctx, "WO004", e => { e.ScheduleStage = 1; e.SemiPlanWeight = 100m; });
+        SeedComputedSummary(ctx, "WO002", e => { e.FlowStatus = 0; e.ScheduleStage = 2; e.UnpurchasedWeight = 50m; });
+        // WO003：流转=超量(3) 但无待投料（未购量 0）→ 正常(0)
+        SeedComputedSummary(ctx, "WO003", e => { e.FlowStatus = 3; });
+        // WO004：关注=工单完成(1) + 未购量 100 → 疑问
+        SeedComputedSummary(ctx, "WO004", e => { e.ScheduleStage = 1; e.UnpurchasedWeight = 100m; });
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -608,7 +587,7 @@ public class WorkOrderExecutionServiceTests : TestBase
     public void UnpurchasedWeight筛选排序_SQL可翻译()
     {
         // 回归：G3UnpurchasedWeightExpr（排序）与 ApplyComputedFilters 的 unpurchasedweight（筛选）必须 SQL 可翻译。
-        // 三档逐档用内联三元做 Max(0, 缺口)（禁用 Math.Max —— EF Core 无法翻译），组合查询必须能翻译（ToQueryString 编译表达式，不连库）。
+        // 2026-12-30 起两者直读落库列 UnpurchasedWeight（不再现算三档 Max0，故 SQL 无 CASE）。
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseSqlServer("Server=.;Database=__TranslationCheck;Trusted_Connection=True;TrustServerCertificate=True;")
             .Options;
@@ -633,7 +612,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         var ordered = filtered.OrderBy(unpurchasedExpr);
         var sql = ordered.ToQueryString();
         sql.Should().NotBeNullOrWhiteSpace();
-        sql.Should().Contain("CASE");
+        sql.Should().Contain("UnpurchasedWeight");
     }
 
     // ==================== 订单阶段 / 订单工单分布（2026-12-07） ====================
@@ -714,52 +693,13 @@ public class WorkOrderExecutionServiceTests : TestBase
     }
 
     [Fact]
-    public void UnpurchasedWeight_口径为三档Max0计划减已下单_不门控()
+    public void UnpurchasedWeight_为落库列_DTO直取()
     {
-        // (1) 圆棒穿孔：Max(0, 穿孔计划量 − 穿孔委外量)
-        // (2) 荒管采购：Max(0, 荒管计划量 − 荒管采购量)
-        // (3) 成品采购：Max(0, 成品计划量 − 成品采购量)
-        // 2026-11-09 统一「不门控」：小缺口如实计入，超量档计 0；未购量 = 三档之和
-        // 三档均有缺口：穿孔 100-60=40、荒管 200-100=100、成品 300-200=100 ⇒ 240
-        new WorkOrderExecutionSummaryDto
-        {
-            PiercingPlanWeight = 100m, PiercingSubOutWeight = 60m,
-            SemiPlanWeight = 200m, SemiOrderWeight = 100m,
-            FinishPlanWeight = 300m, FinishOrderWeight = 200m
-        }.UnpurchasedWeight.Should().Be(240m);
-
-        // 小缺口（原门控会归零）：2 + 2 + 2 ⇒ 6
-        new WorkOrderExecutionSummaryDto
-        {
-            PiercingPlanWeight = 100m, PiercingSubOutWeight = 98m,
-            SemiPlanWeight = 100m, SemiOrderWeight = 98m,
-            FinishPlanWeight = 100m, FinishOrderWeight = 98m
-        }.UnpurchasedWeight.Should().Be(6m);
-
-        // 缺口恰 = 100×3%（原门控边界不计）：⇒ 3
-        new WorkOrderExecutionSummaryDto
-        { PiercingPlanWeight = 100m, PiercingSubOutWeight = 97m }.UnpurchasedWeight.Should().Be(3m);
-
-        // 超量下单不下负：成品 100-120=-20 → 0，穿孔 4 + 荒管 2 ⇒ 6
-        new WorkOrderExecutionSummaryDto
-        {
-            PiercingPlanWeight = 100m, PiercingSubOutWeight = 96m,
-            SemiPlanWeight = 100m, SemiOrderWeight = 98m,
-            FinishPlanWeight = 100m, FinishOrderWeight = 120m
-        }.UnpurchasedWeight.Should().Be(6m);
-
-        // 计划为空（未编制用料计划）：三档计划 0 ⇒ 全归零（超采/超委外不算未购）
-        new WorkOrderExecutionSummaryDto
-        { PiercingSubOutWeight = 100m, SemiOrderWeight = 100m, FinishOrderWeight = 100m }
-            .UnpurchasedWeight.Should().Be(0m);
-
-        // 2026-09-17 回归（D26Z2159001-X03-01）：荒管计划 104025 / 已采购 101200 → 缺口 2825，不门控后仍计入
-        new WorkOrderExecutionSummaryDto
-        { SemiPlanWeight = 104025m, SemiOrderWeight = 101200m }.UnpurchasedWeight.Should().Be(2825m);
-
-        // 原门控会归零的小缺口：150 → 不门控后如实计入
-        new WorkOrderExecutionSummaryDto
-        { SemiPlanWeight = 10000m, SemiOrderWeight = 9850m }.UnpurchasedWeight.Should().Be(150m);
+        // 2026-12-30 起未购量由 WorkOrderExecutionService.FillEstimateBaseColumns
+        // 按三档实购基数反算并落库，DTO 不再由三档「计划−已下单」现算（新口径见 MaterialPlanEstimateHelperTests）。
+        var dto = new WorkOrderExecutionSummaryDto { UnpurchasedWeight = 240m };
+        dto.UnpurchasedWeight.Should().Be(240m);
+        dto.PendingInputTotalWeight.Should().Be(240m);
     }
 
 
@@ -768,20 +708,20 @@ public class WorkOrderExecutionServiceTests : TestBase
     {
         // 新口径（2026-11-14）：用投料核查 0=「-」正常 / 1=「疑问」
         // 疑问 = 总量-待投料 > 0 且（工单流转状态=满足(2)/超量(3) 或 工单关注=工单完成(1)）
-        // 总量-待投料 = 未购量(三档 Max(0,计划−下单)) + 已购未到 + 到料未出库 + 到料出库未开卡 + 其它投料库料未开卡
+        // 总量-待投料 = 未购量(落库列) + 已购未到 + 到料未出库 + 到料出库未开卡 + 其它投料库料未开卡
 
         // 1) 待投料>0 的三个触发分支
-        AssertConsistency(new WorkOrderExecutionSummaryDto { FlowStatus = 2, SemiPlanWeight = 100m, SemiOrderWeight = 50m }, 1); // 流转=满足
-        AssertConsistency(new WorkOrderExecutionSummaryDto { FlowStatus = 3, SemiPlanWeight = 100m }, 1);                     // 流转=超量
-        AssertConsistency(new WorkOrderExecutionSummaryDto { ScheduleStage = 1, SemiPlanWeight = 100m }, 1);                  // 关注=工单完成
+        AssertConsistency(new WorkOrderExecutionSummaryDto { FlowStatus = 2, UnpurchasedWeight = 50m }, 1); // 流转=满足
+        AssertConsistency(new WorkOrderExecutionSummaryDto { FlowStatus = 3, UnpurchasedWeight = 100m }, 1); // 流转=超量
+        AssertConsistency(new WorkOrderExecutionSummaryDto { ScheduleStage = 1, UnpurchasedWeight = 100m }, 1); // 关注=工单完成
 
         // 2) 待投料>0 但状态既不满足/超量也不完成 → 正常
-        AssertConsistency(new WorkOrderExecutionSummaryDto { FlowStatus = 1, ScheduleStage = 3, SemiPlanWeight = 100m }, 0); // 部分/生产执行
-        AssertConsistency(new WorkOrderExecutionSummaryDto { FlowStatus = 0, ScheduleStage = 2, SemiPlanWeight = 100m }, 0); // 未投料/原料锁定
+        AssertConsistency(new WorkOrderExecutionSummaryDto { FlowStatus = 1, ScheduleStage = 3, UnpurchasedWeight = 100m }, 0); // 部分/生产执行
+        AssertConsistency(new WorkOrderExecutionSummaryDto { FlowStatus = 0, ScheduleStage = 2, UnpurchasedWeight = 100m }, 0); // 未投料/原料锁定
 
         // 3) 待投料=0 → 无论状态均正常
-        AssertConsistency(new WorkOrderExecutionSummaryDto { FlowStatus = 2, SemiPlanWeight = 100m, SemiOrderWeight = 100m }, 0);
-        AssertConsistency(new WorkOrderExecutionSummaryDto { ScheduleStage = 1, SemiPlanWeight = 50m, SemiOrderWeight = 80m }, 0); // 超量下单缺口为负
+        AssertConsistency(new WorkOrderExecutionSummaryDto { FlowStatus = 2 }, 0);
+        AssertConsistency(new WorkOrderExecutionSummaryDto { ScheduleStage = 1 }, 0);
         AssertConsistency(new WorkOrderExecutionSummaryDto { FlowStatus = 3 }, 0); // 双零
 
         // 4) 待投料其余四种构成同样计入
@@ -798,14 +738,14 @@ public class WorkOrderExecutionServiceTests : TestBase
         // DTO 的 PendingInputTotalWeight 由落库列组合，表达式须逐项展开同一公式（表达式树不支持模式匹配与 Math.Max）。
         var cases = new[]
         {
-            new WorkOrderExecutionSummary { FlowStatus = 2, SemiPlanWeight = 100m, SemiOrderWeight = 40m },
-            new WorkOrderExecutionSummary { FlowStatus = 3, SemiPlanWeight = 100m },
+            new WorkOrderExecutionSummary { FlowStatus = 2, UnpurchasedWeight = 60m },
+            new WorkOrderExecutionSummary { FlowStatus = 3, UnpurchasedWeight = 100m },
             new WorkOrderExecutionSummary { ScheduleStage = 1, SemiPendingWeight = 12m },
             new WorkOrderExecutionSummary { FlowStatus = 2, SemiPendingOutWeight = 12m },
             new WorkOrderExecutionSummary { FlowStatus = 2, SemiOutSelfUnopenedWeight = 12m },
             new WorkOrderExecutionSummary { FlowStatus = 2, InventoryOutUnopenedWeight = 12m },
-            new WorkOrderExecutionSummary { FlowStatus = 1, ScheduleStage = 3, SemiPlanWeight = 100m },
-            new WorkOrderExecutionSummary { FlowStatus = 2, SemiPlanWeight = 100m, SemiOrderWeight = 120m },
+            new WorkOrderExecutionSummary { FlowStatus = 1, ScheduleStage = 3, UnpurchasedWeight = 100m },
+            new WorkOrderExecutionSummary { FlowStatus = 2 },
         };
         var expr = BuildPlanInputConsistencyExprValue().Compile();
         foreach (var e in cases)
@@ -814,6 +754,7 @@ public class WorkOrderExecutionServiceTests : TestBase
             {
                 FlowStatus = e.FlowStatus,
                 ScheduleStage = e.ScheduleStage,
+                UnpurchasedWeight = e.UnpurchasedWeight,
                 PiercingPlanWeight = e.PiercingPlanWeight, PiercingSubOutWeight = e.PiercingSubOutWeight,
                 SemiPlanWeight = e.SemiPlanWeight, SemiOrderWeight = e.SemiOrderWeight,
                 FinishPlanWeight = e.FinishPlanWeight, FinishOrderWeight = e.FinishOrderWeight,
@@ -2081,7 +2022,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         ctx.WorkOrders.AddRange(wo1, wo2);
         await ctx.SaveChangesAsync();
 
-        // 为工单创建用料计划（满足率从计划数据实时计算，不再依赖 WorkOrder 字段）
+        // 为工单创建用料计划（计划用料成品比从计划数据实时计算，不再依赖 WorkOrder 字段）
         // WO001 Fixed TotalQuantity=100 → 80%: RequiredPieces=40 × InputMultiple=2 = 80
         ctx.PurchaseSemiPlans.Add(new PurchaseSemiPlan
         {
@@ -3203,7 +3144,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         s.ProductionFlowProperty.Should().Be(ProductionFlowKeys.Skip);
     }
 
-    // ==================== G8 库料使用（入方视角：仅统计来源入库批不属于本工单的部分） ====================
+    // ==================== G8 库料使用（入方视角：按采购关联排除来源入库批属于本工单的部分） ====================
 
     [Fact]
     public async Task RefreshAllAsync_G8库料使用_入方口径_来源批归属本工单不计入()
@@ -3213,8 +3154,15 @@ public class WorkOrderExecutionServiceTests : TestBase
         var warehouse = await SeedWarehouseAsync(ctx, "原料仓库");
         var so = new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" };
         ctx.SalesOrders.Add(so);
-        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A"));
+        var wo1 = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A");
+        ctx.WorkOrders.Add(wo1);
         ctx.WorkOrders.Add(CreateWorkOrder("WO002", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A"));
+        // WO001 有用料计划（本例保留计划数据，但排除判定按采购关联、与是否有计划无关）
+        ctx.PurchaseSemiPlans.Add(new PurchaseSemiPlan
+        {
+            WorkOrderId = wo1.Id, PlanDate = DateTime.Today, RequiredPieces = 100, RequiredWeight = 2500m,
+            InputMultiple = 1, PlantGrade = "304", RawMaterialSpec = "219*8", RequiredDate = DateTime.Today
+        });
         await ctx.SaveChangesAsync();
 
         // 入库批 CK001 归属 WO001
@@ -3272,7 +3220,14 @@ public class WorkOrderExecutionServiceTests : TestBase
         await SeedCustomerAsync(ctx, "测试客户");
         var warehouse = await SeedWarehouseAsync(ctx, "原料仓库");
         ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A"));
+        var wo1 = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A");
+        ctx.WorkOrders.Add(wo1);
+        // WO001 有用料计划（排除判定按采购关联、与是否有计划无关）
+        ctx.PurchaseSemiPlans.Add(new PurchaseSemiPlan
+        {
+            WorkOrderId = wo1.Id, PlanDate = DateTime.Today, RequiredPieces = 100, RequiredWeight = 2500m,
+            InputMultiple = 1, PlantGrade = "304", RawMaterialSpec = "219*8", RequiredDate = DateTime.Today
+        });
         await ctx.SaveChangesAsync();
 
         var ib = AddInbound("CK001", "WO001", warehouse, 100, 2500m);
@@ -3291,6 +3246,54 @@ public class WorkOrderExecutionServiceTests : TestBase
         s1.InventoryOutSelfUsedWeight.Should().Be(0m);
         // 出库日期仍参与截止到料日
         s1.CutoffArrivalDate.Should().Be(DateTime.Today);
+    }
+
+    [Fact]
+    public async Task RefreshAllAsync_G8库料使用_按采购关联_无计划工单自有批出库不计入库料使用()
+    {
+        using var ctx = CreateDbContext();
+        await SeedCustomerAsync(ctx, "测试客户");
+        var warehouse = await SeedWarehouseAsync(ctx, "原料仓库");
+        ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
+        var wo1 = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", totalQty: 50, totalWeight: 1000m);
+        ctx.WorkOrders.Add(wo1);
+        await ctx.SaveChangesAsync();
+
+        // 无用料计划的工单：自有采购批 CK001（入库批工单号 = WO001，采购关联）出库不计库料使用
+        var ib = AddInbound("CK001", "WO001", warehouse, 100, 2500m);
+        ctx.InventoryBatches.Add(ib);
+        await ctx.SaveChangesAsync();
+
+        // o1 已开卡 650、o2 未开卡 400，均记 WO001
+        var o1 = AddProductionPick(ib, "CK001", "WO001", 10, 650m);
+        var o2 = AddProductionPick(ib, "CK001", "WO001", 20, 400m);
+        ctx.Set<OutboundRecord>().AddRange(o1, o2);
+        await ctx.SaveChangesAsync();
+
+        // inputQty = 0：本用例只验证 U 项与状态，不产生批次产出（F = 0）
+        var b1 = CreateSatisfiedBatch("B001", "WO001", "SO001", BatchStatus.InProgress, inputQty: 0);
+        b1.InputType = BatchInputType.Warehouse;
+        ctx.ProductionBatches.Add(b1);
+        await ctx.SaveChangesAsync();
+        ctx.Set<ProductionBatchInventory>().Add(new ProductionBatchInventory
+        {
+            ProductionBatchId = b1.Id, SourceType = BatchInputType.Warehouse,
+            InventoryBatchId = ib.Id, OutboundRecordId = o1.Id, InputQuantity = 10, InputWeight = 650m
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.RefreshAllAsync();
+
+        var s1 = await ctx.Set<WorkOrderExecutionSummary>().SingleAsync(s => s.WorkOrderNo == "WO001");
+        // 按采购关联合并：自有批不计「库料使用」（无论是否有用料计划）
+        s1.InventoryOutSelfUsedWeight.Should().Be(0m);
+        s1.InventoryOutUnopenedWeight.Should().Be(0m);
+        // 无采购基数且无用料计划 → 未购料成品比 = 0 → 估算投料总比 0 → 未计划(0)
+        s1.EstimatedInputStatus.Should().Be(0);
+        var dto = (await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20, SortBy = "WorkOrderNo" }))
+            .Items.Single(x => x.WorkOrderNo == "WO001");
+        dto.EstimatedInputRatio.Should().Be(0m);
     }
 
     [Fact]
@@ -4051,6 +4054,12 @@ public class WorkOrderExecutionServiceTests : TestBase
         ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
         var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", totalQty: 100, totalWeight: 2500m);
         ctx.WorkOrders.Add(wo);
+        // 有用料计划：本用例只验证 E（委外制成比）单值化，隔离无计划工单的 U 项（详见 U 项计划感知用例）
+        ctx.PurchaseSemiPlans.Add(new PurchaseSemiPlan
+        {
+            WorkOrderId = wo.Id, PlanDate = DateTime.Today, RequiredPieces = 100, RequiredWeight = 2500m,
+            InputMultiple = 1, PlantGrade = "304", RawMaterialSpec = "219*8", RequiredDate = DateTime.Today
+        });
 
         // 生产侧委外单（目标规格 ≠ 发出规格），已完成：计划目标 60 支，实际回收 60 支
         ctx.SubcontractFinishedOrders.Add(new SubcontractFinishedOrder
@@ -4671,9 +4680,10 @@ public class WorkOrderExecutionServiceTests : TestBase
     {
         var dto = new WorkOrderExecutionSummaryDto
         {
-            // 计划 / 已购（三档缺口 500/500/500）
+            // 计划 / 已购（三档缺口 500/500/500）；未购量 2026-12-30 起为落库列，直接给值
             PiercingPlanWeight = 1000m, SemiPlanWeight = 2000m, FinishPlanWeight = 3000m,
             PiercingSubOutWeight = 500m, SemiOrderWeight = 1500m, FinishOrderWeight = 2500m,
+            UnpurchasedWeight = 1500m,
             // 到料 / 未到
             PiercingSubInWeight = 50m, SemiInWeight = 80m, FinishInWeight = 150m,
             PiercingSubPendingWeight = 10m, SemiPendingWeight = 20m, FinishPendingWeight = 50m,
@@ -4738,8 +4748,8 @@ public class WorkOrderExecutionServiceTests : TestBase
         dto.SemiPendingPurchaseWeight.Should().Be(50m);       // 50kg 低于 3%(60)/200kg 门槛，明细列仍如实显示
         dto.FinishPendingPurchaseWeight.Should().Be(500m);
 
-        // 对照：汇总列 UnpurchasedWeight 与三列同口径（2026-11-09 统一不门控）⇒ 400 + 50 + 500
-        dto.UnpurchasedWeight.Should().Be(950m);
+        // 注：汇总列 UnpurchasedWeight 自 2026-12-30 起改为落库列（按三档实购基数反算），
+        // 与上方三列（现算的 Max0 计划减已下单）不再同口径，此处不断言其与三列之和相等。
 
         // 超量下单：计划 500，已下单 800 → 待购计 0（不下负）
         var over = new WorkOrderExecutionSummaryDto
@@ -4754,11 +4764,11 @@ public class WorkOrderExecutionServiceTests : TestBase
     }
 
     /// <summary>
-    /// 2026-11-09：待货/待回收只统计「未到料(Open)/部分(Partial)」且未强制完成的单，
-    /// 与物料管理上下文（在购 / 圆钢在穿孔）同口径；已完成/超量/强制完成不再挂账。
+    /// 2026-12-30（V30 实购量）：待货改残差口径 —— Max(0, 档实购量 − 档到货量)，
+    /// 不再按单据状态门控（强制完成/已完成/超量均并入实购量与到货量后整体相减）。
     /// </summary>
     [Fact]
-    public async Task RefreshAllAsync_G5荒管待货_仅计未到料与部分到货且未强制完成()
+    public async Task RefreshAllAsync_G5荒管待货_按实购量减到货量残差口径()
     {
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
@@ -4774,7 +4784,7 @@ public class WorkOrderExecutionServiceTests : TestBase
             RequiredWeight = 1000m, RequiredDate = DateTime.Today.AddDays(7)
         });
 
-        // 四张荒管采购单：Open/Partial 计待货；强制完成、超量到货 不挂账
+        // 四张荒管采购单（Open/Partial/强制完成/超量到货各一张）
         ctx.PurchaseOrders.AddRange(
             NewTestPurchaseOrder("CG001", PurchaseOrderStatus.Open, 300m, 100m, forceCompleted: false),
             NewTestPurchaseOrder("CG002", PurchaseOrderStatus.Partial, 400m, 300m, forceCompleted: false),
@@ -4786,16 +4796,16 @@ public class WorkOrderExecutionServiceTests : TestBase
         await svc.RefreshAllAsync();
 
         var s = await ctx.Set<WorkOrderExecutionSummary>().SingleAsync(x => x.WorkOrderNo == "WO001");
-        // 采购量按实收计（2026-11-10）：强制完成单 CG003 取实收 0，其余 Open300+Partial400+Over200 = 900
+        // 实购量按实收计（2026-11-10）：强制完成单 CG003 取实收 0，其余 Open300+Partial400+Over200 = 900
         s.SemiOrderWeight.Should().Be(900m);
         // 到货量仍全额统计（与来源单同步口径无关，取各单实收之和）
         s.SemiInWeight.Should().Be(650m);
-        // 待货 = Open(300−100) + Partial(400−300) = 300；强制完成单不再挂账（旧口径整体相减 = 750）
-        s.SemiPendingWeight.Should().Be(300m);
+        // 待货 = Max(0, 实购量 900 − 到货量 650) = 250（2026-12-30 改残差口径；旧口径按单据状态门控 = 300）
+        s.SemiPendingWeight.Should().Be(250m);
     }
 
     [Fact]
-    public async Task RefreshAllAsync_G4穿孔待回收_仅计未收回与部分收回且未强制完成()
+    public async Task RefreshAllAsync_G4穿孔待回收_按实购量减回收量残差口径()
     {
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
@@ -4828,7 +4838,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         ctx.SubcontractOrders.Add(scOrder);
         await ctx.SaveChangesAsync();
 
-        // 四个圆棒子项：Sent/PartialReturned 计待回收；强制完成、超量回收 不挂账
+        // 四个圆棒子项（Sent/PartialReturned/强制完成/超量回收各一条）
         ctx.SubcontractReturnItems.AddRange(
             NewTestReturnItem(scOrder.Id, 1, 300m, 100m, SubcontractOrderStatus.Sent, forceCompleted: false),
             NewTestReturnItem(scOrder.Id, 2, 400m, 300m, SubcontractOrderStatus.PartialReturned, forceCompleted: false),
@@ -4845,8 +4855,8 @@ public class WorkOrderExecutionServiceTests : TestBase
         s.PiercingSubOutWeight.Should().Be(900m);
         // 回收量仍全额统计（取各子项实回收之和）
         s.PiercingSubInWeight.Should().Be(650m);
-        // 待回收 = Sent(300−100) + PartialReturned(400−300) = 300；强制完成子项 500 不再挂账（旧口径整体相减 = 750）
-        s.PiercingSubPendingWeight.Should().Be(300m);
+        // 待回收 = Max(0, 实购量 900 − 回收量 650) = 250（2026-12-30 改残差口径；旧口径按单据状态门控 = 300）
+        s.PiercingSubPendingWeight.Should().Be(250m);
     }
 
     private static PurchaseOrder NewTestPurchaseOrder(string orderNo, PurchaseOrderStatus status,

@@ -106,7 +106,7 @@ public class WorkOrderListSummary : BaseEntity
     /// <summary>最新计划日期</summary>
     public DateTime? LatestPlanDate { get; set; }
 
-    /// <summary>工单满足率(%)</summary>
+    /// <summary>计划用料成品比(%)：总可产成品量 ÷ 工单合同成品需求（2026-12-30 起）</summary>
     public decimal MaterialPlanRate { get; set; }
 
     /// <summary>工单用料计划状态(0=未计划,1=部分,2=满足,3=超量)</summary>
@@ -143,7 +143,7 @@ public class WorkOrderListSummary : BaseEntity
     /// <summary>理论截止投料日：交货日期 - 本工单最大工艺周期 - 产能工量。仅含需要产能的用料计划时计算</summary>
     public DateTime? TheoreticalCutoffDate { get; set; }
 
-    /// <summary>用料占比文本：如"穿105% 荒160% 成20% 库40% 改30%"</summary>
+    /// <summary>用料占比文本：如"穿105% 荒160% 成20%"（成品侧口径，与计划用料成品比同基数）</summary>
     public string? MaterialPlanProportion { get; set; }
 
     /// <summary>最新要求到货日：各计划中 RequiredDate/PlanDate 的最晚值</summary>

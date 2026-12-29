@@ -4149,6 +4149,9 @@ namespace MES.Data.Migrations
                     b.Property<decimal>("Weight")
                         .HasColumnType("decimal(18,3)");
 
+                    b.Property<decimal?>("YieldRate")
+                        .HasColumnType("decimal(5,2)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("OrderNo")
@@ -4567,10 +4570,6 @@ namespace MES.Data.Migrations
                         .HasColumnType("nvarchar(20)")
                         .HasDefaultValue("Sent");
 
-                    b.Property<string>("ProcessStatusRemark")
-                        .HasMaxLength(500)
-                        .HasColumnType("nvarchar(500)");
-
                     b.Property<decimal?>("ProcessTotalAmount")
                         .HasColumnType("decimal(18,2)");
 
@@ -4617,6 +4616,9 @@ namespace MES.Data.Migrations
 
                     b.Property<DateTimeOffset>("UpdatedTime")
                         .HasColumnType("datetimeoffset");
+
+                    b.Property<decimal?>("YieldRate")
+                        .HasColumnType("decimal(5,2)");
 
                     b.HasKey("Id");
 
@@ -10535,6 +10537,9 @@ namespace MES.Data.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<decimal?>("ActualMaterialPlanRate")
+                        .HasColumnType("decimal(8,2)");
+
                     b.Property<string>("AdjustmentRemark")
                         .HasColumnType("nvarchar(max)");
 
@@ -10631,6 +10636,17 @@ namespace MES.Data.Migrations
 
                     b.Property<int?>("FinalInspectionDefectQty")
                         .HasColumnType("int");
+
+                    b.Property<decimal?>("FinishActualMaterialPlanRate")
+                        .HasColumnType("decimal(8,2)");
+
+                    b.Property<int?>("FinishActualOrderQuantity")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("FinishActualOrderWeight")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(18,3)")
+                        .HasDefaultValue(0m);
 
                     b.Property<int>("FinishInStatus")
                         .ValueGeneratedOnAdd()
@@ -10873,6 +10889,17 @@ namespace MES.Data.Migrations
                         .HasColumnType("int")
                         .HasDefaultValue(0);
 
+                    b.Property<decimal?>("PiercingActualMaterialPlanRate")
+                        .HasColumnType("decimal(8,2)");
+
+                    b.Property<int?>("PiercingActualOrderQuantity")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("PiercingActualOrderWeight")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(18,3)")
+                        .HasDefaultValue(0m);
+
                     b.Property<decimal>("PiercingNonPickOutWeight")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("decimal(18,3)")
@@ -10983,6 +11010,11 @@ namespace MES.Data.Migrations
                         .HasColumnType("decimal(7,2)")
                         .HasDefaultValue(0m);
 
+                    b.Property<decimal>("PurchasedPendingMaterialPlanRate")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(8,2)")
+                        .HasDefaultValue(0m);
+
                     b.Property<string>("RawMaterialLockRemark")
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
@@ -11006,6 +11038,17 @@ namespace MES.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
                         .HasDefaultValue(0);
+
+                    b.Property<decimal?>("SemiActualMaterialPlanRate")
+                        .HasColumnType("decimal(8,2)");
+
+                    b.Property<int?>("SemiActualOrderQuantity")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("SemiActualOrderWeight")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(18,3)")
+                        .HasDefaultValue(0m);
 
                     b.Property<int>("SemiInStatus")
                         .ValueGeneratedOnAdd()
@@ -11208,6 +11251,16 @@ namespace MES.Data.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("TotalWeight")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(18,3)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<decimal>("UnpurchasedMaterialPlanRate")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(8,2)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<decimal>("UnpurchasedWeight")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("decimal(18,3)")
                         .HasDefaultValue(0m);

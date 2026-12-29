@@ -21,8 +21,11 @@
     [Parameter] public string DutyKey { get; set; } = ReportDutyKeys.LabInspection;
 
     // 同一会话内按职责缓存「职责候选 + 全员启用员工」（列表页一页可能渲染多个本组件，避免重复请求；
-    // 员工档案变更后刷新页面即可重新加载）
+    // 员工档案新增/修改/删除后由员工管理页调用 ClearCache 即时失效，无需刷新页面）
     private static readonly ConcurrentDictionary<string, (List<string> Candidates, List<string> All)> Cache = new();
+
+    /// <summary>员工档案变更后清空会话内候选缓存，下次打开下拉重新加载</summary>
+    public static void ClearCache() => Cache.Clear();
 
     private (List<string> Candidates, List<string> All)? _loaded;
 

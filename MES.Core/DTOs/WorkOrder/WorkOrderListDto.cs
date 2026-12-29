@@ -228,11 +228,11 @@ public class WorkOrderListDto
     /// <summary>计划料-已至被挪用（kg）= 三档挪用其它未开卡 + 三档挪用其它已开卡量之和（前端按负数显示）</summary>
     public decimal? DivertedPlanWeight { get; set; }
 
-    /// <summary>总用料满足率（%）= 工单满足率 + 计划外投料率 − 被挪用投料率，钳制 [0, 999]</summary>
+    /// <summary>估算投料总比（%）= 工单流转比(F) + 订单成品免检转入(S) + 未投料计划内折算率(R) + 未投料计划外折算率(U) + 委外制成比(E)，钳制 [0, 999]（公式唯一出口见 MaterialPlanEstimateHelper.ComputeEstimatedInputRatio）</summary>
     public decimal? EstimatedInputRatio { get; set; }
 
     /// <summary>
-    /// 总用料状态（int 4 档：0=未计划 1=部分 2=满足 3=超量），中文显示走 DisplayHelper.GetMaterialPlanStatusText。
+    /// 估算用料状态（int 4 档：0=未计划 1=部分 2=满足 3=超量），中文显示走 DisplayHelper.GetMaterialPlanStatusText。
     /// ⚠️ 与上方 MaterialPlanStatus（用料计划状态）是不同字段：此为「估算」后状态，来自 WorkOrderExecutionSummary.EstimatedInputStatus
     /// </summary>
     public int? EstimatedInputStatus { get; set; }
@@ -307,7 +307,7 @@ public class WorkOrderListDto
     public MaterialPlanStatus MaterialPlanStatus { get; set; }
 
     /// <summary>
-    /// 工单满足率(%)
+    /// 计划用料成品比(%)：总可产成品量 ÷ 工单合同成品需求（2026-12-30 起；定尺按支数×投料倍率、非定尺按重量×成材率，正品率只在反算原料需求时除一次）
     /// </summary>
     public decimal MaterialPlanRate { get; set; }
 
@@ -397,44 +397,6 @@ public class WorkOrderListDto
 
     /// <summary>成-成品采购到料重量(kg)</summary>
     public decimal? FinishInWeight { get; set; }
-
-    /// <summary>
-    /// 获取各类占比文本（如 "穿30% 荒20% 成10%"）
-    /// 定尺按支数，非定尺/范围尺按重量
-    /// </summary>
-    public string? PlanProportionText
-    {
-        get
-        {
-            var isFixed = LengthStatus.IsFixedFamily();
-            var parts = new List<string>();
-
-            if (isFixed)
-            {
-                var totalQty = TotalQuantity;
-                if (totalQty <= 0) return null;
-                if (PiercingPlanTotalPieces > 0)
-                    parts.Add($"穿{PiercingPlanTotalPieces.Value / (decimal)totalQty * 100:F0}%");
-                if (SemiPlanTotalPieces > 0)
-                    parts.Add($"荒{SemiPlanTotalPieces.Value / (decimal)totalQty * 100:F0}%");
-                if (FinishedPlanTotalPieces > 0)
-                    parts.Add($"成{FinishedPlanTotalPieces.Value / (decimal)totalQty * 100:F0}%");
-            }
-            else
-            {
-                var totalWt = TotalWeight;
-                if (totalWt <= 0) return null;
-                if (PiercingPlanTotalWeight > 0)
-                    parts.Add($"穿{PiercingPlanTotalWeight.Value / totalWt * 100:F0}%");
-                if (SemiPlanTotalWeight > 0)
-                    parts.Add($"荒{SemiPlanTotalWeight.Value / totalWt * 100:F0}%");
-                if (FinishedPlanTotalWeight > 0)
-                    parts.Add($"成{FinishedPlanTotalWeight.Value / totalWt * 100:F0}%");
-            }
-
-            return parts.Any() ? string.Join(" ", parts) : null;
-        }
-    }
 
     /// <summary>
     /// 分类到料文本（如 "成1200 荒1500"，整数 kg、空格分隔、顺序同占比列：穿/荒/成），

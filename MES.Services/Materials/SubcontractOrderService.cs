@@ -412,7 +412,7 @@ public class SubcontractOrderService : ISubcontractOrderService
                 RequiredQuantity = r.RequiredQuantity,
                 RequiredWeight = r.RequiredWeight,
                 InputMultiple = r.InputMultiple,
-                ProcessStatusRemark = r.ProcessStatusRemark,
+                YieldRate = r.YieldRate,
                 Remark = r.Remark,
                 PricingUnit = r.PricingUnit,
                 ProcessUnitPrice = r.ProcessUnitPrice,
@@ -443,10 +443,53 @@ public class SubcontractOrderService : ISubcontractOrderService
         return dto;
     }
 
+    /// <summary>
+    /// 加工要求明细「用料成品比」相关字段必填校验：按来源工单长度状态判定 ——
+    /// 定尺族「投料制成倍」必填（&gt; 0）；非定尺族「成材率(%)」必填（&gt; 0）。
+    /// 无来源工单 / 工单不存在 → 不校验（成品比显示「-」）。
+    /// </summary>
+    private async Task ValidateMaterialPlanFieldsAsync(
+        IReadOnlyList<(string? SourceWorkOrderNo, int? InputMultiple, decimal? YieldRate)> rows)
+    {
+        var woNos = rows
+            .Where(r => !string.IsNullOrWhiteSpace(r.SourceWorkOrderNo))
+            .Select(r => r.SourceWorkOrderNo!.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (woNos.Count == 0) return;
+
+        var wos = await _context.WorkOrders.AsNoTracking()
+            .Where(w => woNos.Contains(w.WorkOrderNo))
+            .Select(w => new { w.WorkOrderNo, w.LengthStatus })
+            .ToListAsync();
+        var map = new Dictionary<string, LengthStatus>(StringComparer.OrdinalIgnoreCase);
+        foreach (var w in wos) map[w.WorkOrderNo.Trim()] = w.LengthStatus;
+
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var row = rows[i];
+            if (string.IsNullOrWhiteSpace(row.SourceWorkOrderNo)) continue;
+            if (!map.TryGetValue(row.SourceWorkOrderNo.Trim(), out var lengthStatus)) continue;
+
+            if (lengthStatus.IsFixedFamily())
+            {
+                if (!row.InputMultiple.HasValue || row.InputMultiple.Value <= 0)
+                    throw new BusinessException($"第{i + 1}条明细：来源工单为定尺族，「投料制成倍」必填且须大于 0");
+            }
+            else if (!row.YieldRate.HasValue || row.YieldRate.Value <= 0)
+            {
+                throw new BusinessException($"第{i + 1}条明细：来源工单为非定尺族，「成材率(%)」必填且须大于 0");
+            }
+        }
+    }
+
     public async Task<SubcontractOrderDto> CreateAsync(CreateSubcontractOrderRequest request)
     {
         if (request.ReturnItems == null || request.ReturnItems.Count == 0)
             throw new BusinessException("至少需要一条委外明细要求");
+
+        await ValidateMaterialPlanFieldsAsync(
+            request.ReturnItems.Select(r => (r.SourceWorkOrderNo, r.InputMultiple, r.YieldRate)).ToList());
 
         // Serializable事务：防止并发读取到相同maxSeq导致唯一键冲突
         SubcontractOrder entity = null!;
@@ -492,7 +535,7 @@ public class SubcontractOrderService : ISubcontractOrderService
                         RequiredQuantity = item.RequiredQuantity,
                         RequiredWeight = item.RequiredWeight,
                         InputMultiple = item.InputMultiple,
-                        ProcessStatusRemark = item.ProcessStatusRemark,
+                        YieldRate = item.YieldRate,
                         Remark = item.Remark,
                         PricingUnit = pricingUnit,
                         ProcessUnitPrice = unitPrice,
@@ -529,7 +572,7 @@ public class SubcontractOrderService : ISubcontractOrderService
             RequiredQuantity = r.RequiredQuantity,
             RequiredWeight = r.RequiredWeight,
             InputMultiple = r.InputMultiple,
-            ProcessStatusRemark = r.ProcessStatusRemark,
+            YieldRate = r.YieldRate,
             Remark = r.Remark,
             PricingUnit = r.PricingUnit,
             ProcessUnitPrice = r.ProcessUnitPrice,
@@ -621,7 +664,7 @@ public class SubcontractOrderService : ISubcontractOrderService
                     RequiredQuantity = item.RequiredQuantity,
                     RequiredWeight = item.RequiredWeight,
                     InputMultiple = item.InputMultiple,
-                    ProcessStatusRemark = item.ProcessStatusRemark,
+                    YieldRate = item.YieldRate,
                     Remark = item.Remark,
                     PricingUnit = pricingUnit,
                     ProcessUnitPrice = unitPrice,
@@ -651,6 +694,9 @@ public class SubcontractOrderService : ISubcontractOrderService
             else
                 ForceCompleteAllReturnItems(entity);
         }
+
+        await ValidateMaterialPlanFieldsAsync(
+            entity.ReturnItems.Select(r => (r.SourceWorkOrderNo, r.InputMultiple, r.YieldRate)).ToList());
 
         await _context.SaveChangesAsync();
 
@@ -692,7 +738,8 @@ public class SubcontractOrderService : ISubcontractOrderService
             UnitWeight = r.UnitWeight,
             RequiredQuantity = r.RequiredQuantity,
             RequiredWeight = r.RequiredWeight,
-            ProcessStatusRemark = r.ProcessStatusRemark,
+            InputMultiple = r.InputMultiple,
+            YieldRate = r.YieldRate,
             Remark = r.Remark,
             PricingUnit = r.PricingUnit,
             ProcessUnitPrice = r.ProcessUnitPrice,
@@ -2165,7 +2212,8 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
                     UnitWeight = r.UnitWeight,
                     RequiredQuantity = r.RequiredQuantity,
                     RequiredWeight = r.RequiredWeight,
-                    ProcessStatusRemark = r.ProcessStatusRemark,
+                    InputMultiple = r.InputMultiple,
+                    YieldRate = r.YieldRate,
                     Remark = r.Remark,
                     PricingUnit = r.PricingUnit,
                     ProcessUnitPrice = r.ProcessUnitPrice,

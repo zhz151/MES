@@ -15,7 +15,7 @@ namespace MES.Core.Constants;
 ///   · <see cref="ExecutePlanPlanOrderedPending"/> 计划料已购未至（穿孔委外待回收 + 荒管采购未到货）；
 ///   · <see cref="ExecutePlanPlanArrivedPendingOut"/> 计划料已至在库（穿孔/荒管到料未出库）；
 ///   · <see cref="ExecutePlanPlanOutSelfUnopened"/> 计划料已出库未开卡（本工单）；
-///   · <see cref="ExecutePlanUnplanned"/> 非计划料（库料未开卡）。
+///   · <see cref="ExecutePlanUnplanned"/> 非计划料（库料未开卡 + 库料本工单使用）。
 /// · **成购（外购成品）块拆 4 行**（2026-12 用户决策，对齐原料侧四档流转：
 ///   未购 → 已购未至 → 已至在库 → 已出库未开卡；**仅统计执行用料档**工单）：
 ///   · <see cref="ExecutePlanFinishUnpurchased"/> 未购（成品计划 − 成品已采购，3%+200kg 门控）；
@@ -46,7 +46,7 @@ public static class RawMaterialLockMatrixRows
     /// <summary>执行用料 · 计划料已出库未开卡（本工单）</summary>
     public const string ExecutePlanPlanOutSelfUnopened = "ExecutePlan_PlanOutSelfUnopened";
 
-    /// <summary>执行用料 · 非计划料（库料未开卡）</summary>
+    /// <summary>执行用料 · 非计划料（库料未开卡 + 库料本工单使用）</summary>
     public const string ExecutePlanUnplanned = "ExecutePlan_Unplanned";
 
     // ===== 成购（外购成品）块四阶段行键（2026-12 用户决策：对齐原料侧四档流转）=====

@@ -348,6 +348,7 @@ public partial class AppDbContext
             // Group 2
             entity.Property(e => e.MaterialPlanStatus).IsRequired().HasDefaultValue(0);
             entity.Property(e => e.MaterialPlanRate).HasColumnType("decimal(7,2)").HasDefaultValue(0m);
+            entity.Property(e => e.ActualMaterialPlanRate).HasColumnType("decimal(8,2)");
             entity.Property(e => e.ProductionPlanRate).HasColumnType("decimal(7,2)").HasDefaultValue(0m);
             entity.Property(e => e.PurchasePlanRate).HasColumnType("decimal(7,2)").HasDefaultValue(0m);
             entity.Property(e => e.ProcessCycle).IsRequired().HasDefaultValue(0);
@@ -357,6 +358,8 @@ public partial class AppDbContext
             entity.Property(e => e.PiercingPlanWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
             entity.Property(e => e.PiercingSubOutWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
             entity.Property(e => e.PiercingSubStatus).IsRequired().HasDefaultValue(0);
+            entity.Property(e => e.PiercingActualOrderWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
+            entity.Property(e => e.PiercingActualMaterialPlanRate).HasColumnType("decimal(8,2)");
             entity.Property(e => e.PiercingSubInWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
             entity.Property(e => e.PiercingSubPendingWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
             entity.Property(e => e.PiercingReturnStatus).IsRequired().HasDefaultValue(0);
@@ -374,6 +377,8 @@ public partial class AppDbContext
             entity.Property(e => e.SemiPlanWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
             entity.Property(e => e.SemiOrderWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
             entity.Property(e => e.SemiOrderStatus).IsRequired().HasDefaultValue(0);
+            entity.Property(e => e.SemiActualOrderWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
+            entity.Property(e => e.SemiActualMaterialPlanRate).HasColumnType("decimal(8,2)");
             entity.Property(e => e.SemiInWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
             entity.Property(e => e.SemiPendingWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
             entity.Property(e => e.SemiInStatus).IsRequired().HasDefaultValue(0);
@@ -391,6 +396,8 @@ public partial class AppDbContext
             entity.Property(e => e.FinishPlanWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
             entity.Property(e => e.FinishOrderWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
             entity.Property(e => e.FinishOrderStatus).IsRequired().HasDefaultValue(0);
+            entity.Property(e => e.FinishActualOrderWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
+            entity.Property(e => e.FinishActualMaterialPlanRate).HasColumnType("decimal(8,2)");
             entity.Property(e => e.FinishInWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
             entity.Property(e => e.FinishPendingWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
             entity.Property(e => e.FinishInStatus).IsRequired().HasDefaultValue(0);
@@ -410,6 +417,11 @@ public partial class AppDbContext
 
             // Group 7（新）: 批号拆分投料
             entity.Property(e => e.SplitInputWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
+
+            // G4 估算用料基数（2026-12-30）：三档实购支数走 EF 约定 int? NULL；未购量/两率列落库
+            entity.Property(e => e.UnpurchasedWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
+            entity.Property(e => e.UnpurchasedMaterialPlanRate).HasColumnType("decimal(8,2)").HasDefaultValue(0m);
+            entity.Property(e => e.PurchasedPendingMaterialPlanRate).HasColumnType("decimal(8,2)").HasDefaultValue(0m);
 
             // Group 3
             entity.Property(e => e.InputStartDate).HasColumnType("date");

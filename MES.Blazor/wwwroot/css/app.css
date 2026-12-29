@@ -2166,3 +2166,28 @@ th.col-header-consistency,
 #workorder-generate-table tr:hover .editable-col-cell {
     background-color: #FFF8E1 !important;
 }
+
+/* ══════════════════════════════════════════════════════════════
+   一级菜单分组配色（2026-12-29）：AppMenu.Root 各根节点 Accent 指定颜色，
+   MainLayout 用 .menu-accent 包裹层 + 内联 --menu-accent 变量传入。
+   文字色 + 左侧色条：色条用 inset box-shadow 画（不占位、不挪动文字）。
+   ⚠️ 只用 > 直接子选择器命中根节点自身的标题/叶子，不波及展开后的子菜单。
+   ⚠️ 改本段须同步抬 index.html 的 css/app.css?v=（nginx /css/ immutable 一年）。
+   ══════════════════════════════════════════════════════════════ */
+.menu-accent > .mud-nav-group > .mud-nav-link,
+.menu-accent > .mud-nav-item > .mud-nav-link,
+.menu-accent > .mud-nav-link {
+    box-shadow: inset 4px 0 0 0 var(--menu-accent);
+}
+
+.menu-accent > .mud-nav-group > .mud-nav-link .mud-nav-link-text,
+.menu-accent > .mud-nav-item > .mud-nav-link .mud-nav-link-text,
+.menu-accent > .mud-nav-link .mud-nav-link-text {
+    color: var(--menu-accent) !important;
+    font-weight: 600;
+}
+
+.menu-accent > .mud-nav-group > .mud-nav-link .mud-nav-link-expand-icon {
+    color: var(--menu-accent);
+    fill: var(--menu-accent);
+}

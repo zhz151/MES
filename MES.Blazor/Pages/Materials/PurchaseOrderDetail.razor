@@ -114,6 +114,7 @@
     private string _requiredDateText = "";
     private string _quantityStr = "";
     private string _inputMultipleStr = "";
+    private string _yieldRateStr = "";
     private string _unitWeightStr = "";
     private string _weightStr = "";
     private string _unitPriceStr = "";
@@ -138,6 +139,7 @@
         public decimal? SourceUnitWeight { get; set; }
         public int? SourceQuantity { get; set; }
         public int? SourceInputMultiple { get; set; }
+        public decimal? SourceYieldRate { get; set; }
         public decimal SourceWeight { get; set; }
         public DateTime SourceRequiredDate { get; set; }
         public decimal? SourceUnitPrice { get; set; }
@@ -180,8 +182,10 @@
             new() { Key = "specification", Width = "60", Label = "规格", Visible = true },
             new() { Key = "unitweight", Width = "60", Label = "单支重量", Visible = true },
             new() { Key = "quantity", Width = "60", Label = "采购支数", Visible = true },
-            new() { Key = "inputmultiple", Width = "60", Label = "投料制成倍", Visible = true },
             new() { Key = "weight", Width = "60", Label = "采购重量", Visible = true },
+            new() { Key = "inputmultiple", Width = "60", Label = "投料制成倍", Visible = true },
+            new() { Key = "yieldrate", Width = "60", Label = "成材率(%)", Visible = true },
+            new() { Key = "materialplanrate", Width = "60", Label = "用料成品比", Visible = true },
             new() { Key = "requireddate", Width = "60", Label = "要求到货日", Visible = true },
             new() { Key = "pricingunit", Width = "60", Label = "计价单位", Visible = true },
             new() { Key = "unitprice", Width = "60", Label = "单价", Visible = true },
@@ -214,7 +218,8 @@
     }
 
     // ========== 列偏好持久化 ==========
-    private const string ColumnPrefsKey = "purchase_order_detail_v3";
+    // v4：采购重量后插入 投料制成倍/成材率/用料成品比，列顺序变更
+    private const string ColumnPrefsKey = "purchase_order_detail_v4";
 
     private async Task LoadColumnPrefs()
     {
@@ -284,6 +289,7 @@
             SourceUnitWeight = _order.UnitWeight,
             SourceQuantity = _order.Quantity,
             SourceInputMultiple = _order.InputMultiple,
+            SourceYieldRate = _order.YieldRate,
             SourceWeight = _order.Weight,
             SourceRequiredDate = _order.RequiredDate,
             SourceUnitPrice = _order.UnitPrice,
@@ -295,6 +301,7 @@
         _unitWeightStr = _order.UnitWeight?.ToString("G29") ?? "";
         _quantityStr = _order.Quantity?.ToString() ?? "";
         _inputMultipleStr = _order.InputMultiple?.ToString() ?? "";
+        _yieldRateStr = _order.YieldRate?.ToString("G29") ?? "";
         _weightStr = _order.Weight.ToString("G29");
         _pricingUnit = _order.PricingUnit ?? PricingUnit.PerKg;
         _unitPriceStr = _order.UnitPrice?.ToString("G29") ?? "";
@@ -302,6 +309,19 @@
 
     // ========== 编辑模式 ==========
     private void EnterEditMode() { _isEditMode = true; }
+
+    /// <summary>编辑态实时的用料成品比(%)（用当前输入值 + 工单快照字段实时计算）</summary>
+    private decimal? ComputeEditMaterialPlanRate()
+    {
+        if (_order == null) return null;
+        decimal? pieces = int.TryParse(_quantityStr, out var q) ? q : null;
+        decimal? weight = decimal.TryParse(_weightStr, out var w) ? w : null;
+        int? inputMultiple = int.TryParse(_inputMultipleStr, out var im) ? im : null;
+        decimal? yieldRate = decimal.TryParse(_yieldRateStr, out var yr) ? yr : null;
+        return PurchasePlanRatioHelper.ComputeMaterialPlanRate(
+            pieces, weight, inputMultiple, yieldRate,
+            _order.WoLengthStatus, _order.WoTotalQuantity, _order.WoTotalWeight);
+    }
 
     private Task CancelEdit()
     {
@@ -325,6 +345,22 @@
             errors.Add("采购支数必须为大于等于0的整数");
         if (!decimal.TryParse(_weightStr, out var wgt) || wgt <= 0)
             errors.Add("采购重量必须大于0");
+
+        // 用料计划必填校验（按来源工单长度状态：有工单才校验）
+        int? editInputMultiple = int.TryParse(_inputMultipleStr, out var imVal) ? imVal : null;
+        decimal? editYieldRate = decimal.TryParse(_yieldRateStr, out var yrVal) ? yrVal : null;
+        if (_order != null && _order.WoLengthStatus.HasValue)
+        {
+            if (_order.WoLengthStatus.Value.IsFixedFamily())
+            {
+                if (!editInputMultiple.HasValue || editInputMultiple.Value <= 0)
+                    errors.Add("定尺族工单「投料制成倍」必填且须大于0");
+            }
+            else if (!editYieldRate.HasValue || editYieldRate.Value <= 0)
+            {
+                errors.Add("非定尺族工单「成材率(%)」必填且须大于0");
+            }
+        }
         if (errors.Any()) { Snackbar.Add(string.Join("；", errors), Severity.Warning); return; }
 
         _isSubmitting = true; StateHasChanged();
@@ -332,7 +368,8 @@
         {
             _editOrder.SourceQuantity = qty;
             _editOrder.SourceWeight = wgt;
-            _editOrder.SourceInputMultiple = int.TryParse(_inputMultipleStr, out var im) ? im : null;
+            _editOrder.SourceInputMultiple = editInputMultiple;
+            _editOrder.SourceYieldRate = editYieldRate;
             _editOrder.SourceUnitWeight = decimal.TryParse(_unitWeightStr, out var uw) ? uw : null;
             _editOrder.SourceUnitPrice = decimal.TryParse(_unitPriceStr, out var up) ? up : null;
 
@@ -345,6 +382,7 @@
                 UnitWeight = _editOrder.SourceUnitWeight,
                 Quantity = _editOrder.SourceQuantity,
                 InputMultiple = _editOrder.SourceInputMultiple,
+                YieldRate = _editOrder.SourceYieldRate,
                 Weight = _editOrder.SourceWeight,
                 RequiredDate = requiredDate,
                 PricingUnit = _pricingUnit,
@@ -590,6 +628,30 @@
                     builder.CloseComponent();
                 }
                 else { builder.AddContent(0, item.Weight.ToString("G29")); }
+                break;
+            case "yieldrate":
+                if (_isEditMode)
+                {
+                    builder.OpenComponent<MudTextField<string>>(0);
+                    builder.AddAttribute(1, "Value", _yieldRateStr);
+                    builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<string>(this, v => _yieldRateStr = v));
+                    builder.AddAttribute(3, "Dense", true);
+                    builder.AddAttribute(4, "Variant", Variant.Outlined);
+                    builder.AddAttribute(5, "Size", Size.Small);
+                    builder.CloseComponent();
+                }
+                else { builder.AddContent(0, item.YieldRate?.ToString("G29") ?? "-"); }
+                break;
+            case "materialplanrate":
+                if (_isEditMode)
+                {
+                    var editRate = ComputeEditMaterialPlanRate();
+                    builder.AddContent(0, editRate.HasValue ? $"{editRate.Value:0}%" : "-");
+                }
+                else
+                {
+                    builder.AddContent(0, item.MaterialPlanRate.HasValue ? $"{item.MaterialPlanRate.Value:0}%" : "-");
+                }
                 break;
             case "requireddate":
                 if (_isEditMode)

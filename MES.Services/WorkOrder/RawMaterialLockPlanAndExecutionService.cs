@@ -194,7 +194,7 @@ public class RawMaterialLockPlanAndExecutionService : IRawMaterialLockPlanAndExe
                     contributed |= AccumulateStage(matrix, RawMaterialLockMatrixRows.ExecutePlanPlanOutSelfUnopened, urgencyKey,
                         MaterialPlanExecutionExpressions.RawOutSelfUnopenedWeightFunc(e));
                     contributed |= AccumulateStage(matrix, RawMaterialLockMatrixRows.ExecutePlanUnplanned, urgencyKey,
-                        MaterialPlanExecutionExpressions.InventoryUnopenedWeightFunc(e));
+                        MaterialPlanExecutionExpressions.ExecutePlanUnplannedWeightFunc(e));
                 }
             }
 
@@ -261,7 +261,7 @@ public class RawMaterialLockPlanAndExecutionService : IRawMaterialLockPlanAndExe
     /// - 成购格（<paramref name="purchaseOnly"/> = true）：成品采购计划量 &gt; 0（含单一成品采购），
     ///   按 4 阶段过滤——未购 / 已购未至 / 已至在库 / 已出库未开卡 = 对应成品量 &gt; 0。
     /// - 行键归一：5 阶段伪键 / 成购 4 阶段伪键经 <c>ToRemarkKey</c> 归到所属档备注。
-    /// 字段来源：工单标识与基础数据取执行读模型（与矩阵同源），用料计划侧（满足率/用料态/占比/理论截止投料日）取用料计划总览读模型。
+    /// 字段来源：工单标识与基础数据取执行读模型（与矩阵同源），用料计划侧（计划用料成品比/用料态/占比/理论截止投料日）取用料计划总览读模型。
     /// 原料未至的四个分解量（未购量 / 在途量 / 成品未购量 / 成品在途量）+ 执行 5 阶段量 + 成品 4 阶段量由**同一批表达式/助手**算出，与矩阵格逐格一致。
     /// </summary>
     public async Task<List<PendingMaterialOrderDto>> GetPendingOrderDetailsAsync(string remarkKey, string urgencyKey, bool purchaseOnly)
@@ -326,7 +326,7 @@ public class RawMaterialLockPlanAndExecutionService : IRawMaterialLockPlanAndExe
                 : isStage2 ? MaterialPlanExecutionExpressions.RawOrderedPendingWeightFunc(r.e)
                 : isStage3 ? MaterialPlanExecutionExpressions.RawArrivedPendingOutWeightFunc(r.e)
                 : isStage4 ? MaterialPlanExecutionExpressions.RawOutSelfUnopenedWeightFunc(r.e)
-                : isStage5 ? MaterialPlanExecutionExpressions.InventoryUnopenedWeightFunc(r.e)
+                : isStage5 ? MaterialPlanExecutionExpressions.ExecutePlanUnplannedWeightFunc(r.e)
                 : 0m;
 
             // 成购（外购成品）4 阶段量（与矩阵格同源表达式）

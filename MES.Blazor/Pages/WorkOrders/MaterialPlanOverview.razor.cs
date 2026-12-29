@@ -852,7 +852,7 @@ public partial class MaterialPlanOverview
         "LatestPlanDate" => item.LatestPlanDate?.ToString("yyyy-MM-dd"),
         "MaterialPlanStatus" => DisplayHelper.GetMaterialPlanStatusText(item.MaterialPlanStatus),
         "MaterialPlanRate" => $"{item.MaterialPlanRate:F1}%",
-        "PlanProportion" => string.IsNullOrEmpty(item.PlanProportionText) ? "-" : item.PlanProportionText,
+        "PlanProportion" => string.IsNullOrEmpty(item.MaterialPlanProportion) ? "-" : item.MaterialPlanProportion,
         "MaxStandardCycle" => item.MaxStandardCycle > 0 ? $"{item.MaxStandardCycle}天" : "-",
         "LatestRequiredDate" => item.LatestRequiredDate?.ToString("yyyy-MM-dd"),
         "CapacityWorkDays" => item.CapacityWorkDays.HasValue ? $"{item.CapacityWorkDays}天" : "-",
@@ -1217,12 +1217,12 @@ public partial class MaterialPlanOverview
                 AddRatioCell(builder, wo.MaterialPlanRate);
                 break;
             case "PlanProportion":
-                if (!string.IsNullOrEmpty(wo.PlanProportionText))
+                if (!string.IsNullOrEmpty(wo.MaterialPlanProportion))
                 {
                     builder.OpenComponent<MudText>(0);
                     builder.AddAttribute(1, "Class", "text-wrap mp-proportion");
                     builder.AddAttribute(2, "Style", "max-width:180px;");
-                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, wo.PlanProportionText)));
+                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, wo.MaterialPlanProportion)));
                     builder.CloseComponent();
                 }
                 else
