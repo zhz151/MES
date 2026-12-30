@@ -312,19 +312,6 @@ public class RepairOrderService : IRepairOrderService
         return await ToDtoAsync(entity);
     }
 
-    public async Task<List<RepairOrderListDto>> CreateBatchAsync(List<CreateRepairOrderRequest> requests)
-    {
-        if (requests.Count == 0) return new List<RepairOrderListDto>();
-
-        var results = new List<RepairOrderListDto>();
-        foreach (var request in requests)
-        {
-            var dto = await CreateAsync(request);
-            results.Add(dto);
-        }
-        return results;
-    }
-
     public async Task<RepairOrderListDto> UpdateAsync(int id, UpdateRepairOrderRequest request)
     {
         var entity = await _context.RepairOrders

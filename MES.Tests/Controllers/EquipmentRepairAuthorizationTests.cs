@@ -14,7 +14,7 @@ namespace MES.Tests.Controllers;
 /// 设备维修按同一口径拆分为：
 /// - 扫码链端点（保持仅需登录）：新建、按设备查待修单、开始/完成维修、报修照片查看/上传/删除；
 /// - 设备管理域内端点（Equipment 三档）：列表/详情/筛选/打印/维修提醒汇总 = EquipmentView，
-///   批量新建/编辑 = EquipmentEdit，删除 = EquipmentDelete。
+///   编辑 = EquipmentEdit，删除 = EquipmentDelete。
 /// 页面侧：/repair-execute 仅需登录；/repair-orders = EquipmentView；/repair-orders/create = EquipmentEdit。
 ///
 /// ⚠️ 同时守住「别顺手放宽」：设备台账 `GET api/equipment/all` 仍属「设备管理」页职责，
@@ -64,7 +64,6 @@ public class EquipmentRepairAuthorizationTests
     [InlineData(nameof(RepairOrderController.GetFilterContexts), Roles.Policies.EquipmentView)]
     [InlineData(nameof(RepairOrderController.PrintBatchFile), Roles.Policies.EquipmentView)]
     [InlineData(nameof(RepairOrderController.GetOpenRepairSummary), Roles.Policies.EquipmentView)]
-    [InlineData(nameof(RepairOrderController.CreateBatch), Roles.Policies.EquipmentEdit)]
     [InlineData(nameof(RepairOrderController.Update), Roles.Policies.EquipmentEdit)]
     [InlineData(nameof(RepairOrderController.Delete), Roles.Policies.EquipmentDelete)]
     public void 域内端点_按Equipment三档控制(string methodName, string expectedRoles)

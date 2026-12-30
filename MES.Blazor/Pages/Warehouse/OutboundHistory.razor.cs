@@ -911,7 +911,7 @@ public partial class OutboundHistory
     private static string GetOutboundTypeText(OutboundType type) => DisplayHelper.GetOutboundTypeText(type);
     private static string GetOutboundTypeText(string type) => DisplayHelper.GetOutboundTypeText(type);
 
-    private void GoBack() => Navigation.NavigateTo(!string.IsNullOrEmpty(Code) ? $"/warehouse/{Code.ToLowerInvariant()}" : "/warehouse");
+    private void GoBack() => Navigation.NavigateTo($"/warehouse/{Code!.ToLowerInvariant()}");
 
     // ========== 持久化 ==========
 

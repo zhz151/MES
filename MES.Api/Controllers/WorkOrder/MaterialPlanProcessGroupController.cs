@@ -34,19 +34,4 @@ public class MaterialPlanProcessGroupController : ControllerBase
         var result = await _service.GetByPlanAsync(planType, planId);
         return Ok(ApiResponse<List<MaterialPlanProcessGroupDto>>.Ok(result, "查询成功"));
     }
-
-    /// <summary>
-    /// 保存用料计划生产模式（全量替换）
-    /// </summary>
-    [HttpPost("{planId}/save")]
-    [Authorize(Roles = Roles.Policies.WorkOrderEdit)]
-    public async Task<ActionResult<ApiResponse<bool>>> Save(
-        int planType, int planId, [FromBody] List<SavePlanProcessGroupItem> items)
-    {
-        if (!ModelState.IsValid)
-            return BadRequest(ApiResponse<object>.Fail("请求参数无效"));
-
-        await _service.SaveAsync(planType, planId, items);
-        return Ok(ApiResponse<bool>.Ok(true, "保存成功"));
-    }
 }

@@ -226,14 +226,4 @@ public class StandardRegisterControllerTests : ControllerTestBase
         Assert.True(response.Data);
     }
 
-    [Fact]
-    public async Task CleanupOrphanedItems_ReturnsOk()
-    {
-        _serviceMock.Setup(x => x.CleanupOrphanedItemsAsync()).ReturnsAsync(3);
-
-        var result = await _controller.CleanupOrphanedItems();
-
-        var (_, response) = AssertOk<ApiResponse<int>>(result);
-        Assert.Equal(3, response.Data);
-    }
 }

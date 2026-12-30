@@ -235,18 +235,6 @@ public class WorkOrderController : ControllerBase
         return Ok(ApiResponse<List<WorkOrderListItemDto>>.Ok(result, "查询成功"));
     }
 
-    [HttpPut("{id}/status")]
-    [Authorize(Roles = Roles.Policies.WorkOrderEdit)]
-    public async Task<ActionResult<ApiResponse<UpdateWorkOrderStatusResponseDto>>> UpdateStatus(
-        int id, [FromBody] UpdateWorkOrderStatusRequest request)
-    {
-        if (!ModelState.IsValid)
-            return BadRequest(ApiResponse<UpdateWorkOrderStatusResponseDto>.Fail("请求参数无效"));
-
-        var result = await _workOrderService.UpdateStatusAsync(id, request);
-        return Ok(ApiResponse<UpdateWorkOrderStatusResponseDto>.Ok(result, "更新成功"));
-    }
-
     [HttpDelete("{id}")]
     [Authorize(Roles = Roles.Policies.WorkOrderDelete)]
     public async Task<ActionResult<ApiResponse>> Delete(int id)
@@ -304,14 +292,6 @@ public class WorkOrderController : ControllerBase
         return Ok(ApiResponse<Dictionary<string, List<string>>>.Ok(result));
     }
 
-    [HttpGet("list-all")]
-    [Authorize(Roles = Roles.Policies.WorkOrderView)]
-    public async Task<ActionResult<ApiResponse<List<WorkOrderListDto>>>> GetAllList()
-    {
-        var result = await _workOrderService.GetAllListAsync();
-        return Ok(ApiResponse<List<WorkOrderListDto>>.Ok(result, "查询成功"));
-    }
-
     #endregion
 
     #region 操作日志
@@ -325,22 +305,6 @@ public class WorkOrderController : ControllerBase
     {
         var result = await _operationLogService.GetLogsAsync("WorkOrder", id);
         return Ok(ApiResponse<List<OperationLogDto>>.Ok(result, "查询成功"));
-    }
-
-    #endregion
-
-    #region 工单-订单关系
-
-    [HttpGet("order-relation/{salesOrderNo}")]
-    [Authorize(Roles = Roles.Policies.WorkOrderView)]
-    public async Task<ActionResult<ApiResponse<OrderWorkOrderRelationDto>>> GetOrderWorkOrderRelation(
-        string salesOrderNo)
-    {
-        if (string.IsNullOrWhiteSpace(salesOrderNo))
-            return BadRequest(ApiResponse<OrderWorkOrderRelationDto>.Fail("订单号不能为空"));
-
-        var result = await _workOrderService.GetOrderWorkOrderRelationAsync(salesOrderNo);
-        return Ok(ApiResponse<OrderWorkOrderRelationDto>.Ok(result, "查询成功"));
     }
 
     #endregion

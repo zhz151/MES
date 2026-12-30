@@ -241,27 +241,4 @@ public class StandardRegisterServiceTests : TestBase
         (await svc.DeleteItemAsync(99999)).Should().BeFalse();
     }
 
-    [Fact]
-    public async Task CleanupOrphanedItemsAsync_清理孤儿与重复序号()
-    {
-        var ctx = CreateDbContext();
-        var reg = await SeedStandardAsync(ctx, "GB/T 14976", "不锈钢无缝钢管");
-        // 保留：合法唯一项
-        await SeedItemAsync(ctx, reg.Id, 20, "合法项");
-        // 待清理：StandardRegisterId=0
-        await SeedItemAsync(ctx, 0, 1);
-        // 待清理：引用的标准号不存在
-        await SeedItemAsync(ctx, 99999, 1);
-        // 待清理：同 (register, seqNo) 重复（保留 Id 最小者）
-        var dupA = await SeedItemAsync(ctx, reg.Id, 10, "重复-A");
-        await SeedItemAsync(ctx, reg.Id, 10, "重复-B");
-        var svc = CreateService(ctx);
-
-        var removed = await svc.CleanupOrphanedItemsAsync();
-
-        removed.Should().Be(3);
-        var remaining = await ctx.StandardRegisterItems.ToListAsync();
-        remaining.Should().HaveCount(2);
-        remaining.Select(i => i.InspectionItem).Should().BeEquivalentTo("合法项", "重复-A");
-    }
 }

@@ -1,4 +1,4 @@
-@page "/workorders/{WorkOrderId:int}/material-plan"
+@page "/material-plan-overview/{WorkOrderId:int}/material-plan"
 @using MES.Blazor.Helpers
 @inject MaterialPlanService MaterialPlanService
 @inject WorkOrderService WorkOrderService
@@ -293,12 +293,12 @@
                     </MudText>
                     <MudButton Variant="Variant.Outlined" Color="Color.Default" Size="Size.Small" Class="mr-2"
                                StartIcon="@Icons.Material.Filled.Inventory2"
-                               OnClick="@(() => Navigation.NavigateTo($"/workorders/{WorkOrderId}/inventory-plan/create"))">
+                               OnClick="@(() => Navigation.NavigateTo($"/material-plan-overview/{WorkOrderId}/inventory-plan/create"))">
                         可用库存查询
                     </MudButton>
                     <MudButton Variant="Variant.Outlined" Color="Color.Default" Size="Size.Small"
                                StartIcon="@Icons.Material.Filled.Construction"
-                               OnClick="@(() => Navigation.NavigateTo($"/workorders/{WorkOrderId}/rework-plan/create"))">
+                               OnClick="@(() => Navigation.NavigateTo($"/material-plan-overview/{WorkOrderId}/rework-plan/create"))">
                         库料改制查询
                     </MudButton>
                 </MudPaper>
@@ -619,7 +619,7 @@
 
     private void EditFinishPlan(int planId)
     {
-        Navigation.NavigateTo($"/workorders/{WorkOrderId}/finish-plan/edit/{planId}");
+        Navigation.NavigateTo($"/material-plan-overview/{WorkOrderId}/finish-plan/edit/{planId}");
     }
 
     private async Task PrintFinishedPlan(int planId)
@@ -691,7 +691,7 @@
 
     private void EditPiercingPlan(int id)
     {
-        Navigation.NavigateTo($"/workorders/{WorkOrderId}/piercing-plan/edit/{id}");
+        Navigation.NavigateTo($"/material-plan-overview/{WorkOrderId}/piercing-plan/edit/{id}");
     }
 
     // ===== 计划用料成品比（与后端 PlanRateCalculator 同口径）=====
@@ -733,12 +733,12 @@
     {
         var path = tabType switch
         {
-            1 => $"/workorders/{WorkOrderId}/material-plan/create",
-            2 => $"/workorders/{WorkOrderId}/finish-plan/create",
-            3 => $"/workorders/{WorkOrderId}/inventory-plan/create",
-            4 => $"/workorders/{WorkOrderId}/rework-plan/create",
-            5 => $"/workorders/{WorkOrderId}/piercing-plan/create",
-            _ => $"/workorders/{WorkOrderId}/material-plan/create"
+            1 => $"/material-plan-overview/{WorkOrderId}/material-plan/create",
+            2 => $"/material-plan-overview/{WorkOrderId}/finish-plan/create",
+            3 => $"/material-plan-overview/{WorkOrderId}/inventory-plan/create",
+            4 => $"/material-plan-overview/{WorkOrderId}/rework-plan/create",
+            5 => $"/material-plan-overview/{WorkOrderId}/piercing-plan/create",
+            _ => $"/material-plan-overview/{WorkOrderId}/material-plan/create"
         };
         Navigation.NavigateTo(path);
     }
@@ -747,14 +747,14 @@
     {
         if (!hasPrevWorkOrder || currentWorkOrderIndex <= 0) return;
         var prevId = siblingWorkOrders[currentWorkOrderIndex - 1].Id;
-        Navigation.NavigateTo($"/workorders/{prevId}/material-plan");
+        Navigation.NavigateTo($"/material-plan-overview/{prevId}/material-plan");
     }
 
     private void NavigateToNext()
     {
         if (!hasNextWorkOrder || currentWorkOrderIndex < 0) return;
         var nextId = siblingWorkOrders[currentWorkOrderIndex + 1].Id;
-        Navigation.NavigateTo($"/workorders/{nextId}/material-plan");
+        Navigation.NavigateTo($"/material-plan-overview/{nextId}/material-plan");
     }
 
     private void GoBack() => Navigation.NavigateTo("/material-plan-overview");
@@ -779,6 +779,6 @@
 
     private void EditSemiPlan(int planId)
     {
-        Navigation.NavigateTo($"/workorders/{WorkOrderId}/material-plan/edit/{planId}");
+        Navigation.NavigateTo($"/material-plan-overview/{WorkOrderId}/material-plan/edit/{planId}");
     }
 }

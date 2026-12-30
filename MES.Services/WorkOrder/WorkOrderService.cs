@@ -1291,61 +1291,6 @@ public class WorkOrderService : IWorkOrderService
 
     #region 工单管理
 
-    public async Task<List<WorkOrderListDto>> GetAllListAsync()
-    {
-        var workOrders = _context.WorkOrders.AsNoTracking();
-        var items = await _context.Set<WorkOrderListSummary>()
-            .AsNoTracking()
-            .OrderByDescending(s => s.CreatedTime)
-            .Select(s => new WorkOrderListDto
-            {
-                Id = s.WorkOrderId,
-                WorkOrderNo = s.WorkOrderNo,
-                SalesOrderNo = s.SalesOrderNo,
-                CombinedItemNos = s.CombinedItemNos ?? "",
-                SignDate = s.SignDate,
-                Salesman = s.Salesman,
-                CustomerShortName = s.CustomerShortName,
-                DeliveryDate = s.DeliveryDate,
-                DelayPenalty = s.DelayPenalty,
-                SettlementMethod = Enum.Parse<SettlementMethod>(s.SettlementMethod),
-                PlantGrade = s.PlantGrade,
-                PipeManufacturingType = Enum.Parse<PipeManufacturingType>(s.MaterialName),
-                Specification = s.Specification,
-                LengthStatus = Enum.Parse<LengthStatus>(s.LengthStatus),
-                MinLength = s.MinLength,
-                MaxLength = s.MaxLength,
-                TotalQuantity = s.TotalQuantity,
-                TotalWeight = s.TotalWeight,
-                DeliveryState = Enum.Parse<DeliveryState>(s.DeliveryState),
-                // 批七十一 三字段：读模型无列，回查源 WorkOrder（Option B：关联子查询，零迁移、恒实时）
-                DeliveryStateAppendix = workOrders.Where(w => w.Id == s.WorkOrderId).Select(w => w.DeliveryStateAppendix).FirstOrDefault(),
-                StandardGrade = workOrders.Where(w => w.Id == s.WorkOrderId).Select(w => w.StandardGrade).FirstOrDefault(),
-                WallThicknessType = workOrders.Where(w => w.Id == s.WorkOrderId).Select(w => w.WallThicknessType).FirstOrDefault(),
-                TotalItemCount = s.TotalItemCount,
-                Status = (WorkOrderStatus)s.Status,
-                CreatedTime = s.CreatedTime,
-                MaterialPlanStatus = (MaterialPlanStatus)s.MaterialPlanStatus,
-                MaterialPlanRate = s.MaterialPlanRate,
-                LatestPlanDate = s.LatestPlanDate,
-                SemiPlanTotalWeight = s.SemiPlanTotalWeight,
-                SemiPlanTotalPieces = s.SemiPlanTotalPieces,
-                FinishedPlanTotalWeight = s.FinishedPlanTotalWeight,
-                FinishedPlanTotalPieces = s.FinishedPlanTotalPieces,
-                PiercingPlanTotalWeight = s.PiercingPlanTotalWeight,
-                PiercingPlanTotalPieces = s.PiercingPlanTotalPieces,
-                MaxStandardCycle = s.MaxStandardCycle,
-                WorkOrderMaxStandardCycle = s.WorkOrderMaxStandardCycle,
-                CapacityWorkDays = s.CapacityWorkDays,
-                TheoreticalCutoffDate = s.TheoreticalCutoffDate,
-                MaterialPlanProportion = s.MaterialPlanProportion,
-                LatestRequiredDate = s.LatestRequiredDate
-            })
-            .ToListAsync();
-
-        return items;
-    }
-
     public async Task<Dictionary<string, List<string>>> GetFilterContextsAsync()
     {
         return await _cache.GetOrCreateAsync(CacheKeys.WorkOrderFilterContexts, async entry =>
@@ -2618,47 +2563,6 @@ public class WorkOrderService : IWorkOrderService
         return list;
     }
 
-    public async Task<UpdateWorkOrderStatusResponseDto> UpdateStatusAsync(int id, UpdateWorkOrderStatusRequest request)
-    {
-        var workOrder = await _context.WorkOrders
-            .FirstOrDefaultAsync(wo => wo.Id == id);
-        if (workOrder == null)
-            throw new BusinessException("工单不存在");
-        if (!CanTransitionTo(workOrder.Status, request.Status))
-            throw new BusinessException($"不允许从 {GetStatusText(workOrder.Status)} 变更为 {GetStatusText(request.Status)}");
-
-        var oldStatusText = GetStatusText(workOrder.Status);
-        workOrder.Status = request.Status;
-        _context.Entry(workOrder).Property(x => x.RowVersion).OriginalValue = request.RowVersion;
-
-        try
-        {
-            await _context.SaveChangesAsync();
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            throw new BusinessException("工单已被其他用户修改，请刷新后重试");
-        }
-
-        // 增量更新读模型 Status（只改一个字段，无需全量刷新）
-        var summaryRow = await _context.Set<WorkOrderListSummary>()
-            .FirstOrDefaultAsync(s => s.WorkOrderId == id);
-        if (summaryRow != null)
-        {
-            summaryRow.Status = (int)request.Status;
-            await _context.SaveChangesAsync();
-        }
-
-        _logger.LogInformation("更新工单状态成功: 工单号 {WorkOrderNo}, 新状态 {Status}",
-            workOrder.WorkOrderNo, request.Status);
-
-        await _operationLogService.AddLogAsync("WorkOrder", id, "变更", $"工单号={workOrder.WorkOrderNo}, 状态: {oldStatusText} → {GetStatusText(request.Status)}", workOrder.WorkOrderNo);
-
-        await TryRefreshExecutionSummaryAsync(workOrder.WorkOrderNo);
-
-        return new UpdateWorkOrderStatusResponseDto { Id = workOrder.Id, Status = workOrder.Status };
-    }
-
     public async Task DeleteAsync(int id)
     {
         var workOrder = await _context.WorkOrders.FindAsync(id);
@@ -2809,105 +2713,7 @@ public class WorkOrderService : IWorkOrderService
 
     #endregion
 
-    #region 订单工单项次追溯
-
-    public async Task<OrderWorkOrderRelationDto> GetOrderWorkOrderRelationAsync(string salesOrderNo)
-    {
-        // CROSS-MODULE: reads Order.SalesOrders + OrderItems for order-workorder traceability
-        // 1. 获取订单信息
-        var salesOrder = await _context.SalesOrders
-            .FirstOrDefaultAsync(so => so.OrderNumber == salesOrderNo);
-
-        if (salesOrder == null)
-            throw new BusinessException($"订单 {salesOrderNo} 不存在");
-
-        // 2. 获取该订单下的所有工单（状态不为已取消的工单）
-        var workOrders = await _context.WorkOrders
-            .AsNoTracking()
-            .Where(wo => wo.SalesOrderNo == salesOrderNo)
-            .OrderBy(wo => wo.WorkOrderNo)
-            .ToListAsync();
-
-        // 3. 收集所有工单包含的项次ID
-        var allOrderItemIds = new List<int>();
-        foreach (var wo in workOrders)
-        {
-            var ids = wo.OrderItemIds.Split(',', StringSplitOptions.RemoveEmptyEntries)
-                         .Select(id => int.TryParse(id, out var parsed) ? parsed : -1)
-                         .Where(id => id > 0);
-            allOrderItemIds.AddRange(ids);
-        }
-
-        // 4. 批量查询订单项次（一次性加载所有相关项次，按销售订单过滤避免不同订单Sequence冲突）
-        var orderItems = await _context.OrderItems
-            .Where(oi => oi.SalesOrderId == salesOrder.Id && allOrderItemIds.Contains(oi.Sequence))
-            .ToDictionaryAsync(oi => oi.Sequence, oi => oi);
-
-        // 5. 构建 DTO
-        var result = new OrderWorkOrderRelationDto
-        {
-            SalesOrderId = salesOrder.Id,
-            OrderNumber = salesOrder.OrderNumber,
-            SignDate = salesOrder.SignDate,
-            Salesman = salesOrder.Salesman,
-            CustomerShortName = salesOrder.CustomerShortName,
-            WorkOrders = new List<WorkOrderRelationDto>()
-        };
-
-        foreach (var wo in workOrders)
-        {
-            var itemIds = wo.OrderItemIds.Split(',', StringSplitOptions.RemoveEmptyEntries)
-                             .Select(id => int.TryParse(id, out var parsed) ? parsed : -1)
-                             .Where(id => id > 0)
-                             .ToList();
-
-            var workOrderItems = new List<OrderItemBriefDto>();
-            foreach (var itemId in itemIds)
-            {
-                if (orderItems.TryGetValue(itemId, out var item))
-                {
-                    workOrderItems.Add(new OrderItemBriefDto
-                    {
-                        Sequence = item.Sequence,
-                        StandardGrade = item.StandardGrade,
-                        Specification = item.Specification,
-                        LengthStatus = item.LengthStatus,
-                        MinLength = item.MinLength,
-                        MaxLength = item.MaxLength,
-                        Quantity = item.Quantity,
-                        Meters = item.Meters,
-                        ContractWeight = item.ContractWeight,
-                        TheoreticalWeight = item.TheoreticalWeight
-                    });
-                }
-            }
-
-            result.WorkOrders.Add(new WorkOrderRelationDto
-            {
-                WorkOrderId = wo.Id,
-                WorkOrderNo = wo.WorkOrderNo,
-                Status = wo.Status,
-                StatusText = GetStatusText(wo.Status),
-                MaterialName = wo.PipeManufacturingType.ToString(),
-                StandardGrade = workOrderItems.FirstOrDefault()?.StandardGrade ?? "",
-                PlantGrade = wo.PlantGrade,
-                Specification = wo.Specification,
-                OuterDiameterNegative = wo.OuterDiameterNegative,
-                OuterDiameterPositive = wo.OuterDiameterPositive,
-                WallThicknessNegative = wo.WallThicknessNegative,
-                WallThicknessPositive = wo.WallThicknessPositive,
-                DeliveryState = wo.DeliveryState,
-                LengthStatus = wo.LengthStatus,
-                DeliveryDate = wo.DeliveryDate,
-                TotalQuantity = wo.TotalQuantity,
-                TotalWeight = wo.TotalWeight,
-                OrderItems = workOrderItems
-            });
-        }
-
-        return result;
-    }
-
+    #region 工单打印
     public async Task<byte[]> PrintWorkOrderAsync(int id)
     {
         var entity = await _context.WorkOrders
@@ -2957,21 +2763,6 @@ public class WorkOrderService : IWorkOrderService
             autoWidth: true, alignCenter: true, headerMaxLines: 0);
         return Task.FromResult(pdfBytes);
     }
-
-    #endregion
-
-    #region 辅助方法
-
-    private static bool CanTransitionTo(WorkOrderStatus currentStatus, WorkOrderStatus targetStatus)
-    {
-        if (currentStatus == targetStatus) return true;
-        if (currentStatus == WorkOrderStatus.NotGenerated) return targetStatus == WorkOrderStatus.Confirmed;
-        if (currentStatus == WorkOrderStatus.Confirmed) return targetStatus == WorkOrderStatus.Pending;
-        if (currentStatus == WorkOrderStatus.Pending) return targetStatus == WorkOrderStatus.Confirmed;
-        return false;
-    }
-
-    private static string GetStatusText(WorkOrderStatus status) => EnumHelper.GetDisplayName(status);
 
     #endregion
 

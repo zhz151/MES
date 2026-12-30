@@ -85,36 +85,6 @@ public class RepairOrderControllerTests : ControllerTestBase
     }
 
     [Fact]
-    public async Task CreateBatch_ReturnsOk()
-    {
-        // Arrange
-        var requests = new List<CreateRepairOrderRequest> { new() { EquipmentId = 1 } };
-        var dtos = new List<RepairOrderListDto> { new() { Id = 1, EquipmentName = "设备A" } };
-        _serviceMock.Setup(x => x.CreateBatchAsync(requests)).ReturnsAsync(dtos);
-
-        // Act
-        var result = await _controller.CreateBatch(requests);
-
-        // Assert
-        var (_, response) = AssertOk<ApiResponse<List<RepairOrderListDto>>>(result);
-        Assert.Single(response.Data!);
-    }
-
-    [Fact]
-    public async Task CreateBatch_ReturnsBadRequest_WhenModelInvalid()
-    {
-        // Arrange
-        AddModelError(_controller);
-
-        // Act
-        var result = await _controller.CreateBatch(new List<CreateRepairOrderRequest>());
-
-        // Assert
-        var (_, response) = AssertBadRequest<ApiResponse<List<RepairOrderListDto>>>(result);
-        Assert.False(response.Success);
-    }
-
-    [Fact]
     public async Task Update_ReturnsOk()
     {
         // Arrange

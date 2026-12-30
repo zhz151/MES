@@ -87,33 +87,35 @@ const PAGES = [
   { name: 'ProductRequirement',   path: '/orders/1/requirements',  type: 'PARAM' },  // TODO: use real order id
 
   // ================ Quality ================
+  { name: 'PatrolSelfInspectionHub',       path: '/quality/patrol-and-self-inspection',   type: 'LIST' },
+  { name: 'PhysicalChemicalTestHub',       path: '/quality/physical-chemical-test',       type: 'LIST' },
   { name: 'Certificates',                  path: '/quality/certificates',                 type: 'LIST' },
   { name: 'CertificateCreate',             path: '/quality/certificates/create',          type: 'CREATE' },
   { name: 'CertificateDetail',             path: '/quality/certificates/1',               type: 'PARAM' },
-  { name: 'ChemicalAnalyses',              path: '/quality/chemical-analysis',            type: 'LIST' },
-  { name: 'ChemicalAnalysisCreate',        path: '/quality/chemical-analysis/create',     type: 'CREATE' },
-  { name: 'FlaringTests',                  path: '/quality/flaring-test',                 type: 'LIST' },
-  { name: 'FlaringTestCreate',             path: '/quality/flaring-test/create',          type: 'CREATE' },
-  { name: 'FlatteningTests',               path: '/quality/flattening-test',              type: 'LIST' },
-  { name: 'FlatteningTestCreate',          path: '/quality/flattening-test/create',       type: 'CREATE' },
+  { name: 'ChemicalAnalyses',              path: '/quality/physical-chemical-test/chemical-analysis',            type: 'LIST' },
+  { name: 'ChemicalAnalysisCreate',        path: '/quality/physical-chemical-test/chemical-analysis/create',     type: 'CREATE' },
+  { name: 'FlaringTests',                  path: '/quality/physical-chemical-test/flaring-test',                 type: 'LIST' },
+  { name: 'FlaringTestCreate',             path: '/quality/physical-chemical-test/flaring-test/create',          type: 'CREATE' },
+  { name: 'FlatteningTests',               path: '/quality/physical-chemical-test/flattening-test',              type: 'LIST' },
+  { name: 'FlatteningTestCreate',          path: '/quality/physical-chemical-test/flattening-test/create',       type: 'CREATE' },
   { name: 'FurnaceRegistrations',          path: '/quality/furnace',                      type: 'LIST' },
   { name: 'FurnaceRegistrationCreate',     path: '/quality/furnace/create',               type: 'CREATE' },
-  { name: 'GrainSizeTests',                path: '/quality/grain-size-test',              type: 'LIST' },
-  { name: 'GrainSizeTestCreate',           path: '/quality/grain-size-test/create',       type: 'CREATE' },
-  { name: 'HardnessTests',                 path: '/quality/hardness-test',                type: 'LIST' },
-  { name: 'HardnessTestCreate',            path: '/quality/hardness-test/create',         type: 'CREATE' },
-  { name: 'IntergranularCorrosionTests',   path: '/quality/intergranular-corrosion-test',type: 'LIST' },
-  { name: 'IntergranularCorrosionTestCreate',path: '/quality/intergranular-corrosion-test/create', type: 'CREATE' },
-  { name: 'MetallographicTests',           path: '/quality/metallographic-test',          type: 'LIST' },
-  { name: 'MetallographicTestCreate',      path: '/quality/metallographic-test/create',   type: 'CREATE' },
+  { name: 'GrainSizeTests',                path: '/quality/physical-chemical-test/grain-size-test',              type: 'LIST' },
+  { name: 'GrainSizeTestCreate',           path: '/quality/physical-chemical-test/grain-size-test/create',       type: 'CREATE' },
+  { name: 'HardnessTests',                 path: '/quality/physical-chemical-test/hardness-test',                type: 'LIST' },
+  { name: 'HardnessTestCreate',            path: '/quality/physical-chemical-test/hardness-test/create',         type: 'CREATE' },
+  { name: 'IntergranularCorrosionTests',   path: '/quality/physical-chemical-test/intergranular-corrosion-test',type: 'LIST' },
+  { name: 'IntergranularCorrosionTestCreate',path: '/quality/physical-chemical-test/intergranular-corrosion-test/create', type: 'CREATE' },
+  { name: 'MetallographicTests',           path: '/quality/physical-chemical-test/metallographic-test',          type: 'LIST' },
+  { name: 'MetallographicTestCreate',      path: '/quality/physical-chemical-test/metallographic-test/create',   type: 'CREATE' },
   { name: 'Ncrs',                          path: '/quality/ncr',                          type: 'LIST' },
   { name: 'NcrForm',                       path: '/quality/ncr/create',                   type: 'CREATE' },
-  { name: 'PittingCorrosionTests',         path: '/quality/pitting-corrosion-test',       type: 'LIST' },
-  { name: 'PittingCorrosionTestCreate',    path: '/quality/pitting-corrosion-test/create',type: 'CREATE' },
+  { name: 'PittingCorrosionTests',         path: '/quality/physical-chemical-test/pitting-corrosion-test',       type: 'LIST' },
+  { name: 'PittingCorrosionTestCreate',    path: '/quality/physical-chemical-test/pitting-corrosion-test/create',type: 'CREATE' },
   { name: 'QualityInspectionRecords',      path: '/quality/inspection-records',           type: 'LIST' },
   { name: 'QualityInspectionRecordCreate', path: '/quality/inspection-records/create',    type: 'CREATE' },
-  { name: 'TensileTests',                  path: '/quality/tensile-test',                 type: 'LIST' },
-  { name: 'TensileTestCreate',             path: '/quality/tensile-test/create',          type: 'CREATE' },
+  { name: 'TensileTests',                  path: '/quality/physical-chemical-test/tensile-test',                 type: 'LIST' },
+  { name: 'TensileTestCreate',             path: '/quality/physical-chemical-test/tensile-test/create',          type: 'CREATE' },
 
   // ================ Scheduling ================
   { name: 'BatchPlans',               path: '/batch-plans',                   type: 'LIST' },
@@ -149,28 +151,27 @@ const PAGES = [
 
   // ================ Warehouse ================
   { name: 'WarehouseInventory', path: '/warehouse',                 type: 'SPECIAL' },  // 无参=仓库导航卡（成品库/原料库/余料库/次品库），带 {Code} 才是库存表格
-  { name: 'WarehouseInbound',   path: '/warehouse/inbound',         type: 'SPECIAL' },  // 同 /warehouse 双路由导航
-  { name: 'WarehouseOutbound',  path: '/warehouse/outbound',        type: 'SPECIAL' },  // 同 /warehouse 双路由导航
-  { name: 'InboundHistory',     path: '/warehouse/inbound-history',  type: 'LIST' },
-  { name: 'OutboundHistory',    path: '/warehouse/outbound-history', type: 'LIST' },
+  { name: 'WarehouseInbound',   path: '/warehouse/raw/inbound',         type: 'SPECIAL' },
+  { name: 'WarehouseOutbound',  path: '/warehouse/raw/outbound',        type: 'SPECIAL' },
+  { name: 'InboundHistory',     path: '/warehouse/raw/inbound-history',  type: 'LIST' },
+  { name: 'OutboundHistory',    path: '/warehouse/raw/outbound-history', type: 'LIST' },
   { name: 'MonthlyStock',       path: '/warehouse/monthly-stock',  type: 'SPECIAL' },  // 报表网格页（MudGrid），非表格列表
 
   // ================ WorkOrders ================
   { name: 'WorkOrders',              path: '/workorders',                     type: 'LIST' },
   { name: 'WorkOrderExecution',      path: '/workorder-execution',           type: 'LIST' },
   { name: 'WorkOrderGenerate',       path: '/workorders/generate',           type: 'SPECIAL' },
-  { name: 'WorkOrderRelation',       path: '/workorders/relation',           type: 'PARAM' },  // 依赖导航上下文，直接访问=空态
   { name: 'OrderDemandAdjustment',   path: '/workorders-demand-adjustment',  type: 'LIST' },
   { name: 'MaterialPlanOverview',    path: '/material-plan-overview',         type: 'LIST' },
   { name: 'FixedLengthWorkOrderView',path: '/fixed-length-work-order-view',   type: 'LIST' },
   { name: 'WorkOrderDetail',         path: '/workorders/1',                   type: 'PARAM' },
-  { name: 'WorkOrderFinishPlanCreate',path: '/workorders/1/finish-plan/create',type: 'PARAM' },
-  { name: 'WorkOrderInventoryPlanCreate',path: '/workorders/1/inventory-plan/create',type: 'PARAM' },
-  { name: 'WorkOrderMaterialPlan',   path: '/workorders/1/material-plan',     type: 'PARAM' },
-  { name: 'WorkOrderMaterialPlanCreate',path: '/workorders/1/material-plan/create',type: 'PARAM' },
-  { name: 'WorkOrderPiercingPlanCreate',path: '/workorders/1/piercing-plan/create',type: 'PARAM' },
-  { name: 'WorkOrderPiercingPlanEdit',path: '/workorders/1/piercing-plan/edit/1',type: 'PARAM' },
-  { name: 'WorkOrderReworkPlanCreate',path: '/workorders/1/rework-plan/create',type: 'PARAM' },
+  { name: 'WorkOrderFinishPlanCreate',path: '/material-plan-overview/1/finish-plan/create',type: 'PARAM' },
+  { name: 'WorkOrderInventoryPlanCreate',path: '/material-plan-overview/1/inventory-plan/create',type: 'PARAM' },
+  { name: 'WorkOrderMaterialPlan',   path: '/material-plan-overview/1/material-plan',     type: 'PARAM' },
+  { name: 'WorkOrderMaterialPlanCreate',path: '/material-plan-overview/1/material-plan/create',type: 'PARAM' },
+  { name: 'WorkOrderPiercingPlanCreate',path: '/material-plan-overview/1/piercing-plan/create',type: 'PARAM' },
+  { name: 'WorkOrderPiercingPlanEdit',path: '/material-plan-overview/1/piercing-plan/edit/1',type: 'PARAM' },
+  { name: 'WorkOrderReworkPlanCreate',path: '/material-plan-overview/1/rework-plan/create',type: 'PARAM' },
 
   // ================ Reports ================
   { name: 'ReportOverview',      path: '/reports/overview',            type: 'SPECIAL' },

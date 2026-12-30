@@ -1,4 +1,4 @@
-@page "/quality/pitting-corrosion-test/create"
+@page "/quality/physical-chemical-test/pitting-corrosion-test/create"
 @implements IAsyncDisposable
 @using MES.Blazor.Helpers
 @inject PittingCorrosionTestService PittingCorrosionTestService
@@ -468,7 +468,7 @@
                     Snackbar.Add($"批量创建点腐蚀检验成功，共{result.Data.Count}条；有 {photoFailures} 张照片上传失败，可到点腐蚀检验列表补传", Severity.Warning);
                 else
                     Snackbar.Add($"批量创建点腐蚀检验成功，共{result.Data.Count}条", Severity.Success);
-                Navigation.NavigateTo("/quality/pitting-corrosion-test");
+                Navigation.NavigateTo("/quality/physical-chemical-test/pitting-corrosion-test");
             }
             else
             {
@@ -488,7 +488,7 @@
 
     private void GoBack()
     {
-        Navigation.NavigateTo("/quality/pitting-corrosion-test");
+        Navigation.NavigateTo("/quality/physical-chemical-test/pitting-corrosion-test");
     }
 
     /// <summary>打开照片暂存弹窗（照片留在本行内存中，保存成功后按返回 Id 上传）</summary>

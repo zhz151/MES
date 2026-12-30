@@ -1,4 +1,4 @@
-@page "/workorders/{WorkOrderId:int}/piercing-plan/edit/{Id:int}"
+@page "/material-plan-overview/{WorkOrderId:int}/piercing-plan/edit/{Id:int}"
 @using System.Text.Json
 @using MES.Blazor.Helpers
 @inject MaterialPlanService MaterialPlanService
@@ -935,7 +935,7 @@
 
     private void GoBack()
     {
-        Navigation.NavigateTo($"/workorders/{WorkOrderId}/material-plan");
+        Navigation.NavigateTo($"/material-plan-overview/{WorkOrderId}/material-plan");
     }
 
     // ===== 生产模式操作 =====

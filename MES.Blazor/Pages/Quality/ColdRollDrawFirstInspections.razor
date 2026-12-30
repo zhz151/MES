@@ -1,4 +1,4 @@
-@page "/quality/cold-roll-draw-first-inspection"
+@page "/quality/patrol-and-self-inspection/cold-roll-draw-first-inspection"
 @using MES.Core.Models
 @using MES.Blazor.Helpers
 @inject ColdRollDrawFirstInspectionService FirstInspectionService
@@ -20,6 +20,11 @@
                 </MudText>
             </CardHeaderContent>
             <CardHeaderActions>
+                <MudButton Variant="Variant.Text" Color="Color.Default" Size="Size.Small"
+                           StartIcon="@Icons.Material.Filled.ArrowBack"
+                           OnClick="GoBack">
+                    返回
+                </MudButton>
                 <AuthorizeView Roles="@Roles.Policies.QualityEdit">
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
                                StartIcon="@Icons.Material.Filled.Add"

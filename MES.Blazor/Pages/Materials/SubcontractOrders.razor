@@ -20,6 +20,11 @@
                 <MudText Typo="Typo.h5" Class="font-weight-bold"><MudIcon Icon="@Icons.Material.Filled.Handyman" Class="mr-2" Color="Color.Primary" />圆棒穿孔</MudText>
             </CardHeaderContent>
             <CardHeaderActions>
+                @* 2026-12-31：原三级菜单「子项查询」入口改为页头图标按钮（菜单拍平为二级叶子「圆棒穿孔」） *@
+                <MudTooltip Text="子项查询">
+                    <MudIconButton Icon="@Icons.Material.Filled.ListAlt" Size="Size.Small" Color="Color.Primary"
+                                   OnClick="NavigateToReturnItems" />
+                </MudTooltip>
                 <AuthorizeView Roles="@Roles.Policies.MaterialEdit">
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="NavigateToCreate">新建圆棒穿孔</MudButton>
                 </AuthorizeView>

@@ -186,7 +186,7 @@ public partial class EntrustedProcessingCreate
             else
             {
                 Snackbar.Add(result.Message ?? "加载对外加工单失败", Severity.Error);
-                Navigation.NavigateTo("/orders/entrusted-processing");
+                Navigation.NavigateTo("/entrusted-processing");
                 return;
             }
         }
@@ -354,7 +354,7 @@ public partial class EntrustedProcessingCreate
             if (result.Success)
             {
                 Snackbar.Add(_isEditMode ? "保存成功" : $"成功登记 {result.Data?.Count ?? items.Count} 条记录", Severity.Success);
-                Navigation.NavigateTo("/orders/entrusted-processing");
+                Navigation.NavigateTo("/entrusted-processing");
                 return;
             }
             Snackbar.Add(result.Message ?? (_isEditMode ? "保存失败" : "登记失败"), Severity.Error);
@@ -439,7 +439,7 @@ public partial class EntrustedProcessingCreate
 
     private static string? Nz(string? s) => string.IsNullOrWhiteSpace(s) ? null : s;
 
-    private void GoBack() => Navigation.NavigateTo("/orders/entrusted-processing");
+    private void GoBack() => Navigation.NavigateTo("/entrusted-processing");
 
     /// <summary>列表模式行模型：一行 = 一个加工项次（同一单号下共享表头）。</summary>
     private sealed class EntrustedProcessingRow

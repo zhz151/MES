@@ -17,7 +17,6 @@ public interface ISubcontractOrderService
     // ========== 用料计划执行状态 ==========
     Task<List<ProcurementStatusDto>> GetProcurementStatusAsync();
     Task<List<OrderMismatchInfo>> GetMismatchedSubcontractOrdersAsync();
-    Task<PlanDetailDto?> GetPlanDetailAsync(string workOrderNo, string materialCategory);
 
     // ========== 子项执行查询 ==========
     Task<PagedResult<SubcontractReturnItemListDto>> GetReturnItemListAsync(QueryParams query, string? status = null, SubcontractPiercingLinkFilterDto? linkFilter = null);

@@ -474,81 +474,6 @@ public class WorkOrderServiceTests : TestBase
         wo.WallThicknessType.Should().Be(WallThicknessType.Positive);
     }
 
-    [Fact]
-    public async Task UpdateStatusAsync_合法流转_成功()
-    {
-        var ctx = CreateDbContext();
-        var (_, orderNo) = await SeedConfirmedOrderAsync(ctx);
-        var items = await ctx.OrderItems.ToListAsync();
-
-        var svc = CreateService(ctx);
-        var generated = await svc.GenerateWorkOrdersAsync(new CreateWorkOrderRequest
-        {
-            SalesOrderNo = orderNo,
-            WorkOrders = new List<WorkOrderItemGroup>
-            {
-                new() { OrderItemIds = items.Select(i => i.Sequence).ToList() }
-            }
-        });
-
-        var wo = generated[0];
-        var dto = await svc.GetByIdAsync(wo.Id);
-        dto.Status.Should().Be(WorkOrderStatus.Confirmed);
-
-        // Confirmed -> Pending
-        var updated = await svc.UpdateStatusAsync(wo.Id, new UpdateWorkOrderStatusRequest
-        {
-            Status = WorkOrderStatus.Pending,
-            RowVersion = dto.RowVersion
-        });
-        updated.Status.Should().Be(WorkOrderStatus.Pending);
-    }
-
-    [Fact]
-    public async Task UpdateStatusAsync_非法流转_抛出BusinessException()
-    {
-        var ctx = CreateDbContext();
-        var (_, orderNo) = await SeedConfirmedOrderAsync(ctx);
-        var items = await ctx.OrderItems.ToListAsync();
-
-        var svc = CreateService(ctx);
-        var generated = await svc.GenerateWorkOrdersAsync(new CreateWorkOrderRequest
-        {
-            SalesOrderNo = orderNo,
-            WorkOrders = new List<WorkOrderItemGroup>
-            {
-                new() { OrderItemIds = items.Select(i => i.Sequence).ToList() }
-            }
-        });
-
-        // Confirmed -> Pending （合法）
-        var wo = generated[0];
-        var dto = await svc.GetByIdAsync(wo.Id);
-        await svc.UpdateStatusAsync(wo.Id, new UpdateWorkOrderStatusRequest
-        {
-            Status = WorkOrderStatus.Pending,
-            RowVersion = dto.RowVersion
-        });
-
-        // Pending -> Confirmed （合法）
-        var dto2 = await svc.GetByIdAsync(wo.Id);
-        await svc.UpdateStatusAsync(wo.Id, new UpdateWorkOrderStatusRequest
-        {
-            Status = WorkOrderStatus.Confirmed,
-            RowVersion = dto2.RowVersion
-        });
-
-        // Confirmed -> NotGenerated （非法）
-        var dto3 = await svc.GetByIdAsync(wo.Id);
-        var act = () => svc.UpdateStatusAsync(wo.Id, new UpdateWorkOrderStatusRequest
-        {
-            Status = WorkOrderStatus.NotGenerated,
-            RowVersion = dto3.RowVersion
-        });
-
-        await act.Should().ThrowAsync<BusinessException>().WithMessage("*不允许*");
-    }
-
     // ========== 工单查询 ==========
 
     [Fact]
@@ -795,31 +720,6 @@ public class WorkOrderServiceTests : TestBase
 
         result.TotalCount.Should().Be(1);
         result.Items.Single().Id.Should().Be(woA.Id);
-    }
-
-    [Fact]
-    public async Task GetOrderWorkOrderRelationAsync_成功返回关系()
-    {
-        var ctx = CreateDbContext();
-        var (_, orderNo) = await SeedConfirmedOrderAsync(ctx);
-        var items = await ctx.OrderItems.ToListAsync();
-
-        var svc = CreateService(ctx);
-        await svc.GenerateWorkOrdersAsync(new CreateWorkOrderRequest
-        {
-            SalesOrderNo = orderNo,
-            WorkOrders = new List<WorkOrderItemGroup>
-            {
-                new() { OrderItemIds = items.Select(i => i.Sequence).ToList() }
-            }
-        });
-
-        var relation = await svc.GetOrderWorkOrderRelationAsync(orderNo);
-
-        relation.Should().NotBeNull();
-        relation.OrderNumber.Should().Be(orderNo);
-        relation.WorkOrders.Should().HaveCount(1);
-        relation.WorkOrders[0].OrderItems.Should().HaveCount(1);
     }
 
     // ========== 工单打印 ==========

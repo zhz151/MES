@@ -1,8 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using MES.Core.Exceptions;
-using MES.Core.Models;
 using MES.Data;
-using MES.Services.Helpers;
 
 namespace MES.Services.Warehouse;
 
@@ -13,56 +11,6 @@ public class WarehouseService : IWarehouseService
     public WarehouseService(AppDbContext context)
     {
         _context = context;
-    }
-
-    public async Task<PagedResult<WarehouseDto>> GetPagedAsync(QueryParams query, bool? isActive = null)
-    {
-        var queryable = _context.Warehouses
-            .AsNoTracking()
-            .AsQueryable();
-
-        if (!string.IsNullOrEmpty(query.Keyword))
-        {
-            queryable = queryable.Where(w =>
-                w.Code.Contains(query.Keyword) ||
-                w.Name.Contains(query.Keyword) ||
-                (w.Remark != null && w.Remark.Contains(query.Keyword)));
-        }
-
-        if (isActive.HasValue)
-        {
-            queryable = queryable.Where(w => w.IsActive == isActive.Value);
-        }
-
-        // 通用筛选
-        queryable = queryable.ApplyFilters(query.Filters);
-
-        // 排序（默认按 SortOrder 排序）
-        var sortBy = query.SortBy ?? "sortorder";
-        queryable = queryable.ApplySort(sortBy, query.IsDescending);
-
-        var totalCount = await queryable.CountAsync();
-        var items = await queryable
-            .Skip(query.Skip)
-            .Take(query.PageSize)
-            .Select(w => new WarehouseDto
-            {
-                Id = w.Id,
-                Code = w.Code,
-                Name = w.Name,
-                SortOrder = w.SortOrder,
-                IsActive = w.IsActive,
-                Remark = w.Remark
-            })
-            .ToListAsync();
-
-        return new PagedResult<WarehouseDto>
-        {
-            Items = items,
-            TotalCount = totalCount,
-            PageIndex = query.PageIndex,
-            PageSize = query.PageSize
-        };
     }
 
     public async Task<List<WarehouseDto>> GetAllAsync(bool onlyActive = true)
@@ -180,18 +128,5 @@ public class WarehouseService : IWarehouseService
 
         _context.Warehouses.Remove(entity);
         await _context.SaveChangesAsync();
-    }
-
-    public async Task<Dictionary<string, List<string>>> GetFilterContextsAsync()
-    {
-        var query = _context.Warehouses.AsNoTracking();
-
-        return new Dictionary<string, List<string>>
-        {
-            ["Code"] = await query.Select(w => w.Code).Where(v => !string.IsNullOrEmpty(v)).Distinct().OrderBy(v => v).ToListAsync(),
-            ["Name"] = await query.Select(w => w.Name).Where(v => !string.IsNullOrEmpty(v)).Distinct().OrderBy(v => v).ToListAsync(),
-            ["IsActive"] = await query.Select(w => w.IsActive.ToString()).Distinct().OrderBy(v => v).ToListAsync(),
-            ["Remark"] = await query.Where(w => w.Remark != null).Select(w => w.Remark!).Distinct().OrderBy(v => v).ToListAsync(),
-        };
     }
 }

@@ -120,17 +120,6 @@ public class SupplierController : ControllerBase
 
     // ========== 打印 ==========
 
-    [HttpPost("print-batch-file")]
-    [Authorize(Roles = Roles.Policies.MaterialView)]
-    public async Task<IActionResult> PrintSupplierBatchFile([FromBody] OrderPrintBatchRequest request)
-    {
-        if (!ModelState.IsValid)
-            return BadRequest(ApiResponse<string>.Fail("请求参数无效"));
-
-        var pdfBytes = await _service.PrintSupplierBatchAsync(request.Ids, request.Columns);
-        return File(pdfBytes, "application/pdf", $"供应商批量.pdf");
-    }
-
     /// <summary>
     /// 打印选中列表（按当前可见列渲染列表 PDF，Mode A 前端已准备数据，统计列文本由此带出）
     /// </summary>

@@ -759,7 +759,10 @@ public partial class ChemicalAnalyses
         await PageState.SaveAsync("chemical-analysis", state);
     }
 
-    private void NavigateToCreate() => Navigation.NavigateTo("/quality/chemical-analysis/create");
+    /// <summary>返回上级 hub 卡片首页</summary>
+    private void GoBack() => Navigation.NavigateTo("/quality/physical-chemical-test");
+
+    private void NavigateToCreate() => Navigation.NavigateTo("/quality/physical-chemical-test/chemical-analysis/create");
 
     private async Task DeleteItem(ChemicalAnalysisDto item)
     {

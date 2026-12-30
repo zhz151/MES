@@ -53,15 +53,15 @@ const LIST_PAGES = [
   { url: '/quality/inspection-records', name: '质量检验记录', module: 'Quality', hasPrint: true, hasSearch: true },
   { url: '/quality/furnace',    name: '炉批号登记',       module: 'Quality', hasPrint: true, hasSearch: true },
   { url: '/quality/certificates', name: '质量证明书',     module: 'Quality', hasPrint: true, hasSearch: true },
-  { url: '/quality/tensile-test', name: '拉伸试验',       module: 'Quality', hasPrint: true, hasSearch: true },
-  { url: '/quality/hardness-test', name: '硬度试验',      module: 'Quality', hasPrint: true, hasSearch: true },
-  { url: '/quality/grain-size-test', name: '晶粒度试验',  module: 'Quality', hasPrint: true, hasSearch: true },
-  { url: '/quality/flattening-test', name: '压扁试验',    module: 'Quality', hasPrint: true, hasSearch: true },
-  { url: '/quality/flaring-test', name: '扩口试验',       module: 'Quality', hasPrint: true, hasSearch: true },
-  { url: '/quality/pitting-corrosion-test', name: '点腐蚀试验', module: 'Quality', hasPrint: true, hasSearch: true },
-  { url: '/quality/intergranular-corrosion-test', name: '晶间腐蚀试验', module: 'Quality', hasPrint: true, hasSearch: true },
-  { url: '/quality/metallographic-test', name: '金相试验', module: 'Quality', hasPrint: true, hasSearch: true },
-  { url: '/quality/chemical-analysis', name: '化学分析',  module: 'Quality', hasPrint: true, hasSearch: true },
+  { url: '/quality/physical-chemical-test/tensile-test', name: '拉伸试验',       module: 'Quality', hasPrint: true, hasSearch: true },
+  { url: '/quality/physical-chemical-test/hardness-test', name: '硬度试验',      module: 'Quality', hasPrint: true, hasSearch: true },
+  { url: '/quality/physical-chemical-test/grain-size-test', name: '晶粒度试验',  module: 'Quality', hasPrint: true, hasSearch: true },
+  { url: '/quality/physical-chemical-test/flattening-test', name: '压扁试验',    module: 'Quality', hasPrint: true, hasSearch: true },
+  { url: '/quality/physical-chemical-test/flaring-test', name: '扩口试验',       module: 'Quality', hasPrint: true, hasSearch: true },
+  { url: '/quality/physical-chemical-test/pitting-corrosion-test', name: '点腐蚀试验', module: 'Quality', hasPrint: true, hasSearch: true },
+  { url: '/quality/physical-chemical-test/intergranular-corrosion-test', name: '晶间腐蚀试验', module: 'Quality', hasPrint: true, hasSearch: true },
+  { url: '/quality/physical-chemical-test/metallographic-test', name: '金相试验', module: 'Quality', hasPrint: true, hasSearch: true },
+  { url: '/quality/physical-chemical-test/chemical-analysis', name: '化学分析',  module: 'Quality', hasPrint: true, hasSearch: true },
 
   // ---- 物料管理 ----
   { url: '/purchase-orders',    name: '采购订单',         module: 'Materials', hasPrint: true, hasSearch: true },
@@ -76,8 +76,8 @@ const LIST_PAGES = [
 
   // ---- 仓库管理 ----
   { url: '/warehouse',          name: '库存查询',         module: 'Warehouse', hasPrint: true, hasSearch: true },
-  { url: '/warehouse/inbound-history', name: '入库历史',  module: 'Warehouse', hasPrint: true, hasSearch: true },
-  { url: '/warehouse/outbound-history', name: '出库历史', module: 'Warehouse', hasPrint: true, hasSearch: true },
+  { url: '/warehouse/raw/inbound-history', name: '入库历史',  module: 'Warehouse', hasPrint: true, hasSearch: true },
+  { url: '/warehouse/raw/outbound-history', name: '出库历史', module: 'Warehouse', hasPrint: true, hasSearch: true },
 
   // ---- 生产标准 ----
   { url: '/standard-registers', name: '标准号管理',       module: 'StandardRegister', hasPrint: true, hasSearch: true },

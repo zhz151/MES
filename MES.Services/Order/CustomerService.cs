@@ -920,20 +920,6 @@ public class CustomerService : ICustomerService
 
     // ========== 打印 ==========
 
-    public async Task<byte[]> PrintCustomerBatchAsync(int[] ids, List<PrintColumnDef>? columns = null)
-    {
-        var result = new List<CustomerProfileDto>();
-        foreach (var id in ids)
-        {
-            try
-            {
-                result.Add(await GetByIdAsync(id));
-            }
-            catch (BusinessException) { /* 跳过不存在的客户 */ }
-        }
-        return TablePrintHelper.GeneratePdf("客户档案", result, columns ?? []);
-    }
-
     /// <summary>列表打印（Mode A）：前端已按可见列把当前页转成字典行，服务端仅做表格渲染</summary>
     public Task<byte[]> PrintCustomerListAsync(string title, List<Dictionary<string, object>> items, List<PrintColumnDef> columns)
     {

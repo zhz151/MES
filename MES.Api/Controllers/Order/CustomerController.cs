@@ -133,20 +133,6 @@ public class CustomerController : ControllerBase
     // ========== 打印 ==========
 
     /// <summary>
-    /// 批量打印客户（直接返回 PDF 文件）
-    /// </summary>
-    [HttpPost("print-batch-file")]
-    [Authorize(Roles = Roles.Policies.OrderView)]
-    public async Task<IActionResult> PrintBatchFile([FromBody] OrderPrintBatchRequest request)
-    {
-        if (!ModelState.IsValid)
-            return BadRequest(ApiResponse<string>.Fail("请求参数无效"));
-
-        var pdfBytes = await _customerService.PrintCustomerBatchAsync(request.Ids, request.Columns);
-        return File(pdfBytes, "application/pdf", "客户打印.pdf");
-    }
-
-    /// <summary>
     /// 打印选中列表（按当前可见列渲染列表 PDF，Mode A 前端已准备数据）
     /// </summary>
     [HttpPost("print-list-file")]

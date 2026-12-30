@@ -1,5 +1,4 @@
-@page "/warehouse/inbound"
-@page "/warehouse/inbound/{Code}"
+@page "/warehouse/{Code}/inbound"
 @using MES.Core.Models
 @using MES.Blazor.Helpers
 @inject WarehouseService WarehouseService
@@ -984,13 +983,6 @@
 
     protected override async Task OnInitializedAsync()
     {
-        // 无仓库代码时重定向到仓库首页
-        if (string.IsNullOrEmpty(Code))
-        {
-            Navigation.NavigateTo("/warehouse", replace: true);
-            return;
-        }
-
         _allColumns = GetAllColumnDefs();
 
         var appendixTask = LoadStatusAppendixOptionsAsync();
@@ -2587,11 +2579,5 @@
 
     // ========== 导航 ==========
 
-    private void GoBack()
-    {
-        if (!string.IsNullOrEmpty(Code))
-            Navigation.NavigateTo($"/warehouse/{Code.ToLowerInvariant()}");
-        else
-            Navigation.NavigateTo("/warehouse");
-    }
+    private void GoBack() => Navigation.NavigateTo($"/warehouse/{Code!.ToLowerInvariant()}");
 }

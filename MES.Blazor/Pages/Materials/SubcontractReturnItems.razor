@@ -19,6 +19,12 @@
                 <MudText Typo="Typo.h5" Class="font-weight-bold"><MudIcon Icon="@Icons.Material.Filled.ListAlt" Class="mr-2" Color="Color.Primary" />子项查询</MudText>
             </CardHeaderContent>
             <CardHeaderActions>
+                @* 2026-12-31：子项查询改为从圆棒穿孔页头图标进入，补逐级返回 *@
+                <MudButton Variant="Variant.Text" Color="Color.Default" Size="Size.Small"
+                           StartIcon="@Icons.Material.Filled.ArrowBack"
+                           OnClick="GoBack">
+                    返回圆棒穿孔
+                </MudButton>
                 <MudButton Variant="Variant.Outlined" Size="Size.Small"
                            Color="@(_showPiercingPending ? Color.Primary : Color.Default)"
                            StartIcon="@(_showPiercingPending ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"

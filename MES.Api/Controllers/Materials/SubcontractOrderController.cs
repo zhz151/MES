@@ -245,15 +245,4 @@ public class SubcontractOrderController : ControllerBase
         var pdfBytes = await _service.PrintSubcontractOrderListAsync(request.Title, request.Items, request.Columns);
         return File(pdfBytes, "application/pdf", "圆棒穿孔.pdf");
     }
-
-    [HttpGet("plan-detail")]
-    [Authorize(Roles = Roles.Policies.MaterialView)]
-    public async Task<ActionResult<ApiResponse<PlanDetailDto>>> GetPlanDetail(
-        [FromQuery] string workOrderNo, [FromQuery] string materialCategory)
-    {
-        var result = await _service.GetPlanDetailAsync(workOrderNo, materialCategory);
-        if (result == null)
-            return Ok(ApiResponse<PlanDetailDto>.Fail("未找到对应的用料计划"));
-        return Ok(ApiResponse<PlanDetailDto>.Ok(result, "查询成功"));
-    }
 }

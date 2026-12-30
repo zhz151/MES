@@ -191,23 +191,6 @@ public class WorkOrderService
     }
 
     /// <summary>
-    /// 获取订单的工单项次追溯关系（包含该订单下所有工单及其项次明细）
-    /// </summary>
-    public async Task<ApiResponse<OrderWorkOrderRelationDto>> GetOrderWorkOrderRelationAsync(string salesOrderNo)
-    {
-        try
-        {
-            var url = $"{BaseUrl}/order-relation/{Uri.EscapeDataString(salesOrderNo)}";
-            var response = await _http.GetFromJsonAsync<ApiResponse<OrderWorkOrderRelationDto>>(url);
-            return response ?? ApiResponse<OrderWorkOrderRelationDto>.Fail("获取数据失败");
-        }
-        catch (Exception ex)
-        {
-            return ApiResponse<OrderWorkOrderRelationDto>.Fail(ErrorMessageHelper.ToChinese(ex));
-        }
-    }
-
-    /// <summary>
     /// 分页查询工单列表（简化参数版本，用于 ServerData 模式，不含用料计划数据）
     /// </summary>
     public async Task<ApiResponse<PagedResult<WorkOrderListItemDto>>> GetPagedAsync(

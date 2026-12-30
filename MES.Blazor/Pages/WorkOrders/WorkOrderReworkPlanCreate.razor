@@ -1,4 +1,4 @@
-@page "/workorders/{WorkOrderId:int}/rework-plan/create"
+@page "/material-plan-overview/{WorkOrderId:int}/rework-plan/create"
 @using MES.Blazor.Helpers
 @inject MaterialPlanService MaterialPlanService
 @inject WorkOrderService WorkOrderService
@@ -510,7 +510,7 @@
         showSelectedOnly = !showSelectedOnly;
     }
 
-    private void GoBack() => Navigation.NavigateTo($"/workorders/{WorkOrderId}/material-plan");
+    private void GoBack() => Navigation.NavigateTo($"/material-plan-overview/{WorkOrderId}/material-plan");
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {

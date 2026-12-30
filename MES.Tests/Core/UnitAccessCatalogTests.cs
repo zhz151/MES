@@ -80,18 +80,105 @@ public class UnitAccessCatalogTests
     [Fact]
     public void IsRouteAllowedByWhitelist_额外路由按锚点叶子()
     {
-        // 仓库操作页（非菜单叶子）锚定 9 个仓库叶子：勾任一即放行，全不勾则拒绝
-        var none = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "/orders" };
-        UnitAccessCatalog.IsRouteAllowedByWhitelist("/warehouse/inbound", none).Should().BeFalse();
-        UnitAccessCatalog.IsRouteAllowedByWhitelist("/warehouse", none).Should().BeFalse();
-
-        var oneWh = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "/warehouse/fg" };
-        UnitAccessCatalog.IsRouteAllowedByWhitelist("/warehouse/inbound", oneWh).Should().BeTrue();
-        UnitAccessCatalog.IsRouteAllowedByWhitelist("/warehouse/outbound", oneWh).Should().BeTrue();
-
         var batches = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "/batches" };
         UnitAccessCatalog.IsRouteAllowedByWhitelist("/process-card-print", batches).Should().BeTrue();
         UnitAccessCatalog.IsRouteAllowedByWhitelist("/cut-length-data", batches).Should().BeFalse();
+    }
+
+    [Fact]
+    public void IsRouteAllowedByWhitelist_仓库各库与嵌套路由统一归属仓库首页叶子()
+    {
+        // 2026-12-31：仓库管理仅两个叶子（/warehouse、/warehouse/monthly-stock）；
+        // 各仓库 /warehouse/{Code} 及嵌套的 inbound/outbound/history 均按最长前缀归属 /warehouse
+        UnitAccessCatalog.IsUnitConfigurableLeaf("/warehouse").Should().BeTrue();
+        UnitAccessCatalog.IsUnitConfigurableLeaf("/warehouse/monthly-stock").Should().BeTrue();
+        UnitAccessCatalog.IsUnitConfigurableLeaf("/warehouse/fg").Should().BeFalse();
+        UnitAccessCatalog.IsUnitConfigurableLeaf("/warehouse/monthly-stock").Should().BeTrue();
+        UnitAccessCatalog.FindLeafOwner("/warehouse/fg").Should().Be("/warehouse");
+        UnitAccessCatalog.FindLeafOwner("/warehouse/fg/inbound").Should().Be("/warehouse");
+        UnitAccessCatalog.FindLeafOwner("/warehouse/monthly-stock").Should().Be("/warehouse/monthly-stock");
+
+        var none = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "/orders" };
+        UnitAccessCatalog.IsRouteAllowedByWhitelist("/warehouse", none).Should().BeFalse();
+        UnitAccessCatalog.IsRouteAllowedByWhitelist("/warehouse/raw/inbound", none).Should().BeFalse();
+        UnitAccessCatalog.IsRouteAllowedByWhitelist("/warehouse/fg", none).Should().BeFalse();
+
+        var hubOnly = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "/warehouse" };
+        UnitAccessCatalog.IsRouteAllowedByWhitelist("/warehouse", hubOnly).Should().BeTrue();
+        UnitAccessCatalog.IsRouteAllowedByWhitelist("/warehouse/raw/inbound", hubOnly).Should().BeTrue();
+        UnitAccessCatalog.IsRouteAllowedByWhitelist("/warehouse/fg", hubOnly).Should().BeTrue();
+        UnitAccessCatalog.IsRouteAllowedByWhitelist("/warehouse/fg/inbound", hubOnly).Should().BeTrue();
+        UnitAccessCatalog.IsRouteAllowedByWhitelist("/warehouse/fg/outbound-history", hubOnly).Should().BeTrue();
+        UnitAccessCatalog.IsRouteAllowedByWhitelist("/warehouse/monthly-stock", hubOnly).Should().BeFalse();
+
+        var reportOnly = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "/warehouse/monthly-stock" };
+        UnitAccessCatalog.IsRouteAllowedByWhitelist("/warehouse/monthly-stock", reportOnly).Should().BeTrue();
+        UnitAccessCatalog.IsRouteAllowedByWhitelist("/warehouse", reportOnly).Should().BeFalse();
+        UnitAccessCatalog.IsRouteAllowedByWhitelist("/warehouse/fg", reportOnly).Should().BeFalse();
+
+        // 旧仓库叶子（已不再是可配置叶子）出现在白名单里不再产生放行效果
+        var stale = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "/warehouse/fg" };
+        UnitAccessCatalog.IsRouteAllowedByWhitelist("/warehouse/fg", stale).Should().BeFalse();
+    }
+
+    [Fact]
+    public void 对外加工列表路由_已迁出订单前缀()
+    {
+        // 2026-12-31：/orders/entrusted-processing → /entrusted-processing（避免与 /orders 叶子双高亮）
+        UnitAccessCatalog.IsUnitConfigurableLeaf("/entrusted-processing").Should().BeTrue();
+        UnitAccessCatalog.IsUnitConfigurableLeaf("/orders/entrusted-processing").Should().BeFalse();
+        UnitAccessCatalog.FindLeafOwner("/entrusted-processing").Should().Be("/entrusted-processing");
+        UnitAccessCatalog.FindLeafOwner("/entrusted-processing/create").Should().Be("/entrusted-processing");
+        UnitAccessCatalog.FindLeafOwner("/entrusted-processing/edit/JG001").Should().Be("/entrusted-processing");
+        UnitAccessCatalog.FindLeafOwner("/orders/entrusted-processing").Should().Be("/orders");
+    }
+
+    [Fact]
+    public void IsRouteAllowedByWhitelist_质量管理两hub叶子归属嵌套子页()
+    {
+        // 2026-12-31：原三级子组「巡检与自检」「理化检测」改为卡片首页叶子，
+        // 子页路由嵌套于 hub 前缀下，按最长前缀归属对应 hub 叶子
+        UnitAccessCatalog.IsUnitConfigurableLeaf("/quality/physical-chemical-test").Should().BeTrue();
+        UnitAccessCatalog.IsUnitConfigurableLeaf("/quality/patrol-and-self-inspection").Should().BeTrue();
+        UnitAccessCatalog.IsUnitConfigurableLeaf("/quality/chemical-analysis").Should().BeFalse();
+        UnitAccessCatalog.IsUnitConfigurableLeaf("/quality/inspection-patrol").Should().BeFalse();
+
+        UnitAccessCatalog.FindLeafOwner("/quality/physical-chemical-test/chemical-analysis").Should().Be("/quality/physical-chemical-test");
+        UnitAccessCatalog.FindLeafOwner("/quality/physical-chemical-test/flaring-test/create").Should().Be("/quality/physical-chemical-test");
+        UnitAccessCatalog.FindLeafOwner("/quality/patrol-and-self-inspection/inspection-patrol/3/edit").Should().Be("/quality/patrol-and-self-inspection");
+        UnitAccessCatalog.FindLeafOwner("/quality/patrol-and-self-inspection/nonconforming-feedback").Should().Be("/quality/patrol-and-self-inspection");
+
+        var physOnly = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "/quality/physical-chemical-test" };
+        UnitAccessCatalog.IsRouteAllowedByWhitelist("/quality/physical-chemical-test", physOnly).Should().BeTrue();
+        UnitAccessCatalog.IsRouteAllowedByWhitelist("/quality/physical-chemical-test/tensile-test", physOnly).Should().BeTrue();
+        UnitAccessCatalog.IsRouteAllowedByWhitelist("/quality/physical-chemical-test/tensile-test/create", physOnly).Should().BeTrue();
+        UnitAccessCatalog.IsRouteAllowedByWhitelist("/quality/patrol-and-self-inspection", physOnly).Should().BeFalse();
+        UnitAccessCatalog.IsRouteAllowedByWhitelist("/quality/patrol-and-self-inspection/inspection-patrol", physOnly).Should().BeFalse();
+
+        // 旧质量子页叶子出现在白名单里不再产生放行效果（嵌套子页只认 hub 叶子）
+        var stale = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "/quality/chemical-analysis", "/quality/inspection-patrol" };
+        UnitAccessCatalog.IsRouteAllowedByWhitelist("/quality/physical-chemical-test/chemical-analysis", stale).Should().BeFalse();
+        UnitAccessCatalog.IsRouteAllowedByWhitelist("/quality/patrol-and-self-inspection/inspection-patrol", stale).Should().BeFalse();
+    }
+
+    [Fact]
+    public void 圆棒穿孔子项查询_额外路由锚定圆棒穿孔叶子()
+    {
+        // 2026-12-31：圆棒穿孔拍平为二级叶子，子项查询（/subcontract-return-items）改为页头图标入口；
+        // 其路由不在 /subcontract-orders 前缀下 → 按额外路由（ExtraRoutes）锚定圆棒穿孔叶子
+        UnitAccessCatalog.IsUnitConfigurableLeaf("/subcontract-orders").Should().BeTrue();
+        UnitAccessCatalog.IsUnitConfigurableLeaf("/subcontract-return-items").Should().BeFalse();
+        UnitAccessCatalog.FindLeafOwner("/subcontract-return-items").Should().BeNull();
+        var extra = UnitAccessCatalog.FindExtraRoute("/subcontract-return-items");
+        extra.Should().NotBeNull();
+        extra!.AnchorLeafRoutes.Should().Contain("/subcontract-orders");
+
+        var materialOnly = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "/subcontract-orders" };
+        UnitAccessCatalog.IsRouteAllowedByWhitelist("/subcontract-orders", materialOnly).Should().BeTrue();
+        UnitAccessCatalog.IsRouteAllowedByWhitelist("/subcontract-return-items", materialOnly).Should().BeTrue();
+
+        var purchaseOnly = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "/purchase-orders" };
+        UnitAccessCatalog.IsRouteAllowedByWhitelist("/subcontract-return-items", purchaseOnly).Should().BeFalse();
     }
 
     [Fact]

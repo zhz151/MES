@@ -1,4 +1,4 @@
-@page "/quality/nonconforming-feedback"
+@page "/quality/patrol-and-self-inspection/nonconforming-feedback"
 @using MES.Core.Models
 @using MES.Blazor.Helpers
 @inject NonconformingFeedbackService FeedbackService
@@ -20,6 +20,11 @@
                 </MudText>
             </CardHeaderContent>
             <CardHeaderActions>
+                <MudButton Variant="Variant.Text" Color="Color.Default" Size="Size.Small"
+                           StartIcon="@Icons.Material.Filled.ArrowBack"
+                           OnClick="GoBack">
+                    返回
+                </MudButton>
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
                            StartIcon="@Icons.Material.Filled.Add"
                            OnClick="NavigateToCreate">

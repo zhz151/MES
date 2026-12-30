@@ -21,24 +21,19 @@ public static class UnitAccessCatalog
     /// <summary>仅超级管理员可见的配置页（不进单位白名单候选）</summary>
     public const string AdminOnlyRoute = "/unit-access";
 
+    // 2026-12-31：仓库管理仅保留「仓库首页」+「物料进出存报表」两个叶子；
+    // 各仓库入口（/warehouse/{Code} 及嵌套的 inbound/outbound/history）统一归属「仓库首页」叶子
     private static readonly string[] WarehouseLeaves =
     {
+        "/warehouse",
         "/warehouse/monthly-stock",
-        "/warehouse/roundbar",
-        "/warehouse/raw",
-        "/warehouse/semi",
-        "/warehouse/wip",
-        "/warehouse/external_fg",
-        "/warehouse/fg",
-        "/warehouse/fg_stock",
-        "/warehouse/defect",
     };
 
     /// <summary>17 主菜单（顺序与 Roles.Menus / UserRoleDisplayHelper.MenuTiers 一致）</summary>
     public static readonly IReadOnlyList<UnitAccessMenuDefinition> Menus = new[]
     {
         new UnitAccessMenuDefinition("Order", "订单管理",
-            new[] { "/orders", "/orders/entrusted-processing", "/customers" },
+            new[] { "/orders", "/entrusted-processing", "/customers" },
             Array.Empty<UnitAccessExtraRoute>()),
         new UnitAccessMenuDefinition("WorkOrder", "工单管理",
             new[] { "/workorders", "/material-plan-overview", "/workorders-demand-adjustment", "/workorder-execution", "/fixed-length-work-order-view" },
@@ -54,42 +49,35 @@ public static class UnitAccessCatalog
                 new UnitAccessExtraRoute("/cut-length-data", new[] { "/production-records" }),
                 new UnitAccessExtraRoute("/outsource-recoveries", new[] { "/section-outsources" }),
             }),
+        // 2026-12-31：质量管理原三级子组「巡检与自检」「理化检测」改为叶子 + 卡片首页（仿仓库首页），
+        // 子页路由嵌套在 hub 前缀下（/quality/patrol-and-self-inspection/{inspection-patrol|cold-roll-draw-first-inspection|nonconforming-feedback}、
+        // /quality/physical-chemical-test/{9 个检验项}），按最长前缀归属对应 hub 叶子（18 叶子 → 8 叶子）
         new UnitAccessMenuDefinition("Quality", "质量管理",
             new[]
             {
                 "/quality/inspection-records",
                 "/quality/finished-packaging",
-                "/quality/inspection-patrol",
-                "/quality/cold-roll-draw-first-inspection",
-                "/quality/nonconforming-feedback",
+                "/quality/patrol-and-self-inspection",
                 "/quality/ncr",
                 "/quality/furnace",
-                "/quality/chemical-analysis",
-                "/quality/hardness-test",
-                "/quality/grain-size-test",
-                "/quality/pitting-corrosion-test",
-                "/quality/intergranular-corrosion-test",
-                "/quality/tensile-test",
-                "/quality/metallographic-test",
-                "/quality/flattening-test",
-                "/quality/flaring-test",
+                "/quality/physical-chemical-test",
                 "/quality/ndt-reports",
                 "/quality/certificates",
             },
             Array.Empty<UnitAccessExtraRoute>()),
+        // 2026-12-31：圆棒穿孔拍平为二级叶子，/subcontract-return-items（子项查询）改为页头图标入口，
+        // 不再单列可配置叶子 —— 不在菜单树上、路由也不在 /subcontract-orders 前缀下，
+        // 故登记为额外路由并锚定「圆棒穿孔」叶子（同批次 /cut-length-data 先例）
         new UnitAccessMenuDefinition("Material", "物料管理",
-            new[] { "/purchase-orders", "/subcontract-orders", "/subcontract-return-items", "/materials/finished-orders", "/suppliers" },
-            Array.Empty<UnitAccessExtraRoute>()),
-        new UnitAccessMenuDefinition("Warehouse", "仓库管理",
-            WarehouseLeaves,
+            new[] { "/purchase-orders", "/subcontract-orders", "/materials/finished-orders", "/suppliers" },
             new[]
             {
-                new UnitAccessExtraRoute("/warehouse", WarehouseLeaves),
-                new UnitAccessExtraRoute("/warehouse/inbound", WarehouseLeaves),
-                new UnitAccessExtraRoute("/warehouse/outbound", WarehouseLeaves),
-                new UnitAccessExtraRoute("/warehouse/inbound-history", WarehouseLeaves),
-                new UnitAccessExtraRoute("/warehouse/outbound-history", WarehouseLeaves),
+                new UnitAccessExtraRoute("/subcontract-return-items", new[] { "/subcontract-orders" }),
             }),
+        new UnitAccessMenuDefinition("Warehouse", "仓库管理",
+            WarehouseLeaves,
+            // 2026-12-31：入库/出库/历史改为 /warehouse/{Code}/... 嵌套，按最长前缀归属「仓库首页」叶子
+            Array.Empty<UnitAccessExtraRoute>()),
         new UnitAccessMenuDefinition("EntrustedWarehouse", "对外加工库",
             new[] { "/entrusted-warehouse/raw", "/entrusted-warehouse/finished" },
             Array.Empty<UnitAccessExtraRoute>()),

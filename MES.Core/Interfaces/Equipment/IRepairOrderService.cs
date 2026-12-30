@@ -10,7 +10,6 @@ public interface IRepairOrderService
     Task<PagedResult<RepairOrderListDto>> GetPagedAsync(RepairOrderQueryParams query);
     Task<RepairOrderListDto> GetByIdAsync(int id);
     Task<RepairOrderListDto> CreateAsync(CreateRepairOrderRequest request);
-    Task<List<RepairOrderListDto>> CreateBatchAsync(List<CreateRepairOrderRequest> requests);
     Task<RepairOrderListDto> UpdateAsync(int id, UpdateRepairOrderRequest request);
     Task DeleteAsync(int id);
     Task<Dictionary<string, List<string>>> GetFilterContextsAsync();

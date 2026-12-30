@@ -998,11 +998,6 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
     private static string GetMaterialFormText(MaterialForm materialCategory)
         => EnumHelper.GetDisplayName(materialCategory);
 
-    public async Task<PlanDetailDto?> GetPlanDetailAsync(string workOrderNo, string materialCategory)
-    {
-        return await _purchaseService.GetPlanDetailAsync(workOrderNo, materialCategory);
-    }
-
     public async Task<Dictionary<string, List<string>>> GetFilterContextsAsync()
     {
         return await _cache.GetOrCreateAsync(CacheKeys.SubcontractOrderFilterContexts, async entry =>

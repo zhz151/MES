@@ -597,7 +597,7 @@ public partial class MaterialPlanOverview
 
     private void NavigateToMaterialPlan(int id)
     {
-        Navigation.NavigateTo($"/workorders/{id}/material-plan");
+        Navigation.NavigateTo($"/material-plan-overview/{id}/material-plan");
     }
 
     // ========== 待投料量汇总卡片（复用原锁计划数据源） ==========

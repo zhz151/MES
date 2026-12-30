@@ -14,6 +14,14 @@
                     新建子标准速览
                 </MudText>
             </CardHeaderContent>
+            @* 2026-12-31：补页头「返回」，逐级返回所属列表（全站返回按钮统一复查） *@
+            <CardHeaderActions>
+                <MudButton Variant="Variant.Text" Color="Color.Default" Size="Size.Small"
+                           StartIcon="@Icons.Material.Filled.ArrowBack"
+                           OnClick='() => Navigation.NavigateTo("/sub-standard-quick-views")'>
+                    返回
+                </MudButton>
+            </CardHeaderActions>
         </MudCardHeader>
 
         <MudCardContent>

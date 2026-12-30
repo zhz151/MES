@@ -1,4 +1,4 @@
-@page "/quality/flaring-test/create"
+@page "/quality/physical-chemical-test/flaring-test/create"
 @implements IAsyncDisposable
 @using MES.Blazor.Helpers
 @inject FlaringTestService FlaringTestService
@@ -450,7 +450,7 @@
                     Snackbar.Add($"批量创建扩口检验成功，共{result.Data.Count}条；有 {photoFailures} 张照片上传失败，可到扩口检验列表补传", Severity.Warning);
                 else
                     Snackbar.Add($"批量创建扩口检验成功，共{result.Data.Count}条", Severity.Success);
-                Navigation.NavigateTo("/quality/flaring-test");
+                Navigation.NavigateTo("/quality/physical-chemical-test/flaring-test");
             }
             else
             {
@@ -470,7 +470,7 @@
 
     private void GoBack()
     {
-        Navigation.NavigateTo("/quality/flaring-test");
+        Navigation.NavigateTo("/quality/physical-chemical-test/flaring-test");
     }
 
     /// <summary>打开照片暂存弹窗（照片留在本行内存中，保存成功后按返回 Id 上传）</summary>

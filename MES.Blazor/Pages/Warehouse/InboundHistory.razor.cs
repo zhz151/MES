@@ -1401,7 +1401,7 @@ public partial class InboundHistory
         await SaveRow(item);
     }
 
-    private void GoBack() => Navigation.NavigateTo(!string.IsNullOrEmpty(Code) ? $"/warehouse/{Code.ToLowerInvariant()}" : "/warehouse");
+    private void GoBack() => Navigation.NavigateTo($"/warehouse/{Code!.ToLowerInvariant()}");
 
     // ========== 持久化 ==========
 

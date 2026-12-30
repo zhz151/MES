@@ -1,5 +1,5 @@
-@page "/workorders/{WorkOrderId:int}/finish-plan/create"
-@page "/workorders/{WorkOrderId:int}/finish-plan/edit/{PlanId:int}"
+@page "/material-plan-overview/{WorkOrderId:int}/finish-plan/create"
+@page "/material-plan-overview/{WorkOrderId:int}/finish-plan/edit/{PlanId:int}"
 @using MES.Blazor.Helpers
 @inject MaterialPlanService MaterialPlanService
 @inject WorkOrderService WorkOrderService
@@ -679,7 +679,7 @@
 
     private void GoBack()
     {
-        Navigation.NavigateTo($"/workorders/{WorkOrderId}/material-plan");
+        Navigation.NavigateTo($"/material-plan-overview/{WorkOrderId}/material-plan");
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)

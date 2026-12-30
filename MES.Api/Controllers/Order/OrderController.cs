@@ -54,14 +54,6 @@ public class OrderController : ControllerBase
         return Ok(ApiResponse<PagedResult<SalesOrderListDto>>.Ok(result, "查询成功"));
     }
 
-    [HttpGet("list-all")]
-    [Authorize(Roles = Roles.Policies.OrderView)]
-    public async Task<ActionResult<ApiResponse<List<SalesOrderListDto>>>> GetAllList()
-    {
-        var result = await _orderService.GetAllListAsync();
-        return Ok(ApiResponse<List<SalesOrderListDto>>.Ok(result, "查询成功"));
-    }
-
     /// <summary>
     /// 订单接单·出库及现负荷汇总（本年按月：接单量/出库量/库存完工/库存未完工）
     /// </summary>

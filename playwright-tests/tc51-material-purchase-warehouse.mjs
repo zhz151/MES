@@ -8,7 +8,7 @@
  *   4. API 批量入库 (POST /api/inventory/batch-inbound)
  *   5. Playwright 验证采购列表 (/purchase-orders)
  *   6. Playwright 验证仓库库存 (/warehouse/{Code})
- *   7. Playwright 验证入库记录 (/warehouse/inbound-history)
+ *   7. Playwright 验证入库记录 (/warehouse/raw/inbound-history)
  *   8. 清理
  *
  * 使用: node playwright-tests/tc51-material-purchase-warehouse.mjs
@@ -201,7 +201,7 @@ async function main() {
 
     // 7. 入库记录（验证页面加载即可，数据量大时不保证在首页可见）
     p('  7. 页面验证: 入库记录... ');
-    await page.goto(BLZ_URL + '/warehouse/inbound-history', { waitUntil: 'networkidle', timeout: 60000 });
+    await page.goto(BLZ_URL + '/warehouse/raw/inbound-history', { waitUntil: 'networkidle', timeout: 60000 });
     await page.waitForTimeout(5000);
     const hasInboundTable = await page.evaluate(() => {
       const rows = document.querySelectorAll('.mud-table-body tr, .mud-table-row');

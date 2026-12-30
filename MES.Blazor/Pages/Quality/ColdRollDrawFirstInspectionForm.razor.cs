@@ -480,7 +480,7 @@ public partial class ColdRollDrawFirstInspectionForm : IAsyncDisposable
             }
 
             Snackbar.Add("保存成功", Severity.Success);
-            Navigation.NavigateTo("/quality/cold-roll-draw-first-inspection");
+            Navigation.NavigateTo("/quality/patrol-and-self-inspection/cold-roll-draw-first-inspection");
         }
         catch (Exception ex)
         {
@@ -494,7 +494,7 @@ public partial class ColdRollDrawFirstInspectionForm : IAsyncDisposable
         }
     }
 
-    private void GoBack() => Navigation.NavigateTo("/quality/cold-roll-draw-first-inspection");
+    private void GoBack() => Navigation.NavigateTo("/quality/patrol-and-self-inspection/cold-roll-draw-first-inspection");
 
     public async ValueTask DisposeAsync()
     {

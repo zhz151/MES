@@ -418,7 +418,10 @@ public partial class MetallographicTests
         });
     }
 
-    private void NavigateToCreate() => Navigation.NavigateTo("/quality/metallographic-test/create");
+    /// <summary>返回上级 hub 卡片首页</summary>
+    private void GoBack() => Navigation.NavigateTo("/quality/physical-chemical-test");
+
+    private void NavigateToCreate() => Navigation.NavigateTo("/quality/physical-chemical-test/metallographic-test/create");
 
     private async Task DeleteItem(MetallographicTestDto item)
     {

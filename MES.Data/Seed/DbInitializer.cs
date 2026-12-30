@@ -593,9 +593,6 @@ public static class DbInitializer
                 new() { Category = "ProcessingDiscount", CategoryDisplay = "批次-加工损耗率", Context = "批次", ParamKey = "GroupDiscountRate", ParamValue = 0.025m, Remark = "加工损耗率：每生产模式理论重量折扣率 r，第i道理论重量=首道原料重×(1-(i-1)×r)" },
                 new() { Category = "ProcessingDiscount", CategoryDisplay = "批次-加工损耗率", Context = "批次", ParamKey = "RawMaterialRatio", ParamValue = 1.1m, Remark = "原料换算系数(投料倍率)：待投料量=(工单总重-成品在购缺口)×此系数-已投料重" },
 
-                // ===== WorkOrderDays 工单天数 =====
-                // ⚠️ BufferDays / InspectionFixedDays 已于 2026-12-23 废弃并移除（仅保留 StandardCycle / DefaultProcessCycle）。
-
                 // ===== UrgencyThreshold 紧急程度阈值 =====
                 new() { Category = "UrgencyThreshold", CategoryDisplay = "工单-紧急度阈值", Context = "工单", ParamKey = "APlus", ParamValue = 0m, Remark = "A+急阈值(天)：交期差(预计完工日期-交货日期)>此值判A+急" },
                 new() { Category = "UrgencyThreshold", CategoryDisplay = "工单-紧急度阈值", Context = "工单", ParamKey = "A", ParamValue = -5m, Remark = "A急阈值(天)：交期差≤APlus阈值且>此值判A急" },

@@ -542,7 +542,7 @@ public partial class InspectionPatrolForm : IAsyncDisposable
 
             Snackbar.Add("保存成功", Severity.Success);
 
-            Navigation.NavigateTo("/quality/inspection-patrol");
+            Navigation.NavigateTo("/quality/patrol-and-self-inspection/inspection-patrol");
         }
         catch (Exception ex)
         {
@@ -556,7 +556,7 @@ public partial class InspectionPatrolForm : IAsyncDisposable
         }
     }
 
-    private void GoBack() => Navigation.NavigateTo("/quality/inspection-patrol");
+    private void GoBack() => Navigation.NavigateTo("/quality/patrol-and-self-inspection/inspection-patrol");
 
     public async ValueTask DisposeAsync()
     {

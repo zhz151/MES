@@ -71,11 +71,6 @@ public interface IOrderService
     Task<List<SalesOrderDetailDto>> GetByIdsForPrintAsync(int[] ids);
 
     /// <summary>
-    /// 获取所有订单列表数据（无分页，供客户端筛选排序）
-    /// </summary>
-    Task<List<SalesOrderListDto>> GetAllListAsync();
-
-    /// <summary>
     /// 打印选中批次订单PDF（includeAmounts=false 时不显示计价单位/单价/总价）
     /// </summary>
     Task<byte[]> PrintOrderBatchAsync(int[] ids, bool includeAmounts = true);

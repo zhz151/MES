@@ -1,4 +1,4 @@
-@page "/quality/hardness-test/create"
+@page "/quality/physical-chemical-test/hardness-test/create"
 @implements IAsyncDisposable
 @using MES.Blazor.Helpers
 @inject HardnessTestService HardnessTestService
@@ -485,7 +485,7 @@
                     Snackbar.Add($"批量创建硬度检验成功，共{result.Data.Count}条；有 {photoFailures} 张照片上传失败，可到硬度检验列表补传", Severity.Warning);
                 else
                     Snackbar.Add($"批量创建硬度检验成功，共{result.Data.Count}条", Severity.Success);
-                Navigation.NavigateTo("/quality/hardness-test");
+                Navigation.NavigateTo("/quality/physical-chemical-test/hardness-test");
             }
             else
             {
@@ -505,7 +505,7 @@
 
     private void GoBack()
     {
-        Navigation.NavigateTo("/quality/hardness-test");
+        Navigation.NavigateTo("/quality/physical-chemical-test/hardness-test");
     }
 
     /// <summary>打开照片暂存弹窗（照片留在本行内存中，保存成功后按返回 Id 上传）</summary>

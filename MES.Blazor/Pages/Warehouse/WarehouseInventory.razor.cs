@@ -970,7 +970,7 @@ public partial class WarehouseInventory
         _outboundMode = false;
         _selectedItems.Clear();
 
-        Navigation.NavigateTo($"/warehouse/outbound/{warehouseCode.ToLowerInvariant()}");
+        Navigation.NavigateTo($"/warehouse/{warehouseCode.ToLowerInvariant()}/outbound");
     }
 
     // ========== 打印 ==========
@@ -1001,12 +1001,15 @@ public partial class WarehouseInventory
 
     // ========== 导航 ==========
 
-    private void NavigateToInbound() => Navigation.NavigateTo($"/warehouse/inbound/{warehouseCode.ToLowerInvariant()}");
+    private void NavigateToInbound() => Navigation.NavigateTo($"/warehouse/{warehouseCode.ToLowerInvariant()}/inbound");
 
     private void NavigateToWarehouse(string code) => Navigation.NavigateTo($"/warehouse/{code.ToLowerInvariant()}");
 
-    private void NavigateToInboundHistory() => Navigation.NavigateTo(string.IsNullOrEmpty(Code) ? "/warehouse/inbound-history" : $"/warehouse/inbound-history/{warehouseCode.ToLowerInvariant()}");
-    private void NavigateToOutboundHistory() => Navigation.NavigateTo(string.IsNullOrEmpty(Code) ? "/warehouse/outbound-history" : $"/warehouse/outbound-history/{warehouseCode.ToLowerInvariant()}");
+    /// <summary>单库页面返回仓库首页（2026-12-31 逐级返回）</summary>
+    private void GoBack() => Navigation.NavigateTo("/warehouse");
+
+    private void NavigateToInboundHistory() => Navigation.NavigateTo($"/warehouse/{warehouseCode.ToLowerInvariant()}/inbound-history");
+    private void NavigateToOutboundHistory() => Navigation.NavigateTo($"/warehouse/{warehouseCode.ToLowerInvariant()}/outbound-history");
 
     private static string GetCardStyle(bool isActive) => isActive ? "cursor:pointer;" : "cursor:pointer;opacity:0.5;";
 

@@ -12,7 +12,5 @@ public interface IDailyOutputEstimateService
     Task<DailyOutputEstimateDto?> GetByIdAsync(int id);
     Task<bool> SaveAsync(DailyOutputEstimateDto dto);
     Task<bool> DeleteAsync(int id);
-
-    /// <summary>获取所有日产估算配置（按 MinOuterDiameter 降序）</summary>
     Task<List<DailyOutputEstimateDto>> GetAllAsync();
 }

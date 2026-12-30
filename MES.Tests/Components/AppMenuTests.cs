@@ -23,7 +23,7 @@ public class AppMenuTests
         var order = Node("订单管理");
         order.IsLeaf.Should().BeFalse();
         order.Policy.Should().Be(Roles.Policies.OrderMenu);
-        order.Children.Select(c => c.Href).Should().Equal("/orders", "/orders/entrusted-processing", "/customers");
+        order.Children.Select(c => c.Href).Should().Equal("/orders", "/entrusted-processing", "/customers");
         order.Children.Should().NotContain(n => n.Label == "订单在库成品"
             || n.Href == "/orders/pending-delivery"
             || n.Label == "工厂牌号" || n.Href == "/grade-mappings");
@@ -60,35 +60,43 @@ public class AppMenuTests
     }
 
     [Fact]
-    public void 质量管理_含理化检测整组与质量证明书()
+    public void 质量管理_理化检测与巡检自检改为卡片首页叶子_无三级子组()
     {
+        // 2026-12-31：原三级子组「理化检测」「巡检与自检」改为卡片首页叶子（仿仓库首页），
+        // 子页路由嵌套于 hub 前缀下（/quality/physical-chemical-test/...、/quality/patrol-and-self-inspection/...）；
+        // 全菜单至此无三级菜单项。
         var quality = Node("质量管理");
         quality.Children.Should().ContainSingle(n => n.Label == "质量证明书" && n.Href == "/quality/certificates");
 
         var physical = quality.Children.Single(n => n.Label == "理化检测");
-        physical.IsLeaf.Should().BeFalse();
-        physical.Children.Select(c => c.Label).Should().Equal(
-            "化学检验", "硬度检验", "晶粒度检验", "点腐蚀检验", "晶间腐蚀检验",
-            "室温拉伸检验", "金相检验", "压扁检验", "扩口检验");
+        physical.IsLeaf.Should().BeTrue();
+        physical.Href.Should().Be("/quality/physical-chemical-test");
+        physical.Children.Should().BeEmpty();
 
         // 2026-12-17：原单叶组「炉号/化学」拍平，炉号登记直接为质量管理二级叶子；旧组名不得残留
         quality.Children.Should().ContainSingle(n => n.Label == "炉号登记" && n.Href == "/quality/furnace" && n.IsLeaf);
         quality.Children.Should().NotContain(n => n.Label == "炉号/化学");
         AppMenu.Find("炉号/化学").Should().BeNull();
 
-        // 巡检与自检（2026-12-10 合并为一级子组；2026-12-23 新增「轧拉首检」；菜单显示名「自检」→「自检反馈」）：
-        // 同一条现场自报链上的三个页面
+        // 巡检与自检（2026-12-10 合并为子组；2026-12-31 改卡片首页叶子）
         var patrolAndSelf = quality.Children.Single(n => n.Label == "巡检与自检");
-        patrolAndSelf.IsLeaf.Should().BeFalse();
-        // 子组自身不设 Policy → 有效策略仍回退到「质量管理」的 QualityMenu，权限零变更
-        patrolAndSelf.Policy.Should().BeNull();
-        patrolAndSelf.Children.Select(n => (n.Label, n.Href)).Should().Equal(
-            ("巡检", "/quality/inspection-patrol"),
-            ("轧拉首检", "/quality/cold-roll-draw-first-inspection"),
-            ("自检反馈", "/quality/nonconforming-feedback"));
-        AppMenu.AllLeaves().Count(n => n.Href == "/quality/nonconforming-feedback").Should().Be(1);
-        AppMenu.AllLeaves().Count(n => n.Href == "/quality/inspection-patrol").Should().Be(1);
-        AppMenu.AllLeaves().Count(n => n.Href == "/quality/cold-roll-draw-first-inspection").Should().Be(1);
+        patrolAndSelf.IsLeaf.Should().BeTrue();
+        patrolAndSelf.Href.Should().Be("/quality/patrol-and-self-inspection");
+        patrolAndSelf.Policy.Should().BeNull();   // 组级授权，叶子不再重复挂档
+
+        // 原三级菜单路由不再作为菜单叶子出现（子页路由嵌套于 hub 前缀下）
+        foreach (var old in new[]
+        {
+            "/quality/inspection-patrol", "/quality/cold-roll-draw-first-inspection", "/quality/nonconforming-feedback",
+            "/quality/chemical-analysis", "/quality/hardness-test", "/quality/grain-size-test",
+            "/quality/pitting-corrosion-test", "/quality/intergranular-corrosion-test", "/quality/tensile-test",
+            "/quality/metallographic-test", "/quality/flattening-test", "/quality/flaring-test",
+        })
+        {
+            AppMenu.AllLeaves().Should().NotContain(n => n.Href == old);
+        }
+        AppMenu.AllLeaves().Count(n => n.Href == "/quality/physical-chemical-test").Should().Be(1);
+        AppMenu.AllLeaves().Count(n => n.Href == "/quality/patrol-and-self-inspection").Should().Be(1);
 
         // 不合格报告（2026-12-10）：原「不合格处置」子组取消，平铺至「质量管理」
         quality.Children.Should().ContainSingle(n => n.Label == "不合格报告" && n.Href == "/quality/ncr");
@@ -122,6 +130,27 @@ public class AppMenuTests
         var certIndex = quality.Children.Select((n, i) => (n, i)).First(x => x.n.Label == "质量证明书").i;
         ndtIndex.Should().BeGreaterThan(physicalIndex);
         ndtIndex.Should().BeLessThan(certIndex);
+
+        // 全树无三级菜单项（2026-12-31 起）
+        quality.Children.Should().OnlyContain(n => n.IsLeaf);
+    }
+
+    [Fact]
+    public void 物料管理_四项并列二级_圆棒穿孔拍平_子项查询不在菜单()
+    {
+        // 2026-12-31：原三级子组「圆棒穿孔」（圆棒穿孔 + 子项查询）拍平为二级叶子；
+        // 子项查询改为圆棒穿孔页头图标按钮入口（/subcontract-return-items 路由保留）
+        var material = Node("物料管理");
+        material.IsLeaf.Should().BeFalse();
+        material.Policy.Should().Be(Roles.Policies.MaterialMenu);
+        material.Children.Select(n => (n.Label, n.Href)).Should().Equal(
+            ("采购订单", "/purchase-orders"),
+            ("圆棒穿孔", "/subcontract-orders"),
+            ("委外制成品", "/materials/finished-orders"),
+            ("供应商管理", "/suppliers"));
+        material.Children.Should().OnlyContain(n => n.IsLeaf);
+        AppMenu.AllLeaves().Should().NotContain(n => n.Href == "/subcontract-return-items");
+        AppMenu.AllLeaves().Count(n => n.Href == "/subcontract-orders").Should().Be(1);
     }
 
     [Fact]
@@ -344,30 +373,18 @@ public class AppMenuTests
     }
 
     [Fact]
-    public void 仓库组_半成品库与成品库分组_报表置顶()
+    public void 仓库组_仅仓库首页与物料进出存报表两个叶子()
     {
-        // 2026-11-23：半成品库由荒管库按物料层拆出；四个成品区收纳进三级「成品库」分组。
         // 2026-12-19：原三级分组升为一级菜单「对外加工库」（见 对外加工库_一级菜单_位于仓库管理下方）。
-        // 2026-12-08：删除「不合格品查询」占位页；「物料进出存报表」上移至「圆棒库」上方。
+        // 2026-12-31：各仓库入口完全交给仓库首页卡片，「圆棒库/荒管库/半成品库/余料库/成品库」叶子菜单已删除
         var wh = Node("仓库管理");
         wh.IsLeaf.Should().BeFalse();
         wh.Policy.Should().Be(Roles.Policies.WarehouseMenu);
 
-        wh.Children.Select(n => n.Label).Should().Equal(
-            "物料进出存报表", "圆棒库", "荒管库", "半成品库", "余料库", "成品库");
-
-        wh.Children.Single(n => n.Label == "半成品库").Href.Should().Be("/warehouse/semi");
-        wh.Children.Single(n => n.Label == "物料进出存报表").Href.Should().Be("/warehouse/monthly-stock");
-
-        var finished = wh.Children.Single(n => n.Label == "成品库");
-        finished.IsLeaf.Should().BeFalse();
-        finished.Policy.Should().BeNull();                                  // 组级授权继承 WarehouseMenu
-        finished.Children.Select(n => (n.Label, n.Href)).Should().Equal(
-            ("外来成品待检区", "/warehouse/external_fg"),
-            ("订单成品区", "/warehouse/fg"),
-            ("备料成品区", "/warehouse/fg_stock"),
-            ("成品不合格区", "/warehouse/defect"));
-        finished.Children.Should().OnlyContain(n => n.Policy == null);      // 叶子不再重复挂档
+        wh.Children.Select(n => (n.Label, n.Href)).Should().Equal(
+            ("仓库首页", "/warehouse"),
+            ("物料进出存报表", "/warehouse/monthly-stock"));
+        wh.Children.Should().OnlyContain(n => n.Policy == null);             // 组级授权，叶子不再重复挂档
     }
 
     [Fact]

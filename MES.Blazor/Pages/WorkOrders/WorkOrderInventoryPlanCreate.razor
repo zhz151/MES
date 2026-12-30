@@ -1,4 +1,4 @@
-@page "/workorders/{WorkOrderId:int}/inventory-plan/create"
+@page "/material-plan-overview/{WorkOrderId:int}/inventory-plan/create"
 @using MES.Blazor.Helpers
 @inject MaterialPlanService MaterialPlanService
 @inject WorkOrderService WorkOrderService
@@ -405,7 +405,7 @@
     private static string FormatMaterialDimensions(string? formDisplay, string? qualityDisplay)
         => $"{formDisplay ?? "-"} / {qualityDisplay ?? "-"}";
 
-    private void GoBack() => Navigation.NavigateTo($"/workorders/{WorkOrderId}/material-plan");
+    private void GoBack() => Navigation.NavigateTo($"/material-plan-overview/{WorkOrderId}/material-plan");
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {

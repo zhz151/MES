@@ -1,4 +1,4 @@
-@page "/quality/chemical-analysis/create"
+@page "/quality/physical-chemical-test/chemical-analysis/create"
 @implements IAsyncDisposable
 @using MES.Blazor.Helpers
 @inject ChemicalAnalysisService ChemicalAnalysisService
@@ -392,7 +392,7 @@
                     Snackbar.Add($"批量创建化学检验成功，共{result.Data.Count}条；有 {photoFailures} 张照片上传失败，可到化学检验列表补传", Severity.Warning);
                 else
                     Snackbar.Add($"批量创建化学检验成功，共{result.Data.Count}条", Severity.Success);
-                Navigation.NavigateTo("/quality/chemical-analysis");
+                Navigation.NavigateTo("/quality/physical-chemical-test/chemical-analysis");
             }
             else
             {
@@ -412,7 +412,7 @@
 
     private void GoBack()
     {
-        Navigation.NavigateTo("/quality/chemical-analysis");
+        Navigation.NavigateTo("/quality/physical-chemical-test/chemical-analysis");
     }
 
     /// <summary>打开照片暂存弹窗（照片留在本行内存中，保存成功后按返回 Id 上传）</summary>

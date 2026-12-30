@@ -79,18 +79,6 @@ public class RepairOrderController : ControllerBase
         return Ok(ApiResponse<RepairOrderListDto>.Ok(result, "报修成功"));
     }
 
-    [HttpPost("batch")]
-    [Authorize(Roles = Roles.Policies.EquipmentEdit)]
-    public async Task<ActionResult<ApiResponse<List<RepairOrderListDto>>>> CreateBatch([FromBody] List<CreateRepairOrderRequest> requests)
-    {
-        if (!ModelState.IsValid)
-            return BadRequest(ApiResponse<List<RepairOrderListDto>>.Fail("请求参数无效"));
-        if (requests.Count == 0)
-            return BadRequest(ApiResponse<List<RepairOrderListDto>>.Fail("请求列表不能为空"));
-        var result = await _service.CreateBatchAsync(requests);
-        return Ok(ApiResponse<List<RepairOrderListDto>>.Ok(result, "批量创建成功"));
-    }
-
     [HttpPut("{id}")]
     [Authorize(Roles = Roles.Policies.EquipmentEdit)]
     public async Task<ActionResult<ApiResponse<RepairOrderListDto>>> Update(int id, [FromBody] UpdateRepairOrderRequest request)

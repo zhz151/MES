@@ -28,7 +28,7 @@ public static class AppMenu
         [
             new() { Label = "订单列表", Href = "/orders" },
             // 2026-11-27：对外加工列表（客户委托我方加工，扁平单号+项次，JG 单号；不走工单，直接生产）
-            new() { Label = "对外加工列表", Href = "/orders/entrusted-processing" },
+            new() { Label = "对外加工列表", Href = "/entrusted-processing" },
             new() { Label = "客户管理", Href = "/customers" },
         ] },
 
@@ -45,35 +45,24 @@ public static class AppMenu
             new() { Label = "定尺单定尺现况※", Href = "/fixed-length-work-order-view", Accent = "#2e7d32" },
         ] },
 
-        // ─── 物料管理（含嵌套子组：圆棒穿孔；2026-12 用户决策：物料管理 + 仓库管理整体上移至「计划排程」之前）───
+        // ─── 物料管理（2026-12-31：原三级子组「圆棒穿孔」拍平为二级叶子，子项查询入口改为页头图标按钮；
+        //     2026-12 用户决策：物料管理 + 仓库管理整体上移至「计划排程」之前）───
         new() { Label = "物料管理", Policy = Roles.Policies.MaterialMenu, Accent = "#1565c0", Children =
         [
             new() { Label = "采购订单", Href = "/purchase-orders" },
-            new() { Label = "圆棒穿孔", Children =
-            [
-                new() { Label = "圆棒穿孔", Href = "/subcontract-orders" },
-                new() { Label = "子项查询", Href = "/subcontract-return-items" },
-            ] },
+            new() { Label = "圆棒穿孔", Href = "/subcontract-orders" },
             // 2026-11-23：委外制成品（扁平单行，WZ 单号关联出库/回收）
             new() { Label = "委外制成品", Href = "/materials/finished-orders" },
             new() { Label = "供应商管理", Href = "/suppliers" },
         ] },
 
-        // ─── 仓库管理（成品库为三级分组：外来成品待检区 / 订单成品区 / 备料成品区 / 成品不合格区）───
+        // ─── 仓库管理（2026-12-31：仅保留「仓库首页」+「物料进出存报表」两个叶子；
+        //     各仓库入口完全交给仓库首页卡片（/warehouse），原 8 个仓库叶子菜单已删除，
+        //     路由 /warehouse/{Code}/... 仍可直达，侧栏高亮归属「仓库首页」叶子）───
         new() { Label = "仓库管理", Policy = Roles.Policies.WarehouseMenu, Accent = "#1565c0", Children =
         [
+            new() { Label = "仓库首页", Href = "/warehouse" },
             new() { Label = "物料进出存报表", Href = "/warehouse/monthly-stock" },
-            new() { Label = "圆棒库", Href = "/warehouse/roundbar" },
-            new() { Label = "荒管库", Href = "/warehouse/raw" },
-            new() { Label = "半成品库", Href = "/warehouse/semi" },
-            new() { Label = "余料库", Href = "/warehouse/wip" },
-            new() { Label = "成品库", Children =
-            [
-                new() { Label = "外来成品待检区", Href = "/warehouse/external_fg" },
-                new() { Label = "订单成品区", Href = "/warehouse/fg" },
-                new() { Label = "备料成品区", Href = "/warehouse/fg_stock" },
-                new() { Label = "成品不合格区", Href = "/warehouse/defect" },
-            ] },
         ] },
 
         // ─── 对外加工库（2026-12-19 用户决策：原「仓库管理」下的三级分组升为一级独立菜单，
@@ -120,36 +109,23 @@ public static class AppMenu
             // 2026-12-13：删除「工艺卡打印」菜单项（入口已在生产批次页页头按钮，避免重复）
         ] },
 
-        // ─── 质量管理（含三级子组：巡检与自检、理化检测；2026-12-17 单叶组「炉号/化学」「无损检验」共 2 项拍平为二级叶子）───
+        // ─── 质量管理（2026-12-31：原三级子组「巡检与自检」「理化检测」改为叶子 + 卡片首页
+        //     （/quality/patrol-and-self-inspection、/quality/physical-chemical-test），子页路由嵌套于 hub 前缀下；
+        //     全菜单至此无三级菜单项）───
         new() { Label = "质量管理", Policy = Roles.Policies.QualityMenu, Accent = "#ef6c00", Children =
         [
             new() { Label = "检验记录", Href = "/quality/inspection-records" },
             // 2026-11-15：成品包装记录（一条记录 = 一包）
             new() { Label = "成品包装", Href = "/quality/finished-packaging" },
-            // 2026-12-10：巡检与自检合并为一级子组（「自检反馈」由此前模块更名）
-            new() { Label = "巡检与自检", Children =
-            [
-                new() { Label = "巡检", Href = "/quality/inspection-patrol" },
-                // 2026-12-23：轧拉首检（冷轧/冷拔开工时的自检记录，仿自检但不联动 NCR）
-                new() { Label = "轧拉首检", Href = "/quality/cold-roll-draw-first-inspection" },
-                new() { Label = "自检反馈", Href = "/quality/nonconforming-feedback" },
-            ] },
+            // 2026-12-10：巡检与自检合并入口（「自检反馈」由此前模块更名）；
+            // 2026-12-31：改为卡片首页（巡检 / 轧拉首检 / 自检反馈 三卡片入口）
+            new() { Label = "巡检与自检", Href = "/quality/patrol-and-self-inspection" },
             // 2026-12-10：不合格报告平铺至质量管理（原「不合格处置」分组取消）
             new() { Label = "不合格报告", Href = "/quality/ncr" },
             // 2026-12-17：原单叶组「炉号/化学」拍平（仅「炉号登记」一项；化学检验在「理化检测」下）
             new() { Label = "炉号登记", Href = "/quality/furnace" },
-            new() { Label = "理化检测", Children =
-            [
-                new() { Label = "化学检验", Href = "/quality/chemical-analysis" },
-                new() { Label = "硬度检验", Href = "/quality/hardness-test" },
-                new() { Label = "晶粒度检验", Href = "/quality/grain-size-test" },
-                new() { Label = "点腐蚀检验", Href = "/quality/pitting-corrosion-test" },
-                new() { Label = "晶间腐蚀检验", Href = "/quality/intergranular-corrosion-test" },
-                new() { Label = "室温拉伸检验", Href = "/quality/tensile-test" },
-                new() { Label = "金相检验", Href = "/quality/metallographic-test" },
-                new() { Label = "压扁检验", Href = "/quality/flattening-test" },
-                new() { Label = "扩口检验", Href = "/quality/flaring-test" },
-            ] },
+            // 2026-12-31：改为卡片首页（化学/硬度/晶粒度/点腐蚀/晶间腐蚀/室温拉伸/金相/压扁/扩口 九卡片入口）
+            new() { Label = "理化检测", Href = "/quality/physical-chemical-test" },
             // 2026-11-01：无损检验（涡流/超声波）单独成表 —— 检验记录记流水、无损报告记 14 项技术参数；
             // 2026-12-17：原单叶组「无损检验」拍平为二级叶子「无损检验报告」
             new() { Label = "无损检验报告", Href = "/quality/ndt-reports" },

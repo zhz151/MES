@@ -1744,49 +1744,6 @@ public class OrderService : IOrderService
 
     #endregion
 
-    /// <summary>
-    /// 获取所有订单列表数据（无分页，供客户端筛选排序）
-    /// </summary>
-    public async Task<List<SalesOrderListDto>> GetAllListAsync()
-    {
-        var summaries = await _context.Set<OrderListSummary>()
-            .AsNoTracking()
-            .Where(s => s.Status == SalesOrderStatus.Pending || s.Status == SalesOrderStatus.Confirmed)
-            .ToListAsync();
-
-        var orderIds = summaries.Select(s => s.OrderId).ToList();
-        var salesOrderRowVersions = await _context.SalesOrders
-            .AsNoTracking()
-            .Where(so => orderIds.Contains(so.Id))
-            .ToDictionaryAsync(so => so.Id, so => so.RowVersion);
-
-        return summaries.Select(s => new SalesOrderListDto
-        {
-            Id = s.OrderId,
-            OrderNumber = s.OrderNumber,
-            SignDate = s.SignDate,
-            CustomerShortName = s.CustomerShortName,
-            Salesman = s.Salesman,
-            DeliveryStart = s.DeliveryStart,
-            DeliveryEnd = s.DeliveryEnd,
-            HasDelayPenalty = s.HasDelayPenalty,
-            TotalContractWeight = s.TotalContractWeight,
-            ItemCount = s.ItemCount,
-            Status = s.Status,
-            RowVersion = salesOrderRowVersions.GetValueOrDefault(s.OrderId) ?? Array.Empty<byte>(),
-            HasTechnicalRequirement = s.ItemCount > 0 && s.HasTechReqCount == s.ItemCount,
-            FirstOrderItemId = s.FirstOrderItemId,
-            LastChangeDate = s.LastChangeDate,
-            ScheduleStage = s.ScheduleStage,
-            UrgencyLevel = s.UrgencyLevel,
-            EstimatedCompletionDate = s.EstimatedCompletionDate,
-            FinishedInboundWeight = s.FinishedInboundWeight,
-            FinishedOutboundWeight = s.FinishedOutboundWeight,
-            FinishedStockWeight = s.FinishedStockWeight,
-            BusinessCompleted = s.BusinessCompleted
-        }).ToList();
-    }
-
     // ========== 读模型刷新 ==========
 
     public async Task RefreshAllAsync()

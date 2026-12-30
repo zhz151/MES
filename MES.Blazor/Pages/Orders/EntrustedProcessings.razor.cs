@@ -788,9 +788,9 @@ public partial class EntrustedProcessings
         }
     }
 
-    private void NavigateToCreate() => Navigation.NavigateTo("/orders/entrusted-processing/create");
+    private void NavigateToCreate() => Navigation.NavigateTo("/entrusted-processing/create");
 
-    private void NavigateToEdit(string orderNo) => Navigation.NavigateTo($"/orders/entrusted-processing/edit/{Uri.EscapeDataString(orderNo)}");
+    private void NavigateToEdit(string orderNo) => Navigation.NavigateTo($"/entrusted-processing/edit/{Uri.EscapeDataString(orderNo)}");
 
     // ========== 持久化 ==========
 

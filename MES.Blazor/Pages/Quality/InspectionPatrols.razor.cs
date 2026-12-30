@@ -316,8 +316,11 @@ public partial class InspectionPatrols
         });
     }
 
-    private void NavigateToCreate() => Navigation.NavigateTo("/quality/inspection-patrol/create");
-    private void NavigateToEdit(int id) => Navigation.NavigateTo($"/quality/inspection-patrol/{id}/edit");
+    /// <summary>返回上级 hub 卡片首页</summary>
+    private void GoBack() => Navigation.NavigateTo("/quality/patrol-and-self-inspection");
+
+    private void NavigateToCreate() => Navigation.NavigateTo("/quality/patrol-and-self-inspection/inspection-patrol/create");
+    private void NavigateToEdit(int id) => Navigation.NavigateTo($"/quality/patrol-and-self-inspection/inspection-patrol/{id}/edit");
 
     /// <summary>查看弹窗（只读全字段 + 巡检内容/判定/现场处理 + 照片大图 + 打印），与 QualityEdit 门控解耦</summary>
     private async Task OpenViewDialog(int id)

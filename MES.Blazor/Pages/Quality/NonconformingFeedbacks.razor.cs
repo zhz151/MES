@@ -279,8 +279,11 @@ public partial class NonconformingFeedbacks
         });
     }
 
-    private void NavigateToCreate() => Navigation.NavigateTo("/quality/nonconforming-feedback/create");
-    private void NavigateToEdit(int id) => Navigation.NavigateTo($"/quality/nonconforming-feedback/{id}/edit");
+    /// <summary>返回上级 hub 卡片首页</summary>
+    private void GoBack() => Navigation.NavigateTo("/quality/patrol-and-self-inspection");
+
+    private void NavigateToCreate() => Navigation.NavigateTo("/quality/patrol-and-self-inspection/nonconforming-feedback/create");
+    private void NavigateToEdit(int id) => Navigation.NavigateTo($"/quality/patrol-and-self-inspection/nonconforming-feedback/{id}/edit");
 
     /// <summary>查看弹窗（只读全字段 + 照片大图 + 打印），与 QualityEdit 门控解耦</summary>
     private async Task OpenViewDialog(int id)

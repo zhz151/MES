@@ -464,7 +464,7 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
             }
 
             Snackbar.Add("保存成功", Severity.Success);
-            Navigation.NavigateTo("/quality/nonconforming-feedback");
+            Navigation.NavigateTo("/quality/patrol-and-self-inspection/nonconforming-feedback");
         }
         catch (Exception ex)
         {
@@ -478,7 +478,7 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
         }
     }
 
-    private void GoBack() => Navigation.NavigateTo("/quality/nonconforming-feedback");
+    private void GoBack() => Navigation.NavigateTo("/quality/patrol-and-self-inspection/nonconforming-feedback");
 
     public async ValueTask DisposeAsync()
     {

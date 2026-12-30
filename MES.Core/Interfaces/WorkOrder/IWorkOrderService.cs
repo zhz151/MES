@@ -63,11 +63,6 @@ public interface IWorkOrderService
     Task<List<WorkOrderListItemDto>> GetBySalesOrderNoAsync(string salesOrderNo);
 
     /// <summary>
-    /// 更新工单状态
-    /// </summary>
-    Task<UpdateWorkOrderStatusResponseDto> UpdateStatusAsync(int id, UpdateWorkOrderStatusRequest request);
-
-    /// <summary>
     /// 删除工单（物理删除）
     /// </summary>
     Task DeleteAsync(int id);
@@ -81,17 +76,6 @@ public interface IWorkOrderService
     /// 检测单个订单变更并更新工单状态
     /// </summary>
     Task CheckAndUpdateWorkOrderStatusAsync(int salesOrderId);
-
-    /// <summary>
-    /// 获取所有用料计划总览数据（无分页，供客户端筛选排序）
-    /// </summary>
-    Task<List<WorkOrderListDto>> GetAllListAsync();
-
-    /// <summary>
-    /// 获取订单的工单项次追溯关系（包含该订单下所有工单及其项次明细）
-    /// </summary>
-    /// <param name="salesOrderNo">订单号</param>
-    Task<OrderWorkOrderRelationDto> GetOrderWorkOrderRelationAsync(string salesOrderNo);
 
     /// <summary>
     /// 打印工单详情（返回PDF字节数组）

@@ -432,7 +432,10 @@ public partial class PittingCorrosionTests
         });
     }
 
-    private void NavigateToCreate() => Navigation.NavigateTo("/quality/pitting-corrosion-test/create");
+    /// <summary>返回上级 hub 卡片首页</summary>
+    private void GoBack() => Navigation.NavigateTo("/quality/physical-chemical-test");
+
+    private void NavigateToCreate() => Navigation.NavigateTo("/quality/physical-chemical-test/pitting-corrosion-test/create");
 
     private async Task DeleteItem(PittingCorrosionTestDto item)
     {

@@ -71,12 +71,4 @@ public class DailyOutputEstimateController : ControllerBase
         var result = await _service.DeleteAsync(id);
         return Ok(ApiResponse<bool>.Ok(result));
     }
-
-    [HttpGet("all")]
-    [Authorize(Roles = Roles.Policies.ProductionParamView)]
-    public async Task<ActionResult<ApiResponse<List<DailyOutputEstimateDto>>>> GetAll()
-    {
-        var result = await _service.GetAllAsync();
-        return Ok(ApiResponse<List<DailyOutputEstimateDto>>.Ok(result));
-    }
 }

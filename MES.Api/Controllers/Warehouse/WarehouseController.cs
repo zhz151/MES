@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MES.Core.Models;
@@ -18,26 +17,6 @@ public class WarehouseController : ControllerBase
     public WarehouseController(IWarehouseService service)
     {
         _service = service;
-    }
-
-    [HttpGet("list")]
-    [Authorize(Roles = Roles.Policies.WarehouseView)]
-    public async Task<ActionResult<ApiResponse<PagedResult<WarehouseDto>>>> GetPaged(
-        [FromQuery] int pageIndex = 1,
-        [FromQuery] int pageSize = 20,
-        [FromQuery] string? keyword = null,
-        [FromQuery] string? sortBy = null,
-        [FromQuery] bool isDescending = true,
-        [FromQuery] bool? isActive = null,
-        [FromQuery] string? filters = null)
-    {
-        if (pageSize > 5000) pageSize = 5000;
-        QueryParams query = new() { PageIndex = pageIndex, PageSize = pageSize, Keyword = keyword, SortBy = string.IsNullOrEmpty(sortBy) ? "CreatedTime" : sortBy, IsDescending = isDescending };
-        if (!string.IsNullOrEmpty(filters))
-            try { query.Filters = JsonSerializer.Deserialize<List<FilterDescriptor>>(filters, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }); }
-            catch { }
-        var result = await _service.GetPagedAsync(query, isActive);
-        return Ok(ApiResponse<PagedResult<WarehouseDto>>.Ok(result, "查询成功"));
     }
 
     [HttpGet("all")]
@@ -76,14 +55,6 @@ public class WarehouseController : ControllerBase
 
         var result = await _service.UpdateAsync(id, request);
         return Ok(ApiResponse<WarehouseDto>.Ok(result, "更新成功"));
-    }
-
-    [HttpGet("filter-contexts")]
-    [Authorize(Roles = Roles.Policies.WarehouseView)]
-    public async Task<ActionResult<ApiResponse<Dictionary<string, List<string>>>>> GetFilterContexts()
-    {
-        var result = await _service.GetFilterContextsAsync();
-        return Ok(ApiResponse<Dictionary<string, List<string>>>.Ok(result));
     }
 
     [HttpDelete("{id}")]

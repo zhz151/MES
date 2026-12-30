@@ -1,5 +1,4 @@
-@page "/warehouse/outbound"
-@page "/warehouse/outbound/{Code}"
+@page "/warehouse/{Code}/outbound"
 @using MES.Blazor.Helpers
 @using MES.Core.Models
 @inject InventoryService InventoryService
@@ -784,15 +783,8 @@
     protected override async Task OnInitializedAsync()
     {
         // 解析仓库代码：优先 URL 参数，回退到 OutboundState
-        _warehouseCode = !string.IsNullOrWhiteSpace(Code) ? Code.ToUpperInvariant() : OutboundState.WarehouseCode.ToUpperInvariant();
+        _warehouseCode = Code?.ToUpperInvariant() ?? "";
         _warehouseName = OutboundState.WarehouseName;
-
-        if (string.IsNullOrEmpty(_warehouseCode))
-        {
-            // 无仓库代码时重定向到仓库首页
-            Navigation.NavigateTo("/warehouse", replace: true);
-            return;
-        }
 
         // 出库类型下拉按当前仓库白名单裁剪（2026-11-27）
         var allowedOutboundTypes = WarehouseAllowedOutboundTypes.GetAllowed(_warehouseCode).ToHashSet();

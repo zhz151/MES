@@ -195,35 +195,6 @@ public class SubcontractOrderControllerTests : ControllerTestBase
     }
 
     [Fact]
-    public async Task GetPlanDetail_ReturnsOk()
-    {
-        // Arrange
-        var dto = new PlanDetailDto { WorkOrderNo = "WO001" };
-        _serviceMock.Setup(x => x.GetPlanDetailAsync("WO001", "原料")).ReturnsAsync(dto);
-
-        // Act
-        var result = await _controller.GetPlanDetail("WO001", "原料");
-
-        // Assert
-        var (_, response) = AssertOk<ApiResponse<PlanDetailDto>>(result);
-        Assert.Equal("WO001", response.Data?.WorkOrderNo);
-    }
-
-    [Fact]
-    public async Task GetPlanDetail_ReturnsFail_WhenNotFound()
-    {
-        // Arrange
-        _serviceMock.Setup(x => x.GetPlanDetailAsync("UNKNOWN", "原料")).ReturnsAsync((PlanDetailDto?)null);
-
-        // Act
-        var result = await _controller.GetPlanDetail("UNKNOWN", "原料");
-
-        // Assert
-        var (_, response) = AssertOk<ApiResponse<PlanDetailDto>>(result);
-        Assert.False(response.Success);
-    }
-
-    [Fact]
     public async Task GetFilterContexts_ReturnsOk()
     {
         var filterContexts = new Dictionary<string, List<string>>

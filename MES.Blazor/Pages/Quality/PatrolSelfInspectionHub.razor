@@ -1,0 +1,48 @@
+@page "/quality/patrol-and-self-inspection"
+@inject NavigationManager Navigation
+@attribute [Authorize(Roles = Roles.Policies.QualityView)]
+
+@* 巡检与自检首页：仿「仓库首页」卡片入口（2026-12-31），巡检/轧拉首检/自检反馈入口统一由本页卡片承载 *@
+
+<MudContainer MaxWidth="MaxWidth.False" Class="mt-4 pl-0">
+    <MudCard>
+        <MudCardHeader>
+            <CardHeaderContent>
+                <MudText Typo="Typo.h5" Class="font-weight-bold">
+                    <MudIcon Icon="@Icons.Material.Filled.FactCheck" Class="mr-2" Color="Color.Primary" />
+                    巡检与自检
+                </MudText>
+            </CardHeaderContent>
+            <CardHeaderActions>
+            </CardHeaderActions>
+        </MudCardHeader>
+        <MudCardContent>
+            <MudGrid>
+                @foreach (var item in Items)
+                {
+                    <MudItem xs="12" sm="6" md="4">
+                        <MudCard Style="cursor:pointer;" @onclick="() => NavigateTo(item.Href)">
+                            <MudCardContent Class="text-center pa-6">
+                                <MudIcon Icon="@item.Icon" Size="Size.Large" Color="Color.Primary" Class="mb-4" />
+                                <MudText Typo="Typo.h6" Class="font-weight-bold">@item.Name</MudText>
+                            </MudCardContent>
+                        </MudCard>
+                    </MudItem>
+                }
+            </MudGrid>
+        </MudCardContent>
+    </MudCard>
+</MudContainer>
+
+@code {
+    private record CardItem(string Name, string Href, string Icon);
+
+    private static readonly CardItem[] Items =
+    [
+        new("巡检", "/quality/patrol-and-self-inspection/inspection-patrol", Icons.Material.Filled.FactCheck),
+        new("轧拉首检", "/quality/patrol-and-self-inspection/cold-roll-draw-first-inspection", Icons.Material.Filled.FactCheck),
+        new("自检反馈", "/quality/patrol-and-self-inspection/nonconforming-feedback", Icons.Material.Filled.ReportProblem),
+    ];
+
+    private void NavigateTo(string href) => Navigation.NavigateTo(href);
+}

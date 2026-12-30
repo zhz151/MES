@@ -1,4 +1,4 @@
-@page "/quality/intergranular-corrosion-test"
+@page "/quality/physical-chemical-test/intergranular-corrosion-test"
 @using MES.Core.Models
 @using MES.Blazor.Helpers
 @using System.Text.Json
@@ -23,6 +23,11 @@
                 </MudText>
             </CardHeaderContent>
             <CardHeaderActions>
+                <MudButton Variant="Variant.Text" Color="Color.Default" Size="Size.Small"
+                           StartIcon="@Icons.Material.Filled.ArrowBack"
+                           OnClick="GoBack">
+                    返回
+                </MudButton>
                 <AuthorizeView Roles="@Roles.Policies.QualityEdit">
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
                            StartIcon="@Icons.Material.Filled.Add"

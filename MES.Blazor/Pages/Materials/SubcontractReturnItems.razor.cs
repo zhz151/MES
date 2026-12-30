@@ -463,6 +463,11 @@ public partial class SubcontractReturnItems : IAsyncDisposable
         if (table != null) await table.ReloadServerData();
     }
 
+    // ========== 导航 ==========
+
+    /// <summary>返回圆棒穿孔（2026-12-31 逐级返回；本页现由圆棒穿孔页头图标按钮进入）</summary>
+    private void GoBack() => Navigation.NavigateTo("/subcontract-orders");
+
     // ========== 圆钢穿孔汇总折叠卡片（懒加载） ==========
 
     private async Task TogglePiercingPending()

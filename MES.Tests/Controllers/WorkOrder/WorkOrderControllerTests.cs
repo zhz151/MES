@@ -193,36 +193,6 @@ public class WorkOrderControllerTests : ControllerTestBase
     }
 
     [Fact]
-    public async Task UpdateStatus_ReturnsOk()
-    {
-        // Arrange
-        var request = new UpdateWorkOrderStatusRequest();
-        var dto = new UpdateWorkOrderStatusResponseDto { Id = 1, Status = WorkOrderStatus.Confirmed };
-        _serviceMock.Setup(x => x.UpdateStatusAsync(1, request)).ReturnsAsync(dto);
-
-        // Act
-        var result = await _controller.UpdateStatus(1, request);
-
-        // Assert
-        var (_, response) = AssertOk<ApiResponse<UpdateWorkOrderStatusResponseDto>>(result);
-        Assert.Equal(WorkOrderStatus.Confirmed, response.Data?.Status);
-    }
-
-    [Fact]
-    public async Task UpdateStatus_ReturnsBadRequest_WhenModelInvalid()
-    {
-        // Arrange
-        AddModelError(_controller);
-
-        // Act
-        var result = await _controller.UpdateStatus(1, new UpdateWorkOrderStatusRequest());
-
-        // Assert
-        var (_, response) = AssertBadRequest<ApiResponse<UpdateWorkOrderStatusResponseDto>>(result);
-        Assert.False(response.Success);
-    }
-
-    [Fact]
     public async Task Delete_ReturnsOk()
     {
         // Arrange
@@ -250,32 +220,6 @@ public class WorkOrderControllerTests : ControllerTestBase
         var okResult = Assert.IsType<OkObjectResult>(result.Result);
         var response = Assert.IsType<ApiResponse>(okResult.Value);
         Assert.True(response.Success);
-    }
-
-    [Fact]
-    public async Task GetOrderWorkOrderRelation_ReturnsOk()
-    {
-        // Arrange
-        var dto = new OrderWorkOrderRelationDto { OrderNumber = "SO001" };
-        _serviceMock.Setup(x => x.GetOrderWorkOrderRelationAsync("SO001")).ReturnsAsync(dto);
-
-        // Act
-        var result = await _controller.GetOrderWorkOrderRelation("SO001");
-
-        // Assert
-        var (_, response) = AssertOk<ApiResponse<OrderWorkOrderRelationDto>>(result);
-        Assert.Equal("SO001", response.Data?.OrderNumber);
-    }
-
-    [Fact]
-    public async Task GetOrderWorkOrderRelation_ReturnsBadRequest_WhenEmpty()
-    {
-        // Act
-        var result = await _controller.GetOrderWorkOrderRelation("");
-
-        // Assert
-        var (_, response) = AssertBadRequest<ApiResponse<OrderWorkOrderRelationDto>>(result);
-        Assert.False(response.Success);
     }
 
     [Fact]

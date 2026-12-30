@@ -1,6 +1,5 @@
 using FluentAssertions;
 using MES.Core.Exceptions;
-using MES.Core.Interfaces.Configuration;
 using MES.Data;
 using MES.Data.Entities.WorkOrder;
 using MES.Services.WorkOrder;
@@ -10,15 +9,11 @@ namespace MES.Tests.Services;
 
 /// <summary>
 /// 用料计划生产模式服务测试：按计划类型读取生产模式（1/4 两类映射）、非法类型抛业务异常。
-/// 注：SaveAsync 依赖事务 + 原生 SQL（ExecuteSqlRawAsync），EF InMemory 不支持，故仅覆盖查询路径。
 /// 库料改制（3）的生产模式已于「库料使用」改造中删除，故不再支持。
 /// </summary>
 public class MaterialPlanProcessGroupServiceTests : TestBase
 {
-    private static MaterialPlanProcessGroupService CreateService(AppDbContext ctx) => new(
-        ctx,
-        new Mock<IStandardWorkDayService>().Object,
-        new Mock<IProcessCycleDefaultService>().Object);
+    private static MaterialPlanProcessGroupService CreateService(AppDbContext ctx) => new(ctx);
 
     /// <summary>9 个检验项（「表检」=Inspection + 8 项）的序号组合，用于映射往返断言。</summary>
     private sealed class InspectionSeqs

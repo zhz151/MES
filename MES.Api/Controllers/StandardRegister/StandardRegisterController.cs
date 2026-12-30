@@ -122,14 +122,6 @@ public class StandardRegisterController : ControllerBase
         return Ok(ApiResponse<bool>.Ok(result));
     }
 
-    [HttpPost("cleanup-orphaned-items")]
-    [Authorize(Roles = Roles.Policies.StandardDelete)]
-    public async Task<ActionResult<ApiResponse<int>>> CleanupOrphanedItems()
-    {
-        var count = await _service.CleanupOrphanedItemsAsync();
-        return Ok(ApiResponse<int>.Ok(count));
-    }
-
     // ========== 打印 ==========
 
     /// <summary>批量打印选中记录（PDF 文件）</summary>

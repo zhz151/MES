@@ -8,5 +8,4 @@ namespace MES.Core.Interfaces.WorkOrder;
 public interface IMaterialPlanProcessGroupService
 {
     Task<List<MaterialPlanProcessGroupDto>> GetByPlanAsync(int planType, int planId);
-    Task SaveAsync(int planType, int planId, List<SavePlanProcessGroupItem> items);
 }

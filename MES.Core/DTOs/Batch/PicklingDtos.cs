@@ -1,6 +1,5 @@
 using System.ComponentModel.DataAnnotations;
 
-using MES.Core.DTOs.Shared;
 using MES.Core.Enums;
 namespace MES.Core.DTOs.Batch;
 
@@ -218,30 +217,4 @@ public class UpdatePicklingOutRecordRequest
     /// <summary>完工操作人</summary>
     [MaxLength(100)]
     public string? Operator { get; set; }
-}
-
-// ========== 打印相关 ==========
-
-// ========== 入缸记录打印 ==========
-
-/// <summary>
-/// 入缸记录打印已选请求
-/// </summary>
-public class PicklingInRecordPrintBatchRequest
-{
-    [Required(ErrorMessage = "请选择要打印的记录")]
-    public int[] Ids { get; set; } = Array.Empty<int>();
-    public List<PrintColumnDef> Columns { get; set; } = new();
-}
-
-// ========== 完工记录打印 ==========
-
-/// <summary>
-/// 完工记录打印已选请求
-/// </summary>
-public class PicklingOutRecordPrintBatchRequest
-{
-    [Required(ErrorMessage = "请选择要打印的记录")]
-    public int[] Ids { get; set; } = Array.Empty<int>();
-    public List<PrintColumnDef> Columns { get; set; } = new();
 }

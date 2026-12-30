@@ -307,45 +307,4 @@ public class StandardRegisterService : IStandardRegisterService
         await _context.SaveChangesAsync();
         return true;
     }
-
-    /// <summary>
-    /// 清理孤儿子项（StandardRegisterId=0 或无对应主表记录）以及序号重复的冗余项
-    /// </summary>
-    public async Task<int> CleanupOrphanedItemsAsync()
-    {
-        var removedCount = 0;
-
-        // 1. 删除 StandardRegisterId=0 的孤儿子项
-        var orphanedByIdZero = await _context.StandardRegisterItems
-            .Where(i => i.StandardRegisterId == 0)
-            .ToListAsync();
-        removedCount += orphanedByIdZero.Count;
-        _context.StandardRegisterItems.RemoveRange(orphanedByIdZero);
-
-        // 2. 删除 StandardRegisterId 在标准号主表中不存在的孤儿子项
-        var validIds = await _context.StandardRegisters.Select(r => r.Id).ToListAsync();
-        var orphanedByMissingRef = await _context.StandardRegisterItems
-            .Where(i => i.StandardRegisterId != 0 && !validIds.Contains(i.StandardRegisterId))
-            .ToListAsync();
-        removedCount += orphanedByMissingRef.Count;
-        _context.StandardRegisterItems.RemoveRange(orphanedByMissingRef);
-
-        // 3. 删除同 StandardRegisterId + 同 SeqNo 的重复项（保留 Id 最小的）
-        var allItems = await _context.StandardRegisterItems
-            .OrderBy(i => i.Id)
-            .ToListAsync();
-        var seen = new HashSet<string>();
-        var dups = new List<StandardRegisterItem>();
-        foreach (var item in allItems)
-        {
-            var key = $"{item.StandardRegisterId}_{item.SeqNo}";
-            if (!seen.Add(key))
-                dups.Add(item);
-        }
-        removedCount += dups.Count;
-        _context.StandardRegisterItems.RemoveRange(dups);
-
-        await _context.SaveChangesAsync();
-        return removedCount;
-    }
 }

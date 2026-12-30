@@ -905,28 +905,6 @@ public class SupplierService : ISupplierService
         }) ?? new Dictionary<string, List<string>>();
     }
 
-    public async Task<byte[]> PrintSupplierBatchAsync(int[] ids, List<PrintColumnDef>? columns = null)
-    {
-        var result = new List<SupplierProfileDto>();
-        foreach (var id in ids)
-        {
-            try
-            {
-                result.Add(await GetByIdAsync(id));
-            }
-            catch (BusinessException) { /* 跳过不存在的供应商 */ }
-        }
-        // TablePrintHelper 对强类型 DTO 反射取值（FormatValue 自动处理枚举中文/日期/数值 G29），
-        // 仅对口径异于通用格式的列配 resolver，避免手写逐 key 白名单（加列漏同步即静默空白）。
-        return TablePrintHelper.GeneratePdf("供应商档案", result, columns ?? [],
-            new Dictionary<string, Func<object?, string>>
-            {
-                ["IsActive"] = v => v is bool b && b ? "启用" : "停用",
-                ["IsOutsourcePiercing"] = v => v is bool p && p ? "是" : "否",
-                ["IsOutsourceFinished"] = v => v is bool f && f ? "是" : "否",
-            });
-    }
-
     /// <summary>列表打印（Mode A）：前端已按可见列把当前页转成字典行，服务端仅做表格渲染（统计列文本 Mode A 才带出，Mode B 反射不到派生字段）</summary>
     public Task<byte[]> PrintSupplierListAsync(string title, List<Dictionary<string, object>> items, List<PrintColumnDef> columns)
     {

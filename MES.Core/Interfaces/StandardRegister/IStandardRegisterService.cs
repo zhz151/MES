@@ -27,7 +27,4 @@ public interface IStandardRegisterService
     /// <summary>保存子项目，返回 Id（0 表示失败）</summary>
     Task<int> SaveItemAsync(StandardRegisterItemDto dto);
     Task<bool> DeleteItemAsync(int id);
-
-    /// <summary>清理孤儿子项及序号重复项，返回删除条数</summary>
-    Task<int> CleanupOrphanedItemsAsync();
 }

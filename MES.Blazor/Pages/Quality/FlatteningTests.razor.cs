@@ -403,7 +403,10 @@ public partial class FlatteningTests
         });
     }
 
-    private void NavigateToCreate() => Navigation.NavigateTo("/quality/flattening-test/create");
+    /// <summary>返回上级 hub 卡片首页</summary>
+    private void GoBack() => Navigation.NavigateTo("/quality/physical-chemical-test");
+
+    private void NavigateToCreate() => Navigation.NavigateTo("/quality/physical-chemical-test/flattening-test/create");
 
     private async Task DeleteItem(FlatteningTestDto item)
     {

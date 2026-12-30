@@ -836,6 +836,8 @@ public partial class SubcontractOrders : IAsyncDisposable
 
     private void NavigateToCreate() => Navigation.NavigateTo("/subcontract-orders/create");
     private void NavigateToEdit(int id) => Navigation.NavigateTo($"/subcontract-orders/{id}");
+    /// <summary>子项查询（原三级菜单项，2026-12-31 改为页头图标入口）</summary>
+    private void NavigateToReturnItems() => Navigation.NavigateTo("/subcontract-return-items");
 
     // ========== 持久化 ==========
 

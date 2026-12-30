@@ -423,7 +423,10 @@ public partial class TensileTests
         });
     }
 
-    private void NavigateToCreate() => Navigation.NavigateTo("/quality/tensile-test/create");
+    /// <summary>返回上级 hub 卡片首页</summary>
+    private void GoBack() => Navigation.NavigateTo("/quality/physical-chemical-test");
+
+    private void NavigateToCreate() => Navigation.NavigateTo("/quality/physical-chemical-test/tensile-test/create");
 
     private async Task DeleteItem(TensileTestDto item)
     {

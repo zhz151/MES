@@ -674,30 +674,6 @@ public class SupplierServiceTests : TestBase
         contexts["Remark"].Should().BeEmpty();
     }
 
-    // ========== 打印回归（2026-09-09：删手写 ToPrintDict → DTO 反射） ==========
-
-    [Fact]
-    public async Task PrintSupplierBatchAsync_覆盖页面全列_生成PDF成功()
-    {
-        var ctx = CreateDbContext();
-        await SeedSupplierAsync(ctx);
-        var id = await ctx.SupplierProfiles.Select(s => s.Id).FirstAsync();
-        var svc = CreateService(ctx);
-
-        // 打印列全集 = SupplierProfileDto 属性名（TablePrintHelper 按列 Key 反射取值，
-        // IsActive 布尔由 resolver 兜底显示 启用/停用）
-        var columns = new[]
-        {
-            "SupplierCode", "SupplierFullName", "SupplierName", "MaterialCategory", "ContactPerson",
-            "ContactPhone", "Address", "IsActive", "Remark"
-        }.Select(k => new PrintColumnDef { Key = k }).ToList();
-
-        var pdf = await svc.PrintSupplierBatchAsync(new[] { id }, columns);
-
-        pdf.Should().NotBeNull();
-        pdf.Length.Should().BeGreaterThan(0);
-    }
-
     // ========== ② 往来统计桶（采购 + 委外合并，GetPagedAsync 回填 9 字段） ==========
 
     [Fact]
