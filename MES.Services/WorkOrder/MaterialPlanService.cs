@@ -818,8 +818,8 @@ public class MaterialPlanService : IMaterialPlanService
             .Where(b =>
             {
                 // 条件③④：外径/壁厚符合
-                // 有实际规格则从中解析，否则从名义规格解析
-                var specForBatch = b.ActualSpecification ?? b.Specification;
+                // 有实际规格则从中解析，否则从名义规格解析（库内实际规格常为空串而非 NULL，须用 IsNullOrWhiteSpace 回退）
+                var specForBatch = string.IsNullOrWhiteSpace(b.ActualSpecification) ? b.Specification : b.ActualSpecification;
                 var batchOd = SpecificationParser.ParseOuterDiameter(specForBatch);
                 var batchWt = SpecificationParser.ParseWallThickness(specForBatch);
                 if (batchOd == null || batchWt == null)
@@ -987,8 +987,8 @@ public class MaterialPlanService : IMaterialPlanService
         var available = batches
             .Where(b =>
             {
-                // 外径/壁厚条件：有实际规格则从中解析，否则从名义规格解析
-                var specForBatch = b.ActualSpecification ?? b.Specification;
+                // 外径/壁厚条件：有实际规格则从中解析，否则从名义规格解析（库内实际规格常为空串而非 NULL，须用 IsNullOrWhiteSpace 回退）
+                var specForBatch = string.IsNullOrWhiteSpace(b.ActualSpecification) ? b.Specification : b.ActualSpecification;
                 var batchOd = SpecificationParser.ParseOuterDiameter(specForBatch);
                 var batchWt = SpecificationParser.ParseWallThickness(specForBatch);
                 if (batchOd == null || batchWt == null)

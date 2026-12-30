@@ -140,7 +140,7 @@ public class RawMaterialLockPlanAndExecutionService : IRawMaterialLockPlanAndExe
 
             if (remarkKey == RawMaterialLockRemarkKeys.ImprovePlan)
             {
-                // 待投料格：粗略补料量（估算投料总比 < 105% 时 = 总重 × 倍率 × 缺口），排除「单一成品采购」
+                // 待投料格：粗略补料量（估算投料总比 < 100% 时 = 总重 × 倍率 × 缺口），排除「单一成品采购」
                 if (!singleFinish)
                 {
                     var w = ProductionSummaryHelper.CalcRoughPending(e.TotalWeight, rawRatio,

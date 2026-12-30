@@ -702,6 +702,107 @@ public class WorkOrderExecutionServiceTests : TestBase
         dto.PendingInputTotalWeight.Should().Be(240m);
     }
 
+    [Fact]
+    public void PlanOrderedWeight_无用料计划时置0_与表达式同口径()
+    {
+        // 2026-12-30 补：计划-已购量属计划口径 → 无用料计划（计划-投料总重 ≤ 0）时置 0
+        var expr = MaterialPlanExecutionExpressions.PlanOrderedWeight.Compile();
+
+        var noPlanDto = new WorkOrderExecutionSummaryDto
+        {
+            PiercingSubOutWeight = 200m, SemiOrderWeight = 1000m, FinishOrderWeight = 50m
+        };
+        noPlanDto.PlanTotalWeight.Should().Be(0m);
+        noPlanDto.PlanOrderedWeight.Should().Be(0m);
+        expr(new WorkOrderExecutionSummary
+        {
+            PiercingSubOutWeight = 200m, SemiOrderWeight = 1000m, FinishOrderWeight = 50m
+        }).Should().Be(0m);
+
+        var withPlanDto = new WorkOrderExecutionSummaryDto
+        {
+            PiercingPlanWeight = 500m, PiercingSubOutWeight = 200m,
+            SemiPlanWeight = 1000m, SemiOrderWeight = 1000m,
+            FinishOrderWeight = 50m
+        };
+        withPlanDto.PlanOrderedWeight.Should().Be(1250m);
+        expr(new WorkOrderExecutionSummary
+        {
+            PiercingPlanWeight = 500m, PiercingSubOutWeight = 200m,
+            SemiPlanWeight = 1000m, SemiOrderWeight = 1000m,
+            FinishOrderWeight = 50m
+        }).Should().Be(1250m);
+    }
+
+    [Fact]
+    public void FillEstimateBaseColumns_计划口径_未购量与未购料成品比按计划减实购_已购未投料成品比保留()
+    {
+        // 2026-12-31 计划口径定案：
+        // 未购量 = Σ三档 Max0(计划重量 − 已购重量)；未购料成品比 = Max0(计划用料成品比 − 实购成品比)；
+        // 无用料计划 → 两者置 0；已购未投料成品比按实购基数照常计算（无实购基数 E ≤ 0 才为 0）。
+        // 复刻 128#:1：定尺族，需求 1072 支 / 3203.3kg，荒管采购 38 支 × 倍率 8 → E = 304（R2 = 304/1072×100 ≈ 28.36%）。
+        var fill = typeof(WorkOrderExecutionService)
+            .GetMethod("FillEstimateBaseColumns", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        var wo = CreateWorkOrder("WO128", "SO001", WorkOrderStatus.Confirmed,
+            lengthStatus: LengthStatus.Fixed, totalQty: 1072, totalWeight: 3203.3m);
+        var ratioLines = new List<(decimal? Pieces, decimal? Weight, int? InputMultiple, decimal? YieldRate)>
+        {
+            (38m, 1000m, 8, null)
+        };
+
+        // ① 无用料计划：未购量 / R1 置 0；R2 照常计算
+        var noPlan = new WorkOrderExecutionSummary { SemiActualOrderWeight = 1000m };
+        fill.Invoke(null, new object[] { noPlan, wo, ratioLines });
+        noPlan.UnpurchasedWeight.Should().Be(0m);
+        noPlan.UnpurchasedMaterialPlanRate.Should().Be(0m);
+        noPlan.PurchasedPendingMaterialPlanRate.Should().BeApproximately(304m / 1072m * 100m, 0.01m); // 28.36%
+
+        // ② 计划买满（三档合并计）：三档均无缺口 → 未购量 0、R1 0、R2 照算
+        var overBought = new WorkOrderExecutionSummary
+        {
+            PiercingPlanWeight = 500m, PiercingSubOutWeight = 500m,
+            SemiPlanWeight = 1000m, SemiOrderWeight = 1000m, SemiActualOrderWeight = 1000m,
+            FinishPlanWeight = 50m, FinishOrderWeight = 50m,
+            MaterialPlanRate = 100m, ActualMaterialPlanRate = 100m
+        };
+        fill.Invoke(null, new object[] { overBought, wo, ratioLines });
+        overBought.UnpurchasedWeight.Should().Be(0m);
+        overBought.UnpurchasedMaterialPlanRate.Should().Be(0m);
+        overBought.PurchasedPendingMaterialPlanRate.Should().BeApproximately(304m / 1072m * 100m, 0.01m);
+
+        // ③ 计划不足额（计划 60 支、买满 60 支）：未购量 0、R1 0（不补虚到 100%，缺口留给计划侧体现）
+        //    （旧实购基数公式会给出 (1072−304)/1072 = 71.64%）
+        var underPlanBuysAll = new WorkOrderExecutionSummary
+        {
+            SemiPlanWeight = 600m, SemiOrderWeight = 600m, SemiActualOrderWeight = 600m,
+            MaterialPlanRate = 60m, ActualMaterialPlanRate = 60m
+        };
+        fill.Invoke(null, new object[] { underPlanBuysAll, wo, ratioLines });
+        underPlanBuysAll.UnpurchasedWeight.Should().Be(0m);
+        underPlanBuysAll.UnpurchasedMaterialPlanRate.Should().Be(0m);
+        underPlanBuysAll.PurchasedPendingMaterialPlanRate.Should().BeApproximately(304m / 1072m * 100m, 0.01m);
+
+        // ④ 部分采购：未购量 = Max0(1000 − 400) = 600；R1 = 100 − 37 = 63
+        var partial = new WorkOrderExecutionSummary
+        {
+            SemiPlanWeight = 1000m, SemiOrderWeight = 400m, SemiActualOrderWeight = 400m,
+            MaterialPlanRate = 100m, ActualMaterialPlanRate = 37m
+        };
+        fill.Invoke(null, new object[] { partial, wo, ratioLines });
+        partial.UnpurchasedWeight.Should().Be(600m);
+        partial.UnpurchasedMaterialPlanRate.Should().Be(63m);
+
+        // ⑤ 超购：未购量 0、R1 0（不成负）
+        var overOrder = new WorkOrderExecutionSummary
+        {
+            SemiPlanWeight = 1000m, SemiOrderWeight = 1200m, SemiActualOrderWeight = 1200m,
+            MaterialPlanRate = 100m, ActualMaterialPlanRate = 112m
+        };
+        fill.Invoke(null, new object[] { overOrder, wo, ratioLines });
+        overOrder.UnpurchasedWeight.Should().Be(0m);
+        overOrder.UnpurchasedMaterialPlanRate.Should().Be(0m);
+    }
+
 
     [Fact]
     public void PlanInputConsistency_DTO两档判定矩阵()
@@ -3374,6 +3475,108 @@ public class WorkOrderExecutionServiceTests : TestBase
         var s2 = await ctx.Set<WorkOrderExecutionSummary>().SingleAsync(s => s.WorkOrderNo == "WO002");
         s1.SplitInputWeight.Should().Be(400m);
         s2.SplitInputWeight.Should().Be(150m);
+    }
+
+    [Fact]
+    public async Task RefreshAllAsync_G9批号拆分投料_无明细批次回退批次头()
+    {
+        using var ctx = CreateDbContext();
+        await SeedCustomerAsync(ctx, "测试客户");
+        ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
+        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A"));
+        await ctx.SaveChangesAsync();
+
+        // Excel 直传工艺卡：无任何投料来源明细，按批次头领料支数×制成倍数 / 领料重量计入
+        var b1 = CreateSatisfiedBatch("B001", "WO001", "SO001", BatchStatus.InProgress);
+        b1.InputType = BatchInputType.SplitFromNumber;
+        b1.InputQuantity = 20;
+        b1.ProductionRatio = 9;
+        b1.InputWeight = 580m;
+        ctx.ProductionBatches.Add(b1);
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.RefreshAllAsync();
+
+        var s1 = await ctx.Set<WorkOrderExecutionSummary>().SingleAsync(s => s.WorkOrderNo == "WO001");
+        s1.SplitInputWeight.Should().Be(580m);
+        s1.SplitInputQuantity.Should().Be(180);   // 20 × 9
+    }
+
+    [Fact]
+    public async Task RefreshAllAsync_G9批号拆分投料_有明细时不回退不双计()
+    {
+        using var ctx = CreateDbContext();
+        await SeedCustomerAsync(ctx, "测试客户");
+        ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
+        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A"));
+        await ctx.SaveChangesAsync();
+
+        // 批次头 51 支 / 1250kg 为明细汇总，已有 → 只按明细计
+        var b1 = CreateSatisfiedBatch("B001", "WO001", "SO001", BatchStatus.InProgress);
+        b1.InputType = BatchInputType.SplitFromNumber;
+        ctx.ProductionBatches.Add(b1);
+        await ctx.SaveChangesAsync();
+
+        ctx.Set<ProductionBatchInventory>().Add(new ProductionBatchInventory
+        {
+            ProductionBatchId = b1.Id, SourceType = BatchInputType.SplitFromNumber,
+            InputQuantity = 10, InputWeight = 400m
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.RefreshAllAsync();
+
+        var s1 = await ctx.Set<WorkOrderExecutionSummary>().SingleAsync(s => s.WorkOrderNo == "WO001");
+        s1.SplitInputWeight.Should().Be(400m);
+        s1.SplitInputQuantity.Should().Be(20);   // 10 × 2
+    }
+
+    [Fact]
+    public async Task RefreshAllAsync_G9批号拆分投料_无明细但投料类型非拆分不回退()
+    {
+        using var ctx = CreateDbContext();
+        await SeedCustomerAsync(ctx, "测试客户");
+        ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
+        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A"));
+        await ctx.SaveChangesAsync();
+
+        var b1 = CreateSatisfiedBatch("B001", "WO001", "SO001", BatchStatus.InProgress);
+        b1.InputType = BatchInputType.Warehouse;
+        ctx.ProductionBatches.Add(b1);
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.RefreshAllAsync();
+
+        var s1 = await ctx.Set<WorkOrderExecutionSummary>().SingleAsync(s => s.WorkOrderNo == "WO001");
+        s1.SplitInputWeight.Should().Be(0m);
+        s1.SplitInputQuantity.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task RefreshAllAsync_G9批号拆分投料_无明细且领料量与重量均为空不回退()
+    {
+        using var ctx = CreateDbContext();
+        await SeedCustomerAsync(ctx, "测试客户");
+        ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
+        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A"));
+        await ctx.SaveChangesAsync();
+
+        var b1 = CreateSatisfiedBatch("B001", "WO001", "SO001", BatchStatus.InProgress);
+        b1.InputType = BatchInputType.SplitFromNumber;
+        b1.InputQuantity = 0;
+        b1.InputWeight = null;
+        ctx.ProductionBatches.Add(b1);
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.RefreshAllAsync();
+
+        var s1 = await ctx.Set<WorkOrderExecutionSummary>().SingleAsync(s => s.WorkOrderNo == "WO001");
+        s1.SplitInputWeight.Should().Be(0m);
+        s1.SplitInputQuantity.Should().Be(0);
     }
 
     // ==================== G4~G6 出库三档（出库未开卡 / 出库本工单使用 / 出库挪用其它） ====================

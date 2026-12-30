@@ -32,10 +32,8 @@ public static class ProcessCardPrintHelper
                 container.Page(page =>
                 {
                     page.Size(PageSizes.A4.Landscape());
-                    // 二维码顶到页顶：上边距 0，左右/下边距保持 12
-                    page.MarginTop(0);
-                    page.MarginHorizontal(12);
-                    page.MarginBottom(12);
+                    // 页边距四边统一 12pt（≈4.2mm）：顶部留白覆盖打印机不可打印区，避免页眉二维码静区/顶行被裁
+                    page.Margin(12);
                     page.DefaultTextStyle(x => x
                         .FontSize(GetStyleFloat(style, ProcessCardStyleKeys.PageFontSize, 18))
                         .FontFamily(GetStyleString(style, ProcessCardStyleKeys.PageFontFamily, "华文仿宋"))
@@ -92,7 +90,7 @@ public static class ProcessCardPrintHelper
             {
                 // 左占位：与右侧信息列等宽，保证中间内容视觉上整行居中
                 row.RelativeItem();
-                // 中间：左二维码 + 主标题 + 右二维码；二维码加大且与标题留出间距
+                // 中间：左二维码 + 主标题 + 右二维码（88pt）与标题留出间距
                 row.RelativeItem(3).AlignCenter().Row(inner =>
                 {
                     inner.AutoItem().Width(HeaderQrSize).Height(HeaderQrSize).Image(qrBytes);
@@ -304,8 +302,8 @@ public static class ProcessCardPrintHelper
     /// <summary>页眉主标题默认值（真库 ProcessCardStyleDefinitions 当前配置；支持换行 1~2 行，与前端默认配置一致）</summary>
     private const string DefaultHeaderTitle = "常州神能金属制品有限公司\n工艺流转卡";
 
-    /// <summary>页眉二维码边长（pt）：加大并顶到页顶，利用上边距空间不挤占正文高度</summary>
-    private const float HeaderQrSize = 100f;
+    /// <summary>页眉二维码边长（pt）：88 ≈ 31mm 见方，含静区每模块约 1.07mm（远高于扫码需求）；配合 12pt 顶部边距 QR 总高仍 ≈100pt 不挤正文</summary>
+    private const float HeaderQrSize = 88f;
 
     /// <summary>页眉二维码与主标题之间的水平间距（pt）</summary>
     private const float HeaderTitleGap = 24f;

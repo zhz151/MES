@@ -195,18 +195,15 @@ public class WorkOrderExecutionSummary : BaseEntity
     /// <summary>批号拆分投料(kg)：SourceType=SplitFromNumber 的投料重量合计</summary>
     public decimal SplitInputWeight { get; set; }
 
-    // ========== G4 计划外投料率辅助：三类计划外投料的「支数」口径（定尺族按支数×投料倍率核算） ==========
-    /// <summary>库料使用·未开卡(支)：与 <see cref="InventoryOutUnopenedWeight"/> 同源，按出库单支数合计</summary>
+    // ========== G4 计划外投料率辅助：三类计划外投料的「支数」口径（定尺族按支数核算；开卡/拆分已按工艺卡制成倍数折算） ==========
+    /// <summary>库料使用·未开卡(支)：与 <see cref="InventoryOutUnopenedWeight"/> 同源，按出库单支数合计（投料支数原始值；定尺族计划外投料率按重量折算为成品支数，仅总重 ≤ 0 时回退本值）</summary>
     public int InventoryOutUnopenedQuantity { get; set; }
 
-    /// <summary>库料使用·本工单使用(支)：与 <see cref="InventoryOutSelfUsedWeight"/> 同源，按投料支数合计</summary>
+    /// <summary>库料使用·本工单使用(支)：与 <see cref="InventoryOutSelfUsedWeight"/> 同源，按投料支数 × 工艺卡制成倍数（ProductionRatio）折算</summary>
     public int InventoryOutSelfUsedQuantity { get; set; }
 
-    /// <summary>批号拆分投料(支)：与 <see cref="SplitInputWeight"/> 同源，按投料支数合计</summary>
+    /// <summary>批号拆分投料(支)：与 <see cref="SplitInputWeight"/> 同源，按投料支数 × 工艺卡制成倍数（ProductionRatio）折算</summary>
     public int SplitInputQuantity { get; set; }
-
-    /// <summary>投料倍率：取自本工单用料计划（穿孔/荒管/成品任一），无计划记 1；定尺族核算计划外投料率与估算用料使用</summary>
-    public int InputMultiple { get; set; } = 1;
 
     // ========== G4 估算用料基数（2026-12-30 起，按三档实购基数反算，不依赖计划表） ==========
     /// <summary>未购量(kg)：三档实购基数合并反算（定尺族按支数取整、非定尺按重量）；无实购基数兜底走计划明细口径</summary>

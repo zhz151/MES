@@ -883,6 +883,38 @@ public class MaterialPlanServiceTests : TestBase
         available.Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task GetAvailableInventoryAsync_实际规格为空串_回退名义规格()
+    {
+        var ctx = CreateDbContext();
+        var (woId, _) = await SeedWorkOrderAsync(ctx, LengthStatus.Fixed, od: 219m, wt: 8m);
+        var batch = await SeedInventoryBatchAsync(ctx, specification: "219*8");
+        // 仓库入库默认写入空串而非 NULL；旧写法 ActualSpecification ?? Specification 不回退 → 批次被静默滤掉
+        batch.ActualSpecification = "";
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var available = await svc.GetAvailableInventoryAsync(woId);
+
+        available.Should().Contain(a => a.Id == batch.Id);
+    }
+
+    [Fact]
+    public async Task GetAvailableReworkInventoryAsync_实际规格为空串_回退名义规格()
+    {
+        var ctx = CreateDbContext();
+        var (woId, _) = await SeedWorkOrderAsync(ctx, LengthStatus.Fixed, od: 219m, wt: 8m);
+        var batch = await SeedInventoryBatchAsync(ctx, specification: "250*8",
+            plantGrade: "Q345B", unitWeight: 270m);
+        batch.ActualSpecification = "";
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var available = await svc.GetAvailableReworkInventoryAsync(woId, ReworkType.EmptyDrawing);
+
+        available.Should().Contain(a => a.Id == batch.Id);
+    }
+
     // ========== 圆棒穿孔计划 CRUD ==========
 
     [Fact]

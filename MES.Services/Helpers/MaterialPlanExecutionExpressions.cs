@@ -22,9 +22,12 @@ public static class MaterialPlanExecutionExpressions
     public static readonly Expression<Func<WorkOrderExecutionSummary, decimal>> PlanTotalWeight =
         x => x.PiercingPlanWeight + x.SemiPlanWeight + x.FinishPlanWeight;
 
-    /// <summary>计划-已购量 = 三档已下单量之和（穿孔委外量 + 荒管采购量 + 成品采购量）</summary>
+    /// <summary>计划-已购量 = 三档已下单量之和（穿孔委外量 + 荒管采购量 + 成品采购量）；
+    /// 2026-12-30 补：无用料计划（三档计划量之和 ≤ 0）时置 0（同 DTO.PlanOrderedWeight）</summary>
     public static readonly Expression<Func<WorkOrderExecutionSummary, decimal>> PlanOrderedWeight =
-        x => x.PiercingSubOutWeight + x.SemiOrderWeight + x.FinishOrderWeight;
+        x => x.PiercingPlanWeight + x.SemiPlanWeight + x.FinishPlanWeight > 0m
+            ? x.PiercingSubOutWeight + x.SemiOrderWeight + x.FinishOrderWeight
+            : 0m;
 
     /// <summary>实购量 = 三档实购重量之和（2026-12-30 起，与用料计划无关；同 DTO.ActualOrderWeight）</summary>
     public static readonly Expression<Func<WorkOrderExecutionSummary, decimal>> ActualOrderWeight =
@@ -153,7 +156,9 @@ public static class MaterialPlanExecutionExpressions
         x => x.FinishOutSelfUnopenedWeight;
 
     /// <summary>
-    /// 计划外投料率(%)：定尺族按支数×投料倍率、整支 ROUND，非定尺按重量；库料未开卡统一×0.9。
+    /// 计划外投料率(%)：定尺族按支数、整支 ROUND，非定尺按重量；库料未开卡统一×0.9。
+    /// 开卡/拆分支数在服务层已按工艺卡制成倍数折算；未开卡无工艺卡按重量折算
+    /// （未开卡重量 × 总支数 ÷ 总重，总重 ≤ 0 兜底回退出库支数）——与用料计划表无关。
     /// ⚠️ 2026-12-30：全局计划成品率两键已删，不再折算（与 <see cref="MaterialPlanEstimateHelper.ComputeUnplannedInputRate"/> 同口径）。
     /// ⚠️ 整支取整用 <c>Math.Floor(v + 0.5m)</c>（EF→SQL FLOOR，恒远离零），禁 <c>Math.Round(v, 0)</c>（.5 中点 C#/SQL 舍入方向不一致）。
     /// </summary>
@@ -161,8 +166,10 @@ public static class MaterialPlanExecutionExpressions
         x => (x.LengthStatus == "Fixed" || x.LengthStatus == "MultiFixed")
             ? (x.TotalQuantity > 0
                 ? (Math.Floor(
-                        ((decimal)x.InventoryOutSelfUsedQuantity + x.SplitInputQuantity + 0.9m * x.InventoryOutUnopenedQuantity)
-                        * (x.InputMultiple > 0 ? x.InputMultiple : 1)
+                        (decimal)x.InventoryOutSelfUsedQuantity + x.SplitInputQuantity
+                        + 0.9m * (x.TotalWeight > 0m
+                            ? x.InventoryOutUnopenedWeight * (decimal)x.TotalQuantity / x.TotalWeight
+                            : (decimal)x.InventoryOutUnopenedQuantity)
                         + 0.5m)
                    / x.TotalQuantity * 100m)
                 : 0m)
@@ -308,7 +315,7 @@ public static class MaterialPlanExecutionExpressions
 
     /// <summary>
     /// 「估算投料总比 &lt; 阈值」筛选谓词（EF 可翻译）：供「完善用料 / 质量补料」列表联动使用。
-    /// 语义等价于「粗略补料量 &gt; 0」（工单总重&gt;0、投料倍率&gt;0 时，Max(0, 上限 − 估算比/100) &gt; 0 ⟺ 估算比 &lt; 上限×100）。
+    /// 语义等价于「粗略补料量 &gt; 0」（工单总重&gt;0、投料倍率&gt;0 时，Max(0, 1 − 估算比/100) &gt; 0 ⟺ 估算比 &lt; 100）。
     /// </summary>
     public static Expression<Func<WorkOrderExecutionSummary, bool>> EstimatedInputRatioBelow(decimal threshold)
     {

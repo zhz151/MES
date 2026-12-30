@@ -1,5 +1,6 @@
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using MES.Core.Helpers;
 using MES.Data;
 using MES.Data.Entities.WorkOrder;
 using MES.Services.Helpers;
@@ -187,5 +188,109 @@ public class MaterialPlanExecutionExpressionsTests
         };
 
         MaterialPlanExecutionExpressions.ExecutePlanUnplannedWeightFunc(entity).Should().Be(600m);
+    }
+
+    // ===== 计划-已购量（2026-12-30 补）：无用料计划置 0 =====
+
+    [Fact]
+    public void 计划已购量_无用料计划时置0_有计划时正常求和()
+    {
+        var expr = MaterialPlanExecutionExpressions.PlanOrderedWeight.Compile();
+
+        // 无计划（三档计划量之和 = 0）：即使有采购/委外下单量也置 0
+        var noPlan = new WorkOrderExecutionSummary
+        {
+            PiercingSubOutWeight = 200m,
+            SemiOrderWeight = 1000m,
+            FinishOrderWeight = 50m,
+        };
+        expr(noPlan).Should().Be(0m);
+
+        // 有计划：三档已下单量求和
+        var withPlan = new WorkOrderExecutionSummary
+        {
+            PiercingPlanWeight = 500m, PiercingSubOutWeight = 200m,
+            SemiPlanWeight = 1000m, SemiOrderWeight = 1000m,
+            FinishOrderWeight = 50m,
+        };
+        expr(withPlan).Should().Be(1250m);
+    }
+
+    // ===== 计划外投料率（2026-12-30 工艺卡倍率口径：未开卡按重量折算成品支数） =====
+
+    [Fact]
+    public void 计划外投料率_定尺族_未开卡按重量折算且与Helper同口径()
+    {
+        var entity = new WorkOrderExecutionSummary
+        {
+            LengthStatus = "Fixed",
+            TotalQuantity = 100,
+            TotalWeight = 10000m,
+            InventoryOutSelfUsedQuantity = 10,
+            SplitInputQuantity = 5,
+            InventoryOutUnopenedWeight = 5000m,
+            InventoryOutUnopenedQuantity = 999, // 原始出库支数不参与（重量折算优先）
+        };
+
+        // 单支重 = 10000 ÷ 100 = 100kg → 未开卡重 5000 ÷ 100 = 50 支 → 0.9 × 50 = 45
+        // ROUND(10 + 5 + 45) = 60 → 60 ÷ 100 × 100 = 60
+        MaterialPlanExecutionExpressions.UnplannedInputRate.Compile()(entity).Should().Be(60m);
+        MaterialPlanEstimateHelper.ComputeUnplannedInputRate(
+            isFixedFamily: true, totalQuantity: 100m,
+            selfUsedQuantity: 10, splitQuantity: 5, unopenedQuantity: 999,
+            totalWeight: 10000m, selfUsedWeight: 0m, splitInputWeight: 0m, unopenedWeight: 5000m)
+            .Should().Be(60m);
+    }
+
+    [Fact]
+    public void 计划外投料率_定尺族_总重为0时未开卡回退出库支数()
+    {
+        var entity = new WorkOrderExecutionSummary
+        {
+            LengthStatus = "Fixed",
+            TotalQuantity = 100,
+            TotalWeight = 0m,
+            InventoryOutUnopenedWeight = 1000m,
+            InventoryOutUnopenedQuantity = 10,
+        };
+
+        // 总重 ≤ 0 → 回退出库支数 10 → 0.9 × 10 = 9 → 9 ÷ 100 × 100 = 9
+        MaterialPlanExecutionExpressions.UnplannedInputRate.Compile()(entity).Should().Be(9m);
+    }
+
+    [Fact]
+    public void 计划外投料率_非定尺_按重量且与Helper同口径()
+    {
+        var entity = new WorkOrderExecutionSummary
+        {
+            LengthStatus = "NonFixed",
+            TotalWeight = 10000m,
+            InventoryOutSelfUsedWeight = 1000m,
+            SplitInputWeight = 500m,
+            InventoryOutUnopenedWeight = 1000m,
+        };
+
+        // (1000 + 500 + 0.9 × 1000) ÷ 10000 × 100 = 24
+        MaterialPlanExecutionExpressions.UnplannedInputRate.Compile()(entity).Should().Be(24m);
+        MaterialPlanEstimateHelper.ComputeUnplannedInputRate(
+            isFixedFamily: false, totalQuantity: 100m,
+            selfUsedQuantity: 0, splitQuantity: 0, unopenedQuantity: 0,
+            totalWeight: 10000m, selfUsedWeight: 1000m, splitInputWeight: 500m, unopenedWeight: 1000m)
+            .Should().Be(24m);
+    }
+
+    [Fact]
+    public void 计划外投料率_定尺族_表达式SQL可翻译()
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlServer("Server=.;Database=__TranslationCheck;Trusted_Connection=True;TrustServerCertificate=True;")
+            .Options;
+        using var ctx = new AppDbContext(options);
+
+        var sql = ctx.Set<WorkOrderExecutionSummary>()
+            .OrderBy(MaterialPlanExecutionExpressions.UnplannedInputRate)
+            .ToQueryString();
+
+        sql.Should().NotBeNullOrWhiteSpace();
     }
 }

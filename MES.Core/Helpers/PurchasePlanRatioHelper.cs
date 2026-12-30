@@ -76,13 +76,12 @@ public static class PurchasePlanRatioHelper
     }
 
     /// <summary>
-    /// 合并口径的<b>未取整</b>基数（2026-12-30 新增，供 G4「估算投料总比」反算未购量/未购料成品比使用）。
-    /// <para>定尺族：<see cref="EffectiveDelivered"/> = Σ(支数 × 投料倍率)，<see cref="TotalWeight"/> = Σ重量，<see cref="TotalPieces"/> = Σ支数；
-    /// 非定尺：<see cref="EffectiveDelivered"/> = Σ(重量 × 成材率%)（成材率空或 ≤0 按 100%），其余同。</para>
+    /// 合并口径的<b>未取整</b>基数（供 G4「估算投料总比」计算已购未投料成品比使用）。
+    /// <para>定尺族：<see cref="EffectiveDelivered"/> = Σ(支数 × 投料倍率)；
+    /// 非定尺：<see cref="EffectiveDelivered"/> = Σ(重量 × 成材率%)（成材率空或 ≤0 按 100%）。</para>
     /// <para>⚠️ 与 <see cref="ComputeMergedMaterialPlanRate"/> 同一未取整分子；无 LengthStatus 或 lines 为空 → null。</para>
     /// </summary>
-    public readonly record struct MergedRatioBase(
-        decimal EffectiveDelivered, decimal TotalWeight, decimal TotalPieces);
+    public readonly record struct MergedRatioBase(decimal EffectiveDelivered);
 
     /// <summary>三档采购行合并基数（未取整）。见 <see cref="MergedRatioBase"/>。</summary>
     public static MergedRatioBase? ComputeMergedRatioBase(
@@ -94,9 +93,7 @@ public static class PurchasePlanRatioHelper
         if (woLengthStatus.Value.IsFixedFamily())
         {
             var delivered = lines.Sum(l => (l.Pieces ?? 0m) * (l.InputMultiple ?? DefaultInputMultiple));
-            return new MergedRatioBase(delivered,
-                lines.Sum(l => l.Weight ?? 0m),
-                lines.Sum(l => l.Pieces ?? 0m));
+            return new MergedRatioBase(delivered);
         }
 
         var effectiveWeight = lines.Sum(l =>
@@ -104,9 +101,7 @@ public static class PurchasePlanRatioHelper
             var ratio = l.YieldRate.HasValue && l.YieldRate.Value > 0m ? l.YieldRate.Value / 100m : 1m;
             return (l.Weight ?? 0m) * ratio;
         });
-        return new MergedRatioBase(effectiveWeight,
-            lines.Sum(l => l.Weight ?? 0m),
-            lines.Sum(l => l.Pieces ?? 0m));
+        return new MergedRatioBase(effectiveWeight);
     }
 
     private static decimal Clamp(decimal value)

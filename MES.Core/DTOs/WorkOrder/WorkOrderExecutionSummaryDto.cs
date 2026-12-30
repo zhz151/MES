@@ -197,20 +197,17 @@ public class WorkOrderExecutionSummaryDto
     /// <summary>库料使用·本工单使用(kg)：已开工艺卡且工艺卡工单号 = 本工单号</summary>
     public decimal InventoryOutSelfUsedWeight { get; set; }
 
-    // G7/G8 支数口径（定尺族核算计划外投料率）
-    /// <summary>库料使用·未开卡(支)：与 InventoryOutUnopenedWeight 同源</summary>
+    // G7/G8 支数口径（定尺族核算计划外投料率；开卡/拆分已按工艺卡制成倍数折算）
+    /// <summary>库料使用·未开卡(支)：与 InventoryOutUnopenedWeight 同源，按出库单支数合计（投料支数原始值；定尺族计划外投料率按重量折算为成品支数，仅总重 ≤ 0 时回退本值）</summary>
     public int InventoryOutUnopenedQuantity { get; set; }
-    /// <summary>库料使用·本工单使用(支)：与 InventoryOutSelfUsedWeight 同源</summary>
+    /// <summary>库料使用·本工单使用(支)：与 InventoryOutSelfUsedWeight 同源，按投料支数 × 工艺卡制成倍数折算</summary>
     public int InventoryOutSelfUsedQuantity { get; set; }
 
     // G8: 批号拆分投料
     /// <summary>批号拆分投料(kg)：SourceType=SplitFromNumber 的投料重量合计</summary>
     public decimal SplitInputWeight { get; set; }
-    /// <summary>批号拆分投料(支)：与 SplitInputWeight 同源</summary>
+    /// <summary>批号拆分投料(支)：与 SplitInputWeight 同源，按投料支数 × 工艺卡制成倍数折算</summary>
     public int SplitInputQuantity { get; set; }
-
-    /// <summary>投料倍率：取自本工单用料计划，无计划记 1</summary>
-    public int InputMultiple { get; set; } = 1;
 
     // G4 估算用料基数（2026-12-30 起，按三档实购基数反算，不依赖计划表；服务端落库）
     /// <summary>未购量(kg)：三档实购基数合并反算（定尺族按支数取整、非定尺按重量）；无实购基数兜底走计划明细口径（有计划）或 0（无计划）</summary>
@@ -352,8 +349,10 @@ public class WorkOrderExecutionSummaryDto
     /// <summary>计划-投料总重(kg) = 穿孔 + 荒管 + 成品 三档计划量之和</summary>
     public decimal PlanTotalWeight => PiercingPlanWeight + SemiPlanWeight + FinishPlanWeight;
 
-    /// <summary>计划-已购量(kg) = 三档已下单量之和（穿孔委外量 + 荒管采购量 + 成品采购量），不门控、不推导</summary>
-    public decimal PlanOrderedWeight => PiercingSubOutWeight + SemiOrderWeight + FinishOrderWeight;
+    /// <summary>计划-已购量(kg) = 三档已下单量之和（穿孔委外量 + 荒管采购量 + 成品采购量），不门控、不推导；
+    /// 2026-12-30 补：无用料计划（<see cref="PlanTotalWeight"/> ≤ 0）时置 0（无计划无此数据）</summary>
+    public decimal PlanOrderedWeight =>
+        PlanTotalWeight > 0m ? PiercingSubOutWeight + SemiOrderWeight + FinishOrderWeight : 0m;
 
     /// <summary>实购量(kg) = 三档实购重量之和（2026-12-30 起，与用料计划无关）</summary>
     public decimal ActualOrderWeight => PiercingActualOrderWeight + SemiActualOrderWeight + FinishActualOrderWeight;
@@ -421,14 +420,15 @@ public class WorkOrderExecutionSummaryDto
     /// <summary>
     /// 计划外投料率(%) = 三类计划外投料与工单需求的比值（与计划用料成品比同基数：定尺族按支数、非定尺按重量）。
     /// 非定尺（重量口径）= (库料开卡 + 批次拆分 + 0.9 × 库料未开卡) ÷ 总重量 × 100；
-    /// 定尺族（支数口径）= ROUND((库料开卡支数 + 批次拆分支数 + 0.9 × 库料未开卡支数) × 投料倍率) ÷ 总支数 × 100。
+    /// 定尺族（支数口径）= ROUND(库料开卡支数 + 批次拆分支数 + 0.9 × 未开卡折算支数) ÷ 总支数 × 100
+    /// （开卡/拆分支数已按工艺卡制成倍数折算；未开卡无工艺卡按重量折算 = 未开卡投料重量 ÷ 工单单支重量；与用料计划表无关）。
     /// （2026-12-30：全局计划成品率两键已删，不再折算）
     /// 公式唯一出口见 <see cref="MaterialPlanEstimateHelper.ComputeUnplannedInputRate"/>。
     /// </summary>
     public decimal UnplannedInputRate =>
         MaterialPlanEstimateHelper.ComputeUnplannedInputRate(
             LengthStatus.IsFixedFamily(),
-            TotalQuantity, InputMultiple,
+            TotalQuantity,
             InventoryOutSelfUsedQuantity, SplitInputQuantity, InventoryOutUnopenedQuantity,
             TotalWeight, InventoryOutSelfUsedWeight, SplitInputWeight, InventoryOutUnopenedWeight);
 

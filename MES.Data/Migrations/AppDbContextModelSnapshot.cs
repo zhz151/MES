@@ -10751,9 +10751,6 @@ namespace MES.Data.Migrations
                     b.Property<DateTime?>("InputEndDate")
                         .HasColumnType("date");
 
-                    b.Property<int>("InputMultiple")
-                        .HasColumnType("int");
-
                     b.Property<decimal>("InputOutputRatio")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("decimal(8,2)")

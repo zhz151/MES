@@ -1342,7 +1342,7 @@ public class WorkOrderServiceTests : TestBase
             new MaterialPlanLinkFilterDto { Remark = RawMaterialLockMatrixRows.ExecutePlanUnplanned, Urgency = UrgencyLevelKeys.APlusUrgent });
         unplanned.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woB!.Id });
 
-        // 完善用料（单行，2026-12 改版）→ 粗略补料量 > 0 ⟺ 估算投料总比 < 105%：
+        // 完善用料（单行，2026-12 改版）→ 粗略补料量 > 0 ⟺ 估算投料总比 < 100%：
         //   WO-C / WO-D / WO-E 均为完善档且估算投料总比 = 0（本夹具读模型未填流转比/计划用料成品比）→ 全部命中；
         //   ⚠️ WO-A / WO-B 是执行档，行键归一后要求 RawMaterialLockRemark = ImprovePlan，不得混入
         var improve = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },

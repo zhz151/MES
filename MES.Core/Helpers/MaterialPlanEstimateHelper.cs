@@ -8,13 +8,14 @@ namespace MES.Core.Helpers;
 /// - ⚠️ 2026-12-30：删除全局计划成品率（原 FixedYieldRate 98 / NonFixedYieldRate 94）→ 计划外投料率不再折算，
 ///   定尺族按支 ROUND 到整支、非定尺按重量，直接与工单需求比较；
 /// - ⚠️ 2026-12-30 二轮：「被挪用投料率」改为 <b>被挪用重量 ÷ 实购量(kg) × 实购成品比</b>；
-/// - ⚠️ 2026-12-30 三轮（兼容有没有用料计划的工单）：「未投料·计划内 R」改为按三档<b>采购单实购基数</b>
-///   （实购量 + 实购成品比）反算，<b>不再依赖三张计划表</b>，R = 未购料成品比 + 已购未投料成品比：
+/// - ⚠️ 2026-12-31 计划口径定案：「未购量 / 未购料成品比 R1」一律取<b>计划口径</b>（未购量 = Σ三档 Max0(计划重量 − 已购重量)；
+///   R1 = Max0(计划用料成品比 − 实购成品比)），不再用实购基数反算到工单需求（计划不足额且买满时 R1 = 0，缺口留给计划侧体现）；
+///   R = 未购料成品比 + 已购未投料成品比，其中：
 ///     F 工单流转比（实际产出 ÷ 工单需求，取 <c>WorkOrderExecutionSummary.FlowOutputRatio</c>，
 ///       已剔除投料来源为委外制成品的批次，见 WES）；
 ///     S 订单成品免检转入工单比（订单成品-免检转入重量 ÷ 工单需求）；
-///     R 未投料·计划内 = 未购料成品比 + 已购未投料成品比（由服务端落库两列相加，见
-///       <see cref="ComputeUnpurchasedMaterialPlanRate"/> / <see cref="ComputePurchasedPendingMaterialPlanRate"/>）；
+///     R 未投料·计划内 = 未购料成品比（WES 计划口径落库）+ 已购未投料成品比（服务端落库，见
+///       <see cref="ComputePurchasedPendingMaterialPlanRate"/>）；
 ///     U 未投料·计划外 = 库料未开卡重量 × 0.9 ÷ 工单总重量 × 100（统一重量口径）；
 ///     E 有效委外制成比 = 生产侧 <c>SubProdMadeRatio</c> ?? 检验侧 <c>SubInspMadeRatio</c>（单值，2026-12-08 起）。
 ///   已投料流转比 = F + (E + S)，待投料流转比 = R + U，估算 = 已投 + 待投（仅对总数钳制）。
@@ -27,13 +28,6 @@ public static class MaterialPlanEstimateHelper
 {
     /// <summary>「库料未开卡」固定折算系数（未上计划、可信度低；业务口径魔数，勿改、勿配置化）。</summary>
     public const decimal UnopenedConfidenceFactor = 0.9m;
-
-    /// <summary>
-    /// 「完善用料 / 质量补料」目标上限系数：估算投料总比达到 105% 即视为满足（2026-12 用户决策，业务口径常量，勿配置化）。
-    /// 粗略补料量 = 工单总重 × 投料倍率 × Max(0, 本系数 − 估算投料总比/100)，见
-    /// <see cref="ProductionSummaryHelper.CalcRoughPending"/>。
-    /// </summary>
-    public const decimal EstimatedInputUpperFactor = 1.05m;
 
     /// <summary>
     /// 三率的显示/筛选精度（位小数）：与前端 `F1` 显示、SQL `ROUND(x, 1)` 一致。
@@ -49,22 +43,28 @@ public static class MaterialPlanEstimateHelper
 
     /// <summary>
     /// 计划外投料率(%)——与「计划用料成品比」同基数（定尺族支数、非定尺重量）。
-    /// 定尺族（支数口径）= ROUND((库料开卡支数 + 批次拆分支数 + 0.9 × 库料未开卡支数) × 投料倍率, 0) ÷ 总支数 × 100；
+    /// 定尺族（支数口径）= ROUND(库料开卡支数 + 批次拆分支数 + 0.9 × 未开卡折算支数, 0) ÷ 总支数 × 100；
+    /// 　其中「库料开卡/批次拆分」支数在服务层已按<b>工艺卡制成倍数</b>（<c>ProductionBatch.ProductionRatio</c>）折算为成品支数；
+    /// 　「库料未开卡」无工艺卡，按<b>重量折算</b>为成品支数 = 未开卡投料重量 ÷ 工单单支重量（单支重量 = 总重 ÷ 总支数）
+    /// 　= 未开卡重量 × 总支数 ÷ 总重（总重 ≤ 0 异常时兜底回退出库支数）—— <b>与用料计划表完全无关</b>（2026-12-30 起，不再读取计划行 InputMultiple）。
     /// 非定尺（重量口径）= (库料开卡重量 + 批次拆分重量 + 0.9 × 库料未开卡重量) ÷ 总重量 × 100。
     /// （2026-12-30：全局计划成品率两键已删，不再折算）
     /// </summary>
     public static decimal ComputeUnplannedInputRate(
         bool isFixedFamily,
-        decimal totalQuantity, int inputMultiple,
+        decimal totalQuantity,
         int selfUsedQuantity, int splitQuantity, int unopenedQuantity,
         decimal totalWeight, decimal selfUsedWeight, decimal splitInputWeight, decimal unopenedWeight)
     {
         if (isFixedFamily)
         {
             if (totalQuantity <= 0m) return 0m;
-            var multiple = inputMultiple > 0 ? inputMultiple : 1;
-            var pieces = (decimal)selfUsedQuantity + splitQuantity + UnopenedConfidenceFactor * unopenedQuantity;
-            var delivered = Math.Round(pieces * multiple, 0, MidpointRounding.AwayFromZero);
+            // 未开卡无工艺卡：按重量折算成品支数 = 未开卡重量 ÷ 单支重量（未开卡重量 × 总支数 ÷ 总重）；总重 ≤ 0 回退出库支数
+            var unopenedPieces = totalWeight > 0m
+                ? unopenedWeight * totalQuantity / totalWeight
+                : unopenedQuantity;
+            var pieces = (decimal)selfUsedQuantity + splitQuantity + UnopenedConfidenceFactor * unopenedPieces;
+            var delivered = Math.Round(pieces, 0, MidpointRounding.AwayFromZero);
             return delivered / totalQuantity * 100m;
         }
 
@@ -92,42 +92,6 @@ public static class MaterialPlanEstimateHelper
     {
         if (totalWeight <= 0m) return 0m;
         return unopenedWeight * UnopenedConfidenceFactor / totalWeight * 100m;
-    }
-
-    /// <summary>
-    /// 未购量(kg)（2026-12-30 起，不依赖计划表）：由三档实购基数（未取整折成品量 <paramref name="effectiveDelivered"/> = E、
-    /// 实购量 <paramref name="actualOrderWeight"/> = W、实购支数 <paramref name="actualOrderQuantity"/> = P）反算。
-    /// <para>非定尺：W × Max(0, 工单总重 − E) ÷ E；定尺族：ceil(Max(0, 工单总支数 − E) × P ÷ E) × (W ÷ P)。
-    /// <paramref name="effectiveDelivered"/> ≤ 0 无基数 → 由调用方兜底（此时调用方不应调用本方法）。</para>
-    /// </summary>
-    public static decimal ComputeUnpurchasedWeight(
-        bool isFixedFamily, decimal totalQuantity, decimal totalWeight,
-        decimal actualOrderWeight, decimal actualOrderQuantity, decimal effectiveDelivered)
-    {
-        if (effectiveDelivered <= 0m) return 0m;
-        var demand = isFixedFamily ? totalQuantity : totalWeight;
-        var gap = demand - effectiveDelivered;
-        if (gap <= 0m) return 0m;
-        if (isFixedFamily)
-        {
-            if (actualOrderQuantity <= 0m) return 0m;
-            var unpurchasedPieces = Math.Ceiling(gap * actualOrderQuantity / effectiveDelivered);
-            return unpurchasedPieces * (actualOrderWeight / actualOrderQuantity);
-        }
-        return actualOrderWeight * gap / effectiveDelivered;
-    }
-
-    /// <summary>
-    /// 未购料成品比(%) = Max(0, (工单需求 − 实购折成品量) ÷ 工单需求 × 100)。
-    /// 定尺族需求按支数（<paramref name="totalQuantity"/>）、非定尺按重量（<paramref name="totalWeight"/>）；需求 ≤ 0 → 0。
-    /// </summary>
-    public static decimal ComputeUnpurchasedMaterialPlanRate(
-        bool isFixedFamily, decimal totalQuantity, decimal totalWeight, decimal effectiveDelivered)
-    {
-        var demand = isFixedFamily ? totalQuantity : totalWeight;
-        if (demand <= 0m) return 0m;
-        var rate = (demand - effectiveDelivered) / demand * 100m;
-        return rate > 0m ? rate : 0m;
     }
 
     /// <summary>

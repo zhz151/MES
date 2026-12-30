@@ -1507,7 +1507,7 @@ public class WorkOrderService : IWorkOrderService
     /// 拆行伪键（2026-12 改版）：卡片拆行后「备注」可能是 <see cref="RawMaterialLockMatrixRows"/> 伪键。
     /// **待投料矩阵 7 行**：
     /// · 完善用料（<see cref="RawMaterialLockRemarkKeys.ImprovePlan"/>）/ 质量补料（<see cref="RawMaterialLockRemarkKeys.QualityReplenish"/>）
-    ///   → 粗略补料量 &gt; 0 ⟺ 估算投料总比 &lt; 105%（<see cref="MaterialPlanExecutionExpressions.EstimatedInputRatioBelow"/>）；
+    ///   → 粗略补料量 &gt; 0 ⟺ 估算投料总比 &lt; 100%（<see cref="MaterialPlanExecutionExpressions.EstimatedInputRatioBelow"/>）；
     /// · 执行用料 5 阶段伪键 → 各自阶段量 &gt; 0（与矩阵格逐格同源，原料侧 = 穿孔 + 荒管，剔除成品档、不门控；
     ///   阶段⑤非计划料 = 库料未开卡 + 库料本工单使用，2026-12 起无计划工单库料出库计入）。
     /// **成购矩阵 4 行**（PurchaseOnly=true，2026-12 用户决策拆 4 阶段）：
@@ -1564,9 +1564,8 @@ public class WorkOrderService : IWorkOrderService
         if (linkFilter.Remark == RawMaterialLockRemarkKeys.ImprovePlan
             || linkFilter.Remark == RawMaterialLockRemarkKeys.QualityReplenish)
         {
-            // 完善用料 / 质量补料（待投料单行）：粗略补料量 > 0 ⟺ 估算投料总比 < 105%（不门控）
-            execQuery = execQuery.Where(MaterialPlanExecutionExpressions.EstimatedInputRatioBelow(
-                MaterialPlanEstimateHelper.EstimatedInputUpperFactor * 100m));
+            // 完善用料 / 质量补料（待投料单行）：粗略补料量 > 0 ⟺ 估算投料总比 < 100%（不门控）
+            execQuery = execQuery.Where(MaterialPlanExecutionExpressions.EstimatedInputRatioBelow(100m));
         }
         else if (RawMaterialLockMatrixRows.IsExecuteStageKey(linkFilter.Remark))
         {

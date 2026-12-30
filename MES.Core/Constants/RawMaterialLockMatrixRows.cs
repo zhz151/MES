@@ -7,7 +7,7 @@ namespace MES.Core.Constants;
 /// 拆行模式下，**完善用料**档收敛为 **1 行**、**质量补料**档 **1 行**（两者取「粗略补料量」），
 /// **执行用料**档按原料侧「待投料流转五阶段」拆 **5 行**：
 /// · **完善用料**（<see cref="RawMaterialLockRemarkKeys.ImprovePlan"/> 直接作行键）：
-///   重量 = 工单总重 × 投料倍率 × Max(0, 1.05 − 估算投料总比/100)（<c>CalcRoughPending</c>，不门控）。
+///   重量 = 工单总重 × 投料倍率 × Max(0, 1 − 估算投料总比/100)（<c>CalcRoughPending</c>，不门控）。
 /// · **质量补料**（<see cref="RawMaterialLockRemarkKeys.QualityReplenish"/>）：同完善用料公式。
 /// · **执行用料**（原料侧 = 穿孔 + 荒管两档，**剔除成品采购档**避免与成购块重复；
 ///   5 行 = 计划料未购 → 计划料已购未至 → 计划料已至在库 → 计划料已出库未开卡 → 非计划料）：

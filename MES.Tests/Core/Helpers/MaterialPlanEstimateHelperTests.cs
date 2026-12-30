@@ -11,40 +11,70 @@ public class MaterialPlanEstimateHelperTests
     // ========== 计划外投料率 ==========
 
     [Fact]
-    public void ComputeUnplannedInputRate_定尺_开卡与拆分按投料倍率折算()
+    public void ComputeUnplannedInputRate_定尺_开卡与拆分直接按支数折算()
     {
-        // (10 + 5) × 2 = 30 → 整支 ROUND = 30 → 30 ÷ 100 × 100 = 30（2026-12-30：不再乘计划成品率）
+        // (10 + 5) = 15 → 整支 ROUND = 15 → 15 ÷ 100 × 100 = 15
+        // （2026-12-30 起不再乘计划侧投料倍率：开卡/拆分支数已由服务层按工艺卡制成倍数折算）
         var rate = MaterialPlanEstimateHelper.ComputeUnplannedInputRate(
             isFixedFamily: true,
-            totalQuantity: 100m, inputMultiple: 2,
+            totalQuantity: 100m,
             selfUsedQuantity: 10, splitQuantity: 5, unopenedQuantity: 0,
             totalWeight: 10000m, selfUsedWeight: 0m, splitInputWeight: 0m, unopenedWeight: 0m);
 
-        rate.Should().Be(30m);
+        rate.Should().Be(15m);
     }
 
     [Fact]
     public void ComputeUnplannedInputRate_定尺_库料未开卡按0点9折算()
     {
+        // 单支重 = 10000 ÷ 100 = 100kg → 未开卡重 1000 ÷ 100 = 10 支 → 0.9 × 10 = 9 → 9 ÷ 100 × 100 = 9
         var rate = MaterialPlanEstimateHelper.ComputeUnplannedInputRate(
             isFixedFamily: true,
-            totalQuantity: 100m, inputMultiple: 1,
+            totalQuantity: 100m,
             selfUsedQuantity: 0, splitQuantity: 0, unopenedQuantity: 10,
-            totalWeight: 10000m, selfUsedWeight: 0m, splitInputWeight: 0m, unopenedWeight: 0m);
+            totalWeight: 10000m, selfUsedWeight: 0m, splitInputWeight: 0m, unopenedWeight: 1000m);
 
         rate.Should().Be(9m);
     }
 
     [Fact]
-    public void ComputeUnplannedInputRate_定尺_投料倍率为0按1处理()
+    public void ComputeUnplannedInputRate_定尺_整支四舍五入远离零()
     {
+        // 未开卡重 500 ÷ 单支重 100 = 5 支 → 10 + 0.9×5 = 14.5 → ROUND 远离零 = 15 → 15 ÷ 100 × 100 = 15
         var rate = MaterialPlanEstimateHelper.ComputeUnplannedInputRate(
             isFixedFamily: true,
-            totalQuantity: 100m, inputMultiple: 0,
-            selfUsedQuantity: 10, splitQuantity: 0, unopenedQuantity: 0,
-            totalWeight: 10000m, selfUsedWeight: 0m, splitInputWeight: 0m, unopenedWeight: 0m);
+            totalQuantity: 100m,
+            selfUsedQuantity: 10, splitQuantity: 0, unopenedQuantity: 5,
+            totalWeight: 10000m, selfUsedWeight: 0m, splitInputWeight: 0m, unopenedWeight: 500m);
 
-        rate.Should().Be(10m);
+        rate.Should().Be(15m);
+    }
+
+    [Fact]
+    public void ComputeUnplannedInputRate_定尺_未开卡按重量折算为成品支数()
+    {
+        // 单支重 = 10000 ÷ 100 = 100kg → 未开卡重 5000 ÷ 100 = 50 支（不看原始出库支数 999）
+        // 0.9 × 50 = 45 → ROUND(10 + 5 + 45) = 60 → 60 ÷ 100 × 100 = 60
+        var rate = MaterialPlanEstimateHelper.ComputeUnplannedInputRate(
+            isFixedFamily: true,
+            totalQuantity: 100m,
+            selfUsedQuantity: 10, splitQuantity: 5, unopenedQuantity: 999,
+            totalWeight: 10000m, selfUsedWeight: 0m, splitInputWeight: 0m, unopenedWeight: 5000m);
+
+        rate.Should().Be(60m);
+    }
+
+    [Fact]
+    public void ComputeUnplannedInputRate_定尺_总重为0时未开卡回退出库支数()
+    {
+        // 总重异常 ≤ 0 → 未开卡回退原始出库支数 10 → 0.9 × 10 = 9 → 9 ÷ 100 × 100 = 9
+        var rate = MaterialPlanEstimateHelper.ComputeUnplannedInputRate(
+            isFixedFamily: true,
+            totalQuantity: 100m,
+            selfUsedQuantity: 0, splitQuantity: 0, unopenedQuantity: 10,
+            totalWeight: 0m, selfUsedWeight: 0m, splitInputWeight: 0m, unopenedWeight: 1000m);
+
+        rate.Should().Be(9m);
     }
 
     [Fact]
@@ -53,7 +83,7 @@ public class MaterialPlanEstimateHelperTests
         // (1000 + 500 + 0.9×1000) ÷ 10000 × 100 = 24（2026-12-30：不再乘计划成品率）
         var rate = MaterialPlanEstimateHelper.ComputeUnplannedInputRate(
             isFixedFamily: false,
-            totalQuantity: 100m, inputMultiple: 1,
+            totalQuantity: 100m,
             selfUsedQuantity: 0, splitQuantity: 0, unopenedQuantity: 0,
             totalWeight: 10000m, selfUsedWeight: 1000m, splitInputWeight: 500m, unopenedWeight: 1000m);
 
@@ -65,7 +95,7 @@ public class MaterialPlanEstimateHelperTests
     {
         var rate = MaterialPlanEstimateHelper.ComputeUnplannedInputRate(
             isFixedFamily: true,
-            totalQuantity: 0m, inputMultiple: 1,
+            totalQuantity: 0m,
             selfUsedQuantity: 10, splitQuantity: 0, unopenedQuantity: 0,
             totalWeight: 10000m, selfUsedWeight: 0m, splitInputWeight: 0m, unopenedWeight: 0m);
 
@@ -77,7 +107,7 @@ public class MaterialPlanEstimateHelperTests
     {
         var rate = MaterialPlanEstimateHelper.ComputeUnplannedInputRate(
             isFixedFamily: false,
-            totalQuantity: 100m, inputMultiple: 1,
+            totalQuantity: 100m,
             selfUsedQuantity: 0, splitQuantity: 0, unopenedQuantity: 0,
             totalWeight: 0m, selfUsedWeight: 1000m, splitInputWeight: 0m, unopenedWeight: 0m);
 
@@ -105,75 +135,7 @@ public class MaterialPlanEstimateHelperTests
         rate.Should().Be(0m);
     }
 
-    // ========== 未购量 / 未购料成品比 / 已购未投料成品比（2026-12-30 起按三档实购基数反算） ==========
-
-    [Fact]
-    public void ComputeUnpurchasedWeight_非定尺_按实购单重反算()
-    {
-        // 缺口 1000 − 700 = 300 → 455 × 300 ÷ 700 = 195
-        var weight = MaterialPlanEstimateHelper.ComputeUnpurchasedWeight(
-            isFixedFamily: false, totalQuantity: 100m, totalWeight: 1000m,
-            actualOrderWeight: 455m, actualOrderQuantity: 10m, effectiveDelivered: 700m);
-
-        weight.Should().Be(195m);
-    }
-
-    [Fact]
-    public void ComputeUnpurchasedWeight_定尺族_按支数向上取整()
-    {
-        // 缺口支数 100 − 80 = 20 → ceil(20 × 50 ÷ 80) = 13 支 × (5000 ÷ 50 = 100) = 1300
-        var weight = MaterialPlanEstimateHelper.ComputeUnpurchasedWeight(
-            isFixedFamily: true, totalQuantity: 100m, totalWeight: 1000m,
-            actualOrderWeight: 5000m, actualOrderQuantity: 50m, effectiveDelivered: 80m);
-
-        weight.Should().Be(1300m);
-    }
-
-    [Fact]
-    public void ComputeUnpurchasedWeight_已超购_返回0()
-    {
-        var weight = MaterialPlanEstimateHelper.ComputeUnpurchasedWeight(
-            isFixedFamily: false, totalQuantity: 100m, totalWeight: 1000m,
-            actualOrderWeight: 455m, actualOrderQuantity: 10m, effectiveDelivered: 1200m);
-
-        weight.Should().Be(0m);
-    }
-
-    [Fact]
-    public void ComputeUnpurchasedWeight_无实购基数_返回0()
-    {
-        var weight = MaterialPlanEstimateHelper.ComputeUnpurchasedWeight(
-            isFixedFamily: false, totalQuantity: 100m, totalWeight: 1000m,
-            actualOrderWeight: 455m, actualOrderQuantity: 10m, effectiveDelivered: 0m);
-
-        weight.Should().Be(0m);
-    }
-
-    [Fact]
-    public void ComputeUnpurchasedMaterialPlanRate_非定尺_缺口占需求比()
-    {
-        // (1000 − 700) ÷ 1000 × 100 = 30
-        MaterialPlanEstimateHelper.ComputeUnpurchasedMaterialPlanRate(
-            isFixedFamily: false, totalQuantity: 100m, totalWeight: 1000m, effectiveDelivered: 700m)
-            .Should().Be(30m);
-    }
-
-    [Fact]
-    public void ComputeUnpurchasedMaterialPlanRate_定尺族_按支数口径()
-    {
-        // (100 − 80) ÷ 100 × 100 = 20
-        MaterialPlanEstimateHelper.ComputeUnpurchasedMaterialPlanRate(
-            isFixedFamily: true, totalQuantity: 100m, totalWeight: 1000m, effectiveDelivered: 80m)
-            .Should().Be(20m);
-    }
-
-    [Fact]
-    public void ComputeUnpurchasedMaterialPlanRate_已超购_返回0()
-    {
-        MaterialPlanEstimateHelper.ComputeUnpurchasedMaterialPlanRate(
-            isFixedFamily: false, totalQuantity: 100m, totalWeight: 1000m, effectiveDelivered: 1200m)
-            .Should().Be(0m);
-    }
+    // ========== 已购未投料成品比（2026-12-30 起按三档实购基数反算） ==========
 
     [Fact]
     public void ComputePurchasedPendingMaterialPlanRate_未消耗_等于实购成品比()

@@ -234,7 +234,6 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 InventoryOutSelfUsedQuantity = e.InventoryOutSelfUsedQuantity,
                 SplitInputWeight = e.SplitInputWeight,
                 SplitInputQuantity = e.SplitInputQuantity,
-                InputMultiple = e.InputMultiple,
                 // G4 估算用料基数（2026-12-30 起落库）
                 UnpurchasedWeight = e.UnpurchasedWeight,
                 UnpurchasedMaterialPlanRate = e.UnpurchasedMaterialPlanRate,
@@ -760,19 +759,17 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             FillEstimateBaseColumns(summary, wo, allRatioLines);
 
             // G7: 库料使用（入方视角：本工单从仓库领用的料；按采购关联排除来源入库批属于本工单的部分）
+            // 开卡支数按工艺卡制成倍数（ProductionRatio）折算；未开卡无工艺卡不折算
             summary.InventoryOutUnopenedWeight = invUsage.GetUnopened(wo.WorkOrderNo);
             summary.InventoryOutUnopenedQuantity = invUsage.GetUnopenedQuantity(wo.WorkOrderNo);
             summary.InventoryOutSelfUsedWeight = invUsage.GetSelfUsed(wo.WorkOrderNo);
             summary.InventoryOutSelfUsedQuantity = invUsage.GetSelfUsedQuantity(wo.WorkOrderNo);
 
-            // G8: 批号拆分投料（源批次恒为「非工单」，只按使用方工单号归集）
+            // G8: 批号拆分投料（源批次恒为「非工单」，只按使用方工单号归集；支数按工艺卡制成倍数折算）
             var splitAgg = splitInputByWoNo.TryGetValue(wo.WorkOrderNo, out var splitVal)
                 ? splitVal : (Weight: 0m, Quantity: 0);
             summary.SplitInputWeight = splitAgg.Weight;
             summary.SplitInputQuantity = splitAgg.Quantity;
-
-            // G4 估算列辅助：本工单投料倍率（穿孔/荒管/成品计划任一取 >0，否则记 1）
-            summary.InputMultiple = ResolveInputMultiple(wo.Id, piercingByWoId, semiByWoId, finishByWoId);
 
             // ========== 截止到料日：G4~G6 仓库到料（SourceOrderNo 关联进库批次最大入库日期）∪ 本工单生产领用出库日期 的最大值 ==========
             var arrivalDate = arrivalDateByWoNo.TryGetValue(wo.WorkOrderNo, out var arrD) ? (DateTime?)arrD : null;
@@ -1452,19 +1449,17 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             FillEstimateBaseColumns(summary, wo, allRatioLines);
 
             // G7: 库料使用（入方视角：本工单从仓库领用的料；按采购关联排除来源入库批属于本工单的部分）
+            // 开卡支数按工艺卡制成倍数（ProductionRatio）折算；未开卡无工艺卡不折算
             summary.InventoryOutUnopenedWeight = invUsage.GetUnopened(wo.WorkOrderNo);
             summary.InventoryOutUnopenedQuantity = invUsage.GetUnopenedQuantity(wo.WorkOrderNo);
             summary.InventoryOutSelfUsedWeight = invUsage.GetSelfUsed(wo.WorkOrderNo);
             summary.InventoryOutSelfUsedQuantity = invUsage.GetSelfUsedQuantity(wo.WorkOrderNo);
 
-            // G8: 批号拆分投料（源批次恒为「非工单」，只按使用方工单号归集）
+            // G8: 批号拆分投料（源批次恒为「非工单」，只按使用方工单号归集；支数按工艺卡制成倍数折算）
             var splitAgg = splitInputByWoNo.TryGetValue(wo.WorkOrderNo, out var splitVal)
                 ? splitVal : (Weight: 0m, Quantity: 0);
             summary.SplitInputWeight = splitAgg.Weight;
             summary.SplitInputQuantity = splitAgg.Quantity;
-
-            // G4 估算列辅助：本工单投料倍率（穿孔/荒管/成品计划任一取 >0，否则记 1）
-            summary.InputMultiple = ResolveInputMultiple(wo.Id, piercingByWoId, semiByWoId, finishByWoId);
 
             // ========== 截止到料日：G4~G6 仓库到料（SourceOrderNo 关联进库批次最大入库日期）∪ 本工单生产领用出库日期 的最大值 ==========
             var arrivalDate = arrivalDateByWoNo.TryGetValue(wo.WorkOrderNo, out var arrD) ? (DateTime?)arrD : null;
@@ -2620,6 +2615,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                     InventoryBatchId = pbi.InventoryBatchId!.Value,
                     InputWeight = pbi.InputWeight,
                     InputQuantity = pbi.InputQuantity,
+                    ProductionRatio = pb.ProductionRatio,
                 })
                 .ToListAsync();
             openedRows.AddRange(rows);
@@ -2647,7 +2643,9 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 if (!string.IsNullOrEmpty(src.WorkOrderNo)
                     && string.Equals(src.WorkOrderNo, r.WorkOrderNo, StringComparison.OrdinalIgnoreCase))
                     continue;
-                data.AddSelfUsed(r.WorkOrderNo, r.InputWeight, r.InputQuantity);
+                // 支数按工艺卡制成倍数折算（ProductionRatio ≤ 0 按 1），定尺族计划外投料率用
+                var ratio = r.ProductionRatio > 0 ? r.ProductionRatio : 1;
+                data.AddSelfUsed(r.WorkOrderNo, r.InputWeight, r.InputQuantity * ratio);
             }
         }
 
@@ -2710,8 +2708,9 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
     }
 
     /// <summary>
-    /// 构建 G8「批号拆分投料」聚合：工时卡（ProductionBatch）工单号 → SourceType=SplitFromNumber 的投料重量合计。
+    /// 构建 G9「批号拆分投料」聚合：工时卡（ProductionBatch）工单号 → SourceType=SplitFromNumber 的投料重量合计（支数按工艺卡制成倍数折算）。
     /// 源批次恒为「非工单」，故只按使用方工单号归集，无未开卡/挪用维度。
+    /// 回退：Excel 直传工艺卡等「无任何投料来源明细」的批次按批次头领料支数/重量计入（判据=该批次明细零行，有明细的批次头=明细汇总，不能再回退否则双计）。
     /// </summary>
     private async Task<Dictionary<string, (decimal Weight, int Quantity)>> LoadSplitInputDataAsync(IEnumerable<string> workOrderNos)
     {
@@ -2728,9 +2727,32 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 join pb in _context.ProductionBatches.AsNoTracking() on pbi.ProductionBatchId equals pb.Id
                 where pbi.SourceType == BatchInputType.SplitFromNumber
                       && chunk.Contains(pb.WorkOrderNo)
-                select new { pb.WorkOrderNo, pbi.InputWeight, pbi.InputQuantity })
+                select new { pb.WorkOrderNo, pbi.InputWeight, pbi.InputQuantity, pb.ProductionRatio })
                 .ToListAsync();
-            rows.AddRange(chunkRows.Select(r => (r.WorkOrderNo, r.InputWeight, r.InputQuantity)));
+            rows.AddRange(chunkRows.Select(r =>
+            {
+                // 支数按工艺卡制成倍数折算（ProductionRatio ≤ 0 按 1），定尺族计划外投料率用
+                var ratio = r.ProductionRatio > 0 ? r.ProductionRatio : 1;
+                return (r.WorkOrderNo, r.InputWeight, r.InputQuantity * ratio);
+            }));
+        }
+
+        // 回退：无任何投料来源明细的批次（如 Excel 直传工艺卡）→ 按批次头「领料支数×制成倍数 / 领料重量」计入
+        foreach (var chunk in woNos.Chunk(500))
+        {
+            var headerRows = await (
+                from pb in _context.ProductionBatches.AsNoTracking()
+                where chunk.Contains(pb.WorkOrderNo)
+                      && pb.InputType == BatchInputType.SplitFromNumber
+                      && ((pb.InputQuantity ?? 0) > 0 || (pb.InputWeight ?? 0) > 0)
+                      && !_context.ProductionBatchInventories.Any(pbi => pbi.ProductionBatchId == pb.Id)
+                select new { pb.WorkOrderNo, pb.InputWeight, pb.InputQuantity, pb.ProductionRatio })
+                .ToListAsync();
+            rows.AddRange(headerRows.Select(r =>
+            {
+                var ratio = r.ProductionRatio > 0 ? r.ProductionRatio : 1;
+                return (r.WorkOrderNo, r.InputWeight ?? 0m, (r.InputQuantity ?? 0) * ratio);
+            }));
         }
 
         foreach (var r in rows)
@@ -2740,37 +2762,6 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             result[r.WoNo] = (cur.Weight + r.Weight, cur.Quantity + r.Quantity);
         }
         return result;
-    }
-
-    /// <summary>
-    /// 解析工单投料倍率：依次取 穿孔/荒管/成品 计划中第一个 &gt;0 的 InputMultiple，全无记 1。
-    /// （真库同工单倍率唯一，Semi 与 Piercing 值一致，故取任一即可）
-    /// </summary>
-    private static int ResolveInputMultiple(
-        int workOrderId,
-        Dictionary<int, List<RoundBarPiercingPlan>> piercingByWoId,
-        Dictionary<int, List<PurchaseSemiPlan>> semiByWoId,
-        Dictionary<int, List<PurchaseFinishedPlan>> finishByWoId)
-    {
-        if (piercingByWoId.TryGetValue(workOrderId, out var piercings))
-        {
-            var v = piercings.Select(p => p.InputMultiple).FirstOrDefault(x => x > 0);
-            if (v > 0) return v;
-        }
-
-        if (semiByWoId.TryGetValue(workOrderId, out var semis))
-        {
-            var v = semis.Select(p => p.InputMultiple).FirstOrDefault(x => x > 0);
-            if (v > 0) return v;
-        }
-
-        if (finishByWoId.TryGetValue(workOrderId, out var finishes))
-        {
-            var v = finishes.Select(p => p.InputMultiple ?? 0).FirstOrDefault(x => x > 0);
-            if (v > 0) return v;
-        }
-
-        return 1;
     }
 
     /// <summary>G7 库料使用聚合结果（入方视角）</summary>
@@ -2824,6 +2815,8 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         public int InventoryBatchId { get; set; }
         public decimal InputWeight { get; set; }
         public int InputQuantity { get; set; }
+        /// <summary>工艺卡制成倍数（ProductionBatch.ProductionRatio），折算计划外投料率的支数用</summary>
+        public int ProductionRatio { get; set; }
     }
 
     /// <summary>G7 出库单投影行</summary>
@@ -3207,11 +3200,14 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             ri.YieldRate)).ToList();
 
     /// <summary>
-    /// G4 估算用料基数（2026-12-30 起，不依赖三张计划表）：按三档实购单据合并的未取整基数
-    /// （<see cref="PurchasePlanRatioHelper.ComputeMergedRatioBase"/>）反算「未购量 / 未购料成品比 / 已购未投料成品比」。
-    /// <para>无实购基数（E ≤ 0）兜底：有计划 → 三档 Max0(计划 − 已购) 与 Max0(计划用料成品比 − 实购成品比)；
-    /// 无计划 → 未购量 0、未购料成品比 0（未计划，估算投料总比不虚高），已购未投料成品比 0。</para>
-    /// <para>⚠️ 须在全部 G4~G6 计划/实购/出库/挪用量赋值之后调用；<c>MaterialPlanEstimateHelper</c> 同名公式同步。</para>
+    /// G4 估算用料基数（2026-12-31 计划口径定案）：
+    /// <para>①「未购量 / 未购料成品比」一律取<b>计划口径</b>（不依赖实购基数）：
+    /// 未购量 = Σ三档 Max0(计划重量 − 已购重量)；未购料成品比 = Max0(计划用料成品比 − 实购成品比)。
+    /// 计划不足额（计划 &lt; 需求）且已买满时，未购量 0、未购料成品比 0（不补虚到 100%，缺口如实留给计划侧体现）。</para>
+    /// <para>② 无用料计划（三档计划量之和 ≤ 0）→ 未购量 0、未购料成品比 0（未计划，估算投料总比不虚高）。</para>
+    /// <para>③「已购未投料成品比」取采购单实况，按三档实购单据合并的未取整基数
+    /// （<see cref="PurchasePlanRatioHelper.ComputeMergedRatioBase"/>）照常计算（无实购基数 E ≤ 0 → 0）。</para>
+    /// <para>⚠️ 须在全部 G4~G6 计划/实购/出库/挪用量赋值之后调用（<c>MaterialPlanRate</c> 已由 WLS 预计算回填）。</para>
     /// </summary>
     private static void FillEstimateBaseColumns(
         WorkOrderExecutionSummary s, WoEntity wo,
@@ -3223,25 +3219,8 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         var actualWeight = s.PiercingActualOrderWeight + s.SemiActualOrderWeight + s.FinishActualOrderWeight;
         var ratioBase = PurchasePlanRatioHelper.ComputeMergedRatioBase(ratioLines, wo.LengthStatus);
         var effectiveDelivered = ratioBase?.EffectiveDelivered ?? 0m;
-        if (effectiveDelivered > 0m)
-        {
-            var actualQty = ratioBase!.Value.TotalPieces;
-            // 采购链已消耗（12 项）：三档 OutSelfUsed + OutOtherUnopened + OutOtherUsed + NonPickOut
-            // ⚠️ 批次拆分投料（SplitInputWeight）无采购来源，不计入
-            var consumedWeight = s.PiercingOutSelfUsedWeight + s.SemiOutSelfUsedWeight + s.FinishOutSelfUsedWeight
-                + s.PiercingOutOtherUnopenedWeight + s.SemiOutOtherUnopenedWeight + s.FinishOutOtherUnopenedWeight
-                + s.PiercingOutOtherUsedWeight + s.SemiOutOtherUsedWeight + s.FinishOutOtherUsedWeight
-                + s.PiercingNonPickOutWeight + s.SemiNonPickOutWeight + s.FinishNonPickOutWeight;
-            s.UnpurchasedWeight = MaterialPlanEstimateHelper.ComputeUnpurchasedWeight(
-                isFixed, demandQty, demandWeight, actualWeight, actualQty, effectiveDelivered);
-            s.UnpurchasedMaterialPlanRate = MaterialPlanEstimateHelper.ComputeUnpurchasedMaterialPlanRate(
-                isFixed, demandQty, demandWeight, effectiveDelivered);
-            s.PurchasedPendingMaterialPlanRate = MaterialPlanEstimateHelper.ComputePurchasedPendingMaterialPlanRate(
-                isFixed, demandQty, demandWeight, effectiveDelivered, actualWeight, consumedWeight);
-            return;
-        }
-
         var planTotalWeight = s.PiercingPlanWeight + s.SemiPlanWeight + s.FinishPlanWeight;
+
         if (planTotalWeight > 0m)
         {
             s.UnpurchasedWeight = Math.Max(0m, s.PiercingPlanWeight - s.PiercingSubOutWeight)
@@ -3251,11 +3230,25 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         }
         else
         {
-            // 无采购基数、也无用料计划：无未购量、未购料成品比 = 0（未计划，估算投料总比不虚高）
             s.UnpurchasedWeight = 0m;
             s.UnpurchasedMaterialPlanRate = 0m;
         }
-        s.PurchasedPendingMaterialPlanRate = 0m;
+
+        if (effectiveDelivered > 0m)
+        {
+            // 采购链已消耗（12 项）：三档 OutSelfUsed + OutOtherUnopened + OutOtherUsed + NonPickOut
+            // ⚠️ 批次拆分投料（SplitInputWeight）无采购来源，不计入
+            var consumedWeight = s.PiercingOutSelfUsedWeight + s.SemiOutSelfUsedWeight + s.FinishOutSelfUsedWeight
+                + s.PiercingOutOtherUnopenedWeight + s.SemiOutOtherUnopenedWeight + s.FinishOutOtherUnopenedWeight
+                + s.PiercingOutOtherUsedWeight + s.SemiOutOtherUsedWeight + s.FinishOutOtherUsedWeight
+                + s.PiercingNonPickOutWeight + s.SemiNonPickOutWeight + s.FinishNonPickOutWeight;
+            s.PurchasedPendingMaterialPlanRate = MaterialPlanEstimateHelper.ComputePurchasedPendingMaterialPlanRate(
+                isFixed, demandQty, demandWeight, effectiveDelivered, actualWeight, consumedWeight);
+        }
+        else
+        {
+            s.PurchasedPendingMaterialPlanRate = 0m;
+        }
     }
 
     /// <summary>
@@ -3372,14 +3365,13 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         target.FinishOutSelfUsedWeight = source.FinishOutSelfUsedWeight;
         target.FinishOutOtherUsedWeight = source.FinishOutOtherUsedWeight;
         target.FinishSubMfgRawWeight = source.FinishSubMfgRawWeight;
-        // G7 库料使用 + G8 批号拆分投料（含量/支数两口径 + 投料倍率 + 估算用料状态）
+        // G7 库料使用 + G8 批号拆分投料（含量/支数两口径〔开卡/拆分已按工艺卡制成倍数折算〕 + 估算用料状态）
         target.InventoryOutUnopenedWeight = source.InventoryOutUnopenedWeight;
         target.InventoryOutUnopenedQuantity = source.InventoryOutUnopenedQuantity;
         target.InventoryOutSelfUsedWeight = source.InventoryOutSelfUsedWeight;
         target.InventoryOutSelfUsedQuantity = source.InventoryOutSelfUsedQuantity;
         target.SplitInputWeight = source.SplitInputWeight;
         target.SplitInputQuantity = source.SplitInputQuantity;
-        target.InputMultiple = source.InputMultiple;
         target.UnpurchasedWeight = source.UnpurchasedWeight;
         target.UnpurchasedMaterialPlanRate = source.UnpurchasedMaterialPlanRate;
         target.PurchasedPendingMaterialPlanRate = source.PurchasedPendingMaterialPlanRate;
@@ -4087,11 +4079,10 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                     s.SubInspRecoveryDeadline,
                     s.SubInspRecoveredQty,
                     s.SubInspRecoveredWeight,
-                    // G4 估算列（2026-11-10）：支数口径 + 投料倍率
+                    // G4 估算列（2026-11-10）：支数口径（开卡/拆分已按工艺卡制成倍数折算）
                     s.InventoryOutUnopenedQuantity,
                     s.InventoryOutSelfUsedQuantity,
                     s.SplitInputQuantity,
-                    s.InputMultiple,
                     s.UnpurchasedWeight,
                     s.UnpurchasedMaterialPlanRate,
                     s.PurchasedPendingMaterialPlanRate,
@@ -4346,7 +4337,9 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 ["PlanTotalWeight"] = DistinctDecimals(all.Select(x =>
                     x.PiercingPlanWeight + x.SemiPlanWeight + x.FinishPlanWeight)),
                 ["PlanOrderedWeight"] = DistinctDecimals(all.Select(x =>
-                    x.PiercingSubOutWeight + x.SemiOrderWeight + x.FinishOrderWeight)),
+                    x.PiercingPlanWeight + x.SemiPlanWeight + x.FinishPlanWeight > 0m
+                        ? x.PiercingSubOutWeight + x.SemiOrderWeight + x.FinishOrderWeight
+                        : 0m)),
                 ["ActualOrderWeight"] = DistinctDecimals(all.Select(x =>
                     x.PiercingActualOrderWeight + x.SemiActualOrderWeight + x.FinishActualOrderWeight)),
                 ["ArrivedTotalWeight"] = DistinctDecimals(all.Select(x =>
@@ -4385,7 +4378,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 ["UnplannedInputRate"] = DistinctDecimals(all.Select(x =>
                     MaterialPlanEstimateHelper.RoundRate(MaterialPlanEstimateHelper.ComputeUnplannedInputRate(
                         x.LengthStatus.IsFixedFamily(),
-                        x.TotalQuantity, x.InputMultiple,
+                        x.TotalQuantity,
                         x.InventoryOutSelfUsedQuantity, x.SplitInputQuantity, x.InventoryOutUnopenedQuantity,
                         x.TotalWeight, x.InventoryOutSelfUsedWeight, x.SplitInputWeight, x.InventoryOutUnopenedWeight)))),
                 ["DivertedInputRate"] = DistinctDecimals(all.Select(x =>
