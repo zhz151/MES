@@ -65,6 +65,7 @@ public static class UnitAccessHelper
                 {
                     Label = node.Label,
                     Policy = node.Policy,
+                    Accent = node.Accent,   // 重建节点必须连同配色一起拷，否则白名单用户的分组菜单丢色
                     MatchAll = node.MatchAll,
                     Children = children,
                 });

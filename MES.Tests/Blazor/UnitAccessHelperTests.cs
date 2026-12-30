@@ -96,6 +96,20 @@ public class UnitAccessHelperTests
     }
 
     [Fact]
+    public void FilterMenu_重建分组节点保留Accent配色()
+    {
+        var user = UserWithRoutes("/numbering-rules", "ConfigurationViewer");
+        var filtered = UnitAccessHelper.FilterMenu(AppMenu.Root, user);
+
+        // 分组节点被重建后 Accent 不能丢（MainLayout 凭它渲染 --menu-accent 文字色/色条）
+        var config = filtered.Single(n => n.Label == "系统参数");
+        config.Accent.Should().Be(AppMenu.Find("系统参数")!.Accent);
+        config.Accent.Should().NotBeNullOrEmpty();
+        // 顶层单项叶子原样保留
+        filtered.Single(n => n.Label == "首页").Accent.Should().NotBeNullOrEmpty();
+    }
+
+    [Fact]
     public void FilterShortcuts_按白名单过滤()
     {
         var user = UserWithRoutes("/reports/overview", "ReportViewer");

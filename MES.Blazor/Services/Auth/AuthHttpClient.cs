@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Blazored.LocalStorage;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Authorization;
 using MES.Core.Models;
 using MES.Core.DTOs.Auth;
 using MES.Shared.Constants;
@@ -19,6 +20,7 @@ public class AuthHttpClient
     private readonly HttpClient _http;
     private readonly ILocalStorageService _localStorage;
     private readonly NavigationManager _navigation;
+    private readonly AuthenticationStateProvider? _authStateProvider;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -26,11 +28,12 @@ public class AuthHttpClient
         Converters = { new JsonStringEnumConverter() }
     };
 
-    public AuthHttpClient(HttpClient http, ILocalStorageService localStorage, NavigationManager navigation)
+    public AuthHttpClient(HttpClient http, ILocalStorageService localStorage, NavigationManager navigation, AuthenticationStateProvider? authStateProvider = null)
     {
         _http = http;
         _localStorage = localStorage;
         _navigation = navigation;
+        _authStateProvider = authStateProvider;
     }
 
     /// <summary>
@@ -78,6 +81,11 @@ public class AuthHttpClient
 
             // 更新当前请求的 Authorization header
             _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", authResponse.Data.Token);
+
+            // 新 token 里可能带最新角色/unit_routes（单位授权在刷新令牌时重签），
+            // 必须同步通知认证状态，否则内存 ClaimsPrincipal 还是旧 token 的，菜单要 F5 才变。
+            if (_authStateProvider is CustomAuthStateProvider custom)
+                custom.MarkUserAsLoggedIn(authResponse.Data.Token);
             return true;
         }
         catch
