@@ -205,11 +205,11 @@ public class WorkOrderExecutionSummary : BaseEntity
     /// <summary>批号拆分投料(支)：与 <see cref="SplitInputWeight"/> 同源，按投料支数 × 工艺卡制成倍数（ProductionRatio）折算</summary>
     public int SplitInputQuantity { get; set; }
 
-    // ========== G4 估算用料基数（2026-12-30 起，按三档实购基数反算，不依赖计划表） ==========
-    /// <summary>未购量(kg)：三档实购基数合并反算（定尺族按支数取整、非定尺按重量）；无实购基数兜底走计划明细口径</summary>
+    // ========== G4 估算用料基数（2026-12-31：未购量 / 未购料成品比按计划口径；已购未投料成品比按三档实购基数） ==========
+    /// <summary>未购量(kg) = Σ三档 Max0(计划重量 − 已购重量)；无计划（计划总重为 0）时为 0</summary>
     public decimal UnpurchasedWeight { get; set; }
 
-    /// <summary>未购料成品比(%) = Max(0, (工单需求 − 实购折成品量) ÷ 工单需求 × 100)</summary>
+    /// <summary>未购料成品比(%) = Max(0, 计划用料成品比 − 实购成品比)；无计划时为 0</summary>
     public decimal UnpurchasedMaterialPlanRate { get; set; }
 
     /// <summary>已购未投料成品比(%) = Max(0, 实购折成品量 − 采购链已消耗折算) ÷ 工单需求 × 100</summary>

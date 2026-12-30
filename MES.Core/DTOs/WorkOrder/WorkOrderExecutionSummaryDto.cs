@@ -209,10 +209,10 @@ public class WorkOrderExecutionSummaryDto
     /// <summary>批号拆分投料(支)：与 SplitInputWeight 同源，按投料支数 × 工艺卡制成倍数折算</summary>
     public int SplitInputQuantity { get; set; }
 
-    // G4 估算用料基数（2026-12-30 起，按三档实购基数反算，不依赖计划表；服务端落库）
-    /// <summary>未购量(kg)：三档实购基数合并反算（定尺族按支数取整、非定尺按重量）；无实购基数兜底走计划明细口径（有计划）或 0（无计划）</summary>
+    // G4 估算用料基数（2026-12-31：未购量 / 未购料成品比按计划口径；已购未投料成品比按三档实购基数；服务端落库）
+    /// <summary>未购量(kg) = Σ三档 Max0(计划重量 − 已购重量)；无计划（计划总重为 0）时为 0</summary>
     public decimal UnpurchasedWeight { get; set; }
-    /// <summary>未购料成品比(%) = Max(0, (工单需求 − 实购折成品量) ÷ 工单需求 × 100)</summary>
+    /// <summary>未购料成品比(%) = Max(0, 计划用料成品比 − 实购成品比)；无计划时为 0</summary>
     public decimal UnpurchasedMaterialPlanRate { get; set; }
     /// <summary>已购未投料成品比(%) = Max(0, 实购折成品量 − 采购链已消耗折算) ÷ 工单需求 × 100</summary>
     public decimal PurchasedPendingMaterialPlanRate { get; set; }
@@ -328,7 +328,7 @@ public class WorkOrderExecutionSummaryDto
 
     /// <summary>待委外(kg) = Max(0, 穿孔计划量 − 穿孔委外量)。
     /// 与物料上下文「圆钢待穿孔」缺少量同口径：不门控、不下负（超量委外时计 0）。
-    /// ⚠️ 与汇总列 <see cref="UnpurchasedWeight"/> 口径不同：后者自 2026-12-30 起为落库列，按三档实购基数合并反算（无实购基数时兜底走计划明细），不复用三档待购列。</summary>
+    /// ⚠️ 与汇总列 <see cref="UnpurchasedWeight"/> 口径不同：后者自 2026-12-31 起为落库列，计划口径（Σ三档 Max0(计划 − 已购)，无计划为 0），不复用三档待购列。</summary>
     public decimal PiercingPendingOutsourceWeight => Math.Max(0m, PiercingPlanWeight - PiercingSubOutWeight);
 
     /// <summary>待购量(kg) = Max(0, 荒管计划量 − 荒管采购量)。
@@ -404,7 +404,7 @@ public class WorkOrderExecutionSummaryDto
 
     /// <summary>
     /// 总量-待投料(kg) = 未购量 + 已购未到 + 生产领用-到料未出库 + 到料出库未开卡 + 其它投料库料未开卡。
-    /// ⚠️ 其中 <see cref="UnpurchasedWeight"/> 为落库列（2026-12-30 起按三档实购基数合并反算，无实购基数时兜底走计划明细 / 0）。
+    /// ⚠️ 其中 <see cref="UnpurchasedWeight"/> 为落库列（2026-12-31 起按计划口径：Σ三档 Max0(计划 − 已购)，无计划为 0）。
     /// ⚠️ 不含「非生产领用出库」：那部分料已离库、不可能再投料。
     /// </summary>
     public decimal PendingInputTotalWeight =>
@@ -446,7 +446,8 @@ public class WorkOrderExecutionSummaryDto
 
     /// <summary>
     /// 未投料·计划内折算率(%) = 未购料成品比 + 已购未投料成品比
-    /// （2026-12-30 起，按三档实购基数反算，不依赖计划表；两列由服务端落库）。
+    /// （2026-12-31 计划口径定案：未购料成品比 = Max0(计划用料成品比 − 实购成品比)〔无计划为 0〕；
+    /// 已购未投料成品比按三档实购基数；两列由服务端落库）。
     /// </summary>
     public decimal RemainingPlanRate =>
         MaterialPlanEstimateHelper.ComputeEstimatedPendingRate(

@@ -427,7 +427,7 @@ public class WorkOrderExecutionServiceTests : TestBase
     public async Task GetPagedAsync_筛选未购量()
     {
         using var ctx = CreateDbContext();
-        // 2026-12-30 起未购量为落库列（按三档实购基数反算），筛选直查落库列
+        // 2026-12-31 起未购量为落库列（计划口径：Σ三档 Max0(计划 − 已购)），筛选直查落库列
         SeedComputedSummary(ctx, "WO001", e => { e.UnpurchasedWeight = 40m; });
         SeedComputedSummary(ctx, "WO002", e => { e.UnpurchasedWeight = 100m; });
         await ctx.SaveChangesAsync();
@@ -695,8 +695,9 @@ public class WorkOrderExecutionServiceTests : TestBase
     [Fact]
     public void UnpurchasedWeight_为落库列_DTO直取()
     {
-        // 2026-12-30 起未购量由 WorkOrderExecutionService.FillEstimateBaseColumns
-        // 按三档实购基数反算并落库，DTO 不再由三档「计划−已下单」现算（新口径见 MaterialPlanEstimateHelperTests）。
+        // 2026-12-31 起未购量由 WorkOrderExecutionService.FillEstimateBaseColumns
+        // 按计划口径（Σ三档 Max0(计划重量 − 已购重量)，无计划为 0）落库，DTO 直取落库列不再现算
+        // （口径见 WorkOrderExecutionServiceTests.FillEstimateBaseColumns_计划口径_*）。
         var dto = new WorkOrderExecutionSummaryDto { UnpurchasedWeight = 240m };
         dto.UnpurchasedWeight.Should().Be(240m);
         dto.PendingInputTotalWeight.Should().Be(240m);
@@ -4951,8 +4952,8 @@ public class WorkOrderExecutionServiceTests : TestBase
         dto.SemiPendingPurchaseWeight.Should().Be(50m);       // 50kg 低于 3%(60)/200kg 门槛，明细列仍如实显示
         dto.FinishPendingPurchaseWeight.Should().Be(500m);
 
-        // 注：汇总列 UnpurchasedWeight 自 2026-12-30 起改为落库列（按三档实购基数反算），
-        // 与上方三列（现算的 Max0 计划减已下单）不再同口径，此处不断言其与三列之和相等。
+        // 注：汇总列 UnpurchasedWeight 自 2026-12-31 起为服务端落库列（计划口径，见 FillEstimateBaseColumns），
+        // DTO 不再现算（上例未赋值即 0），此处不断言其与上方三列（DTO 现算）之和相等。
 
         // 超量下单：计划 500，已下单 800 → 待购计 0（不下负）
         var over = new WorkOrderExecutionSummaryDto

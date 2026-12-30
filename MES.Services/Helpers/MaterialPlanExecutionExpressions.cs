@@ -37,7 +37,7 @@ public static class MaterialPlanExecutionExpressions
     public static readonly Expression<Func<WorkOrderExecutionSummary, decimal>> ArrivedTotalWeight =
         x => x.PiercingSubInWeight + x.SemiInWeight + x.FinishInWeight;
 
-    /// <summary>未购量（kg）= 服务端落库的 <c>UnpurchasedWeight</c>（2026-12-30 起由三档实购基数合并反算，不依赖计划表；同 DTO.UnpurchasedWeight）</summary>
+    /// <summary>未购量（kg）= 服务端落库的 <c>UnpurchasedWeight</c>（2026-12-31 起按计划口径：Σ三档 Max0(计划重量 − 已购重量)，无计划为 0；同 DTO.UnpurchasedWeight）</summary>
     public static readonly Expression<Func<WorkOrderExecutionSummary, decimal>> PlanUnpurchasedWeight =
         x => x.UnpurchasedWeight;
 
@@ -231,7 +231,8 @@ public static class MaterialPlanExecutionExpressions
         ComposePendingFlowRatio();
 
     /// <summary>
-    /// 估算投料总比(%) = 工单流转比 + 未投料计划内折算率 + 未投料计划外折算率 + 委外制成比，钳制到 [0, 999]。
+    /// 估算投料总比(%) = 工单流转比 + 订单成品免检转入工单比(S) + 未投料·计划内折算率(R) + 未投料·计划外折算率(U) + 委外制成比(E)，钳制到 [0, 999]。
+    /// 组合实现见 <see cref="ComposeEstimatedInputRatio"/>。
     /// ⚠️ 2026-11-13 第二轮改为「已投料比 + 未投料比」；计划外投料率 / 被挪用投料率仍为独立展示列，不参与本式。
     /// ⚠️ 2026-12-05：B 的剩余计划只扣「非生产领用出库」；委外已发原料是其中分支，不再重复扣 SubMfgRaw。
     /// ⚠️ 2026-12-08：委外制成比单值计入；工单流转比已剔除委外前链批次产出，委外增值只计一次。
@@ -437,9 +438,9 @@ public static class MaterialPlanExecutionExpressions
     }
 
     /// <summary>
-    /// 未投料·计划内折算率(R) 表达式（2026-12-30 起，与 <see cref="MaterialPlanEstimateHelper.ComputeEstimatedPendingRate"/> 同口径）：
+    /// 未投料·计划内折算率(R) 表达式（2026-12-31 计划口径定案，与 <see cref="MaterialPlanEstimateHelper.ComputeEstimatedPendingRate"/> 同口径）：
     /// 两落库列之和 = 未购料成品比(<c>UnpurchasedMaterialPlanRate</c>) + 已购未投料成品比(<c>PurchasedPendingMaterialPlanRate</c>)。
-    /// 由服务端按三档实购基数合并反算落库（不依赖计划表），本表达式只做求和。
+    /// 前者计划口径（Max0(计划用料成品比 − 实购成品比)）、后者三档实购基数，均由服务端落库；本表达式只做求和。
     /// </summary>
     private static Expression BuildRemainingPlanRate(ParameterExpression param)
         => Expression.Add(

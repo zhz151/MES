@@ -755,7 +755,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 .ToList();
             summary.ActualMaterialPlanRate = PurchasePlanRatioHelper.ComputeMergedMaterialPlanRate(
                 allRatioLines, wo.LengthStatus, wo.TotalQuantity, wo.TotalWeight);
-            // G4 估算用料基数（2026-12-30：按三档实购基数反算未购量 / 未购料成品比 / 已购未投料成品比）
+            // G4 估算用料基数（2026-12-31：未购量 / 未购料成品比按计划口径；已购未投料成品比按三档实购基数）
             FillEstimateBaseColumns(summary, wo, allRatioLines);
 
             // G7: 库料使用（入方视角：本工单从仓库领用的料；按采购关联排除来源入库批属于本工单的部分）
@@ -1445,7 +1445,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 .ToList();
             summary.ActualMaterialPlanRate = PurchasePlanRatioHelper.ComputeMergedMaterialPlanRate(
                 allRatioLines, wo.LengthStatus, wo.TotalQuantity, wo.TotalWeight);
-            // G4 估算用料基数（2026-12-30：按三档实购基数反算未购量 / 未购料成品比 / 已购未投料成品比）
+            // G4 估算用料基数（2026-12-31：未购量 / 未购料成品比按计划口径；已购未投料成品比按三档实购基数）
             FillEstimateBaseColumns(summary, wo, allRatioLines);
 
             // G7: 库料使用（入方视角：本工单从仓库领用的料；按采购关联排除来源入库批属于本工单的部分）
@@ -4363,7 +4363,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 ["OtherSplitInputWeight"] = DistinctDecimals(all.Select(x => x.SplitInputWeight)),
                 ["PendingInputTotalWeight"] = DistinctDecimals(all.Select(x =>
                 {
-                    // 未购量（落库列，2026-12-30 起按实购基数反算）+ 已购未到 + 到料未出库 + 到料出库未开卡 + 其它投料库料未开卡
+                    // 未购量（落库列，2026-12-31 起按计划口径）+ 已购未到 + 到料未出库 + 到料出库未开卡 + 其它投料库料未开卡
                     return x.UnpurchasedWeight
                         + x.PiercingSubPendingWeight + x.SemiPendingWeight + x.FinishPendingWeight
                         + x.PiercingPendingOutWeight + x.SemiPendingOutWeight + x.FinishPendingOutWeight
@@ -4441,7 +4441,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 : 0m;
     }
 
-    /// <summary>未购量(kg) = 落库列（2026-12-30 起按三档实购基数反算，不依赖计划表；无基数兜底见 FillEstimateBaseColumns）。</summary>
+    /// <summary>未购量(kg) = 落库列（2026-12-31 起按计划口径：Σ三档 Max0(计划重量 − 已购重量)，无计划为 0；详见 FillEstimateBaseColumns）。</summary>
     private static readonly System.Linq.Expressions.Expression<Func<WorkOrderExecutionSummary, decimal>> G3UnpurchasedWeightExpr =
         x => x.UnpurchasedWeight;
 
@@ -4668,7 +4668,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 {
                     var vals = ParseDecimalValues(f.Values);
                     if (vals.Count == 0) break;
-                    // 落库列（2026-12-30 起按三档实购基数反算）
+                    // 落库列（2026-12-31 起按计划口径）
                     query = query.Where(x => vals.Contains(x.UnpurchasedWeight));
                     break;
                 }

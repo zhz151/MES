@@ -1539,7 +1539,7 @@ public class WorkOrderServiceTests : TestBase
         await SeedWorkOrderListSummaryAsync(ctx, wo!);
 
         // 三档计划/已下单：穿孔 2000−1000、荒管 1000−1000、成品 1000−900 → 计划未购 = 1000 + 0 + 100 = 1100（不门控）
-        // 2026-12-30 起未购量 `UnpurchasedWeight` 为落库列（按三档实购基数反算），测试直接落值
+        // 2026-12-31 起未购量 `UnpurchasedWeight` 为落库列（计划口径：Σ三档 Max0(计划 − 已购)），测试直接落值
         ctx.Set<WorkOrderExecutionSummary>().Add(SeedExecSummary(wo!, s =>
         {
             s.UnpurchasedWeight = 1100m;
