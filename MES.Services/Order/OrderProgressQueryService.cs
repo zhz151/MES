@@ -1153,6 +1153,20 @@ public class OrderProgressQueryService : IOrderProgressQueryService
             .GroupBy(p => p.ProcessKey, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
+        // 生产模式归一键：批次 CurrentGroupName 存量存配置显示名（如「LG60」「拉机」）与英文 Key 混存，
+        // 须归一为稳定 ProcessKey 才能对上配置 DisplayOrder（直比显示名会退化成字符串序，LG30 排到 LG60 前）。
+        var displayToKey = processes
+            .Where(p => !string.IsNullOrEmpty(p.ProcessKey) && !string.IsNullOrEmpty(p.ProcessName))
+            .GroupBy(p => p.ProcessName.Trim(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().ProcessKey, StringComparer.OrdinalIgnoreCase);
+        string NormalizeGroupKey(string raw)
+        {
+            var t = raw.Trim();
+            if (nameMap.TryGetValue(t, out var byKeyDef)) return byKeyDef.ProcessKey;
+            if (displayToKey.TryGetValue(t, out var key)) return key;
+            return ProcessKeys.ToKey(t) ?? raw;
+        }
+
         // 头部指标：无数据（0 / "-" / 空）的整项不显示（2026-12 用户拍板；「生产关注」已按用户要求删除）
         var header = new List<ProgressHeaderItemDto>();
         if (rep.TotalBatchCount > 0)
@@ -1181,10 +1195,10 @@ public class OrderProgressQueryService : IOrderProgressQueryService
         if (activeBatches is not { Count: > 0 })
             return new ProgressBranchDto { Key = "ProductionInspection", Title = "产检执行", Header = header };
 
-        // 已投产批次按生产模式 Key 归组
+        // 已投产批次按归一后的生产模式 Key 归组（显示名/Key 混存的同模式合并为一折）
         var byKey = activeBatches
             .Where(b => !string.IsNullOrEmpty(b.GroupKey))
-            .GroupBy(b => b.GroupKey!, StringComparer.OrdinalIgnoreCase)
+            .GroupBy(b => NormalizeGroupKey(b.GroupKey!), StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
 
         // 折叠顺序：未产 → 配置顺序（成检除外）→ 未配置模式 → 成检恒末

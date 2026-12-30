@@ -784,4 +784,29 @@ public class WorkOrderScheduleServiceTests : TestBase
         mode2.ExecTime.Should().Be(d1);
     }
 
+    [Fact]
+    public async Task GetUrgentInspectionOrdersAsync_批次当前模式存配置显示名_按配置DisplayOrder排序()
+    {
+        using var ctx = CreateDbContext();
+        SeedSummary(ctx, "WO001", 1, scheduleStage: 3, urgencyLevel: UrgencyLevelKeys.APlusUrgent);
+        await ctx.SaveChangesAsync();
+
+        var d1 = new DateTime(2026, 12, 12, 15, 30, 0);
+        // CurrentGroupName 存配置显示名（LG30/LG60），须归一为 ProcessKey 后才对得上配置 DisplayOrder；
+        // 直比显示名字符串序会把 LG30 排到 LG60 前
+        SeedBatch(ctx, "B1", "WO001", "LG30", 100, execDate: d1);
+        SeedBatch(ctx, "B2", "WO001", "LG60", 200, execDate: d1);
+        SeedBatch(ctx, "B3", "WO001", ProcessKeys.ColdRoll60, 50, execDate: d1); // 同模式 Key 混存并入 LG60 折
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateServiceWithProcesses(ctx, SampleProcessDefinitions());
+        var result = await svc.GetUrgentInspectionOrdersAsync();
+
+        var wo = result.Single(x => x.WorkOrderNo == "WO001");
+        wo.ProductionModes.Select(m => m.ProcessName).Should().Equal("LG60", "LG30");
+        wo.ProductionModes.Select(m => m.ProcessKey).Should().Equal(ProcessKeys.ColdRoll60, ProcessKeys.ColdRoll30);
+        wo.ProductionModes[0].BatchNos.Should().Equal("B2", "B3");
+        wo.ProductionModes[0].WeightKg.Should().Be(250m);
+    }
+
 }

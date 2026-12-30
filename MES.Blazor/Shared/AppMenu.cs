@@ -41,8 +41,8 @@ public static class AppMenu
             new() { Label = "工单生成", Href = "/workorders" },
             new() { Label = "工单用料", Href = "/material-plan-overview" },
             new() { Label = "工单需求调整", Href = "/workorders-demand-adjustment" },
-            new() { Label = "工单执行现况※", Href = "/workorder-execution", Accent = "#2e7d32" },
-            new() { Label = "定尺单定尺现况※", Href = "/fixed-length-work-order-view", Accent = "#2e7d32" },
+            new() { Label = "工单执行现况※", Href = "/workorder-execution", Accent = "#00796b" },
+            new() { Label = "定尺单定尺现况※", Href = "/fixed-length-work-order-view", Accent = "#00796b" },
         ] },
 
         // ─── 物料管理（2026-12-31：原三级子组「圆棒穿孔」拍平为二级叶子，子项查询入口改为页头图标按钮；
@@ -74,7 +74,7 @@ public static class AppMenu
         ] },
 
         // ─── 计划排程 ───
-        new() { Label = "计划排程", Policy = Roles.Policies.SchedulingMenu, Accent = "#ef6c00", Children =
+        new() { Label = "计划排程", Policy = Roles.Policies.SchedulingMenu, Accent = "#5d4037", Children =
         [
             new() { Label = "工单排程", Href = "/scheduling-plans" },
             new() { Label = "冷轧排程", Href = "/cold-roll-plans" },
@@ -84,7 +84,7 @@ public static class AppMenu
         // ─── 扫码及看板（2026-09-16 由「扫码管理」更名「扫码操作」；2026-12-21 因组内新增
         //     「急批跟踪看板」更名为「扫码及看板」，并上移至「计划排程」之后（一线现场高频入口，
         //     与计划排程/生产执行构成现场动线）；整组仅需登录，角色代码 Scan* 不变）───
-        new() { Label = "扫码及看板", Accent = "#ef6c00", Children =
+        new() { Label = "扫码及看板", Accent = "#5d4037", Children =
         [
             // 2026-12-20 改名：报工扫码→扫码报工、设备扫码报维修→扫码报维修（仅显示名，路由/权限不动）
             new() { Label = "扫码报工", Href = "/mobile-report" },
@@ -99,7 +99,7 @@ public static class AppMenu
 
         // ─── 生产执行（2026-09-15 用户决策：原「批次管理」更名，组内各叶子全属生产执行动作，
         //     且与「计划排程」构成 计划→执行 关系；角色代码 BatchViewer/Editor/Full 保持不改）───
-        new() { Label = "生产执行", Policy = Roles.Policies.BatchMenu, Accent = "#ef6c00", Children =
+        new() { Label = "生产执行", Policy = Roles.Policies.BatchMenu, Accent = "#5d4037", Children =
         [
             new() { Label = "生产批次", Href = "/batches" },
             new() { Label = "生产记录", Href = "/production-records" },
@@ -112,7 +112,7 @@ public static class AppMenu
         // ─── 质量管理（2026-12-31：原三级子组「巡检与自检」「理化检测」改为叶子 + 卡片首页
         //     （/quality/patrol-and-self-inspection、/quality/physical-chemical-test），子页路由嵌套于 hub 前缀下；
         //     全菜单至此无三级菜单项）───
-        new() { Label = "质量管理", Policy = Roles.Policies.QualityMenu, Accent = "#ef6c00", Children =
+        new() { Label = "质量管理", Policy = Roles.Policies.QualityMenu, Accent = "#5d4037", Children =
         [
             new() { Label = "检验记录", Href = "/quality/inspection-records" },
             // 2026-11-15：成品包装记录（一条记录 = 一包）
@@ -133,7 +133,7 @@ public static class AppMenu
         ] },
 
         // ─── 设备管理 ───
-        new() { Label = "设备管理", Policy = Roles.Policies.EquipmentView, Accent = "#455a64", Children =
+        new() { Label = "设备管理", Policy = Roles.Policies.EquipmentView, Accent = "#00796b", Children =
         [
             new() { Label = "设备台账", Href = "/equipment" },
             new() { Label = "维修记录", Href = "/repair-orders" },
@@ -142,7 +142,7 @@ public static class AppMenu
         ] },
 
         // ─── 产品标准（2026-09-15 用户决策：原「生产标准」更名；角色代码 StandardViewer/Editor/Full 保持不改）───
-        new() { Label = "产品标准", Policy = Roles.Policies.StandardView, Accent = "#455a64", Children =
+        new() { Label = "产品标准", Policy = Roles.Policies.StandardView, Accent = "#00796b", Children =
         [
             new() { Label = "标准号列表", Href = "/standard-registers" },
             new() { Label = "标准号检验项要求", Href = "/standard-inspection-requirements" },
@@ -155,7 +155,7 @@ public static class AppMenu
 
         // ─── 基础资料（2026-09-16 新增：日常可维护的主数据档案；
         //     与「系统参数」的分工：系统参数倾向定型后不再改动，本组为可持续维护的数据）───
-        new() { Label = "基础资料", Policy = Roles.Policies.BasicDataView, Accent = "#455a64", Children =
+        new() { Label = "基础资料", Policy = Roles.Policies.BasicDataView, Accent = "#00796b", Children =
         [
             new() { Label = "工位管理", Href = "/workstations" },
             new() { Label = "员工管理", Href = "/employees" },
@@ -166,7 +166,7 @@ public static class AppMenu
         //     可由现场按实际产能调整；与「系统参数」的分工＝本组改动直接影响工量/工艺周期计算结果）
         //     2026-12-17：排程类 3 项（冷轧产能档案 / 冷轧机台数 / 产能均衡）自「系统参数」迁入
         //     2026-12-18：一级菜单上移至「系统参数」上方（本组现场高频调整，排在行政定型参数之前）───
-        new() { Label = "生产参数", Policy = Roles.Policies.ProductionParamView, Accent = "#455a64", Children =
+        new() { Label = "生产参数", Policy = Roles.Policies.ProductionParamView, Accent = "#00796b", Children =
         [
             new() { Label = "周期-工段天数", Href = "/section-standard-days" },
             new() { Label = "周期-默认天数", Href = "/process-cycle-default" },
@@ -182,7 +182,7 @@ public static class AppMenu
         //     2026-11-04：组内按「结构- / 系统- / 排程-」三类前缀重排，周期类配置拆往「生产参数」组
         //     2026-12-17：排程类 3 项（冷轧产能档案 / 冷轧机台数 / 产能均衡）并迁往「生产参数」组
         //     2026-12-18：位于「生产参数」之后 ───
-        new() { Label = "系统参数", Policy = Roles.Policies.ConfigurationView, Accent = "#455a64", Children =
+        new() { Label = "系统参数", Policy = Roles.Policies.ConfigurationView, Accent = "#00796b", Children =
         [
             new() { Label = "结构-生产模式", Href = "/process-definitions" },
             new() { Label = "结构-工段", Href = "/standard-work-days" },
@@ -197,7 +197,7 @@ public static class AppMenu
         ] },
 
         // ─── 数据工具（单项，非分组；2026-09-10 用户决策移至参数表之后）───
-        new() { Label = "数据工具", Href = "/data-exchange", Policy = Roles.Policies.DataToolView, Accent = "#455a64" },
+        new() { Label = "数据工具", Href = "/data-exchange", Policy = Roles.Policies.DataToolView, Accent = "#00796b" },
 
         // ─── 用户管理（单项，非分组）───
         new() { Label = "用户管理", Href = "/admin/users", Policy = Roles.Policies.UserView, Accent = "#7b1fa2" },

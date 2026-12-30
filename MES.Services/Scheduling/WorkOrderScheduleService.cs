@@ -342,6 +342,20 @@ public class WorkOrderScheduleService : IWorkOrderScheduleService
             .GroupBy(p => p.ProcessKey, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
+        // 生产模式归一键：批次 CurrentGroupName 存量存配置显示名（如「LG60」「拉机」）与英文 Key 混存，
+        // 须归一为稳定 ProcessKey 才能对上配置 DisplayOrder（直比显示名会退化成字符串序，LG30 排到 LG60 前）。
+        var displayToKey = processes
+            .Where(p => !string.IsNullOrEmpty(p.ProcessKey) && !string.IsNullOrEmpty(p.ProcessName))
+            .GroupBy(p => p.ProcessName.Trim(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().ProcessKey, StringComparer.OrdinalIgnoreCase);
+        string NormalizeGroupKey(string raw)
+        {
+            var t = raw.Trim();
+            if (nameMap.TryGetValue(t, out var byKeyDef)) return byKeyDef.ProcessKey;
+            if (displayToKey.TryGetValue(t, out var key)) return key;
+            return ProcessKeys.ToKey(t) ?? raw;
+        }
+
         var batchMap = batchRows
             .GroupBy(r => r.WorkOrderNo ?? "", StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
@@ -387,9 +401,10 @@ public class WorkOrderScheduleService : IWorkOrderScheduleService
                     });
                 }
 
+                // 已投产批次按归一后的生产模式 Key 归组（显示名/Key 混存的同模式合并为一折）
                 var byKey = rows
                     .Where(r => !string.IsNullOrEmpty(r.CurrentGroupName))
-                    .GroupBy(r => r.CurrentGroupName!, StringComparer.OrdinalIgnoreCase)
+                    .GroupBy(r => NormalizeGroupKey(r.CurrentGroupName!), StringComparer.OrdinalIgnoreCase)
                     .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
 
                 // 折叠顺序：配置 DisplayOrder（成检除外）→ 未配置 Key → 成检恒末

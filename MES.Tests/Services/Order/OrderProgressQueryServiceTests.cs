@@ -416,6 +416,49 @@ public class OrderProgressQueryServiceTests : TestBase
     }
 
     [Fact]
+    public async Task GetTreeAsync_产检执行_批次当前模式存配置显示名_按配置DisplayOrder排序()
+    {
+        var ctx = CreateDbContext();
+        ctx.Set<WorkOrderExecutionSummary>().Add(NewSummary(1, stage: 3));
+        // 批次 CurrentGroupName 存配置显示名（LG60/LG50/LG30），须归一为 ProcessKey 后才对得上配置 DisplayOrder
+        // （LG60=5 → LG50=6 → LG30=7）；直比显示名字符串序会把 LG30 排到 LG60 前
+        ctx.ProductionBatches.AddRange(
+            NewPendingBatch("2609-001", "WO-001", 100m, "LG30", SectionKeys.ColdRolling, false),
+            NewPendingBatch("2609-002", "WO-001", 200m, "LG60", SectionKeys.ColdRolling, false),
+            NewPendingBatch("2609-003", "WO-001", 300m, "LG50", SectionKeys.ColdRolling, false));
+        await ctx.SaveChangesAsync();
+
+        var tree = await CreateService(ctx).GetTreeAsync(SO);
+        var branch = tree!.WorkOrders[0].ProductionInspection!;
+
+        // 折叠顺序 = 配置 DisplayOrder：LG60(5) → LG50(6) → LG30(7)
+        branch.Leaves.Select(l => l.Text).Should().Equal("LG60", "LG50", "LG30");
+        branch.Leaves.Select(l => l.Key).Should().Equal(
+            ProcessKeys.ColdRoll60, ProcessKeys.ColdRoll50, ProcessKeys.ColdRoll30);
+    }
+
+    [Fact]
+    public async Task GetTreeAsync_产检执行_显示名与Key混存_合并为同一折()
+    {
+        var ctx = CreateDbContext();
+        ctx.Set<WorkOrderExecutionSummary>().Add(NewSummary(1, stage: 3));
+        ctx.ProductionBatches.AddRange(
+            NewPendingBatch("2609-001", "WO-001", 100m, "LG60", SectionKeys.ColdRolling, false),
+            NewPendingBatch("2609-002", "WO-001", 200m, ProcessKeys.ColdRoll60, SectionKeys.ColdRolling, false));
+        await ctx.SaveChangesAsync();
+
+        var tree = await CreateService(ctx).GetTreeAsync(SO);
+        var branch = tree!.WorkOrders[0].ProductionInspection!;
+
+        branch.Leaves.Should().ContainSingle();
+        var leaf = branch.Leaves[0];
+        leaf.Key.Should().Be(ProcessKeys.ColdRoll60);
+        leaf.Text.Should().Be("LG60");
+        leaf.WeightKg.Should().Be(300m);
+        leaf.BatchCount.Should().Be(2);
+    }
+
+    [Fact]
     public async Task GetTreeAsync_产检执行_单折单段()
     {
         var ctx = CreateDbContext();
