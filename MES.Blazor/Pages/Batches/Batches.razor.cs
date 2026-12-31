@@ -104,7 +104,8 @@ public partial class Batches
     // v19（2026-11-29）：G2「工单信息」中「工单号」之后新增「加工单号」列（默认显示，对外加工批次投料自动带出）
     // v20（2026-12-24）：G1「挂牌号」、G2「加工单号」改为默认隐藏
     // v21（2026-12-27）：G1「挂牌号」之后新增「开卡日期」列（默认显示，支持排序与日期筛选）；列表日期区间查询「登记日期」改为「开卡日期」
-    private const string ColumnPrefsVersion = "v21";
+    // v22（2026-12-31）：「现在设置即默认」——默认列显示快照对齐用户当前设置：来料单位改为默认显示、开卡日期默认列宽 80
+    private const string ColumnPrefsVersion = "v22";
     private List<ColumnDef> _allColumns = new();
     private List<ColumnDef> _visibleColumns =>
         _allColumns.Where(c => c.IsApplicable && c.Visible).ToList();
@@ -114,7 +115,7 @@ public partial class Batches
         // ===== G1: 批次基本信息（含原始投料字段，自挂牌号起插入）=====
         new() { Key = "ProductionBatchNo",            Label = "生产批号", SortKey = "productionbatchno", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "批次基本信息" },
         new() { Key = "TagNo",              Label = "挂牌号",   SortKey = "tagno", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
-        new() { Key = "OpeningDate",        Label = "开卡日期", SortKey = "openingdate", FilterType = "date", Width = "60", GroupKey = 1, GroupName = "批次基本信息" },
+        new() { Key = "OpeningDate",        Label = "开卡日期", SortKey = "openingdate", FilterType = "date", Width = "80", GroupKey = 1, GroupName = "批次基本信息" },
         new() { Key = "InputType",         Label = "投料类型", SortKey = "inputtype", FilterType = "enum", Width = "60", GroupKey = 1, GroupName = "批次基本信息",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<BatchInputType>() },
         new() { Key = "SourceInventoryBatchNo", Label = "来源入库号", SortKey = "sourceinventorybatchno", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
@@ -122,7 +123,7 @@ public partial class Batches
         new() { Key = "SourceMaterialType",  Label = "原料类型", SortKey = "sourcematerialtype", FilterType = "enum", Width = "60", GroupKey = 1, GroupName = "批次基本信息",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<MaterialForm>() },
         new() { Key = "SourcePlantGrade",  Label = "来源工厂牌号", SortKey = "sourceplantgrade", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "批次基本信息" },
-        new() { Key = "SourceName",        Label = "来料单位", SortKey = "sourcename", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
+        new() { Key = "SourceName",        Label = "来料单位", SortKey = "sourcename", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "批次基本信息" },
         new() { Key = "SourceHeatNo",      Label = "炉号",     SortKey = "sourceheatno", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
         new() { Key = "SourceSpecification", Label = "来源规格", SortKey = "sourcespecification", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "批次基本信息" },
         new() { Key = "SourceLengthStatus", Label = "来源长度状态", SortKey = "sourcelengthstatus", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
@@ -162,7 +163,8 @@ public partial class Batches
         new() { Key = "DeliveryState",      Label = "交货状态", SortKey = "deliverystate", FilterType = "enum", Width = "60", GroupKey = 2, GroupName = "工单信息",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<DeliveryState>() },
         new() { Key = "DeliveryStateAppendix", Label = "交态附录", SortKey = "deliverystateappendix", FilterType = "string", Width = "60", GroupKey = 2, GroupName = "工单信息" },
-        new() { Key = "PlantGrade",         Label = "工厂牌号", SortKey = "plantgrade", FilterType = "string", Width = "60", GroupKey = 2, GroupName = "工单信息" },
+        new() { Key = "StandardGrade",      Label = "标准牌号", SortKey = "standardgrade", FilterType = "string", Width = "60", GroupKey = 2, GroupName = "工单信息" },
+        new() { Key = "PlantGrade",         Label = "工厂牌号", SortKey = "plantgrade", FilterType = "string", Width = "60", GroupKey = 2, GroupName = "工单信息", Visible = false },
         new() { Key = "Specification",      Label = "规格",     SortKey = "specification", FilterType = "string", Width = "60", GroupKey = 2, GroupName = "工单信息" },
         new() { Key = "LengthStatus",       Label = "长度状态", SortKey = "lengthstatus", FilterType = "enum", Width = "60", GroupKey = 2, GroupName = "工单信息", Visible = false,
             EnumOptions = DisplayHelper.GetEnumFilterOptions<LengthStatus>() },
@@ -856,6 +858,7 @@ public partial class Batches
         "StandardCode" => item.StandardCode,
         "DeliveryState" => DisplayHelper.GetDeliveryStateText(item.DeliveryState),
         "DeliveryStateAppendix" => item.DeliveryStateAppendix ?? "",
+        "StandardGrade" => item.StandardGrade ?? "",
         "PlantGrade" => item.PlantGrade,
         "Specification" => item.Specification,
         "LengthStatus" => DisplayHelper.GetLengthStatusText(item.LengthStatus),

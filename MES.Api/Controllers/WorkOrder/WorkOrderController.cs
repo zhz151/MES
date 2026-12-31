@@ -243,14 +243,6 @@ public class WorkOrderController : ControllerBase
         return Ok(ApiResponse.Ok("删除成功"));
     }
 
-    [HttpPost("{id}/soft-delete")]
-    [Authorize(Roles = Roles.Policies.WorkOrderEdit)]
-    public async Task<ActionResult<ApiResponse>> SoftDelete(int id)
-    {
-        await _workOrderService.SoftDeleteAsync(id);
-        return Ok(ApiResponse.Ok("工单已删除"));
-    }
-
     [HttpPost("{id}/print-file")]
     [Authorize(Roles = Roles.Policies.WorkOrderView)]
     public async Task<IActionResult> PrintWorkOrderFile(int id)

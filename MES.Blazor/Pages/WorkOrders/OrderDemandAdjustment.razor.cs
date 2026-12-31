@@ -88,7 +88,9 @@ public partial class OrderDemandAdjustment
         _allColumns.Where(c => c.Visible).ToList();
 
     // 列显隐默认布局版本：调整默认显隐后须递增，使已持久化 PageState 失效、新默认立即生效（2026-09-08）
-    private const string ColumnLayoutVersion = "v5";
+    // v6（2026-12-31）：实时关注组默认仅显 工单执行阶段/紧急性/预计完成日/交期相差天数/原锁类型；
+    //                   工单需求调整组默认仅显 催单/暂停/强制完成
+    private const string ColumnLayoutVersion = "v6";
     private string PageStateStorageKey => $"workorders-demand-adjustment-{ColumnLayoutVersion}";
 
     private static List<ColumnDef> GetAllColumnDefs()
@@ -123,25 +125,25 @@ public partial class OrderDemandAdjustment
         // G12: 实时关注（与工单执行状况读模型 G3 对齐：顺序一致；原「主号-」前缀已取消，改按工单独立）
         var g12 = new List<ColumnDef>
         {
-            new() { Key = "OrderScheduleStage",      Label = "订单阶段",           SortKey = "OrderScheduleStage",      FilterType = "enum", Width = "60", EnumOptions = DisplayHelper.GetOrderScheduleStageOptions(), GroupKey = 12, GroupName = "实时关注" },
-            new() { Key = "OrderWorkOrderDistribution", Label = "订单工单分布",    Width = "60", GroupKey = 12, GroupName = "实时关注" },
+            new() { Key = "OrderScheduleStage",      Label = "订单阶段",           SortKey = "OrderScheduleStage",      FilterType = "enum", Width = "60", EnumOptions = DisplayHelper.GetOrderScheduleStageOptions(), Visible = false, GroupKey = 12, GroupName = "实时关注" },
+            new() { Key = "OrderWorkOrderDistribution", Label = "订单工单分布",    Width = "60", Visible = false, GroupKey = 12, GroupName = "实时关注" },
             new() { Key = "ScheduleStage",           Label = "工单执行阶段",       SortKey = "ScheduleStage",           FilterType = "enum", Width = "60", EnumOptions = DisplayHelper.GetScheduleStageOptions(), GroupKey = 12, GroupName = "实时关注" },
             new() { Key = "UrgencyLevel",            Label = "紧急性",         SortKey = "UrgencyLevel",            FilterType = "string", Width = "60",                              GroupKey = 12, GroupName = "实时关注" },
-            new() { Key = "EstimatedProcessCompletionDate",Label = "预计完成日",SortKey = "EstimatedProcessCompletionDate", FilterType = "date", Width = "60", Visible = false, GroupKey = 12, GroupName = "实时关注" },
-            new() { Key = "DaysDiffFromDelivery",    Label = "交期相差天数",    SortKey = "DaysDiffFromDelivery",  FilterType = "number", Width = "60", Visible = false, GroupKey = 12, GroupName = "实时关注" },
+            new() { Key = "EstimatedProcessCompletionDate",Label = "预计完成日",SortKey = "EstimatedProcessCompletionDate", FilterType = "date", Width = "60", GroupKey = 12, GroupName = "实时关注" },
+            new() { Key = "DaysDiffFromDelivery",    Label = "交期相差天数",    SortKey = "DaysDiffFromDelivery",  FilterType = "number", Width = "60", GroupKey = 12, GroupName = "实时关注" },
             new() { Key = "TotalRemainingWorkDays",  Label = "剩余总工量(天)",  SortKey = "TotalRemainingWorkDays", FilterType = "number", Width = "60", Visible = false, GroupKey = 12, GroupName = "实时关注" },
             new() { Key = "CapacityWorkDays",        Label = "产检工量(天)",    SortKey = "CapacityWorkDays",      FilterType = "number", Width = "60", Visible = false, GroupKey = 12, GroupName = "实时关注" },
-            new() { Key = "RawMaterialLockRemark",   Label = "原锁类型",        SortKey = "RawMaterialLockRemark",   FilterType = "string", Width = "60", Visible = false,          GroupKey = 12, GroupName = "实时关注" },
+            new() { Key = "RawMaterialLockRemark",   Label = "原锁类型",        SortKey = "RawMaterialLockRemark",   FilterType = "string", Width = "60",          GroupKey = 12, GroupName = "实时关注" },
         };
 
         // G13: 工单需求调整（手工编辑，与读模型 G2 Label/宽度对齐）
         var g13 = new List<ColumnDef>
         {
             new() { Key = "IsUrging",              Label = "催单",          SortKey = "IsUrging",              FilterType = "boolean", Width = "60", BoolTrueLabel = "是", BoolFalseLabel = "否", GroupKey = 13, GroupName = "工单需求调整" },
-            new() { Key = "IsBatchDelivery",       Label = "分批交货",      SortKey = "IsBatchDelivery",       FilterType = "boolean", Width = "60", BoolTrueLabel = "是", BoolFalseLabel = "否", GroupKey = 13, GroupName = "工单需求调整" },
+            new() { Key = "IsBatchDelivery",       Label = "分批交货",      SortKey = "IsBatchDelivery",       FilterType = "boolean", Width = "60", BoolTrueLabel = "是", BoolFalseLabel = "否", Visible = false, GroupKey = 13, GroupName = "工单需求调整" },
             new() { Key = "IsPaused",               Label = "暂停",          SortKey = "IsPaused",               FilterType = "boolean", Width = "60", BoolTrueLabel = "是", BoolFalseLabel = "否", GroupKey = 13, GroupName = "工单需求调整" },
             new() { Key = "IsForceCompleted",       Label = "强制完成",      SortKey = "IsForceCompleted",       FilterType = "boolean", Width = "60", BoolTrueLabel = "是", BoolFalseLabel = "否", GroupKey = 13, GroupName = "工单需求调整" },
-            new() { Key = "AdjustmentRemark",       Label = "调整备注",      SortKey = "AdjustmentRemark",       FilterType = "string", Width = "60", GroupKey = 13, GroupName = "工单需求调整" },
+            new() { Key = "AdjustmentRemark",       Label = "调整备注",      SortKey = "AdjustmentRemark",       FilterType = "string", Width = "60", Visible = false, GroupKey = 13, GroupName = "工单需求调整" },
             new() { Key = "CreatedBy",              Label = "创建人",        SortKey = "CreatedBy",              FilterType = "string", Width = "60", Visible = false, GroupKey = 13, GroupName = "工单需求调整" },
             new() { Key = "CreatedTime",            Label = "创建时间",      SortKey = "CreatedTime",            FilterType = "date", Width = "60", Visible = false, GroupKey = 13, GroupName = "工单需求调整" },
             new() { Key = "UpdatedBy",              Label = "更新人",        SortKey = "UpdatedBy",              FilterType = "string", Width = "60", Visible = false, GroupKey = 13, GroupName = "工单需求调整" },

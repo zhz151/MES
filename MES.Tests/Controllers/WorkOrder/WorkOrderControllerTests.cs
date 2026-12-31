@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using MES.Api.Controllers.WorkOrder;
 using MES.Core.Models;
-using MES.Core.Enums;
 using MES.Core.DTOs.Order;
 using MES.Core.DTOs.WorkOrder;
 using MES.Core.DTOs.Shared;
@@ -200,21 +199,6 @@ public class WorkOrderControllerTests : ControllerTestBase
 
         // Act
         var result = await _controller.Delete(1);
-
-        // Assert
-        var okResult = Assert.IsType<OkObjectResult>(result.Result);
-        var response = Assert.IsType<ApiResponse>(okResult.Value);
-        Assert.True(response.Success);
-    }
-
-    [Fact]
-    public async Task SoftDelete_ReturnsOk()
-    {
-        // Arrange
-        _serviceMock.Setup(x => x.SoftDeleteAsync(1)).Returns(Task.CompletedTask);
-
-        // Act
-        var result = await _controller.SoftDelete(1);
 
         // Assert
         var okResult = Assert.IsType<OkObjectResult>(result.Result);

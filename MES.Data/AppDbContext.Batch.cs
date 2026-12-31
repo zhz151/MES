@@ -52,6 +52,7 @@ public partial class AppDbContext
             entity.Property(e => e.DeliveryStateAppendix).HasMaxLength(200);
             entity.Property(e => e.ManufacturingStatus).HasMaxLength(50);
             entity.Property(e => e.ManufacturingStatusAppendix).HasMaxLength(200);
+            entity.Property(e => e.StandardGrade).HasMaxLength(50);
             entity.Property(e => e.PlantGrade).IsRequired().HasMaxLength(50);
             entity.Property(e => e.Specification).IsRequired().HasMaxLength(100);
 

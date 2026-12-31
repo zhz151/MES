@@ -410,6 +410,7 @@
             <div class="d-flex flex-wrap" style="gap: 0.6rem 2rem;">
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">交货状态</MudText><MudText Typo="Typo.body2">@FmtStr(DisplayHelper.GetDeliveryStateText(batch.DeliveryState))</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">交态附录</MudText><MudText Typo="Typo.body2">@FmtStr(batch.DeliveryStateAppendix)</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">标准牌号</MudText><MudText Typo="Typo.body2">@FmtStr(batch.StandardGrade)</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">工厂牌号</MudText><MudText Typo="Typo.body2">@FmtStr(batch.PlantGrade)</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">规格</MudText><MudText Typo="Typo.body2">@FmtStr(DisplayHelper.FormatSpecification(batch.Specification))</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">外径公差</MudText><MudText Typo="Typo.body2">@DisplayHelper.FormatTolerance(batch.OuterDiameterNegative, batch.OuterDiameterPositive)</MudText></div>

@@ -93,7 +93,11 @@ public partial class MaterialPlanOverview
     // ========== 列定义 ==========
 
     // 列偏好持久化 key（带版本号：列定义变更后自动丢弃旧偏好，强制采用新默认显隐/顺序）
-    private const string ColumnPrefsKey = "materialPlanOverview_v23";
+    // v24（2026-12-31）：默认列显隐重置 ——
+    //   基础数据仅保留：工单号/业务员/客户简称/交货日期/交货状态/工厂牌号/规格/长度状态/壁厚类型/最大长度/总支数/总重量；
+    //   工单关注及用料实况仅保留：工单执行阶段/原锁类型/紧急性/实际用料现况/当前用料成品比/用料执行存疑；
+    //   其余字段（含整个「用料计划」组）默认隐藏。
+    private const string ColumnPrefsKey = "materialPlanOverview_v24";
 
     private List<ColumnDef> _allColumns = new();
     private List<ColumnDef> _visibleColumns =>
@@ -103,9 +107,9 @@ public partial class MaterialPlanOverview
     {
         // ========== 1 基础数据 ==========
         new() { Key = "WorkOrderNo",        Label = "工单号",     SortKey = "WorkOrderNo", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "基础数据" },
-        new() { Key = "SalesOrderNo",       Label = "订单号",     SortKey = "SalesOrderNo", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "基础数据" },
-        new() { Key = "Salesman",           Label = "业务员",     SortKey = "Salesman", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "基础数据", Visible = false },
-        new() { Key = "CustomerShortName",  Label = "客户简称",   SortKey = "CustomerShortName", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "基础数据", Visible = false },
+        new() { Key = "SalesOrderNo",       Label = "订单号",     SortKey = "SalesOrderNo", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "基础数据", Visible = false },
+        new() { Key = "Salesman",           Label = "业务员",     SortKey = "Salesman", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "基础数据" },
+        new() { Key = "CustomerShortName",  Label = "客户简称",   SortKey = "CustomerShortName", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "基础数据" },
         new() { Key = "MaterialName",       Label = "物料名称",   SortKey = "MaterialName", FilterType = "enum", Width = "60", GroupKey = 1, GroupName = "基础数据", Visible = false,
             EnumOptions = DisplayHelper.GetEnumFilterOptions<PipeManufacturingType>() },
         new() { Key = "SettlementMethod",   Label = "结算方式",   SortKey = "SettlementMethod", FilterType = "enum", Width = "60", GroupKey = 1, GroupName = "基础数据", Visible = false,
@@ -116,30 +120,30 @@ public partial class MaterialPlanOverview
         new() { Key = "DeliveryDate",       Label = "交货日期",   SortKey = "DeliveryDate", FilterType = "date", Width = "60", GroupKey = 1, GroupName = "基础数据" },
         new() { Key = "DeliveryState",      Label = "交货状态",   SortKey = "DeliveryState", FilterType = "enum", Width = "60", GroupKey = 1, GroupName = "基础数据",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<DeliveryState>() },
-        new() { Key = "DeliveryStateAppendix", Label = "交态附录", SortKey = "DeliveryStateAppendix", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "基础数据" },
+        new() { Key = "DeliveryStateAppendix", Label = "交态附录", SortKey = "DeliveryStateAppendix", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "基础数据", Visible = false },
         new() { Key = "StandardGrade",      Label = "标准牌号",   SortKey = "StandardGrade", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "基础数据", Visible = false },
         new() { Key = "PlantGrade",         Label = "工厂牌号",   SortKey = "PlantGrade", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "基础数据" },
         new() { Key = "Specification",      Label = "规格",       SortKey = "Specification", FilterType = "string", Width = "60", GroupKey = 1, GroupName = "基础数据" },
         new() { Key = "LengthStatus",       Label = "长度状态",   SortKey = "LengthStatus", FilterType = "enum", Width = "60", GroupKey = 1, GroupName = "基础数据",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<LengthStatus>() },
-        new() { Key = "WallThicknessType",  Label = "壁厚类型",   SortKey = "WallThicknessType", FilterType = "enum", Width = "60", GroupKey = 1, GroupName = "基础数据", Visible = false,
+        new() { Key = "WallThicknessType",  Label = "壁厚类型",   SortKey = "WallThicknessType", FilterType = "enum", Width = "60", GroupKey = 1, GroupName = "基础数据",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<WallThicknessType>() },
         new() { Key = "TotalItemCount",     Label = "含项次数",   SortKey = "TotalItemCount", Width = "60", GroupKey = 1, GroupName = "基础数据", Visible = false },
         new() { Key = "MinLength",          Label = "最小长度",   HeaderLines = new[] { "最小", "长度" }, SortKey = "MinLength", Width = "60", GroupKey = 1, GroupName = "基础数据", Visible = false },
-        new() { Key = "MaxLength",          Label = "最大长度",   HeaderLines = new[] { "最大", "长度" }, SortKey = "MaxLength", Width = "60", GroupKey = 1, GroupName = "基础数据", Visible = false },
+        new() { Key = "MaxLength",          Label = "最大长度",   HeaderLines = new[] { "最大", "长度" }, SortKey = "MaxLength", Width = "60", GroupKey = 1, GroupName = "基础数据" },
         new() { Key = "TotalQuantity",      Label = "总支数",     SortKey = "TotalQuantity", Width = "60", GroupKey = 1, GroupName = "基础数据" },
         new() { Key = "TotalWeight",        Label = "总重量",     SortKey = "TotalWeight", Width = "60", GroupKey = 1, GroupName = "基础数据" },
 
         // ========== 2 用料计划 ==========
         // 「订单-关联用料态」「关联用料态」两列已于 2026-10-13 删除：
         // 前者=订单级聚合（主号概念取消后不再需要），后者与「工单用料计划」恒等
-        new() { Key = "MaterialPlanStatus",      Label = "计划用料状态",   HeaderLines = new[] { "计划用料", "状态" }, SortKey = "MaterialPlanStatus", FilterType = "enum", Width = "60", GroupKey = 2, GroupName = "用料计划",
+        new() { Key = "MaterialPlanStatus",      Label = "计划用料状态",   HeaderLines = new[] { "计划用料", "状态" }, SortKey = "MaterialPlanStatus", FilterType = "enum", Width = "60", GroupKey = 2, GroupName = "用料计划", Visible = false,
             EnumOptions = DisplayHelper.GetMaterialPlanStatusOptions() },
-        new() { Key = "MaterialPlanRate",        Label = "计划用料成品比",  HeaderLines = new[] { "计划用料", "成品比" }, SortKey = "MaterialPlanRate", Width = "60", GroupKey = 2, GroupName = "用料计划" },
+        new() { Key = "MaterialPlanRate",        Label = "计划用料成品比",  HeaderLines = new[] { "计划用料", "成品比" }, SortKey = "MaterialPlanRate", Width = "60", GroupKey = 2, GroupName = "用料计划", Visible = false },
         new() { Key = "LatestPlanDate",          Label = "计划日期",       SortKey = "LatestPlanDate", FilterType = "date", Width = "60", GroupKey = 2, GroupName = "用料计划", Visible = false },
-        new() { Key = "PlanProportion",          Label = "分类料占比",     HeaderLines = new[] { "分类料", "占比" }, SortKey = "MaterialPlanProportion", Width = "60", GroupKey = 2, GroupName = "用料计划" },
+        new() { Key = "PlanProportion",          Label = "分类料占比",     HeaderLines = new[] { "分类料", "占比" }, SortKey = "MaterialPlanProportion", Width = "60", GroupKey = 2, GroupName = "用料计划", Visible = false },
         new() { Key = "LatestRequiredDate",      Label = "要求到货日",    SortKey = "LatestRequiredDate", FilterType = "date", Width = "60", GroupKey = 2, GroupName = "用料计划", Visible = false },
-        new() { Key = "TheoreticalCutoffDate",  Label = "理论截止投料日", HeaderLines = new[] { "理论截止", "投料日" }, SortKey = "TheoreticalCutoffDate", FilterType = "date", Width = "60", GroupKey = 2, GroupName = "用料计划" },
+        new() { Key = "TheoreticalCutoffDate",  Label = "理论截止投料日", HeaderLines = new[] { "理论截止", "投料日" }, SortKey = "TheoreticalCutoffDate", FilterType = "date", Width = "60", GroupKey = 2, GroupName = "用料计划", Visible = false },
         new() { Key = "MaxStandardCycle",       Label = "工单最大工艺周期", HeaderLines = new[] { "工单最大", "工艺周期" }, SortKey = "MaxStandardCycle", Width = "60", GroupKey = 2, GroupName = "用料计划", Visible = false },
         new() { Key = "CapacityWorkDays",       Label = "产检工量",       SortKey = "CapacityWorkDays", Width = "60", GroupKey = 2, GroupName = "用料计划", Visible = false },
 
@@ -147,8 +151,8 @@ public partial class MaterialPlanOverview
         // 2026-12 精简：原「投料执行实况」组由 16 列收敛为 3 列并并入本组（明细/比率列已删除，完整数据见订单进度树），
         // 仅保留 3 项作操作员提醒：实际用料现况 / 当前用料成品比 / 用料执行存疑。
         new() { Key = "OrderScheduleStage",     Label = "订单阶段",          SortKey = "OrderScheduleStage",     FilterType = "enum", Width = "60",
-            EnumOptions = DisplayHelper.GetOrderScheduleStageOptions(), GroupKey = 3, GroupName = "工单关注及用料实况" },
-        new() { Key = "OrderWorkOrderDistribution", Label = "订单工单分布",  Width = "60", GroupKey = 3, GroupName = "工单关注及用料实况" },
+            EnumOptions = DisplayHelper.GetOrderScheduleStageOptions(), GroupKey = 3, GroupName = "工单关注及用料实况", Visible = false },
+        new() { Key = "OrderWorkOrderDistribution", Label = "订单工单分布",  Width = "60", GroupKey = 3, GroupName = "工单关注及用料实况", Visible = false },
         new() { Key = "ScheduleStage",          Label = "工单执行阶段",      SortKey = "ScheduleStage",          FilterType = "enum", Width = "60",
             EnumOptions = DisplayHelper.GetScheduleStageOptions(), GroupKey = 3, GroupName = "工单关注及用料实况" },
         new() { Key = "RawMaterialLockRemark",  Label = "原锁类型",      HeaderLines = new[] { "原锁", "类型" }, SortKey = "RawMaterialLockRemark",  FilterType = "string", Width = "60",

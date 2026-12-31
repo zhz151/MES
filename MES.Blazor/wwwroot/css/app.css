@@ -2008,14 +2008,10 @@ th.col-header-consistency,
    - 组间字重对位：G3 实况=600 深色 / G4 计划=400 浅色
    ============================================================ */
 
-/* 表头两行：分类词 + 指标名 */
+/* 表头两行：分类词 + 指标名
+   2026-12-31：统一为与单行表头同字号同字重同色（原首行 0.7rem/400/浅灰 与单行/次行 0.8125rem/600 大小不一） */
 /* ⚠️ 必须带 .th-label 一层：与文末 `.mp-overview th .th-label` 同特异度时靠后置规则会覆盖首行样式 */
-.mp-overview th .th-label .mp-th-l1 {
-    font-size: 0.7rem;
-    font-weight: 400;
-    color: #78909C;
-    letter-spacing: 0.2px;
-}
+.mp-overview th .th-label .mp-th-l1,
 .mp-overview th .th-label .mp-th-l2 {
     font-size: 0.8125rem;
     font-weight: 600;
@@ -2069,7 +2065,7 @@ th.col-header-consistency,
     color: #546E7A;
 }
 
-/* 单行表头与两行表头第二行对齐：同字号同字重（否则「计划日期」等单行列表头明显比邻列粗大） */
+/* 单行表头与两行表头统一：同字号同字重同色（否则「计划日期」等单行列表头明显比邻列粗大） */
 .mp-overview th .th-label {
     font-size: 0.8125rem;
     font-weight: 600;

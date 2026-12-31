@@ -68,11 +68,6 @@ public interface IWorkOrderService
     Task DeleteAsync(int id);
 
     /// <summary>
-    /// 删除工单（用于 订单已取消/工单待删除 区域）
-    /// </summary>
-    Task SoftDeleteAsync(int id);
-
-    /// <summary>
     /// 检测单个订单变更并更新工单状态
     /// </summary>
     Task CheckAndUpdateWorkOrderStatusAsync(int salesOrderId);

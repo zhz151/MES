@@ -300,53 +300,6 @@ public class ProductRequirementServiceTests : TestBase
 
 
     [Fact]
-    public async Task GetQualityRemarkByOrderItemIdsAsync_多项次_按项次号拼接()
-    {
-        var ctx = CreateDbContext();
-        var (orderId, itemId) = await SeedOrderItemAsync(ctx);
-
-        // 项次1 固定 Sequence=1 且订单号统一改为 "X"，并加第二个项次 Sequence=2
-        // ⚠️ 有意不写 OrderItem.OrderNumber（UI 创建订单时该冗余列恒为 NULL）——
-        //    本用例专门守住「取数必须走导航 SalesOrder.OrderNumber，而不是 OrderItem.OrderNumber」
-        var order = await ctx.SalesOrders.FirstAsync(so => so.Id == orderId);
-        order.OrderNumber = "X";
-        var oi1 = await ctx.OrderItems.FirstAsync(oi => oi.Id == itemId);
-        oi1.Sequence = 1;
-        oi1.OrderNumber = null;
-        var item2 = new OrderItem
-        {
-            SalesOrderId = orderId,
-            Sequence = 2,
-            StandardNo = "GB",
-            StandardGrade = "304",
-            PlantGrade = "304",
-            Density = 7.93m,
-            Specification = "219*8",
-            OuterDiameter = 219m,
-            WallThickness = 8m,
-            LengthStatus = LengthStatus.NonFixed,
-            DeliveryDate = DateTime.Today.AddMonths(1),
-            SettlementMethod = SettlementMethod.Theoretical,
-            PipeManufacturingType = PipeManufacturingType.SeamlessPipe,
-            DeliveryState = DeliveryState.SolutionAnnealedAndPickled,
-            Quantity = 5,
-            ContractWeight = 100m
-        };
-        ctx.OrderItems.Add(item2);
-        await ctx.SaveChangesAsync();
-
-        ctx.ProductRequirements.Add(new ProductRequirement { OrderItemId = oi1.Id, OrderNo = "X", ItemSequence = 1, OtherRequirement = "项次A要求" });
-        ctx.ProductRequirements.Add(new ProductRequirement { OrderItemId = item2.Id, OrderNo = "X", ItemSequence = 2, OtherRequirement = "项次B要求" });
-        await ctx.SaveChangesAsync();
-
-        var svc = CreateService(ctx);
-        // OrderItemIds 存的是「项次序号 Sequence」，须结合订单号匹配（非 OrderItem.Id）
-        var result = await svc.GetQualityRemarkByOrderItemIdsAsync("X", "1,2");
-
-        result.Should().Be(string.Join(Environment.NewLine, "项次1：项次A要求", "项次2：项次B要求"));
-    }
-
-    [Fact]
     public async Task GetByOrderNoAndItemIdsAsync_项次冗余订单号为NULL_仍按导航取到技术要求()
     {
         // 回归：工艺卡新建页「工单技术要求」卡取数。UI 创建订单时 OrderItem.OrderNumber 从不赋值（恒 NULL），
@@ -375,26 +328,6 @@ public class ProductRequirementServiceTests : TestBase
         result!.SurfaceQuality.Should().Be("表面要求A");
         result.LengthDeviation.Should().Be("长度偏差A");
         result.PmiInspection.Should().Be(InspectionRequirementStage.FinalOnly);
-    }
-
-    [Fact]
-    public async Task GetQualityRemarkByOrderItemIdsAsync_无其他要求或参数为空_返回空()
-    {
-        var ctx = CreateDbContext();
-        var (_, itemId) = await SeedOrderItemAsync(ctx);
-        var orderNo = await ctx.OrderItems.Where(oi => oi.Id == itemId).Select(oi => oi.OrderNumber).FirstAsync();
-        await ctx.SaveChangesAsync();
-
-        ctx.ProductRequirements.Add(new ProductRequirement { OrderItemId = itemId, OrderNo = orderNo, ItemSequence = 1, OtherRequirement = null });
-        await ctx.SaveChangesAsync();
-
-        var svc = CreateService(ctx);
-        (await svc.GetQualityRemarkByOrderItemIdsAsync(null, null)).Should().BeEmpty();
-        (await svc.GetQualityRemarkByOrderItemIdsAsync("", "")).Should().BeEmpty();
-        (await svc.GetQualityRemarkByOrderItemIdsAsync("X", "abc")).Should().BeEmpty();
-        (await svc.GetQualityRemarkByOrderItemIdsAsync("X", "999999")).Should().BeEmpty();
-        // ⚠️ 传 OrderItem.Id（非 Sequence）作为项次列表 → 匹配不到 → 空（验证 Sequence 语义）
-        (await svc.GetQualityRemarkByOrderItemIdsAsync(orderNo, itemId.ToString())).Should().BeEmpty();
     }
 
     /// <summary>

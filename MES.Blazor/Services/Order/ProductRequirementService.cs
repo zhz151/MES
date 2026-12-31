@@ -75,30 +75,6 @@ public class ProductRequirementService
     }
 
     /// <summary>
-    /// 按销售订单号 + 工单关联订单项次序号列表（逗号分隔）取质量备注（各项次技术要求「其他要求」按项次号拼接）
-    /// </summary>
-    public async Task<ApiResponse<string>> GetQualityRemarkByOrderItemIdsAsync(string? salesOrderNo, string? orderItemIds)
-    {
-        try
-        {
-            var url = $"{ApiEndpoints.Order}/requirements/quality-remark";
-            var query = new List<string>();
-            if (!string.IsNullOrWhiteSpace(salesOrderNo))
-                query.Add($"salesOrderNo={Uri.EscapeDataString(salesOrderNo)}");
-            if (!string.IsNullOrWhiteSpace(orderItemIds))
-                query.Add($"orderItemIds={Uri.EscapeDataString(orderItemIds)}");
-            if (query.Count > 0)
-                url += "?" + string.Join("&", query);
-            var response = await _http.GetFromJsonAsync<ApiResponse<string>>(url);
-            return response ?? ApiResponse<string>.Fail("获取质量备注失败");
-        }
-        catch (Exception ex)
-        {
-            return ApiResponse<string>.Fail(ErrorMessageHelper.ToChinese(ex));
-        }
-    }
-
-    /// <summary>
     /// 按销售订单号 + 工单关联订单项次序号列表（取首个序号）取产品技术要求（生产批次新建页「工单技术要求」卡回填）
     /// </summary>
     public async Task<ApiResponse<ProductRequirementDto?>> GetByOrderItemIdsAsync(string? salesOrderNo, string? orderItemIds)

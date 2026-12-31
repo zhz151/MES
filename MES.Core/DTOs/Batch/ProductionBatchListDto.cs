@@ -61,6 +61,8 @@ public class ProductionBatchListDto
     public string? ManufacturingStatusDisplay => ManufacturingStatus.HasValue ? EnumHelper.GetDisplayName(ManufacturingStatus.Value) : null;
     /// <summary>制态附录（制造状态的补充说明，字典 DeliveryStateAppendixKey，存中文原文）</summary>
     public string? ManufacturingStatusAppendix { get; set; }
+    /// <summary>标准牌号（创建时从工单快照；非工单/为空时 null）</summary>
+    public string? StandardGrade { get; set; }
     public string PlantGrade { get; set; } = null!;
     public string Specification { get; set; } = null!;
     /// <summary>长度状态（批次列为空/非法值时为 null，显示层不得用 default 伪造）</summary>

@@ -168,6 +168,7 @@ public class BatchService : IBatchService
                 b.SettlementMethod.Contains(kw) ||
                 b.StandardCode.Contains(kw) ||
                 b.DeliveryState.Contains(kw) ||
+                (b.StandardGrade != null && b.StandardGrade.Contains(kw)) ||
                 b.PlantGrade.Contains(kw) ||
                 b.Specification.Contains(kw) ||
                 b.LengthStatus.Contains(kw) ||
@@ -451,6 +452,7 @@ public class BatchService : IBatchService
             DeliveryStateAppendix = b.DeliveryStateAppendix,
             ManufacturingStatus = !string.IsNullOrEmpty(b.ManufacturingStatus) && Enum.TryParse<DeliveryState>(b.ManufacturingStatus, out var ms) ? ms : null,
             ManufacturingStatusAppendix = b.ManufacturingStatusAppendix,
+            StandardGrade = b.StandardGrade,
             PlantGrade = b.PlantGrade,
             Specification = b.Specification,
             LengthStatus = EnumHelper.TryParse<LengthStatus>(b.LengthStatus),
@@ -816,6 +818,7 @@ public class BatchService : IBatchService
             DeliveryState = request.DeliveryState?.ToString() ?? workOrder?.DeliveryState.ToString() ?? "",
             ManufacturingStatus = request.ManufacturingStatus?.ToString(),
             ManufacturingStatusAppendix = request.ManufacturingStatusAppendix,
+            StandardGrade = request.StandardGrade ?? workOrder?.StandardGrade,
             PlantGrade = request.PlantGrade ?? workOrder?.PlantGrade ?? "",
             Specification = request.Specification ?? workOrder?.Specification ?? "",
             OuterDiameterNegative = request.OuterDiameterNegative ?? workOrder?.OuterDiameterNegative ?? default,
@@ -1170,6 +1173,7 @@ public class BatchService : IBatchService
         entity.DeliveryStateAppendix = isNonWorkOrder ? request.DeliveryStateAppendix : (request.DeliveryStateAppendix ?? entity.DeliveryStateAppendix);
         entity.ManufacturingStatus = request.ManufacturingStatus?.ToString() ?? (isNonWorkOrder ? "" : entity.ManufacturingStatus);
         entity.ManufacturingStatusAppendix = isNonWorkOrder ? request.ManufacturingStatusAppendix : (request.ManufacturingStatusAppendix ?? entity.ManufacturingStatusAppendix);
+        entity.StandardGrade = request.StandardGrade ?? (isNonWorkOrder ? null : entity.StandardGrade);
         entity.PlantGrade = request.PlantGrade ?? (isNonWorkOrder ? "" : entity.PlantGrade);
         entity.Specification = request.Specification ?? (isNonWorkOrder ? "" : entity.Specification);
         entity.OuterDiameterNegative = request.OuterDiameterNegative ?? (isNonWorkOrder ? default : entity.OuterDiameterNegative);
@@ -1718,6 +1722,7 @@ public class BatchService : IBatchService
         entity.DeliveryStateAppendix = request.DeliveryStateAppendix;
         entity.ManufacturingStatus = request.ManufacturingStatus?.ToString() ?? (isNonWorkOrder ? "" : entity.ManufacturingStatus);
         entity.ManufacturingStatusAppendix = request.ManufacturingStatusAppendix;
+        entity.StandardGrade = request.StandardGrade ?? (isNonWorkOrder ? null : entity.StandardGrade);
         entity.PlantGrade = request.PlantGrade ?? (isNonWorkOrder ? "" : entity.PlantGrade);
         entity.Specification = request.Specification ?? (isNonWorkOrder ? "" : entity.Specification);
         entity.OuterDiameterNegative = request.OuterDiameterNegative ?? (isNonWorkOrder ? default : entity.OuterDiameterNegative);
@@ -2377,6 +2382,7 @@ public class BatchService : IBatchService
             DeliveryStateAppendix = source.DeliveryStateAppendix,
             ManufacturingStatus = source.ManufacturingStatus,
             ManufacturingStatusAppendix = source.ManufacturingStatusAppendix,
+            StandardGrade = source.StandardGrade,
             PlantGrade = source.PlantGrade,
             Specification = source.Specification,
             LengthStatus = source.LengthStatus,
@@ -2467,6 +2473,7 @@ public class BatchService : IBatchService
         child.DeliveryStateAppendix = request.DeliveryStateAppendix;
         child.ManufacturingStatus = request.ManufacturingStatus?.ToString() ?? (isNonWorkOrder ? "" : child.ManufacturingStatus);
         child.ManufacturingStatusAppendix = request.ManufacturingStatusAppendix;
+        child.StandardGrade = request.StandardGrade ?? (isNonWorkOrder ? null : child.StandardGrade);
         child.PlantGrade = request.PlantGrade ?? (isNonWorkOrder ? "" : child.PlantGrade);
         child.Specification = request.Specification ?? (isNonWorkOrder ? "" : child.Specification);
         child.OuterDiameterNegative = request.OuterDiameterNegative ?? (isNonWorkOrder ? default : child.OuterDiameterNegative);
@@ -4166,6 +4173,7 @@ public class BatchService : IBatchService
             "DeliveryStateAppendix" => (object?)b.DeliveryStateAppendix ?? "",
             "ManufacturingStatus" => TryGetEnumDisplay<DeliveryState>(b.ManufacturingStatus),
             "ManufacturingStatusAppendix" => (object?)b.ManufacturingStatusAppendix ?? "",
+            "StandardGrade" => (object?)b.StandardGrade ?? "",
             "PlantGrade" => b.PlantGrade,
             "Specification" => b.Specification,
             "LengthStatus" => TryGetEnumDisplay<Core.Enums.LengthStatus>(b.LengthStatus),
@@ -4452,6 +4460,7 @@ public class BatchService : IBatchService
                     b.CustomerShortName,
                     b.DeliveryDate,
                     b.StandardCode,
+                    b.StandardGrade,
                     b.PlantGrade,
                     b.Specification,
                     b.CreatedBy,
@@ -4498,6 +4507,7 @@ public class BatchService : IBatchService
                 ["CustomerShortName"] = results.Select(x => x.CustomerShortName).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["DeliveryDate"] = results.Select(x => x.DeliveryDate.ToString("yyyy-MM-dd")).Distinct().OrderBy(x => x).ToList(),
                 ["StandardCode"] = results.Select(x => x.StandardCode).Distinct().OrderBy(x => x).ToList(),
+                ["StandardGrade"] = results.Select(x => x.StandardGrade).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["PlantGrade"] = results.Select(x => x.PlantGrade).Distinct().OrderBy(x => x).ToList(),
                 ["Specification"] = results.Select(x => x.Specification).Distinct().OrderBy(x => x).ToList(),
                 ["CreatedBy"] = results.Select(x => x.CreatedBy).Distinct().OrderBy(x => x).ToList(),
@@ -5184,6 +5194,7 @@ public class BatchService : IBatchService
             DeliveryStateAppendix = entity.DeliveryStateAppendix,
             ManufacturingStatus = EnumHelper.TryParse<DeliveryState>(entity.ManufacturingStatus),
             ManufacturingStatusAppendix = entity.ManufacturingStatusAppendix,
+            StandardGrade = entity.StandardGrade,
             PlantGrade = entity.PlantGrade,
             Specification = entity.Specification,
             OuterDiameterNegative = entity.OuterDiameterNegative,

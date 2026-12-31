@@ -416,35 +416,35 @@
 
     private List<ProcessCardColumnDef> GetDefaultColumns()
     {
-        // 默认值 = 真库 ProcessCardColumnDefinitions 当前配置快照（2026-12-17 更新「当前设置即默认设置」）。
+        // 默认值 = 真库 ProcessCardColumnDefinitions 当前配置快照（2026-12-31 更新「当前设置即默认设置」）。
         // 数据库有配置行时后端读库为准；无配置行（如新启用工段）时前端兜底用本默认值。
         var cols = new List<ProcessCardColumnDef>
         {
-        // === 批次基本信息（快照：生产批号/挂牌号/生产类型/制造物品/制造状态/制成倍数/备注/备注2/备注3；创建时间隐藏）===
-        new() { BlockKey = "BatchInfo", Key = "ProductionBatchNo", Label = "生产批号", Visible = true, RowIndex = 1, ColumnIndex = 1, ColumnWeight = 4 },
+        // === 批次基本信息（快照：生产批号/挂牌号/生产类型/制造物品/制造状态/制成倍数/备注/备注2；备注3 及之后隐藏）===
+        new() { BlockKey = "BatchInfo", Key = "ProductionBatchNo", Label = "生产批号", Visible = true, RowIndex = 1, ColumnIndex = 1, ColumnWeight = 6 },
         new() { BlockKey = "BatchInfo", Key = "TagNo", Label = "挂牌号", Visible = true, RowIndex = 1, ColumnIndex = 2, ColumnWeight = 3 },
         new() { BlockKey = "BatchInfo", Key = "ProductionType", Label = "生产类型", Visible = true, RowIndex = 1, ColumnIndex = 3, ColumnWeight = 4 },
         new() { BlockKey = "BatchInfo", Key = "ManufacturingItem", Label = "制造物品", Visible = true, RowIndex = 1, ColumnIndex = 4, ColumnWeight = 4 },
         new() { BlockKey = "BatchInfo", Key = "ManufacturingStatus", Label = "制造状态", Visible = true, RowIndex = 1, ColumnIndex = 5, ColumnWeight = 4 },
         new() { BlockKey = "BatchInfo", Key = "ProductionRatio", Label = "制成倍数", Visible = true, RowIndex = 1, ColumnIndex = 6, ColumnWeight = 4 },
         new() { BlockKey = "BatchInfo", Key = "Remark", Label = "备注", Visible = true, RowIndex = 1, ColumnIndex = 7, ColumnWeight = 10 },
-        new() { BlockKey = "BatchInfo", Key = "Remark2", Label = "备注2", Visible = true, RowIndex = 1, ColumnIndex = 8, ColumnWeight = 8 },
-        new() { BlockKey = "BatchInfo", Key = "Remark3", Label = "备注3", Visible = true, RowIndex = 1, ColumnIndex = 9, ColumnWeight = 8 },
-        new() { BlockKey = "BatchInfo", Key = "CreatedBy", Label = "创建人", Visible = false, RowIndex = 1, ColumnIndex = 10, ColumnWeight = 4 },
-        new() { BlockKey = "BatchInfo", Key = "OpeningDate", Label = "开卡日期", Visible = true, RowIndex = 1, ColumnIndex = 23, ColumnWeight = 4 },
-        new() { BlockKey = "BatchInfo", Key = "CreatedTime", Label = "创建时间", Visible = false, RowIndex = 1, ColumnIndex = 11, ColumnWeight = 4 },
+        new() { BlockKey = "BatchInfo", Key = "Remark2", Label = "备注2", Visible = true, RowIndex = 1, ColumnIndex = 8, ColumnWeight = 10 },
+        new() { BlockKey = "BatchInfo", Key = "Remark3", Label = "备注3", Visible = false, RowIndex = 1, ColumnIndex = 9, ColumnWeight = 8 },
+        new() { BlockKey = "BatchInfo", Key = "OpeningDate", Label = "开卡日期", Visible = false, RowIndex = 1, ColumnIndex = 10, ColumnWeight = 4 },
+        new() { BlockKey = "BatchInfo", Key = "CreatedBy", Label = "创建人", Visible = false, RowIndex = 1, ColumnIndex = 11, ColumnWeight = 4 },
+        new() { BlockKey = "BatchInfo", Key = "CreatedTime", Label = "创建时间", Visible = false, RowIndex = 1, ColumnIndex = 12, ColumnWeight = 4 },
         // 批次基本信息 行2（全隐藏）
-        new() { BlockKey = "BatchInfo", Key = "Status", Label = "状态", Visible = false, RowIndex = 2, ColumnIndex = 12, ColumnWeight = 3 },
-        new() { BlockKey = "BatchInfo", Key = "CurrentExecDate", Label = "截止执行日", Visible = false, RowIndex = 2, ColumnIndex = 13, ColumnWeight = 4 },
-        new() { BlockKey = "BatchInfo", Key = "CurrentGroupName", Label = "当前生产模式", Visible = false, RowIndex = 2, ColumnIndex = 14, ColumnWeight = 4 },
-        new() { BlockKey = "BatchInfo", Key = "CurrentSectionName", Label = "当前工段", Visible = false, RowIndex = 2, ColumnIndex = 15, ColumnWeight = 4 },
-        new() { BlockKey = "BatchInfo", Key = "CurrentEquipmentName", Label = "当前设备", Visible = false, RowIndex = 2, ColumnIndex = 16, ColumnWeight = 4 },
-        new() { BlockKey = "BatchInfo", Key = "CurrentOutsource", Label = "当前委外", Visible = false, RowIndex = 2, ColumnIndex = 17, ColumnWeight = 4 },
-        new() { BlockKey = "BatchInfo", Key = "CurrentSpec", Label = "当前规格", Visible = false, RowIndex = 2, ColumnIndex = 18, ColumnWeight = 4 },
-        new() { BlockKey = "BatchInfo", Key = "NextSectionName", Label = "下一工段", Visible = false, RowIndex = 2, ColumnIndex = 19, ColumnWeight = 4 },
-        new() { BlockKey = "BatchInfo", Key = "NextProcess", Label = "下一生产模式", Visible = false, RowIndex = 2, ColumnIndex = 20, ColumnWeight = 4 },
-        new() { BlockKey = "BatchInfo", Key = "CorrespondingSpec", Label = "对应规格", Visible = false, RowIndex = 2, ColumnIndex = 21, ColumnWeight = 4 },
-        new() { BlockKey = "BatchInfo", Key = "IsForceCompleted", Label = "强制完成", Visible = false, RowIndex = 2, ColumnIndex = 22, ColumnWeight = 3 },
+        new() { BlockKey = "BatchInfo", Key = "Status", Label = "状态", Visible = false, RowIndex = 2, ColumnIndex = 13, ColumnWeight = 3 },
+        new() { BlockKey = "BatchInfo", Key = "CurrentExecDate", Label = "截止执行日", Visible = false, RowIndex = 2, ColumnIndex = 14, ColumnWeight = 4 },
+        new() { BlockKey = "BatchInfo", Key = "CurrentGroupName", Label = "当前生产模式", Visible = false, RowIndex = 2, ColumnIndex = 15, ColumnWeight = 4 },
+        new() { BlockKey = "BatchInfo", Key = "CurrentSectionName", Label = "当前工段", Visible = false, RowIndex = 2, ColumnIndex = 16, ColumnWeight = 4 },
+        new() { BlockKey = "BatchInfo", Key = "CurrentEquipmentName", Label = "当前设备", Visible = false, RowIndex = 2, ColumnIndex = 17, ColumnWeight = 4 },
+        new() { BlockKey = "BatchInfo", Key = "CurrentOutsource", Label = "当前委外", Visible = false, RowIndex = 2, ColumnIndex = 18, ColumnWeight = 4 },
+        new() { BlockKey = "BatchInfo", Key = "CurrentSpec", Label = "当前规格", Visible = false, RowIndex = 2, ColumnIndex = 19, ColumnWeight = 4 },
+        new() { BlockKey = "BatchInfo", Key = "NextSectionName", Label = "下一工段", Visible = false, RowIndex = 2, ColumnIndex = 20, ColumnWeight = 4 },
+        new() { BlockKey = "BatchInfo", Key = "NextProcess", Label = "下一生产模式", Visible = false, RowIndex = 2, ColumnIndex = 21, ColumnWeight = 4 },
+        new() { BlockKey = "BatchInfo", Key = "CorrespondingSpec", Label = "对应规格", Visible = false, RowIndex = 2, ColumnIndex = 22, ColumnWeight = 4 },
+        new() { BlockKey = "BatchInfo", Key = "IsForceCompleted", Label = "强制完成", Visible = false, RowIndex = 2, ColumnIndex = 23, ColumnWeight = 3 },
 
         // === 投料信息（快照：原料类型/来料单位/炉号/…/领料重量/投料类型可见）===
         new() { BlockKey = "Warehouse", Key = "SourceInventoryBatchNo", Label = "入库号", Visible = false, RowIndex = 1, ColumnIndex = 1, ColumnWeight = 4 },
@@ -470,12 +470,13 @@
         new() { BlockKey = "WorkOrder", Key = "Salesman", Label = "业务员", Visible = false, RowIndex = 1, ColumnIndex = 7, ColumnWeight = 3 },
         new() { BlockKey = "WorkOrder", Key = "CustomerShortName", Label = "客户简称", Visible = false, RowIndex = 1, ColumnIndex = 8, ColumnWeight = 6 },
         new() { BlockKey = "WorkOrder", Key = "DeliveryDate", Label = "交货日期", Visible = true, RowIndex = 1, ColumnIndex = 9, ColumnWeight = 4 },
-        new() { BlockKey = "WorkOrder", Key = "DelayPenalty", Label = "延期罚款", Visible = true, RowIndex = 1, ColumnIndex = 10, ColumnWeight = 3 },
+        new() { BlockKey = "WorkOrder", Key = "DelayPenalty", Label = "延期罚款", Visible = false, RowIndex = 1, ColumnIndex = 10, ColumnWeight = 3 },
         new() { BlockKey = "WorkOrder", Key = "MaterialName", Label = "钢管制造", Visible = false, RowIndex = 1, ColumnIndex = 11, ColumnWeight = 4 },
-        new() { BlockKey = "WorkOrder", Key = "SettlementMethod", Label = "结算方式", Visible = true, RowIndex = 1, ColumnIndex = 12, ColumnWeight = 3 },
+        new() { BlockKey = "WorkOrder", Key = "SettlementMethod", Label = "结算方式", Visible = false, RowIndex = 1, ColumnIndex = 12, ColumnWeight = 3 },
         new() { BlockKey = "WorkOrder", Key = "StandardCode", Label = "标准编码", Visible = true, RowIndex = 1, ColumnIndex = 13, ColumnWeight = 5 },
-        // 工单信息 行2（快照：工厂牌号/规格/长度状态/总支数/总米数/总重量/交货状态/交态附录/最小长度/最大长度可见）
-        new() { BlockKey = "WorkOrder", Key = "PlantGrade", Label = "工厂牌号", Visible = true, RowIndex = 2, ColumnIndex = 15, ColumnWeight = 4 },
+        // 工单信息 行2（快照：标准牌号/工厂牌号/规格/长度状态/总支数/总米数/总重量/交货状态/交态附录/最小长度/最大长度可见）
+        new() { BlockKey = "WorkOrder", Key = "StandardGrade", Label = "标准牌号", Visible = true, RowIndex = 2, ColumnIndex = 14, ColumnWeight = 4 },
+        new() { BlockKey = "WorkOrder", Key = "PlantGrade", Label = "工厂牌号", Visible = false, RowIndex = 2, ColumnIndex = 15, ColumnWeight = 4 },
         new() { BlockKey = "WorkOrder", Key = "Specification", Label = "规格", Visible = true, RowIndex = 2, ColumnIndex = 16, ColumnWeight = 6 },
         new() { BlockKey = "WorkOrder", Key = "LengthStatus", Label = "长度状态", Visible = true, RowIndex = 2, ColumnIndex = 17, ColumnWeight = 4 },
         new() { BlockKey = "WorkOrder", Key = "TotalQuantity", Label = "总支数", Visible = true, RowIndex = 2, ColumnIndex = 18, ColumnWeight = 4 },
@@ -509,22 +510,22 @@
         new() { BlockKey = "TechReq", Key = "UnderwaterPressure", Label = "水下气压", Visible = true, RowIndex = 2, ColumnIndex = 15, ColumnWeight = 3 },
         new() { BlockKey = "TechReq", Key = "EddyCurrent", Label = "涡流探伤", Visible = true, RowIndex = 2, ColumnIndex = 16, ColumnWeight = 3 },
         new() { BlockKey = "TechReq", Key = "UltrasonicTest", Label = "超声波检验", Visible = true, RowIndex = 2, ColumnIndex = 17, ColumnWeight = 3 },
-        new() { BlockKey = "TechReq", Key = "PortColoring", Label = "渗透", Visible = true, RowIndex = 2, ColumnIndex = 18, ColumnWeight = 3 },
+        new() { BlockKey = "TechReq", Key = "PortColoring", Label = "渗透", Visible = false, RowIndex = 2, ColumnIndex = 18, ColumnWeight = 3 },
         // 行3（快照：喷印内容/色标要求/其他要求）
         new() { BlockKey = "TechReq", Key = "PrintingContent", Label = "喷印内容", Visible = true, RowIndex = 3, ColumnIndex = 19, ColumnWeight = 10 },
-        new() { BlockKey = "TechReq", Key = "ColorMarkRequirement", Label = "色标要求", Visible = true, RowIndex = 3, ColumnIndex = 20, ColumnWeight = 5 },
-        new() { BlockKey = "TechReq", Key = "OtherRequirement", Label = "其他要求", Visible = true, RowIndex = 3, ColumnIndex = 21, ColumnWeight = 8 },
+        new() { BlockKey = "TechReq", Key = "ColorMarkRequirement", Label = "色标要求", Visible = true, RowIndex = 3, ColumnIndex = 20, ColumnWeight = 3 },
+        new() { BlockKey = "TechReq", Key = "OtherRequirement", Label = "其他要求", Visible = true, RowIndex = 3, ColumnIndex = 21, ColumnWeight = 10 },
 
         // === 生产模式（无行概念，恒行 1；基础 10 列快照）===
         new() { BlockKey = "ProcessGroup", Key = "ProcessName", Label = "生产模式", Visible = true, RowIndex = 1, ColumnIndex = 1, ColumnWeight = 4 },
         new() { BlockKey = "ProcessGroup", Key = "ManufacturingSpec", Label = "制造规格", Visible = true, RowIndex = 1, ColumnIndex = 2, ColumnWeight = 4 },
-        new() { BlockKey = "ProcessGroup", Key = "InnerDieSpec", Label = "内模规", Visible = true, RowIndex = 1, ColumnIndex = 3, ColumnWeight = 3 },
+        new() { BlockKey = "ProcessGroup", Key = "InnerDieSpec", Label = "内模规", Visible = false, RowIndex = 1, ColumnIndex = 3, ColumnWeight = 3 },
         new() { BlockKey = "ProcessGroup", Key = "OuterDiameterTolerance", Label = "外径公差", Visible = true, RowIndex = 1, ColumnIndex = 4, ColumnWeight = 5 },
         new() { BlockKey = "ProcessGroup", Key = "WallThicknessTolerance", Label = "壁厚公差", Visible = true, RowIndex = 1, ColumnIndex = 5, ColumnWeight = 5 },
         new() { BlockKey = "ProcessGroup", Key = "CuttingTreatment", Label = "断切倍率", Visible = true, RowIndex = 1, ColumnIndex = 6, ColumnWeight = 2 },
-        new() { BlockKey = "ProcessGroup", Key = "HeatTreatmentTemp", Label = "热处理温度", Visible = true, RowIndex = 1, ColumnIndex = 7, ColumnWeight = 4 },
-        new() { BlockKey = "ProcessGroup", Key = "HeatTreatmentSoak", Label = "保温时长", Visible = true, RowIndex = 1, ColumnIndex = 8, ColumnWeight = 2 },
-        new() { BlockKey = "ProcessGroup", Key = "ManufacturingLength", Label = "制造长度", Visible = true, RowIndex = 1, ColumnIndex = 9, ColumnWeight = 2 },
+        new() { BlockKey = "ProcessGroup", Key = "HeatTreatmentTemp", Label = "热处理温度", Visible = false, RowIndex = 1, ColumnIndex = 7, ColumnWeight = 4 },
+        new() { BlockKey = "ProcessGroup", Key = "HeatTreatmentSoak", Label = "保温时长", Visible = false, RowIndex = 1, ColumnIndex = 8, ColumnWeight = 2 },
+        new() { BlockKey = "ProcessGroup", Key = "ManufacturingLength", Label = "制造长度", Visible = false, RowIndex = 1, ColumnIndex = 9, ColumnWeight = 2 },
         new() { BlockKey = "ProcessGroup", Key = "Remark", Label = "备注", Visible = true, RowIndex = 1, ColumnIndex = 10, ColumnWeight = 5 },
         };
 
@@ -538,8 +539,8 @@
             ["Degrease"] = (true, 15, 1),
             ["EmulsionWash"] = (false, 16, 2),
             ["UltrasonicWash"] = (false, 17, 2),
-            ["ClothPolish"] = (false, 18, 1),
-            ["Extra2"] = (false, 19, 1),
+            ["ClothPolish"] = (true, 18, 1),
+            ["Extra2"] = (true, 19, 1),
             ["BrightAnnealing"] = (true, 20, 2),
             ["Solution"] = (true, 21, 1),
             ["Straighten"] = (true, 22, 1),
@@ -566,8 +567,8 @@
             ["EddyCurrent"] = (true, 43, 1),
             ["Ultrasonic"] = (true, 44, 1),
             ["PortColoring"] = (false, 45, 1),
-            ["Packing"] = (true, 46, 2),
-            ["Warehouse"] = (true, 47, 2),
+            ["Packing"] = (true, 46, 1),
+            ["Warehouse"] = (false, 47, 2),
         };
         var sectionStart = processGroupLayout.Values.Max(v => v.ColumnIndex) + 1;
         foreach (var (key, (visible, columnIndex, columnWeight)) in processGroupLayout)
@@ -836,10 +837,10 @@
 
     private List<ProcessCardStyleDefinitionDto> styleItems = new();
 
-    /// <summary>默认版式配置：真库 ProcessCardStyleDefinitions 当前配置快照（2026-12-17 更新「当前设置即默认设置」），与 ProcessCardPrintHelper 硬编码回退值一致</summary>
+    /// <summary>默认版式配置：真库 ProcessCardStyleDefinitions 当前配置快照（2026-12-31 更新「当前设置即默认设置」），与 ProcessCardPrintHelper 硬编码回退值一致</summary>
     private static List<ProcessCardStyleDefinitionDto> GetDefaultStyleItems() => new()
     {
-        new() { Key = ProcessCardStyleKeys.HeaderTitle, Value = "常州神能金属制品有限公司\n工艺流转卡", DisplayName = "主标题", Remark = "页眉主标题，可自由填写，支持换行 1~2 行" },
+        new() { Key = ProcessCardStyleKeys.HeaderTitle, Value = "工艺流转卡", DisplayName = "主标题", Remark = "页眉主标题，可自由填写，支持换行 1~2 行" },
         new() { Key = ProcessCardStyleKeys.PageFontFamily, Value = "华文仿宋", DisplayName = "正文字体", Remark = "页面默认字体族" },
         new() { Key = ProcessCardStyleKeys.PageFontSize, Value = "18", DisplayName = "正文字号", Remark = "页面默认字号" },
         new() { Key = ProcessCardStyleKeys.HeaderFontFamily, Value = "SimSun", DisplayName = "主标题字体", Remark = "主标题字体族" },

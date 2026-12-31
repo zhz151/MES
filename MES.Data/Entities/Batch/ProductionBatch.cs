@@ -155,6 +155,11 @@ public class ProductionBatch : BaseEntity
     public string? ManufacturingStatusAppendix { get; set; }
 
     /// <summary>
+    /// 标准牌号（创建时从工单 WorkOrder.StandardGrade 快照；非工单/为空时 null）
+    /// </summary>
+    public string? StandardGrade { get; set; }
+
+    /// <summary>
     /// 工厂牌号（钢种）
     /// </summary>
     public string PlantGrade { get; set; } = null!;

@@ -316,40 +316,6 @@ public class ProductRequirementService : IProductRequirementService
     }
 
     /// <summary>
-    /// 按销售订单号 + 工单关联订单项次序号列表（逗号分隔）取质量备注：
-    /// ⚠️ OrderItemIds 存的是「项次序号 Sequence」（非 OrderItem.Id），须结合订单号唯一定位 OrderItem；
-    /// 取各项次技术要求的「其他要求」，按项次号排序；多条时换行分隔并带项次前缀，单条时直接返回。
-    /// </summary>
-    public async Task<string> GetQualityRemarkByOrderItemIdsAsync(string? salesOrderNo, string? orderItemIds)
-    {
-        if (string.IsNullOrWhiteSpace(salesOrderNo) || string.IsNullOrWhiteSpace(orderItemIds)) return string.Empty;
-
-        var seqs = orderItemIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(s => int.TryParse(s, out _))
-            .Select(int.Parse)
-            .ToList();
-        if (seqs.Count == 0) return string.Empty;
-
-        // ⚠️ 订单号走导航 SalesOrder.OrderNumber，不用 OrderItem.OrderNumber 冗余快照列——
-        //    该列 UI 创建订单时从未写入（真库实测 3 行 NULL），按列比对会让新建订单整批查不到
-        var remarks = await (from oi in _context.OrderItems
-                             join pr in _context.ProductRequirements on oi.Id equals pr.OrderItemId
-                             where oi.SalesOrder.OrderNumber == salesOrderNo
-                                   && seqs.Contains(oi.Sequence)
-                                   && pr.OtherRequirement != null
-                                   && pr.OtherRequirement.Trim() != ""
-                             orderby oi.Sequence
-                             select new { oi.Sequence, OtherRequirement = pr.OtherRequirement! })
-            .AsNoTracking()
-            .ToListAsync();
-
-        if (remarks.Count == 0) return string.Empty;
-        if (remarks.Count == 1) return remarks[0].OtherRequirement;
-
-        return string.Join(Environment.NewLine, remarks.Select(r => $"项次{r.Sequence}：{r.OtherRequirement}"));
-    }
-
-    /// <summary>
     /// 按销售订单号 + 工单关联订单项次序号列表（取首个序号）取产品技术要求。
     /// ⚠️ OrderItemIds 存的是「项次序号 Sequence」（非 OrderItem.Id）。
     /// 与 BatchService 开卡快照同口径：只认首个项次序号。查不到返回 null。

@@ -300,7 +300,7 @@ public static class ProcessCardPrintHelper
     }
 
     /// <summary>页眉主标题默认值（真库 ProcessCardStyleDefinitions 当前配置；支持换行 1~2 行，与前端默认配置一致）</summary>
-    private const string DefaultHeaderTitle = "常州神能金属制品有限公司\n工艺流转卡";
+    private const string DefaultHeaderTitle = "工艺流转卡";
 
     /// <summary>页眉二维码边长（pt）：88 ≈ 31mm 见方，含静区每模块约 1.07mm（远高于扫码需求）；配合 12pt 顶部边距 QR 总高仍 ≈100pt 不挤正文</summary>
     private const float HeaderQrSize = 88f;
@@ -507,6 +507,7 @@ public static class ProcessCardPrintHelper
             ["StandardCode"] = ("标准编码", () => b.StandardCode),
             ["DeliveryState"] = ("交货状态", () => Enum.TryParse<DeliveryState>(b.DeliveryState, out var ds) ? EnumHelper.GetDisplayName(ds) : (b.DeliveryState ?? "-")),
             ["DeliveryStateAppendix"] = ("交态附录", () => b.DeliveryStateAppendix ?? "-"),
+            ["StandardGrade"] = ("标准牌号", () => b.StandardGrade ?? "-"),
             ["PlantGrade"] = ("工厂牌号", () => b.PlantGrade),
             ["Specification"] = ("规格", () => b.Specification),
             ["LengthStatus"] = ("长度状态", () => Enum.TryParse<LengthStatus>(b.LengthStatus, out var ls) ? EnumHelper.GetDisplayName(ls) : (b.LengthStatus ?? "-")),

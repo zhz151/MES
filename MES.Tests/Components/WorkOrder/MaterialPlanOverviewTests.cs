@@ -170,7 +170,8 @@ public class MaterialPlanOverviewTests : IDisposable
     public void Render_HasTitle()
     {
         var cut = Render();
-        cut.Markup.Should().Contain("用料计划");
+        // v24 默认隐藏整个「用料计划」组（组标题栏不再渲染该组），改断言页内真实标题
+        cut.Markup.Should().Contain("工单用料");
     }
 
     [Fact]
@@ -210,8 +211,9 @@ public class MaterialPlanOverviewTests : IDisposable
         {
             r.Items = new List<WorkOrderListDto>
             {
+                // v24 默认隐藏「计划用料状态」列，「实际用料现况」列默认显示且同走 GetMaterialPlanStatusText
                 new() { Id = 1, WorkOrderNo = "WO-001", SalesOrderNo = "SO-001",
-                    MaterialPlanStatus = (MaterialPlanStatus)status, MaterialPlanRate = 0 }
+                    MaterialPlanStatus = (MaterialPlanStatus)status, EstimatedInputStatus = status, MaterialPlanRate = 0 }
             };
             r.TotalCount = 1;
         });

@@ -49,8 +49,8 @@ public partial class Orders
     // ========== 列定义 ==========
 
     // 列偏好版本键：变更默认显隐/分组后递增，强制老用户按新默认重新加载（col_prefs_orders_v2）
-    // v6（2026-12-24）：③ 订单执行组默认仅显示 订单阶段/订单工单分布/业务完结，其余默认隐藏
-    private const string ColumnPrefsVersion = "v6";
+    // v7（2026-12-31）：③ 订单执行组字段默认全部显示
+    private const string ColumnPrefsVersion = "v7";
     private List<ColumnDef> _allColumns = new();
     private List<ColumnDef> _visibleColumns =>
         _allColumns.Where(c => c.Visible).ToList();
@@ -170,13 +170,13 @@ public partial class Orders
                DisplayConverter = v => v is SalesOrderListDto d ? d.ScheduleStageText : "-" },
         new() { Key = "orderworkorderdistribution", Label = "订单工单分布", Width = "60", GroupKey = 3, GroupName = "③ 订单执行",
                DisplayConverter = v => v is SalesOrderListDto d ? (d.OrderWorkOrderDistribution ?? "-") : "-" },
-        new() { Key = "urgencylevel",      Label = "紧急性",   SortKey = "urgencylevel",      FilterType = "string", Width = "60", GroupKey = 3, GroupName = "③ 订单执行", Visible = false },
-        new() { Key = "estimatedcompletiondate", Label = "预计完成", SortKey = "estimatedcompletiondate", FilterType = "date", Width = "60", GroupKey = 3, GroupName = "③ 订单执行", Visible = false },
-        new() { Key = "FinishedInboundWeight",  Label = "成品入库量", SortKey = "finishedinboundweight",  Width = "60", GroupKey = 3, GroupName = "③ 订单执行", Visible = false,
+        new() { Key = "urgencylevel",      Label = "紧急性",   SortKey = "urgencylevel",      FilterType = "string", Width = "60", GroupKey = 3, GroupName = "③ 订单执行" },
+        new() { Key = "estimatedcompletiondate", Label = "预计完成", SortKey = "estimatedcompletiondate", FilterType = "date", Width = "60", GroupKey = 3, GroupName = "③ 订单执行" },
+        new() { Key = "FinishedInboundWeight",  Label = "成品入库量", SortKey = "finishedinboundweight",  Width = "60", GroupKey = 3, GroupName = "③ 订单执行",
                DisplayConverter = v => v is SalesOrderListDto d ? DisplayHelper.FormatWeight1(d.FinishedInboundWeight) : "-" },
-        new() { Key = "FinishedOutboundWeight", Label = "成品出库量", SortKey = "finishedoutboundweight", Width = "60", GroupKey = 3, GroupName = "③ 订单执行", Visible = false,
+        new() { Key = "FinishedOutboundWeight", Label = "成品出库量", SortKey = "finishedoutboundweight", Width = "60", GroupKey = 3, GroupName = "③ 订单执行",
                DisplayConverter = v => v is SalesOrderListDto d ? DisplayHelper.FormatWeight1(d.FinishedOutboundWeight) : "-" },
-        new() { Key = "FinishedStockWeight",   Label = "成品库存量", SortKey = "finishedstockweight",   Width = "60", GroupKey = 3, GroupName = "③ 订单执行", Visible = false,
+        new() { Key = "FinishedStockWeight",   Label = "成品库存量", SortKey = "finishedstockweight",   Width = "60", GroupKey = 3, GroupName = "③ 订单执行",
                DisplayConverter = v => v is SalesOrderListDto d ? DisplayHelper.FormatWeight1(d.FinishedStockWeight) : "-" },
         new() { Key = "businesscompleted",     Label = "业务完结",   SortKey = "businesscompleted",     FilterType = "boolean", BoolTrueLabel = "完结", BoolFalseLabel = "否", Width = "60", GroupKey = 3, GroupName = "③ 订单执行" },
     };

@@ -506,6 +506,10 @@
                                         }
                                     </MudSelect>
                                     break;
+                                case "StandardGrade":
+                                    <MudTextField T="string" @bind-Value="request.StandardGrade"
+                                                  Dense="true" Variant="Variant.Outlined" Size="Size.Small" FullWidth="true" />
+                                    break;
                                 case "PlantGrade":
                                     <MudTextField T="string" @bind-Value="request.PlantGrade" @bind-Value:after="OnPlantGradeChanged"
                                                   Dense="true" Variant="Variant.Outlined" Size="Size.Small" FullWidth="true" />
@@ -1120,6 +1124,7 @@
         request.SettlementMethod = wo.SettlementMethod;
         request.StandardCode = wo.StandardCode;
         request.DeliveryState = wo.DeliveryState;
+        request.StandardGrade = wo.StandardGrade;
         request.PlantGrade = wo.PlantGrade;
         request.Specification = wo.Specification;
         request.OuterDiameterNegative = wo.OuterDiameterNegative;
@@ -1136,14 +1141,6 @@
         request.ItemDetails = wo.ItemDetails;
         request.TechnicalRequirements = string.IsNullOrEmpty(wo.TechnicalRequirements) ? null : Enum.Parse<RequirementType>(wo.TechnicalRequirements);
         request.DeliveryStateAppendix = wo.DeliveryStateAppendix;
-
-        // 备注3：从工单关联订单项次的技术要求「其他要求」带出（订单号 + 项次序号，OrderItemIds 存的是 Sequence）
-        if (!string.IsNullOrWhiteSpace(wo.SalesOrderNo) && !string.IsNullOrWhiteSpace(wo.OrderItemIds))
-        {
-            var qualityResult = await RequirementService.GetQualityRemarkByOrderItemIdsAsync(wo.SalesOrderNo, wo.OrderItemIds);
-            if (qualityResult.Success)
-                request.Remark3 = qualityResult.Data;
-        }
 
         // 「工单技术要求」卡：按订单号 + 项次序号（取首个，与开卡快照同口径）带出订单技术要求，可编辑
         await ApplyTechRequirementFieldsAsync(wo.SalesOrderNo, wo.OrderItemIds);
@@ -1819,6 +1816,7 @@
         request.DelayPenalty = null;
         request.SettlementMethod = null;
         request.StandardCode = null;
+        request.StandardGrade = null;
         request.DeliveryState = null;
         request.DeliveryStateAppendix = null;
         request.Specification = null;
@@ -1914,6 +1912,7 @@
         new() { Key = "MaterialName", Width = "60", Label = "物料名称", Visible = true },
         new() { Key = "DeliveryState", Width = "60", Label = "交货状态", Visible = true },
         new() { Key = "DeliveryStateAppendix", Width = "60", Label = "交态附录", Visible = true },
+        new() { Key = "StandardGrade", Width = "60", Label = "标准牌号", Visible = true },
         new() { Key = "PlantGrade", Width = "60", Label = "工厂牌号", Visible = true },
         new() { Key = "Specification", Width = "60", Label = "规格", Visible = true },
         new() { Key = "LengthStatus", Width = "60", Label = "长度状态", Visible = true },

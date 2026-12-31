@@ -1,7 +1,6 @@
 ﻿using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using MES.Core.DTOs.Materials;
-using MES.Core.DTOs.Shared;
 using MES.Core.Exceptions;
 using MES.Core.Models;
 using MES.Services.Materials;

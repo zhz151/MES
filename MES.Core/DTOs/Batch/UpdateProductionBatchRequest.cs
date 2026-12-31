@@ -114,6 +114,9 @@ public class UpdateProductionBatchRequest
     public string? ManufacturingStatusAppendix { get; set; }
 
     [MaxLength(50)]
+    public string? StandardGrade { get; set; }
+
+    [MaxLength(50)]
     public string? PlantGrade { get; set; }
 
     [MaxLength(100)]

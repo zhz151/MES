@@ -325,6 +325,7 @@ public static class DataExchangeRegistry
             new("交态附录", "DeliveryStateAppendix", typeof(string), isRequired: false),
             new("制造状态", "ManufacturingStatus", typeof(MES.Core.Enums.DeliveryState), isEnum: true, isRequired: false),
             new("制态附录", "ManufacturingStatusAppendix", typeof(string), isRequired: false),
+            new("标准牌号", "StandardGrade", typeof(string), isRequired: false),
             new("工厂牌号", "PlantGrade"),
             new("规格", "Specification"),
             new("外径下偏差(mm)", "OuterDiameterNegative", typeof(decimal)),

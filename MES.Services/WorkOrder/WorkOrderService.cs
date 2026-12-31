@@ -2630,12 +2630,6 @@ public class WorkOrderService : IWorkOrderService
         foreach (var woNo in remainingWoNos) await TryRefreshExecutionSummaryAsync(woNo);
     }
 
-    public async Task SoftDeleteAsync(int id)
-    {
-        // 工单使用物理删除，SoftDeleteAsync 直接调用 DeleteAsync
-        await DeleteAsync(id);
-    }
-
     #endregion
 
     #region 订单变更检测
