@@ -126,6 +126,7 @@ public static class UnitAccessCatalog
                 "/attachment-retention",
                 "/print-config",
                 "/numbering-rules",
+                "/unit-profile",
             },
             Array.Empty<UnitAccessExtraRoute>()),
         new UnitAccessMenuDefinition("ProductionParam", "生产参数",

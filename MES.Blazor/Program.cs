@@ -156,6 +156,7 @@ builder.Services.AddScoped<SectionStandardDayService>();
 builder.Services.AddScoped<ProcessCycleDefaultService>();
 builder.Services.AddScoped<AttachmentRetentionConfigService>();
 builder.Services.AddScoped<UnitAccessConfigService>();
+builder.Services.AddScoped<SystemProfileService>();
 builder.Services.AddScoped<PrintTitleConfigService>();
 builder.Services.AddScoped<NumberingRuleConfigService>();
 builder.Services.AddScoped<ConfigParameterService>();

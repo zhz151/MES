@@ -17,7 +17,8 @@
                 <MudIconButton Icon="@Icons.Material.Filled.ViewList" Color="Color.Inherit" OnClick="@ToggleDrawer" Class="mr-2" />
             </Authorized>
         </AuthorizeView>
-        <MudText Typo="Typo.h6" Style="white-space: nowrap; color: #fff;">常州市神能金属制品有限公司 · MES 制造系统</MudText>
+        @* 顶栏标题数据源 = 「系统-单位信息」配置（SystemProfileDisplay，2027-01-01 起不再硬编码单位名） *@
+        <MudText Typo="Typo.h6" Style="white-space: nowrap; color: #fff;">@SystemProfileDisplay.HeaderText</MudText>
         <MudSpacer />
         <AuthorizeView>
             <Authorized>
@@ -74,10 +75,16 @@
     protected override async Task OnInitializedAsync()
     {
         AuthProvider.AuthenticationStateChanged += OnAuthenticationStateChanged;
+        SystemProfileDisplay.Changed += OnSystemProfileChanged;
 
         // 显示映射预加载统一走 DisplayMapPreloader（与手机端 MobileLayout 共用同一份实现，
         // 避免两壳各自维护导致漂移；内部自带「未登录不预加载」守卫）
         await DisplayMapPreloader.InitializeAsync(Services);
+    }
+
+    private void OnSystemProfileChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
     }
 
     private void OnAuthenticationStateChanged(Task<AuthenticationState> task)
@@ -95,6 +102,7 @@
     public void Dispose()
     {
         AuthProvider.AuthenticationStateChanged -= OnAuthenticationStateChanged;
+        SystemProfileDisplay.Changed -= OnSystemProfileChanged;
     }
 
     private void NavigateToLogin() => Navigation.NavigateTo("/login");

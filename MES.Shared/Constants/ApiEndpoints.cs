@@ -117,6 +117,7 @@ public static class ApiEndpoints
     public const string WorkCalendar = "api/work-calendar";
     public const string AttachmentRetentionConfig = "api/attachment-retention-config";
     public const string UnitAccessConfig = "api/unit-access-config";
+    public const string SystemProfile = "api/system-profile";
     public const string PrintTitleConfig = "api/print-title-config";
     public const string NumberingRuleConfig = "api/numbering-rule-config";
     public const string ConfigParameter = "api/config-parameter";

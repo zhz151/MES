@@ -2540,6 +2540,134 @@ public class DataExchangeServiceTests : TestBase
 
         entities.Select(e => e.Key).Should().BeEquivalentTo(new[] { "CustomerProfile" });
     }
+
+    // ========== 投料来源明细 四元组重复消歧 / 登录日志空用户名 ==========
+
+    /// <summary>
+    /// 出库记录四元组（入库号+出库日期+支数+重量）在库内本身可能重复（同一入库号同日同支数同重量多次出库），
+    /// 带 ID 覆盖/回导行应沿用库内原 OutboundRecordId 精确定位（预览与导入同口径），不得判为歧义。
+    /// </summary>
+    [Fact]
+    public async Task ImportAsync_投料来源明细_四元组重复_带ID回导沿用原出库记录()
+    {
+        var ctx = CreateDbContext();
+        var wh = new Warehouse { Code = "WH001", Name = "原料仓", SortOrder = 1, IsActive = true };
+        ctx.Warehouses.Add(wh);
+        await ctx.SaveChangesAsync();
+
+        var ib = new InventoryBatch
+        {
+            InventoryBatchNo = "CK001",
+            WarehouseId = wh.Id,
+            MaterialForm = MaterialForm.Finished,
+            QualityStatus = QualityStatus.Qualified,
+            PlantGrade = "304",
+            Specification = "48*4",
+            InboundSource = InboundSourceKeys.Purchase,
+            SourceName = "供应商A",
+            HeatNo = "HN-001",
+            InboundDate = DateTime.Today,
+            InitialQuantity = 30,
+            InitialWeight = 300m,
+            RemainingQuantity = 30,
+            RemainingWeight = 300m
+        };
+        ctx.InventoryBatches.Add(ib);
+
+        ProductionBatch SeedBatch(string batchNo) => new()
+        {
+            ProductionBatchNo = batchNo,
+            WorkOrderNo = "WO-001",
+            SalesOrderNo = "SO-001",
+            ManufacturingItem = OrderMatch.Order,
+            MaterialName = "不锈钢管",
+            SettlementMethod = "Weighing",
+            StandardCode = "GB/T 8163",
+            DeliveryState = "SolutionAnnealedAndPickled",
+            PlantGrade = "304",
+            Specification = "48*4",
+            LengthStatus = "Fixed",
+            TechnicalRequirements = "标准",
+            Status = BatchStatus.None,
+            Salesman = "测试业务员",
+            CreatedBy = "admin",
+            SignDate = new DateTime(2025, 1, 1),
+            DeliveryDate = new DateTime(2025, 6, 1),
+            ProductionRatio = 1
+        };
+        var batch1 = SeedBatch("B001");
+        var batch2 = SeedBatch("B002");
+        ctx.ProductionBatches.AddRange(batch1, batch2);
+        await ctx.SaveChangesAsync();
+
+        // 两条出库记录四元组完全相同（入库号/日期/支数/重量一致）
+        OutboundRecord SeedOutbound() => new()
+        {
+            InventoryBatchId = ib.Id,
+            InventoryBatchNo = ib.InventoryBatchNo,
+            OutboundType = OutboundType.ProductionPick,
+            OutboundQuantity = 10,
+            OutboundWeight = 100m,
+            OutboundDate = new DateTime(2026, 12, 24)
+        };
+        var o1 = SeedOutbound();
+        var o2 = SeedOutbound();
+        ctx.OutboundRecords.AddRange(o1, o2);
+        await ctx.SaveChangesAsync();
+
+        var pbi1 = new ProductionBatchInventory
+        {
+            ProductionBatchId = batch1.Id, SourceType = BatchInputType.Warehouse,
+            InventoryBatchId = ib.Id, OutboundRecordId = o1.Id, InputQuantity = 10, InputWeight = 100m
+        };
+        var pbi2 = new ProductionBatchInventory
+        {
+            ProductionBatchId = batch2.Id, SourceType = BatchInputType.Warehouse,
+            InventoryBatchId = ib.Id, OutboundRecordId = o2.Id, InputQuantity = 10, InputWeight = 100m
+        };
+        ctx.ProductionBatchInventories.AddRange(pbi1, pbi2);
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateTestableService(ctx);
+        var headers = new List<string> { "ID", "生产批号", "投料类型", "入库号", "出库日期", "领料支数", "领料重量(kg)" };
+        var warehouse = EnumHelper.GetDisplayName(typeof(BatchInputType), BatchInputType.Warehouse);
+        var bytes = CreateTestExcel("生产执行-投料来源明细", headers, new()
+        {
+            new() { pbi1.Id.ToString(), "B001", warehouse, "CK001", "2026-12-24", "10", "100" },
+            new() { pbi2.Id.ToString(), "B002", warehouse, "CK001", "2026-12-24", "10", "100" },
+        });
+
+        var preview = await svc.PreviewAsync("ProductionBatchInventory", bytes, "test");
+        preview.ErrorCount.Should().Be(0, "带 ID 回导行应沿用库内原 OutboundRecordId，不因四元组重复判歧义");
+        preview.ValidCount.Should().Be(2);
+
+        var result = await svc.ImportAsync("ProductionBatchInventory", bytes, "test");
+        result.SuccessCount.Should().Be(2);
+        result.FailedCount.Should().Be(0);
+        result.HasRolledBack.Should().BeFalse();
+
+        var saved1 = await ctx.ProductionBatchInventories.FirstAsync(p => p.ProductionBatchId == batch1.Id);
+        var saved2 = await ctx.ProductionBatchInventories.FirstAsync(p => p.ProductionBatchId == batch2.Id);
+        saved1.OutboundRecordId.Should().Be(o1.Id, "回导后应保留原出库记录映射");
+        saved2.OutboundRecordId.Should().Be(o2.Id, "回导后应保留原出库记录映射");
+    }
+
+    /// <summary>登录时用户名/邮箱未填的失败日志 UserName 为空串（库内合法），预览不应报必填错误。</summary>
+    [Fact]
+    public async Task PreviewAsync_登录日志_登录用户名为空_不报必填错误()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateTestableService(ctx);
+
+        var bytes = CreateTestExcel("用户管理-登录日志",
+            new() { "时间", "登录用户名", "姓名", "是否成功", "失败原因", "客户端IP" },
+            new() { new() { "2026-12-25 08:00:00", "", "", "否", "用户名/邮箱不能为空", "127.0.0.1" } });
+
+        var preview = await svc.PreviewAsync("LoginLog", bytes, "test");
+
+        preview.ErrorCount.Should().Be(0);
+        preview.ValidCount.Should().Be(1);
+    }
 }
 
 /// <summary>

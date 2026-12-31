@@ -1,0 +1,68 @@
+@page "/unit-profile"
+@inject SystemProfileService SystemProfileService
+@inject ISnackbar Snackbar
+@attribute [Authorize(Roles = Roles.Policies.ConfigurationView)]
+
+<MudContainer MaxWidth="MaxWidth.False" Class="mt-4 pl-0">
+    <MudCard>
+        <MudCardHeader>
+            <CardHeaderContent>
+                <MudText Typo="Typo.h5" Class="font-weight-bold">
+                    <MudIcon Icon="@Icons.Material.Filled.Business" Class="mr-2" Color="Color.Primary" />
+                    系统-单位信息
+                </MudText>
+                <MudText Typo="Typo.body2" Class="text-hint mt-1">
+                    桌面/手机顶栏标题数据源（单位名称 · 系统标题）。多单位复用时，各单位在此配置本单位名称。
+                </MudText>
+            </CardHeaderContent>
+        </MudCardHeader>
+
+        <MudCardContent>
+            @if (_loading)
+            {
+                <MudProgressLinear Indeterminate="true" />
+            }
+            else if (_formData != null)
+            {
+                <MudGrid>
+                    <MudItem xs="12" md="6">
+                        <MudTextField T="string"
+                                      Label="单位名称"
+                                      Value="_formData.CompanyName"
+                                      ValueChanged="@(v => _formData.CompanyName = v)"
+                                      ValueExpression="@(() => _formData.CompanyName)"
+                                      Variant="Variant.Outlined"
+                                      Disabled="@(!_canEdit)" />
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudTextField T="string"
+                                      Label="系统标题"
+                                      Value="_formData.SystemTitle"
+                                      ValueChanged="@(v => _formData.SystemTitle = v)"
+                                      ValueExpression="@(() => _formData.SystemTitle)"
+                                      Variant="Variant.Outlined"
+                                      Disabled="@(!_canEdit)" />
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudTextField T="string"
+                                      Label="备注"
+                                      Value="_formData.Remark"
+                                      ValueChanged="@(v => _formData.Remark = v)"
+                                      ValueExpression="@(() => _formData.Remark)"
+                                      Variant="Variant.Outlined"
+                                      Disabled="@(!_canEdit)" />
+                    </MudItem>
+                    <MudItem xs="12">
+                        <MudButton Variant="Variant.Filled"
+                                   Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.Save"
+                                   OnClick="SaveAsync"
+                                   Disabled="@(_saving || !_canEdit)">
+                            保存
+                        </MudButton>
+                    </MudItem>
+                </MudGrid>
+            }
+        </MudCardContent>
+    </MudCard>
+</MudContainer>

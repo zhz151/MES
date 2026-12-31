@@ -249,6 +249,7 @@ builder.Services.AddScoped<IProcessCycleDefaultService, ProcessCycleDefaultServi
 builder.Services.AddScoped<IWorkCalendarService, WorkCalendarService>();
 builder.Services.AddScoped<IAttachmentRetentionConfigService, AttachmentRetentionConfigService>();
 builder.Services.AddScoped<IUnitAccessConfigService, UnitAccessConfigService>();
+builder.Services.AddScoped<ISystemProfileService, SystemProfileService>();
 builder.Services.AddScoped<IPrintTitleConfigService, PrintTitleConfigService>();
 builder.Services.AddScoped<INumberingRuleConfigService, NumberingRuleConfigService>();
 builder.Services.AddScoped<ISectionNameDisplayService, SectionNameDisplayService>();

@@ -93,6 +93,10 @@ public static class DisplayMapPreloader
             .GetConfigMapAsync(ContractWeightLimits.Category);
         ContractWeightLimits.ApplyConfig(contractWeightResp?.Success == true ? contractWeightResp.Data : null);
 
+        // 预加载单位信息（「系统-单位信息」）：桌面/手机顶栏标题（单位名称 · 系统标题）；失败回落默认标题
+        var systemProfileResp = await services.GetRequiredService<SystemProfileService>().GetAsync();
+        SystemProfileDisplay.ApplyConfig(systemProfileResp?.Success == true ? systemProfileResp.Data : null);
+
         // 预加载打印配置（「系统-打印配置」）：细类配置标题 + 统一页脚 + 列表打印约定，
         // 注入前端 Helper 并推给 JS（openPrintWindow 的窗口标题/h2/页脚、printRawHtmlWithStyles 的窗口标题、
         // openPdfFromApi 的列数上限校验用）；失败回落默认配置

@@ -146,6 +146,19 @@ public partial class AppDbContext
         });
     }
 
+    /// <summary>单位信息（2027-01-01，「系统-单位信息」单行：单位名称 + 系统标题，顶栏标题数据源）</summary>
+    private static void ConfigureSystemProfile(ModelBuilder builder)
+    {
+        builder.Entity<SystemProfile>(entity =>
+        {
+            entity.ToTable("SystemProfiles");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.CompanyName).IsRequired().HasMaxLength(100);
+            entity.Property(e => e.SystemTitle).IsRequired().HasMaxLength(50);
+            entity.Property(e => e.Remark).HasMaxLength(200);
+        });
+    }
+
     /// <summary>打印配置全局配置（2026-12-20，「系统-打印配置」单行：统一页脚/列表打印约定；2026-12-23 删统一标题前缀/备注）</summary>
     private static void ConfigurePrintTitleGlobalConfig(ModelBuilder builder)
     {

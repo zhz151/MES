@@ -184,6 +184,17 @@ public class DataImportService : IDataImportService
         // 查询已存在的记录（用于重复检测）
         var existingKeys = await LoadExistingKeysAsync(def);
 
+        // 投料来源明细：出库记录四元组在库内可能重复 → 带 ID 覆盖行沿用库内原 OutboundRecordId 消歧（与导入同口径）
+        Dictionary<int, long>? existingPbiOutboundIds = null;
+        if (entityKey == "ProductionBatchInventory")
+        {
+            existingPbiOutboundIds = (await _context.ProductionBatchInventories.AsNoTracking()
+                    .Where(p => p.OutboundRecordId != null)
+                    .Select(p => new { p.Id, p.OutboundRecordId })
+                    .ToListAsync())
+                .ToDictionary(p => p.Id, p => p.OutboundRecordId!.Value);
+        }
+
         foreach (var row in rows)
         {
             var errors = new List<string>();
@@ -212,7 +223,16 @@ public class DataImportService : IDataImportService
 
             // 验证复合键FK列（FkRequiresJoin）：与导入共用同一解析逻辑，解析失败记为行错误（避免预览"通过"而导入静默留空）
             // 仅收集复合键FK的解析失败，常规FK已在上面验证过，避免重复报错
-            ResolveForeignKeys(def, row, fkCache, outboundCandidates, BuildPropertyCache(def), out var unresolvedFk);
+            long? preferredOutboundId = null;
+            if (existingPbiOutboundIds != null)
+            {
+                var previewRowKey = GetRowKey(def, row);
+                if (previewRowKey != null && previewRowKey.StartsWith("__ID__:")
+                    && int.TryParse(previewRowKey[7..], out var previewRowId)
+                    && existingPbiOutboundIds.TryGetValue(previewRowId, out var existingOutboundId))
+                    preferredOutboundId = existingOutboundId;
+            }
+            ResolveForeignKeys(def, row, fkCache, outboundCandidates, BuildPropertyCache(def), out var unresolvedFk, preferredOutboundId);
             foreach (var header in unresolvedFk.Where(h => def.Columns.Any(c => c.Header == h && c.FkRequiresJoin)))
             {
                 var fkCol = def.Columns.FirstOrDefault(c => c.Header == header);
@@ -631,6 +651,9 @@ public class DataImportService : IDataImportService
                 // 按「本文件出现的生产批次」整组先删后插 —— 既避免重复上传重复插入，也让这些批次
                 // 原占用的出库记录重新可用（出库记录 → 投料明细 为一对一，见筛选唯一索引）。
                 List<int> pbiTargetBatchIds = new();
+                // 出库记录四元组在库内可能重复（同一入库号同日同支数同重量多次出库）→
+                // 记录被删行的「原ID → OutboundRecordId」，供带旧ID回导行精确沿用原出库记录
+                var priorPbiOutboundIds = new Dictionary<int, long>();
                 if (entityKey == "ProductionBatchInventory")
                 {
                     var batchNoCol = def.Columns.FirstOrDefault(c =>
@@ -654,6 +677,11 @@ public class DataImportService : IDataImportService
                                 _context.ProductionBatchInventories, pbiTargetBatchIds, p => p.ProductionBatchId);
                             if (existing.Count > 0)
                             {
+                                foreach (var old in existing)
+                                {
+                                    if (old.OutboundRecordId.HasValue)
+                                        priorPbiOutboundIds[old.Id] = old.OutboundRecordId.Value;
+                                }
                                 _context.ProductionBatchInventories.RemoveRange(existing);
                                 await _context.SaveChangesAsync();
                                 replacedIds.UnionWith(RemoveFromExistingCache(existingCache, def, existing));
@@ -673,7 +701,7 @@ public class DataImportService : IDataImportService
                     try
                     {
                         var processed = await ImportRowAsync(def, row, fkCache, outboundCandidates, userName, existingCache, pendingCodes, replacedIds, result.Warnings,
-                            affectedProductionBatchNos, sourceWorkOrderChanges, newReturnItems);
+                            affectedProductionBatchNos, sourceWorkOrderChanges, newReturnItems, priorPbiOutboundIds);
                         if (processed)
                             result.SuccessCount++;
                     }
@@ -1689,7 +1717,8 @@ public class DataImportService : IDataImportService
         List<ImportRowError>? warnings = null,
         HashSet<string>? affectedProductionBatchNos = null,
         List<SourceWorkOrderChange>? sourceWorkOrderChanges = null,
-        List<(int SubOrderId, int Sequence, string? SourceWorkOrderNo)>? newReturnItems = null)
+        List<(int SubOrderId, int Sequence, string? SourceWorkOrderNo)>? newReturnItems = null,
+        Dictionary<int, long>? priorPbiOutboundIds = null)
     {
         var entityType = def.Type;
         var dbSet = _context.GetType().GetMethod("Set", Type.EmptyTypes)!
@@ -1705,6 +1734,11 @@ public class DataImportService : IDataImportService
             existingCache.TryGetValue(rowKey, out existingEntity);
         }
 
+        // 投料来源明细：出库记录四元组在库内可能重复 → 带 ID 覆盖/回导行优先沿用库内原 OutboundRecordId
+        long? preferredOutboundId = existingEntity is ProductionBatchInventory existingPbi
+            ? existingPbi.OutboundRecordId
+            : null;
+
         // 带 ID 但库中不存在该记录 → 报错（防止静默变新增导致重复）
         // 例外：该 ID 属于本次"先删后插"清理块删除的旧记录 → 整组替换语义，按新增写入；
         //       整组替换实体的清理块每次导入都会重建行（ID 变更），再次上传旧导出文件时旧 ID 同样按新增写入
@@ -1713,6 +1747,8 @@ public class DataImportService : IDataImportService
             if (!int.TryParse(rowKey[7..], out var existedId)
                 || (!replacedIds.Contains(existedId) && !IsGroupReplacedEntity(entityType)))
                 throw new BusinessException($"ID 为 {rowKey[7..]} 的记录在数据库中不存在，无法覆盖");
+            if (priorPbiOutboundIds != null && priorPbiOutboundIds.TryGetValue(existedId, out var priorOutboundId))
+                preferredOutboundId = priorOutboundId;
             rowKey = null;
         }
 
@@ -1797,7 +1833,7 @@ public class DataImportService : IDataImportService
             }
 
             // 【先校验再应用】解析FK列（纯计算不写实体）：返回待写入属性值 + 未解析列；未解析立即报错，避免覆盖行污染已跟踪实体
-            var fkWrites = ResolveForeignKeys(def, row, fkCache, outboundCandidates, propertyCache, out var unresolvedFk);
+            var fkWrites = ResolveForeignKeys(def, row, fkCache, outboundCandidates, propertyCache, out var unresolvedFk, preferredOutboundId);
             if (unresolvedFk.Count > 0)
             {
                 var fkNames = string.Join("、", unresolvedFk);
@@ -2149,7 +2185,8 @@ public class DataImportService : IDataImportService
         Dictionary<string, Dictionary<string, int>> fkCache,
         Dictionary<string, List<long>> outboundCandidates,
         Dictionary<string, PropertyInfo> propertyCache,
-        out List<string> unresolved)
+        out List<string> unresolved,
+        long? preferredOutboundId = null)
     {
         var writes = new List<(PropertyInfo Prop, object? Value)>();
         unresolved = new List<string>();
@@ -2294,11 +2331,20 @@ public class DataImportService : IDataImportService
                     && decimal.TryParse(weightStr, out var outWeight))
                 {
                     var outboundKey = BuildOutboundCandidateKey(inventoryBatchNo, outboundDate, outQty, outWeight);
-                    if (outboundCandidates.TryGetValue(outboundKey, out var candidateIds)
-                        && candidateIds.Count == 1)
+                    if (outboundCandidates.TryGetValue(outboundKey, out var candidateIds))
                     {
-                        AddFkWrite(writes, propertyCache, colDef.FkTargetProperty, candidateIds[0]);
-                        resolvedOutbound = true;
+                        // 四元组在库内可能重复（同一入库号同日同支数同重量多次出库）：
+                        // 带 ID 覆盖/回导行沿用库内原 OutboundRecordId（须仍在候选集合内），否则仅唯一命中可解析
+                        long? pickedId = candidateIds.Count == 1
+                            ? candidateIds[0]
+                            : (preferredOutboundId.HasValue && candidateIds.Contains(preferredOutboundId.Value)
+                                ? preferredOutboundId.Value
+                                : null);
+                        if (pickedId.HasValue)
+                        {
+                            AddFkWrite(writes, propertyCache, colDef.FkTargetProperty, pickedId.Value);
+                            resolvedOutbound = true;
+                        }
                     }
                 }
 

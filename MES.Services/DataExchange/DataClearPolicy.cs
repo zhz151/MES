@@ -7,6 +7,9 @@ namespace MES.Services.DataExchange;
 /// 档位：档1 员工、区域车间；档2 设备台账及维修/保养/点检；档3 客户/供应商/委外单位档案；
 /// 档4 业务档（订单/工单/物料/仓库/生产执行/质量/对外加工库/计划排程）；
 /// 其它（工位、系统参数、生产参数、产品标准、用户管理日志、无损检验参数配置）统一不可清空。
+/// 不可清空档按性质拆两个命名常量（并集 = 原 NoneKeys 32 个，GetGroup 行为不变）：
+/// IndustryBaseKeys（行业基础，换单位原样保留）+ UnitConfigKeys（单位配置，新单位须逐个核对/覆盖）→
+/// 供基线库打包与 docs/14_新单位开通核对清单.md 遍历，不再单靠口头约定。
 /// </summary>
 public static class DataClearPolicy
 {
@@ -55,17 +58,31 @@ public static class DataClearPolicy
         "WorkOrderPlan", "BatchPlanSchedule", "BatchColdRollPlan", "ColdRollSpecSchedule",
     };
 
-    /// <summary>不可清空档（工位/系统参数/生产参数/产品标准/用户管理日志/无损检验参数配置）</summary>
-    public static readonly string[] NoneKeys =
+    /// <summary>
+    /// 不可清空档 · 行业基础（13 个，换单位原样保留）：8 仓库、操作/登录日志、无损检验参数配置、
+    /// 系统参数表（全局参数/工段骨架/附件保留期/生产模式/枚举/字典/工序卡与打印列定义）。
+    /// </summary>
+    public static readonly string[] IndustryBaseKeys =
     {
-        // 其它（5）
-        "Warehouse", "Workstation", "OperationLog", "LoginLog", "NdtInspectionParamConfig",
-        // 系统参数（12）
+        // 其它（4）
+        "Warehouse", "OperationLog", "LoginLog", "NdtInspectionParamConfig",
+        // 系统参数（9）
         "ConfigParameter", "StandardWorkDay", "AttachmentRetentionConfig", "ProcessDefinition",
         "EnumDisplayDefinition", "DictValueDefinition",
         "ProcessCardColumnDefinition", "ProcessCardStyleDefinition",
-        "CertificatePrintColumnDefinition", "CertificatePrintSetting",
-        "PrintTitleGlobalConfig", "PrintTitleConfig",
+        "CertificatePrintColumnDefinition",
+    };
+
+    /// <summary>
+    /// 不可清空档 · 单位配置（19 个，新单位须逐个核对/覆盖）：工位、打印/证书配置（含公司名/页脚）、
+    /// 生产参数（工段天数/默认天数/工作日历/日产预估/产能均衡/冷轧产能档案/冷轧机台数）、产品标准 8 表。
+    /// </summary>
+    public static readonly string[] UnitConfigKeys =
+    {
+        // 其它（1）
+        "Workstation",
+        // 打印/证书配置（3）
+        "CertificatePrintSetting", "PrintTitleGlobalConfig", "PrintTitleConfig",
         // 生产参数（7）
         "SectionStandardDay", "ProcessCycleDefault", "WorkCalendarDay", "DailyOutputEstimate",
         "SectionParagraphConfig", "ColdRollCapacity", "ColdRollMachineConfig",
@@ -85,7 +102,8 @@ public static class DataClearPolicy
         foreach (var k in EquipmentKeys) map[k] = DataClearGroups.Equipment;
         foreach (var k in PartnerKeys) map[k] = DataClearGroups.Partner;
         foreach (var k in BusinessKeys) map[k] = DataClearGroups.Business;
-        foreach (var k in NoneKeys) map[k] = DataClearGroups.None;
+        foreach (var k in IndustryBaseKeys) map[k] = DataClearGroups.None;
+        foreach (var k in UnitConfigKeys) map[k] = DataClearGroups.None;
         return map;
     }
 

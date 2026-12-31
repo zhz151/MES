@@ -171,6 +171,8 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<AttachmentRetentionConfig> AttachmentRetentionConfigs { get; set; } = null!;
     /// <summary>单位授权配置（2026-12-28，单行：单位管理员账号 + 页面白名单 + 数据工具实体清单）</summary>
     public DbSet<UnitAccessConfig> UnitAccessConfigs { get; set; } = null!;
+    /// <summary>单位信息（2027-01-01，单行：单位名称 + 系统标题，顶栏标题数据源）</summary>
+    public DbSet<SystemProfile> SystemProfiles { get; set; } = null!;
     /// <summary>打印标题全局配置（「系统-打印配置」单行：统一前缀）</summary>
     public DbSet<PrintTitleGlobalConfig> PrintTitleGlobalConfigs { get; set; } = null!;
     /// <summary>打印标题细类覆盖（「系统-打印配置」明细）</summary>
@@ -313,6 +315,7 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
         ConfigureWorkCalendarDay(builder);
         ConfigureAttachmentRetentionConfig(builder);
         ConfigureUnitAccessConfig(builder);
+        ConfigureSystemProfile(builder);
         ConfigurePrintTitleGlobalConfig(builder);
         ConfigurePrintTitleConfig(builder);
         ConfigureProcessDefinition(builder);

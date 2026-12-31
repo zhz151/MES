@@ -337,6 +337,7 @@ public class AppMenuTests
         // 2026-12-20：新增「系统-打印配置」/print-config（统一标题前缀 + 细类标题覆盖）。
         // 2026-12-21：新增「系统-单据编号规则」/numbering-rules（独立配置表 NumberingRuleConfigs）。
         // 2026-12-28：新增「系统-单位授权」/unit-access（仅超级管理员可见；不进单位白名单候选）。
+        // 2027-01-01：新增「系统-单位信息」/unit-profile（单位名称 + 系统标题，顶栏标题数据源）。
         var config = Node("系统参数");
         config.Children.Select(n => (n.Label, n.Href)).Should().Equal(
             ("结构-生产模式", "/process-definitions"),
@@ -347,6 +348,7 @@ public class AppMenuTests
             ("系统-附件保留期", "/attachment-retention"),
             ("系统-打印配置", "/print-config"),
             ("系统-单据编号规则", "/numbering-rules"),
+            ("系统-单位信息", "/unit-profile"),
             ("系统-单位授权", "/unit-access"));
         config.Children.Single(n => n.Href == "/unit-access").Policy.Should().Be(Roles.Admin);
     }

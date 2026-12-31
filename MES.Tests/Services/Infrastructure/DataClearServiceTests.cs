@@ -83,13 +83,16 @@ public class DataClearServiceTests : TestBase
         DataClearPolicy.EquipmentKeys.Should().HaveCount(4);
         DataClearPolicy.PartnerKeys.Should().HaveCount(3);
         DataClearPolicy.BusinessKeys.Should().HaveCount(51);
-        DataClearPolicy.NoneKeys.Should().HaveCount(32);
+        // 不可清空档（原 NoneKeys 32 个）按性质拆二：行业基础 13 + 单位配置 19
+        DataClearPolicy.IndustryBaseKeys.Should().HaveCount(13);
+        DataClearPolicy.UnitConfigKeys.Should().HaveCount(19);
 
         var policyKeys = DataClearPolicy.StaffKeys
             .Concat(DataClearPolicy.EquipmentKeys)
             .Concat(DataClearPolicy.PartnerKeys)
             .Concat(DataClearPolicy.BusinessKeys)
-            .Concat(DataClearPolicy.NoneKeys)
+            .Concat(DataClearPolicy.IndustryBaseKeys)
+            .Concat(DataClearPolicy.UnitConfigKeys)
             .ToList();
         policyKeys.Should().OnlyHaveUniqueItems();
         policyKeys.Should().BeEquivalentTo(DataExchangeRegistry.Registry.Keys);

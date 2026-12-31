@@ -719,39 +719,21 @@ public static class DbInitializer
 
         // ========== 11. Initialize Section Paragraph Config ==========
         // 产能均衡配置：段落由 3 类配置自动生成（冷轧拔=生产模式逐条 / 普通工段=StandardWorkDays / 检验=固定），
-        // 服务层 GetSettingsAsync 每次同步期望段落集。此处仅空表时种子预置带初始参数的段落（无参数段落由同步补齐）。
-        if (!context.SectionParagraphConfigs.Any())
-        {
-            var paragraphs = new List<SectionParagraphConfig>
-            {
-                // 冷轧拔：ParagraphKey=生产模式 Key、ParagraphName=生产模式中文名；
-                // SubstituteByMode 表达「本模式活可由上一位模式承担」（仅 50→60、20→30 两条有向边）
-                new() { CategoryType = ParagraphCategoryTypes.Cold,    ParagraphKey = ProcessKeys.ColdRoll60,        ParagraphName = ProcessNames.ColdRoll60,        DisplayOrder = 1, DailyFlowTarget = 7m,    LowerLimitDays = 3m, UpperLimitDays = 6m },
-                new() { CategoryType = ParagraphCategoryTypes.Cold,    ParagraphKey = ProcessKeys.ColdRoll50,        ParagraphName = ProcessNames.ColdRoll50,        DisplayOrder = 2, DailyFlowTarget = 6m,    LowerLimitDays = 3m, UpperLimitDays = 6m, SubstituteByMode = ProcessKeys.ColdRoll60 },
-                new() { CategoryType = ParagraphCategoryTypes.Cold,    ParagraphKey = ProcessKeys.ColdRoll30,        ParagraphName = ProcessNames.ColdRoll30,        DisplayOrder = 3, DailyFlowTarget = 6m,    LowerLimitDays = 3m, UpperLimitDays = 6m },
-                new() { CategoryType = ParagraphCategoryTypes.Cold,    ParagraphKey = ProcessKeys.ColdRoll20,        ParagraphName = ProcessNames.ColdRoll20,        DisplayOrder = 4, DailyFlowTarget = 6m,    LowerLimitDays = 3m, UpperLimitDays = 6m, SubstituteByMode = ProcessKeys.ColdRoll30 },
-                new() { CategoryType = ParagraphCategoryTypes.Cold,    ParagraphKey = ProcessKeys.ThreeRollColdRoll, ParagraphName = ProcessNames.ThreeRollColdRoll, DisplayOrder = 5, DailyFlowTarget = 0.5m },
-                new() { CategoryType = ParagraphCategoryTypes.Cold,    ParagraphKey = ProcessKeys.ColdDraw,          ParagraphName = ProcessNames.ColdDraw,          DisplayOrder = 6, DailyFlowTarget = 1.5m },
-                // 普通工段：ParagraphKey=SectionKey、ParagraphName=工段中文名（断切对应旧"切割"语义）
-                new() { CategoryType = ParagraphCategoryTypes.Section, ParagraphKey = nameof(SectionDefs.Solution),        ParagraphName = SectionDefs.Solution,        DisplayOrder = 7,  DailyFlowTarget = 25m, LowerLimitDays = 0.5m, UpperLimitDays = 2m },
-                new() { CategoryType = ParagraphCategoryTypes.Section, ParagraphKey = nameof(SectionDefs.Straighten),      ParagraphName = SectionDefs.Straighten,      DisplayOrder = 8,  DailyFlowTarget = 35m, LowerLimitDays = 0.5m, UpperLimitDays = 2m },
-                new() { CategoryType = ParagraphCategoryTypes.Section, ParagraphKey = nameof(SectionDefs.CutToLength),            ParagraphName = SectionDefs.CutToLength,            DisplayOrder = 9,  DailyFlowTarget = 50m, LowerLimitDays = 0.5m, UpperLimitDays = 2m },
-                new() { CategoryType = ParagraphCategoryTypes.Section, ParagraphKey = nameof(SectionDefs.Degrease),       ParagraphName = SectionDefs.Degrease,       DisplayOrder = 10, DailyFlowTarget = 30m, LowerLimitDays = 0.5m, UpperLimitDays = 2m },
-                new() { CategoryType = ParagraphCategoryTypes.Section, ParagraphKey = nameof(SectionDefs.Pickle),         ParagraphName = SectionDefs.Pickle,         DisplayOrder = 11, DailyFlowTarget = 40m, LowerLimitDays = 0.5m, UpperLimitDays = 2m },
-            };
-
-            context.SectionParagraphConfigs.AddRange(paragraphs);
-            await context.SaveChangesAsync();
-        }
+        // 服务层 SectionParagraphConfigService.GetSettingsAsync 每次同步期望段落集（缺失补齐、参数默认空）。
+        // 2027-01-01 种子审计：原带初始参数（日产目标/上下限/替代关系）的 11 行种子已删除 ——
+        // 真库实际全部为 NULL（由实施在页面配置），种子不再预置带值行，与真库一致。
 
         // ========== 13. Initialize Daily Output Estimates ==========
+        // 2027-01-01 种子审计：按真库现值对齐（7 档；原 5 行种子与真库不一致）
         if (!context.DailyOutputEstimates.Any())
         {
             var estimates = new List<DailyOutputEstimate>
             {
-                new() { MinOuterDiameter = 38, DailyOutputTons = 3.5m, Remark = "外径>=38mm" },
-                new() { MinOuterDiameter = 18, DailyOutputTons = 3.0m, Remark = "外径>=18mm" },
-                new() { MinOuterDiameter = 14, DailyOutputTons = 1.0m, Remark = "外径>=14mm" },
+                new() { MinOuterDiameter = 50, DailyOutputTons = 3.0m, Remark = "外径>=50mm" },
+                new() { MinOuterDiameter = 38, DailyOutputTons = 3.0m, Remark = "外径>=38mm" },
+                new() { MinOuterDiameter = 25, DailyOutputTons = 2.5m, Remark = "外径>=25mm" },
+                new() { MinOuterDiameter = 18, DailyOutputTons = 1.5m, Remark = "外径>=18mm" },
+                new() { MinOuterDiameter = 14, DailyOutputTons = 0.8m, Remark = "外径>=14mm" },
                 new() { MinOuterDiameter = 12, DailyOutputTons = 0.5m, Remark = "外径>=12mm" },
                 new() { MinOuterDiameter = 6,  DailyOutputTons = 0.1m, Remark = "外径>=6mm" },
             };

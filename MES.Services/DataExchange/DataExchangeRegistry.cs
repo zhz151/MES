@@ -978,7 +978,8 @@ public static class DataExchangeRegistry
         ["LoginLog"] = new EntityDef("用户管理-登录日志", "用户管理-登录日志", typeof(MES.Data.Entities.Auth.LoginLog), 8, null, new List<ColumnDef>
         {
             new("时间", "CreatedTime", typeof(DateTimeOffset)),
-            new("登录用户名", "UserName"),
+            // 登录时用户名/邮箱未填的失败日志 UserName 为空串（库内合法）→ 非必填
+            new("登录用户名", "UserName", typeof(string), isRequired: false),
             new("姓名", "FullName", typeof(string), isRequired: false),
             new("用户ID", "UserId", typeof(string), isRequired: false),
             new("是否成功", "Success", typeof(bool)),

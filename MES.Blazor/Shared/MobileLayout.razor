@@ -16,7 +16,7 @@
 <MudLayout>
     <MudAppBar Elevation="1" Style="background-color: #1a1a2e; color: #fff;">
         <MudText Typo="Typo.subtitle1" Style="flex: 1; margin-left: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #fff;">
-            MES
+            @SystemProfileDisplay.HeaderText
         </MudText>
         <AuthorizeView>
             <Authorized>
@@ -146,6 +146,7 @@
     {
         AuthProvider.AuthenticationStateChanged += OnAuthenticationStateChanged;
         Navigation.LocationChanged += OnLocationChanged;
+        SystemProfileDisplay.Changed += OnSystemProfileChanged;
         await AuthProvider.GetAuthenticationStateAsync();
 
         // 显示映射预加载：与桌面 MainLayout 共用 DisplayMapPreloader（内部自带「未登录不预加载」守卫）。
@@ -167,10 +168,16 @@
         });
     }
 
+    private void OnSystemProfileChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
     public void Dispose()
     {
         AuthProvider.AuthenticationStateChanged -= OnAuthenticationStateChanged;
         Navigation.LocationChanged -= OnLocationChanged;
+        SystemProfileDisplay.Changed -= OnSystemProfileChanged;
     }
 
     private void GoLogin() => Navigation.NavigateTo("/login");
