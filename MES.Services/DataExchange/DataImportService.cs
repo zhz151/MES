@@ -356,7 +356,9 @@ public class DataImportService : IDataImportService
                 // 2. 逐行累积到DbContext（不逐行保存）
                 // 跟踪批次内已分配的系统编码，避免重复
                 var pendingCodes = def.Columns
-                    .Where(c => c.IsSystem && c.Property != null && DataExchangeRegistry.CodeRuleKeyMap.ContainsKey(c.Property))
+                    .Where(c => c.IsSystem && c.Property != null
+                        && (DataExchangeRegistry.EntityScopedCodeRuleMap.ContainsKey($"{entityKey}.{c.Property}")
+                            || DataExchangeRegistry.CodeRuleKeyMap.ContainsKey(c.Property)))
                     .ToDictionary(c => c.Property!, _ => new HashSet<string>());
 
                 // "先删后插"类型实体（生产模式/订单项次/技术要求/委外子项）在下方清理块中删除旧记录。
@@ -700,7 +702,7 @@ public class DataImportService : IDataImportService
                 {
                     try
                     {
-                        var processed = await ImportRowAsync(def, row, fkCache, outboundCandidates, userName, existingCache, pendingCodes, replacedIds, result.Warnings,
+                        var processed = await ImportRowAsync(entityKey, def, row, fkCache, outboundCandidates, userName, existingCache, pendingCodes, replacedIds, result.Warnings,
                             affectedProductionBatchNos, sourceWorkOrderChanges, newReturnItems, priorPbiOutboundIds);
                         if (processed)
                             result.SuccessCount++;
@@ -1154,23 +1156,46 @@ public class DataImportService : IDataImportService
             cache["ProcessGroupSeqBySection"] = pgSeqBySectionLk;
         }
 
-        // 特殊处理：SectionOutsource FK 解析（需要 ProductionBatchNo + SectionName + OutsourceVendor）
+        // 特殊处理：SectionOutsource FK 解析
+        // 2027-01-01 复合键消歧：生产批号|起始组内序号|起始工段|截止组内序号|截止工段|委外单位
+        // （与 DB 唯一索引 UK_SectionOutsource_Range_Vendor 同口径；同批次可有多条同工段区间/同委外单位、
+        //  但生产模式（组内序号）不同的委外记录）
         if (def.Columns.Any(c => c.FkEntityKey == "SectionOutsource"))
         {
             var sectionOutsources = await _context.Set<SectionOutsource>()
                 .Include(so => so.ProductionBatch)
                 .ToListAsync();
+            var pgSeqById = (await _context.Set<ProcessGroup>()
+                    .AsNoTracking()
+                    .Select(pg => new { pg.Id, pg.SequenceNumber })
+                    .ToListAsync())
+                .ToDictionary(x => x.Id, x => x.SequenceNumber);
 
             var soLookup = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            // 旧模板（无「组内序号」列）回退用 4 段键：仅唯一命中可用，多命中视为歧义（不落缓存 → 行错误）
+            var soLegacyLookup = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var legacyAmbiguous = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var so in sectionOutsources)
             {
-                // 多工段：起止工段共同定位（同一单位可承接同批次内多个不同区间）
-                var key = $"{so.ProductionBatch.ProductionBatchNo}|{so.SectionName}|{so.EndSectionName}|{so.OutsourceVendor}";
+                var startSeq = pgSeqById.TryGetValue(so.ProcessGroupId, out var ss) ? ss.ToString() : "";
+                var endSeq = pgSeqById.TryGetValue(so.EndProcessGroupId, out var es) ? es.ToString() : startSeq;
+                var key = $"{so.ProductionBatch.ProductionBatchNo}|{startSeq}|{so.SectionName}|{endSeq}|{so.EndSectionName}|{so.OutsourceVendor}";
                 if (!soLookup.ContainsKey(key))
                     soLookup[key] = so.Id;
+                else
+                    soLookup.Remove(key); // 同键多行视为歧义，不静默取一条
+
+                var legacyKey = $"{so.ProductionBatch.ProductionBatchNo}|{so.SectionName}|{so.EndSectionName}|{so.OutsourceVendor}";
+                if (legacyAmbiguous.Contains(legacyKey)) continue;
+                if (!soLegacyLookup.TryAdd(legacyKey, so.Id))
+                {
+                    soLegacyLookup.Remove(legacyKey);
+                    legacyAmbiguous.Add(legacyKey);
+                }
             }
 
             cache["SectionOutsource"] = soLookup;
+            cache["SectionOutsourceLegacy"] = soLegacyLookup;
         }
 
         return cache;
@@ -1708,7 +1733,7 @@ public class DataImportService : IDataImportService
         || entityType == typeof(SubcontractReturnItem)
         || entityType == typeof(ProductionBatchInventory);
 
-    private async Task<bool> ImportRowAsync(EntityDef def, ImportRowData row,
+    private async Task<bool> ImportRowAsync(string entityKey, EntityDef def, ImportRowData row,
         Dictionary<string, Dictionary<string, int>> fkCache,
         Dictionary<string, List<long>> outboundCandidates, string? userName,
         Dictionary<string, object> existingCache,
@@ -1776,6 +1801,29 @@ public class DataImportService : IDataImportService
                 affectedProductionBatchNos.Add(no);
         }
 
+        // 库存类实体覆盖前快照（系统列「当前剩余」重算基准：剩余 = 新入库量 − 已出库差额；须在列写入前捕获）
+        int oldInvInitialQty = 0, oldInvRemainingQty = 0;
+        decimal oldInvInitialWeight = 0m, oldInvRemainingWeight = 0m;
+        decimal? oldInvMeters = null, oldInvRemainingMeters = null;
+        if (existingEntity is MES.Data.Entities.Warehouse.InventoryBatch oldInvBatch)
+        {
+            oldInvInitialQty = oldInvBatch.InitialQuantity;
+            oldInvRemainingQty = oldInvBatch.RemainingQuantity;
+            oldInvInitialWeight = oldInvBatch.InitialWeight;
+            oldInvRemainingWeight = oldInvBatch.RemainingWeight;
+            oldInvMeters = oldInvBatch.Meters;
+            oldInvRemainingMeters = oldInvBatch.RemainingMeters;
+        }
+        int oldEntrustedInitialQty = 0, oldEntrustedRemainingQty = 0;
+        decimal oldEntrustedInitialWeight = 0m, oldEntrustedRemainingWeight = 0m;
+        if (existingEntity is EntrustedInventoryBatch oldEntrustedBatch)
+        {
+            oldEntrustedInitialQty = oldEntrustedBatch.InitialQuantity;
+            oldEntrustedRemainingQty = oldEntrustedBatch.RemainingQuantity;
+            oldEntrustedInitialWeight = oldEntrustedBatch.InitialWeight;
+            oldEntrustedRemainingWeight = oldEntrustedBatch.RemainingWeight;
+        }
+
         try
         {
             object entity;
@@ -1787,28 +1835,31 @@ public class DataImportService : IDataImportService
             {
                 entity = Activator.CreateInstance(entityType)!;
 
-                // 自动生成系统编码（如 SupplierCode → SU0001）
-                foreach (var sysCol in def.Columns.Where(c => c.IsSystem && c.Property != null && DataExchangeRegistry.CodeRuleKeyMap.ContainsKey(c.Property)))
+                // 自动生成系统编码（实体作用域规则优先：PurchaseOrder.OrderNo → CGyyMMdd-001 等；
+                // 属性名规则兜底：SupplierCode → SU0001 / CustomerCode → KH0001）
+                foreach (var sysCol in def.Columns.Where(c => c.IsSystem && c.Property != null))
                 {
-                    if (sysCol.Property != null && propertyCache.TryGetValue(sysCol.Property, out var codeProp) && codeProp.CanWrite)
+                    var codeRuleKey = ResolveCodeRuleKey(entityKey, sysCol.Property!);
+                    if (codeRuleKey == null) continue;
+                    if (propertyCache.TryGetValue(sysCol.Property!, out var codeProp) && codeProp.CanWrite)
                     {
-                        var rule = await NumberingHelper.ResolveRuleAsync(_numberingRuleService, DataExchangeRegistry.CodeRuleKeyMap[sysCol.Property]);
+                        var rule = await NumberingHelper.ResolveRuleAsync(_numberingRuleService, codeRuleKey);
                         var prefix = rule.BuildPrefix(DateTime.Now);
                         var seqDigits = rule.SeqDigits;
 
                         // 查询数据库中所有已有编码
                         var dbCodes = await ((IQueryable)dbSet).Cast<BaseEntity>()
-                            .Select(e => EF.Property<string>(e, sysCol.Property))
+                            .Select(e => EF.Property<string>(e, sysCol.Property!))
                             .ToListAsync();
 
                         // 合并批次内已分配的编码
-                        var allCodes = dbCodes.Concat(pendingCodes[sysCol.Property]).ToList();
+                        var allCodes = dbCodes.Concat(pendingCodes[sysCol.Property!]).ToList();
 
                         // 计算下一个可用编码（仅匹配「前缀 + digits 位纯数字」，非数字/异位编码安全跳过）
                         var max = DocumentNumberHelper.ComputeMaxSequence(allCodes, prefix, seqDigits);
                         var newCode = DocumentNumberHelper.FormatSequence(prefix, max + 1, seqDigits);
 
-                        pendingCodes[sysCol.Property].Add(newCode);
+                        pendingCodes[sysCol.Property!].Add(newCode);
                         codeProp.SetValue(entity, newCode);
                     }
                 }
@@ -2061,6 +2112,23 @@ public class DataImportService : IDataImportService
                     workOrder.WallThicknessNegative, workOrder.WallThicknessPositive);
             }
 
+            // 派生字段回填：来料炉号登记「关联工厂牌号 / PREN 腐蚀当量」为系统计算列（导出/模板已剔除），
+            // 按与 FurnaceRegistrationService 同一口径重算覆盖
+            if (entity is FurnaceRegistration furnaceRegistration)
+            {
+                var gradeKey = (furnaceRegistration.RegisteredGrade ?? string.Empty).Trim();
+                var plantGradeMap = await GetGradeMapAsync();
+                var plantGrade = plantGradeMap.TryGetValue(gradeKey, out var gradeMapping)
+                    ? gradeMapping.PlantGrade
+                    : null;
+                furnaceRegistration.RelatedPlantGrade = string.IsNullOrWhiteSpace(plantGrade) ? null : plantGrade;
+                furnaceRegistration.PREN = furnaceRegistration.Chromium.HasValue
+                    ? furnaceRegistration.Chromium.Value
+                      + 3.3m * (furnaceRegistration.Molybdenum ?? 0m)
+                      + 16m * (furnaceRegistration.Nitrogen ?? 0m)
+                    : null;
+            }
+
             // 派生字段回填：检验记录「定尺 = 否」时定尺长度一律落空
             // （数据工具直写 DbContext，绕过了 QualityInspectionRecordService 写入侧的
             //  `FixedLength = IsFixedLength ? … : null` 归一，此处补齐同一口径；
@@ -2077,6 +2145,163 @@ public class DataImportService : IDataImportService
             if (entity is SectionOutsource sectionOutsource)
             {
                 await ApplySectionOutsourceRangeFieldsAsync(sectionOutsource, row.RowNumber);
+
+                // 状态：新增按是否厂内派生（厂内=虚拟已完成 / 外协=待回收）；覆盖保留库内状态（系统流转不随导入改）
+                if (!isOverwrite)
+                    sectionOutsource.Status = sectionOutsource.IsInternal
+                        ? MES.Core.Enums.SectionOutsourceStatus.Virtual
+                        : MES.Core.Enums.SectionOutsourceStatus.PendingRecovery;
+
+                // 总金额：厂内无价置空；外协「空则补」按单价 × 发出量计算（同 SectionOutsourceService）
+                if (sectionOutsource.IsInternal)
+                {
+                    sectionOutsource.TotalAmount = null;
+                }
+                else
+                {
+                    sectionOutsource.TotalAmount ??= MaterialPricingDefaults.ComputeTotal(
+                        sectionOutsource.PricingUnit ?? MaterialPricingDefaults.DefaultPricingUnit,
+                        sectionOutsource.UnitPrice, sectionOutsource.SendWeight,
+                        sectionOutsource.SendQuantity, null);
+                }
+            }
+
+            // 系统列回填（数据工具直写 DbContext，绕过各 Service 的派生/发号/默认值路径，此处补齐同一口径）
+            if (entity is PurchaseOrder purchaseOrderForAmount)
+            {
+                // 总金额 = 单价 × 计价取量（PerKg→重量、PerPiece→支数、PerMeter→米数；无单价为 null）
+                purchaseOrderForAmount.TotalAmount = MaterialPricingDefaults.ComputeTotal(
+                    purchaseOrderForAmount.PricingUnit ?? MaterialPricingDefaults.DefaultPricingUnit,
+                    purchaseOrderForAmount.UnitPrice, purchaseOrderForAmount.Weight,
+                    purchaseOrderForAmount.Quantity, null);
+            }
+
+            if (entity is SubcontractReturnItem returnItemForAmount)
+            {
+                returnItemForAmount.ProcessTotalAmount ??= MaterialPricingDefaults.ComputeTotal(
+                    returnItemForAmount.PricingUnit ?? MaterialPricingDefaults.DefaultPricingUnit,
+                    returnItemForAmount.ProcessUnitPrice, returnItemForAmount.RequiredWeight,
+                    returnItemForAmount.RequiredQuantity, null);
+            }
+
+            if (entity is ProductionRecord productionRecordForSource)
+            {
+                // 数据来源归一：空按手工登记、其余去空格转大写；完工来源空白且已完工（有完工日期）时兜底手工登记
+                productionRecordForSource.DataSource = DataSourceKeys.Normalize(productionRecordForSource.DataSource);
+                if (!string.IsNullOrWhiteSpace(productionRecordForSource.CompletedDataSource))
+                    productionRecordForSource.CompletedDataSource = DataSourceKeys.Normalize(productionRecordForSource.CompletedDataSource);
+                else if (productionRecordForSource.CompletedDate != null)
+                    productionRecordForSource.CompletedDataSource = DataSourceKeys.Manual;
+            }
+
+            if (entity is Certificate certificateForProductName && string.IsNullOrWhiteSpace(certificateForProductName.ProductName))
+            {
+                certificateForProductName.ProductName = await ResolveCertificateProductNameAsync(certificateForProductName.ProductStandard);
+            }
+
+            if (entity is OutsourceVendorProfile vendorProfileForFullName && string.IsNullOrWhiteSpace(vendorProfileForFullName.VendorFullName))
+            {
+                vendorProfileForFullName.VendorFullName = BuildOutsourceVendorFullName(
+                    vendorProfileForFullName.VendorName, vendorProfileForFullName.IsWorkshop);
+            }
+
+            if (entity is Ncr ncrForSnapshot
+                && (string.IsNullOrWhiteSpace(ncrForSnapshot.WorkOrderNo)
+                    || string.IsNullOrWhiteSpace(ncrForSnapshot.PlantGrade)
+                    || string.IsNullOrWhiteSpace(ncrForSnapshot.Specification))
+                && !string.IsNullOrWhiteSpace(ncrForSnapshot.ProductionBatchNo))
+            {
+                // 建单快照「空则补」：按生产批号取批次上的工单号/工厂牌号/规格
+                var batchSnapshot = await _context.ProductionBatches.AsNoTracking()
+                    .Where(b => b.ProductionBatchNo == ncrForSnapshot.ProductionBatchNo)
+                    .Select(b => new { b.WorkOrderNo, b.PlantGrade, b.Specification })
+                    .FirstOrDefaultAsync();
+                if (batchSnapshot != null)
+                {
+                    if (string.IsNullOrWhiteSpace(ncrForSnapshot.WorkOrderNo))
+                        ncrForSnapshot.WorkOrderNo = batchSnapshot.WorkOrderNo;
+                    if (string.IsNullOrWhiteSpace(ncrForSnapshot.PlantGrade))
+                        ncrForSnapshot.PlantGrade = batchSnapshot.PlantGrade;
+                    if (string.IsNullOrWhiteSpace(ncrForSnapshot.Specification))
+                        ncrForSnapshot.Specification = batchSnapshot.Specification;
+                }
+            }
+
+            // 库存记录「当前剩余支数/重量/米数」：新增 = 入库量；覆盖 = 按旧「入库量 − 剩余量」的已出库差额重算
+            // （同 InventoryBatchWriteService 更新口径，新入库量不足以覆盖已出库量时报错阻断）
+            if (entity is MES.Data.Entities.Warehouse.InventoryBatch inventoryBatchForRemaining)
+            {
+                if (!isOverwrite)
+                {
+                    inventoryBatchForRemaining.RemainingQuantity = inventoryBatchForRemaining.InitialQuantity;
+                    inventoryBatchForRemaining.RemainingWeight = inventoryBatchForRemaining.InitialWeight;
+                    inventoryBatchForRemaining.RemainingMeters = inventoryBatchForRemaining.Meters;
+                }
+                else
+                {
+                    var outboundQty = oldInvInitialQty - oldInvRemainingQty;
+                    var newRemainingQty = inventoryBatchForRemaining.InitialQuantity - outboundQty;
+                    if (newRemainingQty < 0)
+                        throw new BusinessException(
+                            $"第 {row.RowNumber} 行：批次{inventoryBatchForRemaining.InventoryBatchNo}已出库{outboundQty}支，新入库量{inventoryBatchForRemaining.InitialQuantity}支不足覆盖（差额{Math.Abs(newRemainingQty)}支），请先更正出库后再更改入库");
+                    inventoryBatchForRemaining.RemainingQuantity = newRemainingQty;
+
+                    var outboundWeight = oldInvInitialWeight - oldInvRemainingWeight;
+                    var newRemainingWeight = inventoryBatchForRemaining.InitialWeight - outboundWeight;
+                    if (newRemainingWeight < 0)
+                        throw new BusinessException(
+                            $"第 {row.RowNumber} 行：批次{inventoryBatchForRemaining.InventoryBatchNo}已出库{outboundWeight:G29}kg，新入库量{inventoryBatchForRemaining.InitialWeight:G29}kg不足覆盖（差额{Math.Abs(newRemainingWeight):G29}kg），请先更正出库后再更改入库");
+                    inventoryBatchForRemaining.RemainingWeight = newRemainingWeight;
+
+                    if (inventoryBatchForRemaining.Meters.HasValue)
+                    {
+                        var outboundMeters = (oldInvMeters ?? 0m) - (oldInvRemainingMeters ?? 0m);
+                        var newRemainingMeters = inventoryBatchForRemaining.Meters.Value - outboundMeters;
+                        if (newRemainingMeters < 0)
+                            throw new BusinessException(
+                                $"第 {row.RowNumber} 行：批次{inventoryBatchForRemaining.InventoryBatchNo}已出库{outboundMeters:G29}m，新米数{inventoryBatchForRemaining.Meters.Value:G29}m不足覆盖（差额{Math.Abs(newRemainingMeters):G29}m），请先更正出库后再更改入库");
+                        inventoryBatchForRemaining.RemainingMeters = newRemainingMeters;
+                    }
+                    else
+                    {
+                        inventoryBatchForRemaining.RemainingMeters = null;
+                    }
+                }
+            }
+
+            // 对外加工库台账「剩余支数/重量」：新增 = 入库量；覆盖 = 按旧「入库量 − 剩余量」的已领用/已出库差额重算
+            // （同 EntrustedInventoryService 更新口径）
+            if (entity is EntrustedInventoryBatch entrustedBatchForRemaining)
+            {
+                if (!isOverwrite)
+                {
+                    entrustedBatchForRemaining.RemainingQuantity = entrustedBatchForRemaining.InitialQuantity;
+                    entrustedBatchForRemaining.RemainingWeight = entrustedBatchForRemaining.InitialWeight;
+                }
+                else
+                {
+                    var consumedQty = oldEntrustedInitialQty - oldEntrustedRemainingQty;
+                    var consumedWeight = oldEntrustedInitialWeight - oldEntrustedRemainingWeight;
+                    if (consumedQty < 0) consumedQty = 0;
+                    if (consumedWeight < 0m) consumedWeight = 0m;
+                    if (entrustedBatchForRemaining.InitialQuantity < consumedQty)
+                        throw new BusinessException(
+                            $"第 {row.RowNumber} 行：入库支数不能小于已出库支数（{consumedQty}）");
+                    if (entrustedBatchForRemaining.InitialWeight < consumedWeight)
+                        throw new BusinessException(
+                            $"第 {row.RowNumber} 行：入库重量不能小于已出库重量（{consumedWeight:G29} kg）");
+                    entrustedBatchForRemaining.RemainingQuantity = entrustedBatchForRemaining.InitialQuantity - consumedQty;
+                    entrustedBatchForRemaining.RemainingWeight = entrustedBatchForRemaining.InitialWeight - consumedWeight;
+                }
+            }
+
+            // 生产批次导入/覆盖：跟踪派生列（CurrentExecDate 等 9 列 + 状态）不参与导入，
+            // 登记批号供提交后 BatchUpdateBatchTrackingAsync 统一重算
+            if (entity is ProductionBatch productionBatchForTracking
+                && affectedProductionBatchNos != null
+                && !string.IsNullOrWhiteSpace(productionBatchForTracking.ProductionBatchNo))
+            {
+                affectedProductionBatchNos.Add(productionBatchForTracking.ProductionBatchNo);
             }
 
             // 添加新实体到DbContext
@@ -2175,6 +2400,57 @@ public class DataImportService : IDataImportService
         so.EndProcessName = string.IsNullOrEmpty(endPgDisplay) ? endProcessDisplay : endPgDisplay;
         so.EndSectionName = endSectionKey;
         so.EndSequenceNumber = endSeq!.Value;
+    }
+
+    /// <summary>
+    /// 解析系统编码字段的编号规则键：实体作用域映射优先（"{实体Key}.{属性名}"，如 PurchaseOrder.OrderNo），
+    /// 属性名映射兜底（如 SupplierCode / CustomerCode）。
+    /// </summary>
+    private static string? ResolveCodeRuleKey(string entityKey, string property)
+        => DataExchangeRegistry.EntityScopedCodeRuleMap.TryGetValue($"{entityKey}.{property}", out var ruleKey)
+            ? ruleKey
+            : DataExchangeRegistry.CodeRuleKeyMap.TryGetValue(property, out var fallback) ? fallback : null;
+
+    /// <summary>
+    /// 质量证明书「产品名称」：按产品标准号匹配标准号档案取标准名称（与 CertificateService.ResolveProductNameAsync 同口径）：
+    /// ① 精确匹配；② 去尾部「-年份」再试；③ 去所有空白后比较。
+    /// </summary>
+    private async Task<string?> ResolveCertificateProductNameAsync(string? productStandard)
+    {
+        if (string.IsNullOrWhiteSpace(productStandard)) return null;
+
+        var ps = productStandard;
+        var stdReg = await _context.StandardRegisters
+            .AsNoTracking()
+            .FirstOrDefaultAsync(s => s.StandardNo == ps);
+        if (stdReg == null)
+        {
+            var withoutYear = System.Text.RegularExpressions.Regex.Replace(ps, @"-\d{4}$", "");
+            if (withoutYear != ps)
+                stdReg = await _context.StandardRegisters
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(s => s.StandardNo == withoutYear);
+        }
+        if (stdReg == null)
+        {
+            var noSpace = ps.Replace(" ", "").Replace("\t", "");
+            stdReg = await _context.StandardRegisters
+                .AsNoTracking()
+                .FirstOrDefaultAsync(s => s.StandardNo!.Replace(" ", "").Replace("\t", "") == noSpace);
+        }
+        return stdReg?.StandardName;
+    }
+
+    /// <summary>
+    /// 委外单位全称生成（与 OutsourceVendorProfileService.BuildFullName 同口径）：
+    /// 本厂车间 → 「本厂-简称」；外协 → 简称以「无锡」开头补「有限公司」，否则「无锡+简称+有限公司」。
+    /// </summary>
+    private static string? BuildOutsourceVendorFullName(string? vendorName, bool isWorkshop)
+    {
+        if (string.IsNullOrWhiteSpace(vendorName)) return null;
+        var name = vendorName.Trim();
+        if (isWorkshop) return $"本厂-{name}";
+        return name.StartsWith("无锡", StringComparison.Ordinal) ? $"{name}有限公司" : $"无锡{name}有限公司";
     }
 
     /// <summary>
@@ -2291,8 +2567,10 @@ public class DataImportService : IDataImportService
                 continue;
             }
 
-            // 特殊处理：SectionOutsource 复合键（生产批号|起始工段|截止工段|委外单位）
+            // 特殊处理：SectionOutsource 复合键
             // 2026-11-20 多工段：起止工段共同定位；旧模板只有「工段名称」时按单工段处理（截止 = 起始）
+            // 2027-01-01 复合键消歧：补「组内序号/截止组内序号」（与 DB 唯一索引同口径，区分同批次同区间同单位的不同生产模式）；
+            // 旧模板无这两列时回退 4 段键，但仅唯一命中可解析（多命中转行错误，不再静默错挂）
             if (colDef.FkRequiresJoin && colDef.FkEntityKey == "SectionOutsource")
             {
                 var batchNo = row.Values.GetValueOrDefault("生产批号", "");
@@ -2303,11 +2581,30 @@ public class DataImportService : IDataImportService
                 if (string.IsNullOrWhiteSpace(endSection))
                     endSection = startSection;
                 var vendor = row.Values.GetValueOrDefault("委外单位", "");
-                var compositeKey = $"{batchNo}|{startSection}|{endSection}|{vendor}";
+                var startSeqRaw = row.Values.GetValueOrDefault("组内序号")?.Trim() ?? "";
+                var endSeqRaw = row.Values.GetValueOrDefault("截止组内序号")?.Trim() ?? "";
 
-                if (fkCache.TryGetValue("SectionOutsource", out var soCache) && soCache.TryGetValue(compositeKey, out var soId))
+                int? resolvedSoId = null;
+                if (startSeqRaw.Length > 0 || endSeqRaw.Length > 0)
                 {
-                    AddFkWrite(writes, propertyCache, colDef.FkTargetProperty, soId);
+                    if (int.TryParse(startSeqRaw, out var startSeqNum)) startSeqRaw = startSeqNum.ToString();
+                    if (int.TryParse(endSeqRaw, out var endSeqNum)) endSeqRaw = endSeqNum.ToString();
+                    if (startSeqRaw.Length == 0) startSeqRaw = endSeqRaw;
+                    if (endSeqRaw.Length == 0) endSeqRaw = startSeqRaw;
+                    var compositeKey = $"{batchNo}|{startSeqRaw}|{startSection}|{endSeqRaw}|{endSection}|{vendor}";
+                    if (fkCache.TryGetValue("SectionOutsource", out var soCache)
+                        && soCache.TryGetValue(compositeKey, out var soId))
+                        resolvedSoId = soId;
+                }
+                else if (fkCache.TryGetValue("SectionOutsourceLegacy", out var soLegacyCache)
+                    && soLegacyCache.TryGetValue($"{batchNo}|{startSection}|{endSection}|{vendor}", out var legacyId))
+                {
+                    resolvedSoId = legacyId;
+                }
+
+                if (resolvedSoId.HasValue)
+                {
+                    AddFkWrite(writes, propertyCache, colDef.FkTargetProperty, resolvedSoId.Value);
                 }
                 else
                 {

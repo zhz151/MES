@@ -30,6 +30,7 @@ namespace MES.Tests.Services;
 /// <summary>
 /// 工单执行状况服务测试：分页查询、关键字搜索、排序、全量刷新
 /// </summary>
+[Collection(MaterialPlanToleranceCollection.Name)]
 public class WorkOrderExecutionServiceTests : TestBase
 {
     private WorkOrderExecutionService CreateService(AppDbContext ctx)

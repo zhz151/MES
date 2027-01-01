@@ -358,7 +358,7 @@ public class DataExportService : IDataExportService
     private static readonly Dictionary<string, string[]> CompositeFkSampleHeaders = new(StringComparer.Ordinal)
     {
         ["ProcessGroup"] = new[] { "生产批号", "组内序号", "生产模式名称", "起始生产模式名称", "制造规格", "工段名称", "起始工段" },
-        ["SectionOutsource"] = new[] { "生产批号", "起始工段", "截止工段", "委外单位" },
+        ["SectionOutsource"] = new[] { "生产批号", "组内序号", "起始工段", "截止组内序号", "截止工段", "委外单位" },
         ["OutboundRecord"] = new[] { "生产批号", "源生产批号", "入库号", "出库日期", "投料类型", "领料支数", "领料重量(kg)" },
         ["OrderItem"] = new[] { "订单号", "项次号" },
     };
@@ -494,18 +494,25 @@ public class DataExportService : IDataExportService
             cache["ProcessGroup"] = pgReverseLookup;
         }
 
-        // 特殊处理：SectionOutsource 反向缓存（用于导出时解析 SectionOutsourceId → ProductionBatchNo,SectionName,Vendor）
+        // 特殊处理：SectionOutsource 反向缓存（用于导出时解析 SectionOutsourceId → 生产批号/组内序号/起止工段/委外单位）
         if (def.Columns.Any(c => c.FkEntityKey == "SectionOutsource"))
         {
             var sectionOutsources = await _context.Set<SectionOutsource>()
                 .Include(so => so.ProductionBatch)
                 .ToListAsync();
+            var pgSeqById = (await _context.Set<ProcessGroup>()
+                    .AsNoTracking()
+                    .Select(pg => new { pg.Id, pg.SequenceNumber })
+                    .ToListAsync())
+                .ToDictionary(x => x.Id, x => x.SequenceNumber);
 
             var soReverseLookup = new Dictionary<int, string>();
             foreach (var so in sectionOutsources)
             {
-                // 多工段：起止工段共同定位（与导入侧复合键同口径）
-                var key = $"{so.ProductionBatch.ProductionBatchNo}|{so.SectionName}|{so.EndSectionName}|{so.OutsourceVendor}";
+                // 2027-01-01 复合键消歧：含起止生产模式组内序号（与 DB 唯一索引 UK_SectionOutsource_Range_Vendor 同口径）
+                var startSeq = pgSeqById.TryGetValue(so.ProcessGroupId, out var ss) ? ss.ToString() : "";
+                var endSeq = pgSeqById.TryGetValue(so.EndProcessGroupId, out var es) ? es.ToString() : startSeq;
+                var key = $"{so.ProductionBatch.ProductionBatchNo}|{startSeq}|{so.SectionName}|{endSeq}|{so.EndSectionName}|{so.OutsourceVendor}";
                 if (!soReverseLookup.ContainsKey(so.Id))
                     soReverseLookup[so.Id] = key;
             }
@@ -611,7 +618,8 @@ public class DataExportService : IDataExportService
             return null;
         }
 
-        // 特殊处理：SectionOutsource 复合键（ProductionBatchNo|SectionName|Vendor → SectionOutsourceId）
+        // 特殊处理：SectionOutsource 复合键
+        // 键 = 生产批号|起始组内序号|起始工段|截止组内序号|截止工段|委外单位
         if (colDef.FkRequiresJoin && colDef.FkEntityKey == "SectionOutsource")
         {
             if (colDef.FkTargetProperty != null &&
@@ -622,16 +630,19 @@ public class DataExportService : IDataExportService
                     fkReverseCache.TryGetValue("SectionOutsource", out var soCache) &&
                     soCache.TryGetValue(soId, out var soCompositeKey))
                 {
-                    // 键 = 生产批号|起始工段|截止工段|委外单位
-                    var parts = soCompositeKey.Split('|', 4);
+                    var parts = soCompositeKey.Split('|');
                     if (colDef.FkLookupProperty == "ProductionBatchNo" && parts.Length > 0)
                         return parts[0];
-                    if (colDef.FkLookupProperty == "SectionName" && parts.Length > 1)
-                        return await _sectionNameDisplay.ToDisplayAsync(parts[1]);
-                    if (colDef.FkLookupProperty == "EndSectionName" && parts.Length > 2)
+                    if (colDef.FkLookupProperty == "StartGroupSequence" && parts.Length > 1)
+                        return parts[1];
+                    if (colDef.FkLookupProperty == "SectionName" && parts.Length > 2)
                         return await _sectionNameDisplay.ToDisplayAsync(parts[2]);
-                    if (colDef.FkLookupProperty == "OutsourceVendor" && parts.Length > 3)
+                    if (colDef.FkLookupProperty == "EndGroupSequence" && parts.Length > 3)
                         return parts[3];
+                    if (colDef.FkLookupProperty == "EndSectionName" && parts.Length > 4)
+                        return await _sectionNameDisplay.ToDisplayAsync(parts[4]);
+                    if (colDef.FkLookupProperty == "OutsourceVendor" && parts.Length > 5)
+                        return parts[5];
                 }
             }
             return null;

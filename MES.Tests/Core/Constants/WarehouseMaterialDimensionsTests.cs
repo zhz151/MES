@@ -81,11 +81,11 @@ public class WarehouseMaterialDimensionsTests
     [InlineData(WarehouseCodes.FinishedGoods, InboundSourceKeys.Subcontract, false)]
     [InlineData(WarehouseCodes.FinishedStock, InboundSourceKeys.InspectionInbound, true)]
     [InlineData(WarehouseCodes.FinishedStock, InboundSourceKeys.Purchase, false)]
-    // 圆棒库：允许 外购 / 委外制成品 / 其它（2026-11-27 启用委外制成品）
+    // 圆棒库：允许 外购 / 委外穿孔 / 委外制成品 / 其它（2026-11-27 启用委外制成品；2026-12-07 委外穿孔放开圆棒库）
     [InlineData(WarehouseCodes.RoundBar, InboundSourceKeys.Purchase, true)]
+    [InlineData(WarehouseCodes.RoundBar, InboundSourceKeys.Subcontract, true)]
     [InlineData(WarehouseCodes.RoundBar, InboundSourceKeys.SubcontractManufacturing, true)]
     [InlineData(WarehouseCodes.RoundBar, InboundSourceKeys.Other, true)]
-    [InlineData(WarehouseCodes.RoundBar, InboundSourceKeys.Subcontract, false)]
     // 余料库：允许 生产 / 检验 / 委外制成品 / 其它
     [InlineData(WarehouseCodes.WorkInProgress, InboundSourceKeys.ProductionInbound, true)]
     [InlineData(WarehouseCodes.WorkInProgress, InboundSourceKeys.InspectionInbound, true)]

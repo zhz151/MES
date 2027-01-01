@@ -6,6 +6,7 @@ namespace MES.Tests;
 /// <summary>
 /// 用料计划缺口降噪容差静态快照测试：默认值、Apply 配置联动、null 保持。
 /// </summary>
+[Collection(MaterialPlanToleranceCollection.Name)]
 public class MaterialPlanToleranceProviderTests
 {
     [Fact]

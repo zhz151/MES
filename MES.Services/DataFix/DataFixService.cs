@@ -326,8 +326,8 @@ public class DataFixService : IDataFixService
 
         var recoveryLookup = recoveryStats.ToDictionary(x => x.SectionOutsourceId, x => x.TotalRecoveredWeight);
 
-        // 完成判定分两档：单工段 OutsourceRecoveryRatio（97%），多工段 MultiSectionRecoveryRatio（90%）
-        var singleRatio = await GetConfigAsync("SubcontractThreshold", "OutsourceRecoveryRatio", 0.97m);
+        // 完成判定分两档：单工段 OutsourceRecoveryRatio（95%），多工段 MultiSectionRecoveryRatio（90%）
+        var singleRatio = await GetConfigAsync("SubcontractThreshold", "OutsourceRecoveryRatio", 0.95m);
         var multiRatio = await GetConfigAsync("SubcontractThreshold", "MultiSectionRecoveryRatio", 0.90m);
         var allOutsources = await _context.Set<SectionOutsource>().ToListAsync();
         int fixedCount = 0;

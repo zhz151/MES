@@ -1090,13 +1090,15 @@ public class DataExchangeServiceTests : TestBase
         var ctx = CreateDbContext();
         var svc = CreateTestableService(ctx);
 
+        // 设备编号已改为系统列：Excel 内该列被忽略，新增行按编号规则自动发号（默认 EQ + 3 位流水 → EQ-001）
         var bytes = CreateTestExcel("设备", new() { "设备编号", "设备全称", "型号规格", "是否需点检", "是否需保养", "生命周期", "作用类型" },
             new() { new() { "EQ001", "冷拔机", "LB-100", "是", "是", "在用", "主生产设备" } });
 
         var result = await svc.ImportAsync("Equipment", bytes, "test");
 
         result.SuccessCount.Should().Be(1);
-        var saved = await ctx.Equipment.FirstAsync(e => e.EquipmentCode == "EQ001");
+        var saved = await ctx.Equipment.FirstAsync(e => e.EquipmentName == "冷拔机");
+        saved.EquipmentCode.Should().Be("EQ-001", "设备编号为系统列，新增行由编号规则自动发号");
         saved.EquipmentName.Should().Be("冷拔机");
         saved.NeedInspection.Should().BeTrue();
         saved.NeedMaintenance.Should().BeTrue();
@@ -1175,7 +1177,8 @@ public class DataExchangeServiceTests : TestBase
 
         var saved = await ctx.ProductionBatches.FirstAsync(b => b.ProductionBatchNo == "B2026001");
         saved.ProductionBatchNo.Should().Be("B2026001");
-        saved.Status.Should().Be(BatchStatus.InProgress);
+        saved.Status.Should().Be(BatchStatus.None,
+            "状态列为系统列不参与导入（导入后由提交后钩子 BatchUpdateBatchTrackingAsync 重算；本测试无 scopeFactory 不触发）");
         saved.ManufacturingItem.Should().Be(OrderMatch.Order);
         saved.IsForceCompleted.Should().BeTrue();
         saved.WorkOrderNo.Should().Be("WO001");
@@ -1397,6 +1400,8 @@ public class DataExchangeServiceTests : TestBase
             "生产侧导入应统一归一为配置表显示名，不得再写入英文 Key 造成混存");
         records.Should().OnlyContain(r => r.ProcessGroupId == pg.Id,
             "复合键应能与库内显示名生产模式按工段匹配命中");
+        records.Should().OnlyContain(r => r.DataSource == DataSourceKeys.Manual,
+            "数据来源为系统列，Excel 未提供时归一为手工登记");
     }
 
     [Fact]
@@ -1518,6 +1523,168 @@ public class DataExchangeServiceTests : TestBase
         saved.EndProcessName.Should().Be("LG60");
         saved.EndSectionName.Should().Be(SectionKeys.Degrease);
         saved.EndSequenceNumber.Should().Be(3);
+    }
+
+    /// <summary>
+    /// 2027-01-01：同批次存在多条「同起始/截止工段 + 同委外单位」但生产模式（组内序号）不同的委外记录时，
+    /// 委外回收导入必须按「组内序号/截止组内序号」精确命中各自委外记录（修复复合键缺组内序号导致静默错挂）。
+    /// </summary>
+    [Fact]
+    public async Task ImportAsync_委外回收_按组内序号消歧_同区间同单位两条委外分别命中()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedProductionBatchAsync(ctx, "B-RC");
+        var pg2 = new ProcessGroup
+        {
+            ProductionBatchId = batch.Id, ProductionBatchNo = "B-RC",
+            SequenceNumber = 2, ProcessName = "LG60", ManufacturingSpec = "38*3.5", ColdRolling = 1
+        };
+        var pg3 = new ProcessGroup
+        {
+            ProductionBatchId = batch.Id, ProductionBatchNo = "B-RC",
+            SequenceNumber = 3, ProcessName = "LG30", ManufacturingSpec = "25*2.5", ColdRolling = 1
+        };
+        ctx.ProcessGroups.AddRange(pg2, pg3);
+        await ctx.SaveChangesAsync();
+
+        var so1 = new SectionOutsource
+        {
+            ProductionBatchId = batch.Id, ProductionBatchNo = "B-RC",
+            ProcessGroupId = pg2.Id, EndProcessGroupId = pg2.Id,
+            ProcessName = "LG60", EndProcessName = "LG60", ManufacturingSpec = "38*3.5",
+            SectionName = SectionKeys.ColdRolling, EndSectionName = SectionKeys.ColdRolling,
+            SequenceNumber = 1, EndSequenceNumber = 1,
+            OutsourceVendor = "厂部", SendOutDate = new DateTime(2026, 12, 8),
+            SendQuantity = 25, SendWeight = 855m, Status = SectionOutsourceStatus.PendingRecovery
+        };
+        var so2 = new SectionOutsource
+        {
+            ProductionBatchId = batch.Id, ProductionBatchNo = "B-RC",
+            ProcessGroupId = pg3.Id, EndProcessGroupId = pg3.Id,
+            ProcessName = "LG30", EndProcessName = "LG30", ManufacturingSpec = "25*2.5",
+            SectionName = SectionKeys.ColdRolling, EndSectionName = SectionKeys.ColdRolling,
+            SequenceNumber = 1, EndSequenceNumber = 1,
+            OutsourceVendor = "厂部", SendOutDate = new DateTime(2026, 12, 26),
+            SendQuantity = 24, SendWeight = 836m, Status = SectionOutsourceStatus.PendingRecovery
+        };
+        ctx.Set<SectionOutsource>().AddRange(so1, so2);
+        await ctx.SaveChangesAsync();
+
+        var sectionZh = SectionKeys.ToChinese(SectionKeys.ColdRolling);
+        var svc = CreateTestableService(ctx);
+        var bytes = CreateTestExcel("生产执行-委外回收",
+            new() { "生产批号", "组内序号", "起始工段", "截止组内序号", "截止工段", "委外单位", "回收日期", "回收支数", "回收重量(kg)", "回收人" },
+            new()
+            {
+                new() { "B-RC", "2", sectionZh, "2", sectionZh, "厂部", "2026-12-11", "25", "855", "张三" },
+                new() { "B-RC", "3", sectionZh, "3", sectionZh, "厂部", "2026-12-28", "24", "836", "张三" }
+            });
+
+        var result = await svc.ImportAsync("OutsourceRecovery", bytes, "test");
+        var detail = string.Join(" | ", result.Errors.Select(e => e.Message));
+
+        result.SuccessCount.Should().Be(2, detail);
+        result.FailedCount.Should().Be(0, detail);
+        var saved = await ctx.Set<OutsourceRecovery>().AsNoTracking().OrderBy(r => r.Id).ToListAsync();
+        saved.Should().HaveCount(2);
+        saved[0].SectionOutsourceId.Should().Be(so1.Id, "组内序号 2 → 起始生产模式 seq=2 的委外记录");
+        saved[1].SectionOutsourceId.Should().Be(so2.Id, "组内序号 3 → 起始生产模式 seq=3 的委外记录");
+    }
+
+    /// <summary>
+    /// 2027-01-01：旧模板（无「组内序号/截止组内序号」列）回退 4 段键 —— 唯一命中仍可导入，
+    /// 多命中（同区间同单位多条委外）必须报行错误而不是静默错挂到其中一条。
+    /// </summary>
+    [Fact]
+    public async Task PreviewAsync_委外回收_旧模板_唯一命中通过_多命中报行错误()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedProductionBatchAsync(ctx, "B-RC2");
+        var pg2 = new ProcessGroup
+        {
+            ProductionBatchId = batch.Id, ProductionBatchNo = "B-RC2",
+            SequenceNumber = 2, ProcessName = "LG60", ManufacturingSpec = "38*3.5", ColdRolling = 1
+        };
+        ctx.ProcessGroups.Add(pg2);
+        await ctx.SaveChangesAsync();
+
+        SectionOutsource MakeSo() => new()
+        {
+            ProductionBatchId = batch.Id, ProductionBatchNo = "B-RC2",
+            ProcessGroupId = pg2.Id, EndProcessGroupId = pg2.Id,
+            ProcessName = "LG60", EndProcessName = "LG60",
+            SectionName = SectionKeys.ColdRolling, EndSectionName = SectionKeys.ColdRolling,
+            SequenceNumber = 1, EndSequenceNumber = 1,
+            OutsourceVendor = "厂部", SendOutDate = new DateTime(2026, 12, 8),
+            SendQuantity = 25, SendWeight = 855m, Status = SectionOutsourceStatus.PendingRecovery
+        };
+        ctx.Set<SectionOutsource>().Add(MakeSo());
+        await ctx.SaveChangesAsync();
+
+        var sectionZh = SectionKeys.ToChinese(SectionKeys.ColdRolling);
+        var svc = CreateTestableService(ctx);
+        var bytes = CreateTestExcel("生产执行-委外回收",
+            new() { "生产批号", "起始工段", "截止工段", "委外单位", "回收日期", "回收重量(kg)" },
+            new() { new() { "B-RC2", sectionZh, sectionZh, "厂部", "2026-12-11", "855" } });
+
+        var previewUnique = await svc.PreviewAsync("OutsourceRecovery", bytes, "test");
+        previewUnique.ErrorCount.Should().Be(0, "唯一命中时旧模板仍可解析");
+        previewUnique.ValidCount.Should().Be(1);
+
+        // 再加一条同区间同单位的委外（不同组内序号）→ 旧模板 4 段键歧义 → 必须报错不静默错挂
+        ctx.Set<SectionOutsource>().Add(MakeSo());
+        await ctx.SaveChangesAsync();
+
+        var previewAmbiguous = await svc.PreviewAsync("OutsourceRecovery", bytes, "test");
+        previewAmbiguous.ErrorCount.Should().Be(1, "4 段键多命中应转行错误，不得静默取一条");
+        previewAmbiguous.ValidCount.Should().Be(0);
+    }
+
+    /// <summary>2027-01-01：委外回收导出带出所属委外记录的组内序号/截止组内序号（导出-导入闭环）。</summary>
+    [Fact]
+    public async Task ExportAsync_委外回收_带出组内序号与截止组内序号()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedProductionBatchAsync(ctx, "B-RE");
+        var pg = new ProcessGroup
+        {
+            ProductionBatchId = batch.Id, ProductionBatchNo = "B-RE",
+            SequenceNumber = 2, ProcessName = "LG60", ManufacturingSpec = "38*3.5", ColdRolling = 1
+        };
+        ctx.ProcessGroups.Add(pg);
+        await ctx.SaveChangesAsync();
+
+        var so = new SectionOutsource
+        {
+            ProductionBatchId = batch.Id, ProductionBatchNo = "B-RE",
+            ProcessGroupId = pg.Id, EndProcessGroupId = pg.Id,
+            ProcessName = "LG60", EndProcessName = "LG60",
+            SectionName = SectionKeys.ColdRolling, EndSectionName = SectionKeys.ColdRolling,
+            SequenceNumber = 1, EndSequenceNumber = 1,
+            OutsourceVendor = "厂部", SendOutDate = new DateTime(2026, 12, 8),
+            SendQuantity = 25, SendWeight = 855m, Status = SectionOutsourceStatus.PendingRecovery
+        };
+        ctx.Set<SectionOutsource>().Add(so);
+        await ctx.SaveChangesAsync();
+        ctx.Set<OutsourceRecovery>().Add(new OutsourceRecovery
+        {
+            SectionOutsourceId = so.Id, RecoveryDate = new DateTime(2026, 12, 11),
+            RecoveryQuantity = 25, RecoveryWeight = 855m, OperatorName = "张三"
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var bytes = await svc.ExportAsync("OutsourceRecovery");
+        using var package = new ExcelPackage(new MemoryStream(bytes));
+        var sheet = package.Workbook.Worksheets[0];
+        var headerCols = Enumerable.Range(1, sheet.Dimension.Columns)
+            .ToDictionary(c => sheet.Cells[1, c].Text, c => c);
+        headerCols.Should().ContainKey("组内序号");
+        headerCols.Should().ContainKey("截止组内序号");
+        sheet.Cells[2, headerCols["生产批号"]].Text.Should().Be("B-RE");
+        sheet.Cells[2, headerCols["组内序号"]].Text.Should().Be("2");
+        sheet.Cells[2, headerCols["截止组内序号"]].Text.Should().Be("2");
+        sheet.Cells[2, headerCols["委外单位"]].Text.Should().Be("厂部");
     }
 
     [Fact]
@@ -1935,6 +2102,249 @@ public class DataExchangeServiceTests : TestBase
         sheet.Cells[2, colIdx].Value.Should().Be("白班", "CompletedShift 存 ShiftType 枚举名，导出应转中文");
     }
 
+    // ========== 系统计算/派生列标记 isSystem 护栏（导出剔除 + 导入回填） ==========
+
+    [Fact]
+    public void Registry_系统计算派生列_均标记为系统列()
+    {
+        var expected = new (string EntityKey, string Header)[]
+        {
+            ("Equipment", "设备编号"),
+            ("ProductionBatch", "状态"),
+            ("ProductionBatch", "截止执行日"),
+            ("ProductionBatch", "当前生产模式"),
+            ("ProductionBatch", "当前工段"),
+            ("ProductionBatch", "当前设备"),
+            ("ProductionBatch", "当前委外"),
+            ("ProductionBatch", "当前规格"),
+            ("ProductionBatch", "下一工段"),
+            ("ProductionBatch", "对应规格"),
+            ("ProductionBatch", "下一生产模式"),
+            ("PurchaseOrder", "采购单号"),
+            ("PurchaseOrder", "状态"),
+            ("PurchaseOrder", "总金额"),
+            ("SubcontractOrder", "委外单号"),
+            ("SubcontractOrder", "状态"),
+            ("SubcontractFinishedOrder", "委外单号"),
+            ("SubcontractFinishedOrder", "状态"),
+            ("SubcontractReturnItem", "估算总价"),
+            ("SubcontractReturnItem", "回收支数"),
+            ("SubcontractReturnItem", "回收重量(kg)"),
+            ("SubcontractReturnItem", "加工状态"),
+            ("ProductionRecord", "数据来源"),
+            ("ProductionRecord", "完工来源"),
+            ("SectionOutsource", "状态"),
+            ("SectionOutsource", "总金额"),
+            ("SectionOutsource", "数据来源"),
+            ("FinishedPackagingRecord", "包装编号"),
+            ("FinishedPackagingRecord", "数据来源"),
+            ("InventoryBatch", "当前剩余支数"),
+            ("InventoryBatch", "当前剩余重量(kg)"),
+            ("InventoryBatch", "当前剩余米数(m)"),
+            ("Ncr", "工单号"),
+            ("Ncr", "工厂牌号"),
+            ("Ncr", "规格"),
+            ("OutsourceVendorProfile", "委外单位编码"),
+            ("OutsourceVendorProfile", "委外单位全称"),
+            ("Certificate", "证明书编号"),
+            ("Certificate", "产品名称"),
+            ("EntrustedInventoryBatch", "台账编号"),
+            ("EntrustedInventoryBatch", "剩余支数"),
+            ("EntrustedInventoryBatch", "剩余重量(kg)"),
+        };
+
+        foreach (var (entityKey, header) in expected)
+        {
+            DataExchangeRegistry.Registry.ContainsKey(entityKey).Should().BeTrue($"{entityKey} 应在注册表内");
+            var def = DataExchangeRegistry.Registry[entityKey];
+            var col = def.Columns.Should().ContainSingle(c => c.Header == header,
+                $"{entityKey}.{header} 应已注册").Which;
+            col.IsSystem.Should().BeTrue(
+                $"{entityKey}.{header} 是系统计算/派生列，应标记 isSystem（导出剔除 + 导入回填）");
+            col.Property.Should().NotBe("Id");
+            def.ExportColumns.Select(c => c.Header).Should().NotContain(header,
+                $"{entityKey}.{header} 为系统列，不应出现在下载 Excel 中");
+        }
+    }
+
+    [Fact]
+    public void Registry_实体作用域编号规则映射_均指向注册表内系统列且规则存在()
+    {
+        DataExchangeRegistry.EntityScopedCodeRuleMap.Should().NotBeEmpty();
+
+        foreach (var (mapKey, ruleKey) in DataExchangeRegistry.EntityScopedCodeRuleMap)
+        {
+            var parts = mapKey.Split('.');
+            parts.Should().HaveCount(2, $"{mapKey} 应为「实体Key.属性名」格式");
+            var (entityKey, property) = (parts[0], parts[1]);
+
+            DataExchangeRegistry.Registry.ContainsKey(entityKey)
+                .Should().BeTrue($"{mapKey} 的实体 {entityKey} 应在注册表内");
+            var def = DataExchangeRegistry.Registry[entityKey];
+            var col = def.Columns.Should().ContainSingle(c => c.Property == property,
+                $"{mapKey} 的列 {property} 应在 {entityKey} 注册表中").Which;
+            col.IsSystem.Should().BeTrue($"{mapKey} 是自动发号的系统编码列，应标记 isSystem");
+            NumberingRuleKeys.Find(ruleKey).Should().NotBeNull(
+                $"{mapKey} 的编号规则 {ruleKey} 应在默认规则表内");
+        }
+    }
+
+    [Fact]
+    public async Task ImportAsync_采购订单_自动发号并回填总金额与默认状态()
+    {
+        var ctx = CreateDbContext();
+        ctx.SupplierProfiles.Add(new SupplierProfile
+        {
+            SupplierCode = "SU0001",
+            SupplierFullName = "已有供应商有限公司",
+            SupplierName = "已有供应商",
+            MaterialCategory = MaterialForm.Finished,
+            IsActive = true,
+        });
+        await ctx.SaveChangesAsync();
+        var svc = CreateTestableService(ctx);
+
+        var bytes = CreateTestExcel("采购订单",
+            new() { "采购单号", "供应商", "下单日期", "状态", "强制完成", "物料分类", "工厂牌号", "名义规格",
+                    "单支重量(kg)", "采购支数", "采购重量(kg)", "要求到货日期", "计价单位", "单价", "总金额", "备注" },
+            new() { new() { "手工乱填单号", "已有供应商", "2026-12-28", "乱填状态", "否", "成品管", "304", "48*4",
+                            "50", "10", "500", "2027-01-10", "元/Kg", "10", "9999", "测试采购" } });
+
+        var result = await svc.ImportAsync("PurchaseOrder", bytes, "test");
+        var detail = $"{string.Join(" | ", result.Errors.Select(e => e.Message))} | rolledBack={result.HasRolledBack} | reason={result.RollbackReason}";
+        result.SuccessCount.Should().Be(1, detail);
+        result.FailedCount.Should().Be(0, detail);
+
+        var saved = await ctx.PurchaseOrders.AsNoTracking().SingleAsync();
+        saved.OrderNo.Should().Be($"CG{DateTime.Now:yyMMdd}001", "采购单号为系统列，导入时按编号规则自动发号，忽略 Excel 值");
+        saved.Status.Should().Be(PurchaseOrderStatus.Open, "状态为系统列，新增默认待收货");
+        saved.TotalAmount.Should().Be(5000m, "总金额为系统列，按单价 × 计价取量回填");
+        saved.UnitPrice.Should().Be(10m);
+        saved.Weight.Should().Be(500m);
+        saved.MaterialCategory.Should().Be(MaterialForm.Finished);
+    }
+
+    [Fact]
+    public async Task ImportAsync_库存批次_当前剩余列按入库量回填且覆盖时扣减已出库()
+    {
+        var ctx = CreateDbContext();
+        await SeedWarehouseAndOrderItemsAsync(ctx);
+        var svc = CreateTestableService(ctx);
+
+        byte[] BuildExcel(string qty, string weight, string meters) => CreateTestExcel("库存记录",
+            new() { "入库号", "仓库编码", "物料形态", "质量等级", "工厂牌号", "名义规格", "入库来源", "来料单位", "入库日期",
+                    "入库支数", "入库重量(kg)", "米数(m)", "当前剩余支数", "当前剩余重量(kg)", "当前剩余米数(m)" },
+            new() { new() { "IB-REM1", "WH001", "RoundBar", "Qualified", "45#", "89x5", "Purchase", "来料单位A", "2026-01-05",
+                            qty, weight, meters, "1", "1", "1" } });
+
+        // 1. 新增：当前剩余 = 入库量（忽略 Excel 中系统列乱填的 1）
+        var r1 = await svc.ImportAsync("InventoryBatch", BuildExcel("1000", "1000", "600"), "test");
+        r1.SuccessCount.Should().Be(1, $"{string.Join(" | ", r1.Errors.Select(e => e.Message))} | rolledBack={r1.HasRolledBack} | reason={r1.RollbackReason}");
+        var added = await ctx.InventoryBatches.AsNoTracking().SingleAsync(b => b.InventoryBatchNo == "IB-REM1");
+        added.RemainingQuantity.Should().Be(1000);
+        added.RemainingWeight.Should().Be(1000m);
+        added.RemainingMeters.Should().Be(600m);
+
+        // 2. 模拟已出库 300 支/300kg/200m 后覆盖导入新入库量 900/900/500
+        var tracked = await ctx.InventoryBatches.FirstAsync(b => b.InventoryBatchNo == "IB-REM1");
+        tracked.InitialQuantity = 1000;
+        tracked.RemainingQuantity = 700;
+        tracked.InitialWeight = 1000m;
+        tracked.RemainingWeight = 700m;
+        tracked.Meters = 600m;
+        tracked.RemainingMeters = 400m;
+        await ctx.SaveChangesAsync();
+
+        var r2 = await svc.ImportAsync("InventoryBatch", BuildExcel("900", "900", "500"), "test");
+        r2.SuccessCount.Should().Be(1, $"{string.Join(" | ", r2.Errors.Select(e => e.Message))} | rolledBack={r2.HasRolledBack} | reason={r2.RollbackReason}");
+        var overwritten = await ctx.InventoryBatches.AsNoTracking().SingleAsync(b => b.InventoryBatchNo == "IB-REM1");
+        overwritten.InitialQuantity.Should().Be(900);
+        overwritten.RemainingQuantity.Should().Be(600, "剩余 = 新入库量 900 − 已出库差额 300");
+        overwritten.RemainingWeight.Should().Be(600m);
+        overwritten.RemainingMeters.Should().Be(300m, "剩余米数 = 新米数 500 − 已出库差额 200");
+
+        // 3. 新入库量不足以覆盖已出库量 → 整行报错回滚
+        var r3 = await svc.ImportAsync("InventoryBatch", BuildExcel("100", "100", "100"), "test");
+        r3.SuccessCount.Should().Be(0);
+        r3.FailedCount.Should().Be(1);
+        r3.Errors.Should().Contain(e => e.Message.Contains("不足覆盖"),
+            "覆盖导入的新入库量小于已出库量时必须报错阻断");
+        (await ctx.InventoryBatches.AsNoTracking().CountAsync(b => b.InventoryBatchNo == "IB-REM1")).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task ImportAsync_质量证明书_自动发号并按产品标准回填产品名称()
+    {
+        var ctx = CreateDbContext();
+        ctx.StandardRegisters.Add(new StandardRegister
+        {
+            StandardNo = "GB/T 14976",
+            StandardName = "流体输送用不锈钢无缝钢管",
+        });
+        await ctx.SaveChangesAsync();
+        var svc = CreateTestableService(ctx);
+
+        var bytes = CreateTestExcel("质量证明书",
+            new() { "证明书编号", "签发日期", "客户名称", "产品标准", "产品名称" },
+            new() { new() { "手工乱填号", "2026-12-28", "测试客户", "GB/T 14976-2012", "乱填产品名称" } });
+
+        var result = await svc.ImportAsync("Certificate", bytes, "test");
+        var detail = $"{string.Join(" | ", result.Errors.Select(e => e.Message))} | rolledBack={result.HasRolledBack} | reason={result.RollbackReason}";
+        result.SuccessCount.Should().Be(1, detail);
+
+        var saved = await ctx.Certificates.AsNoTracking().SingleAsync();
+        saved.CertificateNo.Should().Be($"ZBS-{DateTime.Now:yyMM}-01", "证明书编号为系统列，按编号规则自动发号");
+        saved.ProductName.Should().Be("流体输送用不锈钢无缝钢管",
+            "产品名称为系统列，按产品标准（去掉 -年份 后缀后匹配标准号）回填标准名称");
+    }
+
+    [Fact]
+    public async Task ImportAsync_委外单位档案_自动发号并按规则补齐全称()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateTestableService(ctx);
+
+        var bytes = CreateTestExcel("委外单位档案",
+            new() { "委外单位", "委外单位全称", "委外工段", "是否本厂车间", "是否启用" },
+            new()
+            {
+                new() { "测试委外厂", "", "冷轧拔", "否", "是" },
+                new() { "无锡精工", "", "冷轧拔", "否", "是" },
+                new() { "一车间", "", "冷拔", "是", "是" },
+            });
+
+        var result = await svc.ImportAsync("OutsourceVendorProfile", bytes, "test");
+        var detail = $"{string.Join(" | ", result.Errors.Select(e => e.Message))} | rolledBack={result.HasRolledBack} | reason={result.RollbackReason}";
+        result.SuccessCount.Should().Be(3, detail);
+        result.FailedCount.Should().Be(0, detail);
+
+        var saved = await ctx.OutsourceVendorProfiles.AsNoTracking().OrderBy(v => v.Id).ToListAsync();
+        saved.Select(v => v.VendorCode).Should().Equal("WV0001", "WV0002", "WV0003");
+        saved.Select(v => v.VendorFullName).Should().Equal(
+            "无锡测试委外厂有限公司", "无锡精工有限公司", "本厂-一车间");
+    }
+
+    [Fact]
+    public async Task ImportAsync_不合格报告_建单快照列按生产批号回填()
+    {
+        var ctx = CreateDbContext();
+        await SeedProductionBatchAsync(ctx, "B-NCR");
+        var svc = CreateTestableService(ctx);
+
+        var bytes = CreateTestExcel("不合格报告",
+            new() { "反馈日期", "工段", "生产批号", "工单号", "工厂牌号", "规格", "问题描述", "状态" },
+            new() { new() { "2026-12-28", "去油", "B-NCR", "手工乱填", "乱填牌号", "乱填规格", "测试问题", "处理中" } });
+
+        var result = await svc.ImportAsync("Ncr", bytes, "test");
+        var detail = $"{string.Join(" | ", result.Errors.Select(e => e.Message))} | rolledBack={result.HasRolledBack} | reason={result.RollbackReason}";
+        result.SuccessCount.Should().Be(1, detail);
+
+        var saved = await ctx.Ncrs.AsNoTracking().SingleAsync();
+        saved.WorkOrderNo.Should().Be("WO-001", "建单快照列（系统列）按生产批号从批次回填");
+        saved.PlantGrade.Should().Be("304");
+        saved.Specification.Should().Be("48*4");
+    }
+
     private async Task<ProductionBatch> SeedProductionBatchAsync(AppDbContext ctx, string batchNo = "B-001")
     {
         var batch = new ProductionBatch
@@ -2079,6 +2489,45 @@ public class DataExchangeServiceTests : TestBase
         item.ContractWeight.Should().Be(1200.4m, "合同重量前端收敛到 1 位小数（四舍五入）");
         item.WallThicknessType.Should().Be(
             WallThicknessTypeHelper.Compute(item.WallThicknessNegative, item.WallThicknessPositive));
+    }
+
+    [Fact]
+    public async Task ImportAsync_来料炉号登记_系统计算列不入表_关联工厂牌号与PREN按同口径补算()
+    {
+        var ctx = CreateDbContext();
+        await SeedGradeMappingAsync(ctx, standardGrade: "2205", plantGrade: "2205-厂", density: 7.80m);
+        var svc = CreateService(ctx);
+
+        // 导出/模板均不含「关联工厂牌号」「PREN腐蚀当量」系统计算列
+        var outputs = new[]
+        {
+            await svc.ExportAsync("FurnaceRegistration"),
+            await svc.GenerateTemplateAsync("FurnaceRegistration"),
+        };
+        foreach (var bytes in outputs)
+        {
+            using var package = new ExcelPackage(new MemoryStream(bytes));
+            var sheet = package.Workbook.Worksheets[0];
+            var headers = Enumerable.Range(1, sheet.Dimension!.Columns)
+                .Select(c => sheet.Cells[1, c].Value?.ToString() ?? string.Empty)
+                .ToList();
+            headers.Should().NotContain(new[] { "关联工厂牌号", "PREN腐蚀当量" },
+                "系统计算列不得出现在导出/模板中");
+        }
+
+        var importSvc = CreateTestableService(ctx);
+        var excel = CreateTestExcel("质量-来料炉号登记",
+            new() { "来料日期", "原料单位", "原料类型", "登记牌号", "炉号", "Cr", "Mo", "N" },
+            new() { new() { "2026-03-01", "某钢厂", "RoughTube", "2205", "F-001", "21", "3", "0.18" } });
+
+        var result = await importSvc.ImportAsync("FurnaceRegistration", excel, "test");
+
+        result.HasRolledBack.Should().BeFalse();
+        result.SuccessCount.Should().Be(1);
+        var row = await ctx.FurnaceRegistrations.SingleAsync(r => r.FurnaceNumber == "F-001");
+        row.RelatedPlantGrade.Should().Be("2205-厂", "关联工厂牌号按登记牌号查标准牌号映射自动带出");
+        // PREN = Cr + 3.3*Mo + 16*N = 21 + 9.9 + 2.88 = 33.78
+        row.PREN.Should().Be(33.78m, "PREN 按与 FurnaceRegistrationService 同口径重算");
     }
 
     [Fact]

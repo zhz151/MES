@@ -18,6 +18,26 @@ public static class DataExchangeRegistry
     };
 
     /// <summary>
+    /// 实体作用域的系统编码字段编号规则映射（"{实体Key}.{属性名}" → NumberingRuleConfigs.RuleKey）。
+    /// 用于同一属性名在不同实体复用的场景（如 PurchaseOrder/SubcontractOrder 均为 OrderNo）：
+    /// 新增导入行时按该映射自动发号，导出与模板剔除该列（系统列）。
+    /// </summary>
+    public static readonly Dictionary<string, string> EntityScopedCodeRuleMap = new()
+    {
+        ["Equipment.EquipmentCode"] = NumberingRuleKeys.Equipment,
+        ["PurchaseOrder.OrderNo"] = NumberingRuleKeys.PurchaseOrder,
+        ["SubcontractOrder.OrderNo"] = NumberingRuleKeys.SubcontractOrder,
+        ["SubcontractFinishedOrder.OrderNo"] = NumberingRuleKeys.SubcontractFinished,
+        ["Certificate.CertificateNo"] = NumberingRuleKeys.Certificate,
+        ["FinishedPackagingRecord.PackagingNo"] = NumberingRuleKeys.Packaging,
+        ["EntrustedInventoryBatch.EntrustedBatchNo"] = NumberingRuleKeys.EntrustedInventory,
+        ["OutsourceVendorProfile.VendorCode"] = NumberingRuleKeys.OutsourceVendor,
+        ["RepairOrder.RepairOrderNo"] = NumberingRuleKeys.EquipmentRepair,
+        ["MaintenanceOrder.MaintOrderNo"] = NumberingRuleKeys.EquipmentMaintenance,
+        ["InspectionRecord.RecordNo"] = NumberingRuleKeys.EquipmentInspection,
+    };
+
+    /// <summary>
     /// 实体注册表：所有支持导入导出的实体
     /// </summary>
     public static readonly Dictionary<string, EntityDef> Registry = new()
@@ -79,7 +99,7 @@ public static class DataExchangeRegistry
         // === 设备台账 ===
         ["Equipment"] = new EntityDef("设备-设备台账", "设备-设备台账", typeof(Data.Entities.Equipment.Equipment), 1, "EquipmentCode", new List<ColumnDef>
         {
-            new("设备编号", "EquipmentCode"),
+            new("设备编号", "EquipmentCode", isSystem: true),
             new("设备名称", "EquipmentShortName", typeof(string), isRequired: false),
             new("设备全称", "EquipmentName"),
             new("型号规格", "ModelNumber", typeof(string), isRequired: false),
@@ -289,7 +309,7 @@ public static class DataExchangeRegistry
         ["ProductionBatch"] = new EntityDef("生产执行-生产批次", "生产执行-生产批次", typeof(MES.Data.Entities.Batch.ProductionBatch), 7, "ProductionBatchNo", new List<ColumnDef>
         {
             new("生产批号", "ProductionBatchNo"),
-            new("状态", "Status", typeof(MES.Core.Enums.BatchStatus), isEnum: true),
+            new("状态", "Status", typeof(MES.Core.Enums.BatchStatus), isEnum: true, isSystem: true),
             new("挂牌号", "TagNo", typeof(string), isRequired: false),
             new("开卡日期", "OpeningDate", typeof(DateTime?), isRequired: false),
             new("生产类型", "ProductionType", typeof(MES.Core.Enums.ProductionType), isEnum: true, isRequired: false),
@@ -298,15 +318,16 @@ public static class DataExchangeRegistry
             new("强制完成", "IsForceCompleted", typeof(bool), valueConverter: v => v == "是" || v == "true" || v == "True"),
             new("备注2", "Remark2", typeof(string), isRequired: false),
             new("备注3", "Remark3", typeof(string), isRequired: false),
-            new("截止执行日", "CurrentExecDate", typeof(DateTime?), isRequired: false),
-            new("当前生产模式", "CurrentGroupName", typeof(string), isRequired: false),
-            new("当前工段", "CurrentSectionName", typeof(string), isRequired: false),
-            new("当前设备", "CurrentEquipmentName", typeof(string), isRequired: false),
-            new("当前委外", "CurrentOutsource", typeof(string), isRequired: false),
-            new("当前规格", "CurrentSpec", typeof(string), isRequired: false),
-            new("下一工段", "NextSectionName", typeof(string), isRequired: false),
-            new("对应规格", "CorrespondingSpec", typeof(string), isRequired: false),
-            new("下一生产模式", "NextProcess", typeof(string), isRequired: false),
+            // 批次跟踪派生字段（系统回写：导入提交后由 BatchUpdateBatchTrackingAsync 统一重算）
+            new("截止执行日", "CurrentExecDate", typeof(DateTime?), isRequired: false, isSystem: true),
+            new("当前生产模式", "CurrentGroupName", typeof(string), isRequired: false, isSystem: true),
+            new("当前工段", "CurrentSectionName", typeof(string), isRequired: false, isSystem: true),
+            new("当前设备", "CurrentEquipmentName", typeof(string), isRequired: false, isSystem: true),
+            new("当前委外", "CurrentOutsource", typeof(string), isRequired: false, isSystem: true),
+            new("当前规格", "CurrentSpec", typeof(string), isRequired: false, isSystem: true),
+            new("下一工段", "NextSectionName", typeof(string), isRequired: false, isSystem: true),
+            new("对应规格", "CorrespondingSpec", typeof(string), isRequired: false, isSystem: true),
+            new("下一生产模式", "NextProcess", typeof(string), isRequired: false, isSystem: true),
             new("备注", "Remark", typeof(string), isRequired: false),
             // 工单冗余字段
             new("工单号", "WorkOrderNo"),
@@ -406,10 +427,10 @@ public static class DataExchangeRegistry
 
         ["PurchaseOrder"] = new EntityDef("物料-采购订单", "物料-采购订单", typeof(MES.Data.Entities.Materials.PurchaseOrder), 7, "OrderNo", new List<ColumnDef>
         {
-            new("采购单号", "OrderNo"),
+            new("采购单号", "OrderNo", isSystem: true),
             new("供应商", null!) { IsFkColumn = true, FkEntityKey = "SupplierProfile", FkLookupProperty = "MatchName", FkTargetProperty = "SupplierId" },
             new("下单日期", "OrderDate", typeof(DateTime)),
-            new("状态", "Status", typeof(MES.Core.Enums.PurchaseOrderStatus), isEnum: true),
+            new("状态", "Status", typeof(MES.Core.Enums.PurchaseOrderStatus), isEnum: true, isSystem: true),
             new("强制完成", "IsForceCompleted", typeof(bool), valueConverter: v => v == "是" || v == "true" || v == "True"),
             new("物料分类", "MaterialCategory", typeof(MES.Core.Enums.MaterialForm), isEnum: true),
             new("工厂牌号", "PlantGrade"),
@@ -422,7 +443,7 @@ public static class DataExchangeRegistry
             new("要求到货日期", "RequiredDate", typeof(DateTime)),
             new("计价单位", "PricingUnit", typeof(MES.Core.Enums.PricingUnit), isEnum: true, isRequired: false),
             new("单价", "UnitPrice", typeof(decimal?), isRequired: false),
-            new("总金额", "TotalAmount", typeof(decimal?), isRequired: false),
+            new("总金额", "TotalAmount", typeof(decimal?), isRequired: false, isSystem: true),
             new("来源工单号", "SourceWorkOrderNo", typeof(string), isRequired: false),
             new("备注", "Remark", typeof(string), isRequired: false),
             // Service 维护字段
@@ -433,11 +454,11 @@ public static class DataExchangeRegistry
 
         ["SubcontractOrder"] = new EntityDef("物料-委外订单", "物料-委外订单", typeof(MES.Data.Entities.Materials.SubcontractOrder), 7, "OrderNo", new List<ColumnDef>
         {
-            new("委外单号", "OrderNo"),
+            new("委外单号", "OrderNo", isSystem: true),
             new("供应商", null!) { IsFkColumn = true, FkEntityKey = "SupplierProfile", FkLookupProperty = "MatchName", FkTargetProperty = "SupplierId" },
             new("下单日期", "OrderDate", typeof(DateTime)),
             new("加工类型", "ProcessType"),
-            new("状态", "Status", typeof(MES.Core.Enums.SubcontractOrderStatus), isEnum: true),
+            new("状态", "Status", typeof(MES.Core.Enums.SubcontractOrderStatus), isEnum: true, isSystem: true),
             new("强制完成", "IsForceCompleted", typeof(bool), valueConverter: v => v == "是" || v == "true" || v == "True"),
             new("发出物料分类", "OutMaterialCategory", typeof(MES.Core.Enums.MaterialForm), isEnum: true),
             new("发出钢种", "OutPlantGrade"),
@@ -454,7 +475,7 @@ public static class DataExchangeRegistry
 
         ["SubcontractFinishedOrder"] = new EntityDef("物料-委外制成品单", "物料-委外制成品单", typeof(MES.Data.Entities.Materials.SubcontractFinishedOrder), 7, "OrderNo", new List<ColumnDef>
         {
-            new("委外单号", "OrderNo"),
+            new("委外单号", "OrderNo", isSystem: true),
             new("委外单位", null!) { IsFkColumn = true, FkEntityKey = "SupplierProfile", FkLookupProperty = "MatchName", FkTargetProperty = "SupplierId" },
             new("下单日期", "OrderDate", typeof(DateTime)),
             new("关联工单号", "WorkOrderNo", typeof(string), isRequired: false),
@@ -496,7 +517,7 @@ public static class DataExchangeRegistry
             new("备注", "Remark", typeof(string), isRequired: false),
             new("计价单位", "PricingUnit", typeof(MES.Core.Enums.PricingUnit), isEnum: true, isRequired: false),
             new("加工单价", "ProcessUnitPrice", typeof(decimal?), isRequired: false),
-            new("估算总价", "ProcessTotalAmount", typeof(decimal?), isRequired: false),
+            new("估算总价", "ProcessTotalAmount", typeof(decimal?), isRequired: false, isSystem: true),
             new("来源工单号", "SourceWorkOrderNo", typeof(string), isRequired: false),
             // 回收执行数据（系统回写）
             new("回收支数", "ReturnedQuantity", typeof(int), isSystem: true),
@@ -592,8 +613,8 @@ public static class DataExchangeRegistry
             new("完工班次", "CompletedShift", typeof(MES.Core.Enums.ShiftType), isEnum: true, isRequired: false),
             new("完工备注", "CompletedRemark", typeof(string), isRequired: false),
             // 2026-11-03：数据来源两环节各自独立（记录创建/入缸 vs 完工/出缸）
-            new("数据来源", "DataSource", typeof(string), isRequired: false),
-            new("完工来源", "CompletedDataSource", typeof(string), isRequired: false),
+            new("数据来源", "DataSource", typeof(string), isRequired: false, isSystem: true),
+            new("完工来源", "CompletedDataSource", typeof(string), isRequired: false, isSystem: true),
             new("备注", "Remark", typeof(string), isRequired: false),
         }),
 
@@ -623,19 +644,23 @@ public static class DataExchangeRegistry
             new("是否厂内", "IsInternal", typeof(bool), valueConverter: v => v == "是" || v == "true" || v == "True"),
             new("产类", "ProductStatus", typeof(string), isRequired: false),
             new("备注", "Remark", typeof(string), isRequired: false),
-            new("状态", "Status", typeof(MES.Core.Enums.SectionOutsourceStatus), isEnum: true),
+            new("状态", "Status", typeof(MES.Core.Enums.SectionOutsourceStatus), isEnum: true, isSystem: true),
             // 计价信息（厂内 IsInternal=true 时无价，三字段均为 null）
             new("计价单位", "PricingUnit", typeof(MES.Core.Enums.PricingUnit), isEnum: true, isRequired: false),
             new("单价", "UnitPrice", typeof(decimal?), isRequired: false),
-            new("总金额", "TotalAmount", typeof(decimal?), isRequired: false),
+            new("总金额", "TotalAmount", typeof(decimal?), isRequired: false, isSystem: true),
             new("数据来源", "DataSource", typeof(string), isRequired: false, isSystem: true),
         }),
 
         ["OutsourceRecovery"] = new EntityDef("生产执行-委外回收", "生产执行-委外回收", typeof(MES.Data.Entities.Batch.OutsourceRecovery), 8, null, new List<ColumnDef>
         {
             new("生产批号", null!) { IsFkColumn = true, FkEntityKey = "SectionOutsource", FkLookupProperty = "ProductionBatchNo", FkTargetProperty = "SectionOutsourceId", FkRequiresJoin = true },
+            // 2027-01-01 复合键消歧：同批次可有多条同工段区间/同委外单位、但生产模式（组内序号）不同的委外记录
+            // （DB 唯一索引 UK_SectionOutsource_Range_Vendor 含起止 ProcessGroupId）→ 补起止组内序号，避免导入时静默错挂
+            new("组内序号", null!) { IsFkColumn = true, FkEntityKey = "SectionOutsource", FkLookupProperty = "StartGroupSequence", FkTargetProperty = "SectionOutsourceId", FkRequiresJoin = true },
             // 2026-11-20 多工段：起止工段共同定位同批次内的委外记录（同一单位可承接多段不同区间）
             new("起始工段", null!) { IsFkColumn = true, FkEntityKey = "SectionOutsource", FkLookupProperty = "SectionName", FkTargetProperty = "SectionOutsourceId", FkRequiresJoin = true },
+            new("截止组内序号", null!) { IsFkColumn = true, FkEntityKey = "SectionOutsource", FkLookupProperty = "EndGroupSequence", FkTargetProperty = "SectionOutsourceId", FkRequiresJoin = true },
             new("截止工段", null!) { IsFkColumn = true, FkEntityKey = "SectionOutsource", FkLookupProperty = "EndSectionName", FkTargetProperty = "SectionOutsourceId", FkRequiresJoin = true },
             new("委外单位", null!) { IsFkColumn = true, FkEntityKey = "SectionOutsource", FkLookupProperty = "OutsourceVendor", FkTargetProperty = "SectionOutsourceId", FkRequiresJoin = true },
             new("回收日期", "RecoveryDate", typeof(DateTime)),
@@ -723,7 +748,7 @@ public static class DataExchangeRegistry
         // 2026-11-19：成品包装（一条记录 = 一包）；制造物品/炉号/归属工单/长度状态/工厂牌号/名义规格/实际规格/制造状态/制态附录均落库快照
         ["FinishedPackagingRecord"] = new EntityDef("质量-成品包装", "质量-成品包装", typeof(MES.Data.Entities.Quality.FinishedPackagingRecord), 8, "PackagingNo", new List<ColumnDef>
         {
-            new("包装编号", "PackagingNo"),
+            new("包装编号", "PackagingNo", isSystem: true),
             new("包装日期", "PackagingDate", typeof(DateTime)),
             new("班次", "Shift", typeof(MES.Core.Enums.ShiftType), isEnum: true, isRequired: false),
             new("操作人", "Operator", typeof(string), isRequired: false),
@@ -1014,9 +1039,9 @@ public static class DataExchangeRegistry
             new("入库重量(kg)", "InitialWeight", typeof(decimal)),
             new("理论单支重(kg)", "UnitWeight", typeof(decimal?), isRequired: false),
             new("米数(m)", "Meters", typeof(decimal?), isRequired: false),
-            new("当前剩余支数", "RemainingQuantity", typeof(int)),
-            new("当前剩余重量(kg)", "RemainingWeight", typeof(decimal)),
-            new("当前剩余米数(m)", "RemainingMeters", typeof(decimal?), isRequired: false),
+            new("当前剩余支数", "RemainingQuantity", typeof(int), isSystem: true),
+            new("当前剩余重量(kg)", "RemainingWeight", typeof(decimal), isSystem: true),
+            new("当前剩余米数(m)", "RemainingMeters", typeof(decimal?), isRequired: false, isSystem: true),
             new("实际规格", "ActualSpecification", typeof(string), isRequired: false),
             new("制造状态", "ManufacturingStatus", typeof(MES.Core.Enums.DeliveryState), isEnum: true, isRequired: false),
             new("制态附录", "ManufacturingStatusAppendix", typeof(string), isRequired: false),
@@ -1115,7 +1140,8 @@ public static class DataExchangeRegistry
             new("原料单位", "RawMaterialUnit"),
             new("原料类型", "RawMaterialType", typeof(MES.Core.Enums.MaterialForm), isEnum: true),
             new("登记牌号", "RegisteredGrade"),
-            new("关联工厂牌号", "RelatedPlantGrade", typeof(string), isRequired: false),
+            // 系统计算列：按登记牌号查标准牌号映射自动带出，不出现在下载 Excel 中
+            new("关联工厂牌号", "RelatedPlantGrade", typeof(string), isRequired: false, isSystem: true),
             new("炉号", "FurnaceNumber"),
             new("规格", "Specification", typeof(string), isRequired: false),
             new("支数", "Quantity", typeof(int?), isRequired: false),
@@ -1136,7 +1162,8 @@ public static class DataExchangeRegistry
             new("Al", "Aluminum", typeof(decimal?), isRequired: false),
             new("W", "Tungsten", typeof(decimal?), isRequired: false),
             new("V", "Vanadium", typeof(decimal?), isRequired: false),
-            new("PREN腐蚀当量", "PREN", typeof(decimal?), isRequired: false),
+            // 系统计算列：PREN = Cr + 3.3*Mo + 16*N（Cr 为空则为空），不出现在下载 Excel 中
+            new("PREN腐蚀当量", "PREN", typeof(decimal?), isRequired: false, isSystem: true),
             new("备注", "Remark", typeof(string), isRequired: false),
         }),
 
@@ -1150,9 +1177,9 @@ public static class DataExchangeRegistry
             new("反馈人", "Reporter", typeof(string), isRequired: false),
             new("生产批号", "ProductionBatchNo"),
             // 建单时固化快照（存档不随后续批次修改而变）
-            new("工单号", "WorkOrderNo", typeof(string), isRequired: false),
-            new("工厂牌号", "PlantGrade", typeof(string), isRequired: false),
-            new("规格", "Specification", typeof(string), isRequired: false),
+            new("工单号", "WorkOrderNo", typeof(string), isRequired: false, isSystem: true),
+            new("工厂牌号", "PlantGrade", typeof(string), isRequired: false, isSystem: true),
+            new("规格", "Specification", typeof(string), isRequired: false, isSystem: true),
             new("次品支数", "DefectiveQuantity", typeof(int?), isRequired: false),
             new("次品重量", "DefectiveWeight", typeof(int?), isRequired: false),
             new("问题描述", "ProblemDescription", typeof(string), isRequired: false),
@@ -1657,9 +1684,9 @@ public static class DataExchangeRegistry
         // 批次上下文：行 = (委外单位名 × 委外工段)，仿供应商档案；编码唯一，覆盖导入按键 VendorCode 匹配
         ["OutsourceVendorProfile"] = new EntityDef("生产执行-委外单位档案", "生产执行-委外单位档案", typeof(MES.Data.Entities.Batch.OutsourceVendorProfile), 1, "VendorCode", new List<ColumnDef>
         {
-            new("委外单位编码", "VendorCode"),
+            new("委外单位编码", "VendorCode", isSystem: true),
             new("委外单位", "VendorName"),
-            new("委外单位全称", "VendorFullName", typeof(string), isRequired: false),
+            new("委外单位全称", "VendorFullName", typeof(string), isRequired: false, isSystem: true),
             new("委外工段", "SectionName"),
             new("是否本厂车间", "IsWorkshop", typeof(bool), valueConverter: v => v == "是" || v == "true" || v == "True"),
             new("联系人", "ContactPerson", typeof(string), isRequired: false),
@@ -1739,11 +1766,11 @@ public static class DataExchangeRegistry
         // 质量上下文：质量证明书主表（业务键 CertificateNo = ZBS-yyMM-流水，如 ZBS-2612-01）
         ["Certificate"] = new EntityDef("质量-质量证明书", "质量-质量证明书", typeof(MES.Data.Entities.Quality.Certificate), 1, "CertificateNo", new List<ColumnDef>
         {
-            new("证明书编号", "CertificateNo"),
+            new("证明书编号", "CertificateNo", isSystem: true),
             new("签发日期", "IssueDate", typeof(DateTime)),
             new("客户名称", "CustomerName", typeof(string), isRequired: false),
             new("产品标准", "ProductStandard", typeof(string), isRequired: false),
-            new("产品名称", "ProductName", typeof(string), isRequired: false),
+            new("产品名称", "ProductName", typeof(string), isRequired: false, isSystem: true),
             new("交货状态", "DeliveryStatus", typeof(MES.Core.Enums.DeliveryState), isEnum: true, isRequired: false),
             new("备注", "Remark", typeof(string), isRequired: false),
         }),
@@ -1844,7 +1871,7 @@ public static class DataExchangeRegistry
         // 对外加工库上下文：对外加工库台账与出库记录（2026-12-19 对外加工库已自仓库管理独立为一级菜单，前缀由「仓库-」改「对外加工库-」）
         ["EntrustedInventoryBatch"] = new EntityDef("对外加工库-台账", "对外加工库-台账", typeof(MES.Data.Entities.Materials.EntrustedInventoryBatch), 2, "EntrustedBatchNo", new List<ColumnDef>
         {
-            new("台账编号", "EntrustedBatchNo"),
+            new("台账编号", "EntrustedBatchNo", isSystem: true),
             new("分区", "Stage", typeof(MES.Core.Enums.EntrustedInventoryStage), isEnum: true),
             new("入库类型", "InboundType", typeof(MES.Core.Enums.EntrustedInboundType), isEnum: true, isRequired: false),
             new("委托客户", "CustomerName") { IsFkColumn = true, FkEntityKey = "CustomerProfile", FkLookupProperty = "CustomerShortName", FkTargetProperty = "CustomerId" },
@@ -1860,8 +1887,8 @@ public static class DataExchangeRegistry
             new("制态附录", "ManufacturingStatusAppendix", typeof(string), isRequired: false),
             new("入库支数", "InitialQuantity", typeof(int)),
             new("入库重量(kg)", "InitialWeight", typeof(decimal)),
-            new("剩余支数", "RemainingQuantity", typeof(int)),
-            new("剩余重量(kg)", "RemainingWeight", typeof(decimal)),
+            new("剩余支数", "RemainingQuantity", typeof(int), isSystem: true),
+            new("剩余重量(kg)", "RemainingWeight", typeof(decimal), isSystem: true),
             new("入库日期", "InboundDate", typeof(DateTime)),
             new("备注", "Remark", typeof(string), isRequired: false),
         }),

@@ -3984,7 +3984,7 @@ public class ProductionRecordService : IProductionRecordService
             }
             else
             {
-                // 工段委外：回收重量（正常回收 + 未加工退回）≥ 发出重量 × OutsourceRecoveryRatio（默认 97%）才算完工。
+                // 工段委外：回收重量（正常回收 + 未加工退回）≥ 发出重量 × OutsourceRecoveryRatio（默认 95%）才算完工。
                 // 2026-11-03 起与进度卡 SectionStatus.Completed 统一口径（原「有回收即完工」会与进度卡不一致），
                 // 部分回收（未达阈值）仍视为该工段在生产中。
                 batch.CurrentSectionCompleted = maxSeqOutsource != null

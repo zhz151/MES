@@ -526,7 +526,7 @@ public static class DbInitializer
                 new() { Category = "PurchaseThreshold", CategoryDisplay = "物料-采购阈值", Context = "物料", ParamKey = "PurchaseDefaultLeadDays", ParamValue = 30m, Remark = "采购订单默认交货日期(今天+N 天)" },
                 // 委外侧（含委外回收比率；所属上下文由「批次」更正为「物料」，与实际消费点一致）
                 new() { Category = "SubcontractThreshold", CategoryDisplay = "物料-委外阈值", Context = "物料", ParamKey = "SubcontractOverRatio", ParamValue = 1.05m, Remark = "工段委外超额回收比率阈值(工段委外回收重量>需求重量×此比率判定超量回收；穿孔子表见 SubcontractPiercingOverRatio)" },
-                new() { Category = "SubcontractThreshold", CategoryDisplay = "物料-委外阈值", Context = "物料", ParamKey = "OutsourceRecoveryRatio", ParamValue = 0.97m, Remark = "单工段委外回收完成阈值：回收重量≥发出重量×此比率判回收完成（多工段见 MultiSectionRecoveryRatio）" },
+                new() { Category = "SubcontractThreshold", CategoryDisplay = "物料-委外阈值", Context = "物料", ParamKey = "OutsourceRecoveryRatio", ParamValue = 0.95m, Remark = "单工段委外回收完成阈值：回收重量≥发出重量×此比率判回收完成（多工段见 MultiSectionRecoveryRatio）" },
                 new() { Category = "SubcontractThreshold", CategoryDisplay = "物料-委外阈值", Context = "物料", ParamKey = "MultiSectionRecoveryRatio", ParamValue = 0.90m, Remark = "多工段委外回收比率阈值（起止工段不同时按此比率判定完成）" },
                 new() { Category = "SubcontractThreshold", CategoryDisplay = "物料-委外阈值", Context = "物料", ParamKey = "SubcontractPiercingOverRatio", ParamValue = 1.05m, Remark = "穿孔委外超额回收比率阈值(子表净回收重量>需求重量×此比率，与工段委外分开配置)" },
                 new() { Category = "SubcontractThreshold", CategoryDisplay = "物料-委外阈值", Context = "物料", ParamKey = "SubcontractPiercingOverDeviation", ParamValue = 100m, Remark = "穿孔委外超额回收绝对偏差(kg)：子表净回收>需求×比率且超出量>此阈值才判超量到货" },

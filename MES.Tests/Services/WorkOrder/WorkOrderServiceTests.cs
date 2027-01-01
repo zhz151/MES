@@ -28,6 +28,7 @@ namespace MES.Tests.Services;
 /// <summary>
 /// 工单服务测试：工单生成、查询、状态变更、物料聚合
 /// </summary>
+[Collection(MaterialPlanToleranceCollection.Name)]
 public class WorkOrderServiceTests : TestBase
 {
     static WorkOrderServiceTests()
@@ -987,42 +988,51 @@ public class WorkOrderServiceTests : TestBase
     public async Task GetPagedWithPlansAsync_错误用料计划及执行联动_按档位与字段筛选()
     {
         var ctx = CreateDbContext();
-        // 重置容差快照（防其它测试污染静态状态）
-        MaterialPlanToleranceProvider.Apply(0.03m);
+        var originalTol = MaterialPlanToleranceProvider.InputConsistencyTolerance;
+        var originalMin = MaterialPlanToleranceProvider.GapMinWeight;
+        try
+        {
+            // 重置容差快照（防其它测试污染静态状态）
+            MaterialPlanToleranceProvider.Apply(0.03m);
 
-        // WO-A：ScheduleStage=3 生产执行，计划=200 现可=100 → 理论原料未至=100>0
-        var (_, _, woIdsA) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
-        // WO-B：ScheduleStage=3 生产执行，计划=100 现可=100 → 无缺口（不匹配字段条件）
-        var (_, _, woIdsB) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
-        // WO-C：ScheduleStage=4 成品检验，计划=200 现可=100 → 缺口=100>0（档位不同不匹配）
-        var (_, _, woIdsC) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
+            // WO-A：ScheduleStage=3 生产执行，计划=200 现可=100 → 理论原料未至=100>0
+            var (_, _, woIdsA) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
+            // WO-B：ScheduleStage=3 生产执行，计划=100 现可=100 → 无缺口（不匹配字段条件）
+            var (_, _, woIdsB) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
+            // WO-C：ScheduleStage=4 成品检验，计划=200 现可=100 → 缺口=100>0（档位不同不匹配）
+            var (_, _, woIdsC) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
 
-        var woA = await ctx.WorkOrders.FindAsync(woIdsA[0]);
-        var woB = await ctx.WorkOrders.FindAsync(woIdsB[0]);
-        var woC = await ctx.WorkOrders.FindAsync(woIdsC[0]);
-        await SeedWorkOrderListSummaryAsync(ctx, woA!);
-        await SeedWorkOrderListSummaryAsync(ctx, woB!);
-        await SeedWorkOrderListSummaryAsync(ctx, woC!);
+            var woA = await ctx.WorkOrders.FindAsync(woIdsA[0]);
+            var woB = await ctx.WorkOrders.FindAsync(woIdsB[0]);
+            var woC = await ctx.WorkOrders.FindAsync(woIdsC[0]);
+            await SeedWorkOrderListSummaryAsync(ctx, woA!);
+            await SeedWorkOrderListSummaryAsync(ctx, woB!);
+            await SeedWorkOrderListSummaryAsync(ctx, woC!);
 
-        ctx.Set<WorkOrderExecutionSummary>().AddRange(
-            SeedExecSummary(woA!, s => { s.ScheduleStage = 3; s.SemiPlanWeight = 200m; s.SemiInWeight = 100m; }),
-            SeedExecSummary(woB!, s => { s.ScheduleStage = 3; s.SemiPlanWeight = 100m; s.SemiInWeight = 100m; }),
-            SeedExecSummary(woC!, s => { s.ScheduleStage = 4; s.SemiPlanWeight = 200m; s.SemiInWeight = 100m; }));
-        await ctx.SaveChangesAsync();
+            ctx.Set<WorkOrderExecutionSummary>().AddRange(
+                SeedExecSummary(woA!, s => { s.ScheduleStage = 3; s.SemiPlanWeight = 200m; s.SemiInWeight = 100m; }),
+                SeedExecSummary(woB!, s => { s.ScheduleStage = 3; s.SemiPlanWeight = 100m; s.SemiInWeight = 100m; }),
+                SeedExecSummary(woC!, s => { s.ScheduleStage = 4; s.SemiPlanWeight = 200m; s.SemiInWeight = 100m; }));
+            await ctx.SaveChangesAsync();
 
-        var svc = CreateService(ctx);
+            var svc = CreateService(ctx);
 
-        // 联动：生产执行(3) + 理论原料未至 → 仅 WO-A
-        var missingResult = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
-            new MaterialPlanLinkFilterDto { ScheduleStage = 3, HasMissingWeight = true });
-        missingResult.Items.Should().HaveCount(1);
-        missingResult.Items.Single().Id.Should().Be(woA!.Id);
-        missingResult.Items.Single().TotalMissingWeight.Should().Be(100m);
+            // 联动：生产执行(3) + 理论原料未至 → 仅 WO-A
+            var missingResult = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
+                new MaterialPlanLinkFilterDto { ScheduleStage = 3, HasMissingWeight = true });
+            missingResult.Items.Should().HaveCount(1);
+            missingResult.Items.Single().Id.Should().Be(woA!.Id);
+            missingResult.Items.Single().TotalMissingWeight.Should().Be(100m);
 
-        // 联动：生产执行(3) + 工单到料未投（现可>已投）→ WO-A（已投0）+ WO-B（已投0）均未投，WO-C 档位不符
-        var pendingResult = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
-            new MaterialPlanLinkFilterDto { ScheduleStage = 3, HasPendingInputWeight = true });
-        pendingResult.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woA!.Id, woB!.Id });
+            // 联动：生产执行(3) + 工单到料未投（现可>已投）→ WO-A（已投0）+ WO-B（已投0）均未投，WO-C 档位不符
+            var pendingResult = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
+                new MaterialPlanLinkFilterDto { ScheduleStage = 3, HasPendingInputWeight = true });
+            pendingResult.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woA!.Id, woB!.Id });
+        }
+        finally
+        {
+            MaterialPlanToleranceProvider.Apply(originalTol, originalMin);
+        }
     }
 
     // ==================== 原料未至拆两列：未购量 + 在途量（2026-09-17） ====================
@@ -1031,62 +1041,80 @@ public class WorkOrderServiceTests : TestBase
     public async Task GetPagedWithPlansAsync_未购量三档逐档3pct门槛与求和()
     {
         var ctx = CreateDbContext();
-        MaterialPlanToleranceProvider.Apply(0.03m);
-
-        var (_, _, woIds) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
-        var wo = await ctx.WorkOrders.FindAsync(woIds[0]);
-        await SeedWorkOrderListSummaryAsync(ctx, wo!);
-
-        // 圆棒穿孔：计划 2000 委外 1000 → 缺口 1000 > 60（2000×3%）→ 计 1000
-        // 荒管采购：计划 1000 采购 1000 → 缺口 0 → 计 0
-        // 成品采购：计划 1000 采购 900 → 缺口 100 > 30 → 计 100
-        //   → 未购量 = 1100；原料未至 = 计划4000 − 到货(0) = 4000 → 在途量 = 4000 − 1100 = 2900
-        ctx.Set<WorkOrderExecutionSummary>().Add(SeedExecSummary(wo!, s =>
+        var originalTol = MaterialPlanToleranceProvider.InputConsistencyTolerance;
+        var originalMin = MaterialPlanToleranceProvider.GapMinWeight;
+        try
         {
-            s.PiercingPlanWeight = 2000m; s.PiercingSubOutWeight = 1000m;
-            s.SemiPlanWeight = 1000m; s.SemiOrderWeight = 1000m;
-            s.FinishPlanWeight = 1000m; s.FinishOrderWeight = 900m;
-        }));
-        await ctx.SaveChangesAsync();
+            MaterialPlanToleranceProvider.Apply(0.03m);
 
-        var svc = CreateService(ctx);
-        var result = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 });
+            var (_, _, woIds) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
+            var wo = await ctx.WorkOrders.FindAsync(woIds[0]);
+            await SeedWorkOrderListSummaryAsync(ctx, wo!);
 
-        var item = result.Items.Single();
-        item.UnpurchasedWeight.Should().Be(1100m);
-        item.TotalMissingWeight.Should().Be(4000m);
-        item.InTransitWeight.Should().Be(2900m);
-        // 拆分不变量：未购量 + 在途量 == 原「原料未至」
-        (item.UnpurchasedWeight!.Value + item.InTransitWeight!.Value).Should().Be(item.TotalMissingWeight!.Value);
+            // 圆棒穿孔：计划 2000 委外 1000 → 缺口 1000 > 60（2000×3%）→ 计 1000
+            // 荒管采购：计划 1000 采购 1000 → 缺口 0 → 计 0
+            // 成品采购：计划 1000 采购 900 → 缺口 100 > 30 → 计 100
+            //   → 未购量 = 1100；原料未至 = 计划4000 − 到货(0) = 4000 → 在途量 = 4000 − 1100 = 2900
+            ctx.Set<WorkOrderExecutionSummary>().Add(SeedExecSummary(wo!, s =>
+            {
+                s.PiercingPlanWeight = 2000m; s.PiercingSubOutWeight = 1000m;
+                s.SemiPlanWeight = 1000m; s.SemiOrderWeight = 1000m;
+                s.FinishPlanWeight = 1000m; s.FinishOrderWeight = 900m;
+            }));
+            await ctx.SaveChangesAsync();
+
+            var svc = CreateService(ctx);
+            var result = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 });
+
+            var item = result.Items.Single();
+            item.UnpurchasedWeight.Should().Be(1100m);
+            item.TotalMissingWeight.Should().Be(4000m);
+            item.InTransitWeight.Should().Be(2900m);
+            // 拆分不变量：未购量 + 在途量 == 原「原料未至」
+            (item.UnpurchasedWeight!.Value + item.InTransitWeight!.Value).Should().Be(item.TotalMissingWeight!.Value);
+        }
+        finally
+        {
+            MaterialPlanToleranceProvider.Apply(originalTol, originalMin);
+        }
     }
 
     [Fact]
     public async Task GetPagedWithPlansAsync_未购量小缺口按3pct门槛归零_在途量取残差()
     {
         var ctx = CreateDbContext();
-        MaterialPlanToleranceProvider.Apply(0.03m);
-
-        var (_, _, woIds) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
-        var wo = await ctx.WorkOrders.FindAsync(woIds[0]);
-        await SeedWorkOrderListSummaryAsync(ctx, wo!);
-
-        // 三档缺口均未超计划量 3%（1000×3%=30 / 缺口 30 与 20 均不 > 阈值）→ 未购量 0，全部归入在途量
-        ctx.Set<WorkOrderExecutionSummary>().Add(SeedExecSummary(wo!, s =>
+        var originalTol = MaterialPlanToleranceProvider.InputConsistencyTolerance;
+        var originalMin = MaterialPlanToleranceProvider.GapMinWeight;
+        try
         {
-            s.SemiPlanWeight = 1000m; s.SemiOrderWeight = 970m;    // 缺口 30 = 阈值（不 >）→ 0
-            s.FinishPlanWeight = 1000m; s.FinishOrderWeight = 980m; // 缺口 20 < 阈值 → 0
-            s.SemiInWeight = 700m;                                  // 到货 700
-        }));
-        await ctx.SaveChangesAsync();
+            MaterialPlanToleranceProvider.Apply(0.03m);
 
-        var svc = CreateService(ctx);
-        var result = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 });
+            var (_, _, woIds) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
+            var wo = await ctx.WorkOrders.FindAsync(woIds[0]);
+            await SeedWorkOrderListSummaryAsync(ctx, wo!);
 
-        var item = result.Items.Single();
-        item.UnpurchasedWeight.Should().Be(0m);
-        // 原料未至 = 计划2000 − 到货700 = 1300 → 在途量 = 1300 − 0 = 1300
-        item.TotalMissingWeight.Should().Be(1300m);
-        item.InTransitWeight.Should().Be(1300m);
+            // 三档缺口均未超计划量 3%（1000×3%=30 / 缺口 30 与 20 均不 > 阈值）→ 未购量 0，全部归入在途量
+            ctx.Set<WorkOrderExecutionSummary>().Add(SeedExecSummary(wo!, s =>
+            {
+                s.SemiPlanWeight = 1000m; s.SemiOrderWeight = 970m;    // 缺口 30 = 阈值（不 >）→ 0
+                s.FinishPlanWeight = 1000m; s.FinishOrderWeight = 980m; // 缺口 20 < 阈值 → 0
+                s.SemiInWeight = 700m;                                  // 到货 700
+            }));
+            await ctx.SaveChangesAsync();
+
+            var svc = CreateService(ctx);
+            var result = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 });
+
+            var item = result.Items.Single();
+            item.UnpurchasedWeight.Should().Be(0m);
+            // 原料未至 = 计划2000 − 到货700 = 1300 → 在途量 = 1300 − 0 = 1300
+            item.TotalMissingWeight.Should().Be(1300m);
+            item.InTransitWeight.Should().Be(1300m);
+        }
+        finally
+        {
+            MaterialPlanToleranceProvider.Apply(originalTol, originalMin);
+        }
     }
 
     [Fact]
@@ -1096,28 +1124,37 @@ public class WorkOrderServiceTests : TestBase
         // 2825 ≤ 104025×3%=3120.75（比例容差内）但 > 200kg 绝对下限 → 未购量计 2825（原口径仅看比例 → 被降噪归零、整单从矩阵消失）。
         // 到货 101200 → 原料未至 = 104025 − 101200 = 2825 → 在途量 = 2825 − 2825 = 0。
         var ctx = CreateDbContext();
-        MaterialPlanToleranceProvider.Apply(0.03m, 200m);
-
-        var (_, _, woIds) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
-        var wo = await ctx.WorkOrders.FindAsync(woIds[0]);
-        await SeedWorkOrderListSummaryAsync(ctx, wo!);
-
-        ctx.Set<WorkOrderExecutionSummary>().Add(SeedExecSummary(wo!, s =>
+        var originalTol = MaterialPlanToleranceProvider.InputConsistencyTolerance;
+        var originalMin = MaterialPlanToleranceProvider.GapMinWeight;
+        try
         {
-            s.SemiPlanWeight = 104025m;
-            s.SemiOrderWeight = 101200m;
-            s.SemiInWeight = 101200m;
-        }));
-        await ctx.SaveChangesAsync();
+            MaterialPlanToleranceProvider.Apply(0.03m, 200m);
 
-        var svc = CreateService(ctx);
-        var result = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 });
+            var (_, _, woIds) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
+            var wo = await ctx.WorkOrders.FindAsync(woIds[0]);
+            await SeedWorkOrderListSummaryAsync(ctx, wo!);
 
-        var item = result.Items.Single();
-        item.UnpurchasedWeight.Should().Be(2825m);
-        item.TotalMissingWeight.Should().Be(2825m);
-        item.InTransitWeight.Should().Be(0m);
-        (item.UnpurchasedWeight!.Value + item.InTransitWeight!.Value).Should().Be(item.TotalMissingWeight!.Value);
+            ctx.Set<WorkOrderExecutionSummary>().Add(SeedExecSummary(wo!, s =>
+            {
+                s.SemiPlanWeight = 104025m;
+                s.SemiOrderWeight = 101200m;
+                s.SemiInWeight = 101200m;
+            }));
+            await ctx.SaveChangesAsync();
+
+            var svc = CreateService(ctx);
+            var result = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 });
+
+            var item = result.Items.Single();
+            item.UnpurchasedWeight.Should().Be(2825m);
+            item.TotalMissingWeight.Should().Be(2825m);
+            item.InTransitWeight.Should().Be(0m);
+            (item.UnpurchasedWeight!.Value + item.InTransitWeight!.Value).Should().Be(item.TotalMissingWeight!.Value);
+        }
+        finally
+        {
+            MaterialPlanToleranceProvider.Apply(originalTol, originalMin);
+        }
     }
 
     [Fact]
@@ -1141,155 +1178,164 @@ public class WorkOrderServiceTests : TestBase
     public async Task GetPagedWithPlansAsync_卡片联动_拆行伪键()
     {
         var ctx = CreateDbContext();
-        MaterialPlanToleranceProvider.Apply(0.03m);
+        var originalTol = MaterialPlanToleranceProvider.InputConsistencyTolerance;
+        var originalMin = MaterialPlanToleranceProvider.GapMinWeight;
+        try
+        {
+            MaterialPlanToleranceProvider.Apply(0.03m);
 
-        var (_, _, woIdsA) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
-        var (_, _, woIdsB) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
-        var (_, _, woIdsC) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
-        var (_, _, woIdsD) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
-        var (_, _, woIdsE) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
-        var woA = await ctx.WorkOrders.FindAsync(woIdsA[0]);
-        var woB = await ctx.WorkOrders.FindAsync(woIdsB[0]);
-        var woC = await ctx.WorkOrders.FindAsync(woIdsC[0]);
-        var woD = await ctx.WorkOrders.FindAsync(woIdsD[0]);
-        var woE = await ctx.WorkOrders.FindAsync(woIdsE[0]);
-        await SeedWorkOrderListSummaryAsync(ctx, woA!);                              // 未计划
-        await SeedWorkOrderListSummaryAsync(ctx, woB!);
-        await SeedWorkOrderListSummaryAsync(ctx, woC!, materialPlanStatus: 2);        // 满足
-        await SeedWorkOrderListSummaryAsync(ctx, woD!);                              // 未计划
-        await SeedWorkOrderListSummaryAsync(ctx, woE!, materialPlanStatus: 1);        // 部分
+            var (_, _, woIdsA) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
+            var (_, _, woIdsB) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
+            var (_, _, woIdsC) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
+            var (_, _, woIdsD) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
+            var (_, _, woIdsE) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
+            var woA = await ctx.WorkOrders.FindAsync(woIdsA[0]);
+            var woB = await ctx.WorkOrders.FindAsync(woIdsB[0]);
+            var woC = await ctx.WorkOrders.FindAsync(woIdsC[0]);
+            var woD = await ctx.WorkOrders.FindAsync(woIdsD[0]);
+            var woE = await ctx.WorkOrders.FindAsync(woIdsE[0]);
+            await SeedWorkOrderListSummaryAsync(ctx, woA!);                              // 未计划
+            await SeedWorkOrderListSummaryAsync(ctx, woB!);
+            await SeedWorkOrderListSummaryAsync(ctx, woC!, materialPlanStatus: 2);        // 满足
+            await SeedWorkOrderListSummaryAsync(ctx, woD!);                              // 未计划
+            await SeedWorkOrderListSummaryAsync(ctx, woE!, materialPlanStatus: 1);        // 部分
 
-        // WO-A（执行档）：原料侧 未购 0 / 已购未至 70 / 已至在库 0 / 已出库未开卡 0 / 非计划料 0；
-        //   成购侧 未购 300（计划 300 − 已采购 0，门控通过）/ 已出库未开卡 20。
-        // WO-B（执行档）：原料侧 未购 1000 / 已购未至 0 / 已至在库 80 / 已出库未开卡 90 / 非计划料 60；
-        //   成购侧 未购 0（计划 500 − 已采购 500）/ 已购未至 100 / 已至在库 50。
-        // WO-C / WO-D / WO-E（完善档）→ 均落「完善用料」单行（现用料计划不再拆行）；
-        //   成购 4 阶段**仅统计执行用料档** → C/D/E 不计入成购矩阵。
-        ctx.Set<WorkOrderExecutionSummary>().AddRange(
-            SeedExecSummary(woA!, s =>
-            {
-                s.ScheduleStage = 2;
-                s.RawMaterialLockRemark = RawMaterialLockRemarkKeys.ExecutePlan;
-                s.UrgencyLevel = UrgencyLevelKeys.APlusUrgent;
-                s.PiercingPlanWeight = 2000m; s.PiercingSubOutWeight = 2000m;   // 原料未购 0
-                s.PiercingSubInWeight = 500m;
-                s.PiercingSubPendingWeight = 70m;                               // 计划料已购未至 70
-                s.FinishPlanWeight = 300m; s.FinishInWeight = 100m;             // 成品未购 300（门控通过）
-                s.FinishOutSelfUnopenedWeight = 20m;                            // 成品已出库未开卡 20
-            }),
-            SeedExecSummary(woB!, s =>
-            {
-                s.ScheduleStage = 2;
-                s.RawMaterialLockRemark = RawMaterialLockRemarkKeys.ExecutePlan;
-                s.UrgencyLevel = UrgencyLevelKeys.APlusUrgent;
-                s.PiercingPlanWeight = 1000m;                                   // 原料未购 1000
-                s.PiercingPendingOutWeight = 80m;                               // 计划料已至在库 80
-                s.PiercingOutSelfUnopenedWeight = 90m;                          // 计划料已出库未开卡 90
-                s.InventoryOutUnopenedWeight = 60m;                             // 非计划料 60
-                s.FinishPlanWeight = 500m; s.FinishOrderWeight = 500m;          // 成品未购 0
-                s.FinishPendingWeight = 100m;                                   // 成品已购未至 100
-                s.FinishPendingOutWeight = 50m;                                 // 成品已至在库 50
-            }),
-            SeedExecSummary(woC!, s =>
-            {
-                s.ScheduleStage = 2;
-                s.RawMaterialLockRemark = RawMaterialLockRemarkKeys.ImprovePlan;
-                s.UrgencyLevel = UrgencyLevelKeys.APlusUrgent;
-                s.PiercingPlanWeight = 1000m; s.PiercingSubOutWeight = 900m;
-            }),
-            SeedExecSummary(woD!, s =>
-            {
-                s.ScheduleStage = 2;
-                s.RawMaterialLockRemark = RawMaterialLockRemarkKeys.ImprovePlan;
-                s.UrgencyLevel = UrgencyLevelKeys.APlusUrgent;
-            }),
-            SeedExecSummary(woE!, s =>
-            {
-                s.ScheduleStage = 2;
-                s.RawMaterialLockRemark = RawMaterialLockRemarkKeys.ImprovePlan;
-                s.UrgencyLevel = UrgencyLevelKeys.APlusUrgent;
-                s.PiercingPlanWeight = 1000m; s.PiercingSubOutWeight = 1000m;
-                s.FinishPlanWeight = 600m; s.FinishOrderWeight = 200m; s.FinishInWeight = 100m;
-            }));
-        await ctx.SaveChangesAsync();
+            // WO-A（执行档）：原料侧 未购 0 / 已购未至 70 / 已至在库 0 / 已出库未开卡 0 / 非计划料 0；
+            //   成购侧 未购 300（计划 300 − 已采购 0，门控通过）/ 已出库未开卡 20。
+            // WO-B（执行档）：原料侧 未购 1000 / 已购未至 0 / 已至在库 80 / 已出库未开卡 90 / 非计划料 60；
+            //   成购侧 未购 0（计划 500 − 已采购 500）/ 已购未至 100 / 已至在库 50。
+            // WO-C / WO-D / WO-E（完善档）→ 均落「完善用料」单行（现用料计划不再拆行）；
+            //   成购 4 阶段**仅统计执行用料档** → C/D/E 不计入成购矩阵。
+            ctx.Set<WorkOrderExecutionSummary>().AddRange(
+                SeedExecSummary(woA!, s =>
+                {
+                    s.ScheduleStage = 2;
+                    s.RawMaterialLockRemark = RawMaterialLockRemarkKeys.ExecutePlan;
+                    s.UrgencyLevel = UrgencyLevelKeys.APlusUrgent;
+                    s.PiercingPlanWeight = 2000m; s.PiercingSubOutWeight = 2000m;   // 原料未购 0
+                    s.PiercingSubInWeight = 500m;
+                    s.PiercingSubPendingWeight = 70m;                               // 计划料已购未至 70
+                    s.FinishPlanWeight = 300m; s.FinishInWeight = 100m;             // 成品未购 300（门控通过）
+                    s.FinishOutSelfUnopenedWeight = 20m;                            // 成品已出库未开卡 20
+                }),
+                SeedExecSummary(woB!, s =>
+                {
+                    s.ScheduleStage = 2;
+                    s.RawMaterialLockRemark = RawMaterialLockRemarkKeys.ExecutePlan;
+                    s.UrgencyLevel = UrgencyLevelKeys.APlusUrgent;
+                    s.PiercingPlanWeight = 1000m;                                   // 原料未购 1000
+                    s.PiercingPendingOutWeight = 80m;                               // 计划料已至在库 80
+                    s.PiercingOutSelfUnopenedWeight = 90m;                          // 计划料已出库未开卡 90
+                    s.InventoryOutUnopenedWeight = 60m;                             // 非计划料 60
+                    s.FinishPlanWeight = 500m; s.FinishOrderWeight = 500m;          // 成品未购 0
+                    s.FinishPendingWeight = 100m;                                   // 成品已购未至 100
+                    s.FinishPendingOutWeight = 50m;                                 // 成品已至在库 50
+                }),
+                SeedExecSummary(woC!, s =>
+                {
+                    s.ScheduleStage = 2;
+                    s.RawMaterialLockRemark = RawMaterialLockRemarkKeys.ImprovePlan;
+                    s.UrgencyLevel = UrgencyLevelKeys.APlusUrgent;
+                    s.PiercingPlanWeight = 1000m; s.PiercingSubOutWeight = 900m;
+                }),
+                SeedExecSummary(woD!, s =>
+                {
+                    s.ScheduleStage = 2;
+                    s.RawMaterialLockRemark = RawMaterialLockRemarkKeys.ImprovePlan;
+                    s.UrgencyLevel = UrgencyLevelKeys.APlusUrgent;
+                }),
+                SeedExecSummary(woE!, s =>
+                {
+                    s.ScheduleStage = 2;
+                    s.RawMaterialLockRemark = RawMaterialLockRemarkKeys.ImprovePlan;
+                    s.UrgencyLevel = UrgencyLevelKeys.APlusUrgent;
+                    s.PiercingPlanWeight = 1000m; s.PiercingSubOutWeight = 1000m;
+                    s.FinishPlanWeight = 600m; s.FinishOrderWeight = 200m; s.FinishInWeight = 100m;
+                }));
+            await ctx.SaveChangesAsync();
 
-        var svc = CreateService(ctx);
+            var svc = CreateService(ctx);
 
-        // ===== 待投料矩阵：执行用料 5 阶段（仅执行档 A/B 进入） =====
+            // ===== 待投料矩阵：执行用料 5 阶段（仅执行档 A/B 进入） =====
 
-        // 计划料未购 → 仅 WO-B（穿孔计划 1000 全未委外 → 原料侧未购 1000；WO-A 2000−2000=0）
-        var planUnpurchased = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
-            new MaterialPlanLinkFilterDto { Remark = RawMaterialLockMatrixRows.ExecutePlanPlanUnpurchased, Urgency = UrgencyLevelKeys.APlusUrgent });
-        planUnpurchased.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woB!.Id });
+            // 计划料未购 → 仅 WO-B（穿孔计划 1000 全未委外 → 原料侧未购 1000；WO-A 2000−2000=0）
+            var planUnpurchased = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
+                new MaterialPlanLinkFilterDto { Remark = RawMaterialLockMatrixRows.ExecutePlanPlanUnpurchased, Urgency = UrgencyLevelKeys.APlusUrgent });
+            planUnpurchased.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woB!.Id });
 
-        // 计划料已购未至 → 仅 WO-A（PiercingSubPending 70；WO-B 为 0）
-        var planOrderedPending = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
-            new MaterialPlanLinkFilterDto { Remark = RawMaterialLockMatrixRows.ExecutePlanPlanOrderedPending, Urgency = UrgencyLevelKeys.APlusUrgent });
-        planOrderedPending.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woA!.Id });
+            // 计划料已购未至 → 仅 WO-A（PiercingSubPending 70；WO-B 为 0）
+            var planOrderedPending = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
+                new MaterialPlanLinkFilterDto { Remark = RawMaterialLockMatrixRows.ExecutePlanPlanOrderedPending, Urgency = UrgencyLevelKeys.APlusUrgent });
+            planOrderedPending.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woA!.Id });
 
-        // 计划料已至在库 → 仅 WO-B（PiercingPendingOut 80）
-        var planArrivedPendingOut = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
-            new MaterialPlanLinkFilterDto { Remark = RawMaterialLockMatrixRows.ExecutePlanPlanArrivedPendingOut, Urgency = UrgencyLevelKeys.APlusUrgent });
-        planArrivedPendingOut.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woB!.Id });
+            // 计划料已至在库 → 仅 WO-B（PiercingPendingOut 80）
+            var planArrivedPendingOut = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
+                new MaterialPlanLinkFilterDto { Remark = RawMaterialLockMatrixRows.ExecutePlanPlanArrivedPendingOut, Urgency = UrgencyLevelKeys.APlusUrgent });
+            planArrivedPendingOut.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woB!.Id });
 
-        // 计划料已出库未开卡 → 仅 WO-B（PiercingOutSelfUnopened 90）
-        var planOutSelfUnopened = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
-            new MaterialPlanLinkFilterDto { Remark = RawMaterialLockMatrixRows.ExecutePlanPlanOutSelfUnopened, Urgency = UrgencyLevelKeys.APlusUrgent });
-        planOutSelfUnopened.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woB!.Id });
+            // 计划料已出库未开卡 → 仅 WO-B（PiercingOutSelfUnopened 90）
+            var planOutSelfUnopened = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
+                new MaterialPlanLinkFilterDto { Remark = RawMaterialLockMatrixRows.ExecutePlanPlanOutSelfUnopened, Urgency = UrgencyLevelKeys.APlusUrgent });
+            planOutSelfUnopened.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woB!.Id });
 
-        // 非计划料（库料未开卡）→ 仅 WO-B（InventoryOutUnopened 60）
-        var unplanned = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
-            new MaterialPlanLinkFilterDto { Remark = RawMaterialLockMatrixRows.ExecutePlanUnplanned, Urgency = UrgencyLevelKeys.APlusUrgent });
-        unplanned.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woB!.Id });
+            // 非计划料（库料未开卡）→ 仅 WO-B（InventoryOutUnopened 60）
+            var unplanned = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
+                new MaterialPlanLinkFilterDto { Remark = RawMaterialLockMatrixRows.ExecutePlanUnplanned, Urgency = UrgencyLevelKeys.APlusUrgent });
+            unplanned.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woB!.Id });
 
-        // 完善用料（单行，2026-12 改版）→ 粗略补料量 > 0 ⟺ 估算投料总比 < 100%：
-        //   WO-C / WO-D / WO-E 均为完善档且估算投料总比 = 0（本夹具读模型未填流转比/计划用料成品比）→ 全部命中；
-        //   ⚠️ WO-A / WO-B 是执行档，行键归一后要求 RawMaterialLockRemark = ImprovePlan，不得混入
-        var improve = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
-            new MaterialPlanLinkFilterDto { Remark = RawMaterialLockRemarkKeys.ImprovePlan });
-        improve.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woC!.Id, woD!.Id, woE!.Id });
+            // 完善用料（单行，2026-12 改版）→ 粗略补料量 > 0 ⟺ 估算投料总比 < 100%：
+            //   WO-C / WO-D / WO-E 均为完善档且估算投料总比 = 0（本夹具读模型未填流转比/计划用料成品比）→ 全部命中；
+            //   ⚠️ WO-A / WO-B 是执行档，行键归一后要求 RawMaterialLockRemark = ImprovePlan，不得混入
+            var improve = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
+                new MaterialPlanLinkFilterDto { Remark = RawMaterialLockRemarkKeys.ImprovePlan });
+            improve.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woC!.Id, woD!.Id, woE!.Id });
 
-        // ===== 成购（外购成品）矩阵：执行用料档 4 阶段（PurchaseOnly；仅 A/B 计入） =====
+            // ===== 成购（外购成品）矩阵：执行用料档 4 阶段（PurchaseOnly；仅 A/B 计入） =====
 
-        // ① 未购（门控）→ 仅 WO-A（成品计划 300 − 已采购 0 = 300；WO-B 500−500=0）
-        var finishUnpurchased = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
-            new MaterialPlanLinkFilterDto
-            {
-                Remark = RawMaterialLockMatrixRows.ExecutePlanFinishUnpurchased,
-                Urgency = UrgencyLevelKeys.APlusUrgent,
-                PurchaseOnly = true,
-            });
-        finishUnpurchased.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woA!.Id });
+            // ① 未购（门控）→ 仅 WO-A（成品计划 300 − 已采购 0 = 300；WO-B 500−500=0）
+            var finishUnpurchased = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
+                new MaterialPlanLinkFilterDto
+                {
+                    Remark = RawMaterialLockMatrixRows.ExecutePlanFinishUnpurchased,
+                    Urgency = UrgencyLevelKeys.APlusUrgent,
+                    PurchaseOnly = true,
+                });
+            finishUnpurchased.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woA!.Id });
 
-        // ② 已购未至 → 仅 WO-B（FinishPendingWeight 100；WO-A 为 0）
-        var finishOrderedPending = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
-            new MaterialPlanLinkFilterDto
-            {
-                Remark = RawMaterialLockMatrixRows.ExecutePlanFinishOrderedPending,
-                Urgency = UrgencyLevelKeys.APlusUrgent,
-                PurchaseOnly = true,
-            });
-        finishOrderedPending.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woB!.Id });
+            // ② 已购未至 → 仅 WO-B（FinishPendingWeight 100；WO-A 为 0）
+            var finishOrderedPending = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
+                new MaterialPlanLinkFilterDto
+                {
+                    Remark = RawMaterialLockMatrixRows.ExecutePlanFinishOrderedPending,
+                    Urgency = UrgencyLevelKeys.APlusUrgent,
+                    PurchaseOnly = true,
+                });
+            finishOrderedPending.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woB!.Id });
 
-        // ③ 已至在库 → 仅 WO-B（FinishPendingOutWeight 50）
-        var finishArrivedPendingOut = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
-            new MaterialPlanLinkFilterDto
-            {
-                Remark = RawMaterialLockMatrixRows.ExecutePlanFinishArrivedPendingOut,
-                Urgency = UrgencyLevelKeys.APlusUrgent,
-                PurchaseOnly = true,
-            });
-        finishArrivedPendingOut.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woB!.Id });
+            // ③ 已至在库 → 仅 WO-B（FinishPendingOutWeight 50）
+            var finishArrivedPendingOut = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
+                new MaterialPlanLinkFilterDto
+                {
+                    Remark = RawMaterialLockMatrixRows.ExecutePlanFinishArrivedPendingOut,
+                    Urgency = UrgencyLevelKeys.APlusUrgent,
+                    PurchaseOnly = true,
+                });
+            finishArrivedPendingOut.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woB!.Id });
 
-        // ④ 已出库未开卡 → 仅 WO-A（FinishOutSelfUnopenedWeight 20）
-        var finishOutSelfUnopened = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
-            new MaterialPlanLinkFilterDto
-            {
-                Remark = RawMaterialLockMatrixRows.ExecutePlanFinishOutSelfUnopened,
-                Urgency = UrgencyLevelKeys.APlusUrgent,
-                PurchaseOnly = true,
-            });
-        finishOutSelfUnopened.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woA!.Id });
+            // ④ 已出库未开卡 → 仅 WO-A（FinishOutSelfUnopenedWeight 20）
+            var finishOutSelfUnopened = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
+                new MaterialPlanLinkFilterDto
+                {
+                    Remark = RawMaterialLockMatrixRows.ExecutePlanFinishOutSelfUnopened,
+                    Urgency = UrgencyLevelKeys.APlusUrgent,
+                    PurchaseOnly = true,
+                });
+            finishOutSelfUnopened.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woA!.Id });
+        }
+        finally
+        {
+            MaterialPlanToleranceProvider.Apply(originalTol, originalMin);
+        }
     }
 
     [Fact]
