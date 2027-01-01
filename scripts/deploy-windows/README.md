@@ -1,7 +1,7 @@
 # MES 部署到腾讯云 Windows Server 2022 —— 小白操作向导
 
-> 目标：让系统跑在 `https://zhz.js.cn`，手机能装 App(PWA) + 摄像头扫码报工。
-> 服务器：腾讯云 Windows Server 2022（4核 / 4GB 内存 / **60GB 系统盘 C:**，试验期暂不加数据盘），公网 IP `111.231.10.18`，域名 `zhz.js.cn`（已解析）。
+> 目标：让系统跑在通用版域名（神能：`https://sn.ms.js.cn`，旧 `zhz.js.cn` 301 过渡；新单位：`https://<简称>.ms.js.cn`），手机能装 App(PWA) + 摄像头扫码报工。
+> 服务器：腾讯云 Windows Server 2022（4核 / 4GB 内存 / **60GB 系统盘 C:**，试验期暂不加数据盘），公网 IP `111.231.10.18`，主域名 `ms.js.cn`（泛解析 `*` / `@` / `www` 已指向本机）。
 > **数据库：服务器已预装 SQL Server 2022 Express（命名实例 `SQLEXPRESS`）**，直接沿用即可，无需再装 SQL。Express 自带限制（内存约 1.4GB、库≤10GB、无 SQL Agent），试验期够用，脚本已按此适配（备份改用 Windows 计划任务）。
 > 目录约定：应用放 `C:\mes`、SQL 数据/备份放 `C:\MSSQL`（都在 60GB 系统盘上）。
 > 用户上传数据（自检反馈照片等附件）放 `C:\mes\data\attachments`（由配置 `Attachment:RootPath` 指定；04 脚本会自动建目录并注入该环境变量，**增量覆盖 `C:\mes\api` 不会动它**，备份/迁移时别漏）。
@@ -20,11 +20,11 @@
 | SQL Server 2022 | ✅ 服务器已预装 Express（SQLEXPRESS），一般不需要下载/安装 | 数据库 |
 | Nginx for Windows | https://nginx.org/en/download.html → **Windows** 最新 stable（≥1.25） | 网页入口 |
 | NSSM | https://nssm.cc/download（zip） | 把程序变成系统服务 |
-| SSL 证书 | 腾讯云控制台 → SSL 证书 → 申请免费 DV | HTTPS |
+| SSL 证书 | Let's Encrypt 泛域名 `*.ms.js.cn` + `ms.js.cn`（acme.sh 自动签发＋续期，已装到 `C:\mes\nginx\conf\ssl\ms.js.cn.crt/.key`；流程见 `docs/14_多单位部署方案.md` §2.2） | HTTPS |
 
 > nginx 解压后把**内容**拷到 `C:\mes\nginx\`（nginx.exe 直接在 C:\mes\nginx 下面）。
 > nssm 解压后把 `nssm.exe` 放到 `C:\mes\tools\nssm\nssm.exe`。
-> **证书**申请 `zhz.js.cn` 免费 DV 证书 → 下载类型选 **Nginx** → 得到 `.crt` 和 `.key` → 放到 `C:\mes\nginx\conf\ssl\`。
+> **证书**：已由 acme.sh 签发 Let's Encrypt 泛域名证书（`*.ms.js.cn` + `ms.js.cn`，一张覆盖 `sn`/`xn` 及以后所有子域）→ `C:\mes\nginx\conf\ssl\ms.js.cn.crt`（fullchain）/ `ms.js.cn.key`；自动续期由 Windows 计划任务 `acme.sh.cron` 负责（续期后自动 `Restart-Service nginx`）。**别再走「腾讯云免费 DV」**（只支持单域名、不覆盖泛域名）。
 
 ---
 
@@ -99,7 +99,7 @@ powershell -ExecutionPolicy Bypass -File .\04-setup-api.ps1
 - 注册 Windows 服务 `MES.API`（开机自启、崩了自动重启）
 - 把所有密码/连接串写进服务环境变量（不落任何文件明文）
 
-**看到提示后**：先**另开一个 PowerShell 窗口**，照它打印的命令前台跑一次 `dotnet MES.Api.dll`。首次启动会自动建全部表 + 初始化 46 个角色和管理员 `Admin`（密码就是你填的 Seed 密码），可能要等 30 秒~2 分钟，看到服务稳定监听、无红色报错即可 `Ctrl+C`。然后回脚本窗口按 `y`，服务自动启动。
+**看到提示后**：先**另开一个 PowerShell 窗口**，照它打印的命令前台跑一次 `dotnet MES.Api.dll`。首次启动会自动建全部表 + 初始化 49 个角色和管理员 `Admin`（密码就是你填的 Seed 密码），可能要等 30 秒~2 分钟，看到服务稳定监听、无红色报错即可 `Ctrl+C`。然后回脚本窗口按 `y`，服务自动启动。
 
 > 前台跑是为了一次性看清建库/种子日志，别跳过。
 
@@ -134,7 +134,7 @@ powershell -ExecutionPolicy Bypass -File .\06-verify.ps1
 > ⚠️ **这道门禁是 2026-09-14 全站故障后加的**：某次批量脚本把 95 个 `.razor` 首行 `@page "..."` 的 `@` 弄丢，编译 **0 错误 0 警告**、单测全过，但一个路由都没注册 → 每个页面都落到 `App.razor` 的 `<NotFound>`，全站显示「抱歉，此页面不存在。」。
 > 上面那 5 个 HTTP 码检查在**那次故障中全部通过**（nginx 的 SPA fallback 让 `/` 永远是 200）——**只有 wasm 标记检查能抓到**。报 `[FAIL] ROUTE GATE` 说明源码里 `@page` 又丢了，改回源码 → 重跑 `03-publish-local.ps1` → 重跑 `09-apply-deploy.ps1`。
 
-然后**用手机**：浏览器打开 `https://zhz.js.cn` → 登录 Admin → 浏览器菜单「添加到主屏幕」装成 App → 扫码报工实测。Hangfire 面板 `https://zhz.js.cn/hangfire`。
+然后**用手机**：浏览器打开 `https://sn.ms.js.cn`（新单位填本单位域名）→ 登录 Admin → 浏览器菜单「添加到主屏幕」装成 App → 扫码报工实测。Hangfire 面板 `https://sn.ms.js.cn/hangfire`。
 
 ## 10. 建每日备份 → 在【服务器】运行 07
 
@@ -150,7 +150,7 @@ powershell -ExecutionPolicy Bypass -File .\07-setup-backup.ps1
 - 手动看/试跑：开始菜单搜「任务计划程序」→ `MES_Backup_Daily` → 右键「运行」
 
 > ⚠️ 试验期只有 60GB 系统盘，备份只留 5 天。**建议每周把 `C:\MSSQL\Backup` 里的 `.bak` 拷到别处（网盘/家里的电脑）一份**；以后加了数据盘，把 `backup-mes.ps1` 里的 `-5` 调回 `-30` 重跑一次 `07-setup-backup.ps1` 即可放宽。
-> 证书到期前一个月记得去腾讯云续（一年一续），续完替换 `C:\mes\nginx\conf\ssl` 里的文件后执行：`C:\mes\nginx\nginx.exe -s reload -p C:\mes\nginx\`。
+> 证书由 acme.sh 自动续期（`*.ms.js.cn`，有效期 90 天；Windows 计划任务 `acme.sh.cron` 每日检查，到期前自动 renew 并执行 `Restart-Service nginx`）。**本机 `nginx -s reload` 会报 `Access is denied`**（静默沿用旧证书），手工替换证书后也必须 `Restart-Service nginx`。手动强制续期（Git Bash）：`~/.acme.sh/acme.sh --renew -d '*.ms.js.cn' --ecc`；证书说明见 `docs/14_多单位部署方案.md` §2.2。
 
 ---
 
@@ -204,7 +204,7 @@ powershell -ExecutionPolicy Bypass -File .\06-verify.ps1
 | `00-params.ps1` | 唯一要改的：参数 + 三个密码 |
 | `01-prepare.ps1` | 预检（C 盘空间/.NET/工具/证书） |
 | `02-init-db.ps1` | 锁内存 + 建空库（必须先于 API 启动） |
-| `03-publish-local.ps1` | **开发机**发布打包（自动把前端接口改同源） |
+| `03-publish-local.ps1` | **开发机**发布打包（自动把前端接口改同源）——只在 git 仓库 `scripts\deploy-windows` 里用（需 `..\..` 定位工程），**交付副本不带此脚本** |
 | `04-setup-api.ps1` | NSSM 注册 API 服务 + 注入密钥环境变量 |
 | `05-setup-nginx.ps1` | 生成 nginx.conf + 注册 nginx 服务 |
 | `06-verify.ps1` | 公网冒烟（含 `/api/health`）+ **Blazor 路由门禁** + 手机清单 |
